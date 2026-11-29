@@ -1,0 +1,18 @@
+{
+  "title": "Gutschein",
+  "icon": "🎟️",
+  "minigame": {
+    "type": "word",
+    "word": "GLUEHWEIN",
+    "hint": "Was dampft und wärmt auf dem Weihnachtsmarkt?",
+    "intro": "Bringe die Buchstaben in die richtige Reihenfolge!"
+  },
+  "blocks": [
+    {
+      "type": "coupon",
+      "title": "1× Frühstück ans Bett",
+      "text": "Gültig an einem Wochenende deiner Wahl. Mit Kaffee, Brötchen und allem Drum und Dran.",
+      "valid": "einlösbar bis 31.01."
+    }
+  ]
+}

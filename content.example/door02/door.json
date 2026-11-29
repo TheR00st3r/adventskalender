@@ -1,0 +1,16 @@
+{
+  "title": "Ein Gedicht",
+  "icon": "📜",
+  "minigame": {
+    "type": "memory",
+    "pairs": 6,
+    "intro": "Finde alle Paare!"
+  },
+  "blocks": [
+    {
+      "type": "poem",
+      "author": "(Beispielgedicht – hier kommt dein eigenes hin)",
+      "text": "Draußen fällt der Schnee ganz leis',\ndrinnen ist es warm und weiß\nvon all dem Licht, das Freunde schenken –\nund Zeit, an schöne Dinge zu denken."
+    }
+  ]
+}

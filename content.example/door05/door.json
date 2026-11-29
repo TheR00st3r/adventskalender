@@ -1,0 +1,47 @@
+{
+  "title": "Wie gut kennst du mich?",
+  "icon": "❓",
+  "minigame": {
+    "type": "slide",
+    "intro": "Schiebe die Kacheln in die richtige Reihenfolge (1–8)."
+  },
+  "blocks": [
+    {
+      "type": "quiz",
+      "intro": "Drei Fragen – ohne Schummeln!",
+      "questions": [
+        {
+          "q": "Was ist mein Lieblingsgetränk im Winter?",
+          "options": [
+            "Kakao",
+            "Glühwein",
+            "Tee",
+            "Kaffee"
+          ],
+          "answer": 0
+        },
+        {
+          "q": "Welcher Film läuft bei uns jedes Jahr?",
+          "options": [
+            "Kevin allein zu Haus",
+            "Der Grinch",
+            "Tatsächlich … Liebe",
+            "Das ist die Frage"
+          ],
+          "answer": 0
+        },
+        {
+          "q": "Wer steht morgens zuerst auf?",
+          "options": [
+            "Ich",
+            "Du",
+            "Beide",
+            "Keiner"
+          ],
+          "answer": 2
+        }
+      ],
+      "successText": "Du kennst mich wirklich gut. ❤️"
+    }
+  ]
+}

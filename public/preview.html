@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Spiel ausprobieren</title>
+<link rel="stylesheet" href="/style.css">
+<style>html, body { height: auto; overflow: auto; padding: 0; } body { padding: 16px; } #again { display: none; margin: 16px auto 0; }</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="win" class="mg-win" hidden>🎉 Geschafft!</div>
+<button id="again" class="primary">Nochmal spielen</button>
+<script type="module">
+import { games } from '/js/minigames.js';
+const q = new URLSearchParams(location.search);
+let cfg = {}; try { cfg = JSON.parse(q.get('cfg') || '{}'); } catch { /* leer */ }
+const box = document.getElementById('game'), win = document.getElementById('win'), again = document.getElementById('again');
+let cleanup = () => {};
+function start() {
+  cleanup(); box.replaceChildren(); win.hidden = true; again.style.display = 'none';
+  const g = games[cfg.type];
+  if (!g) { box.textContent = 'Unbekanntes Spiel'; return; }
+  cleanup = g(box, cfg, () => { win.hidden = false; again.style.display = 'block'; }, { n: Number(q.get('n')) || 1 }) || (() => {});
+}
+again.onclick = start; start();
+</script>
+</body>
+</html>

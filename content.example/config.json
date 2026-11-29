@@ -1,0 +1,146 @@
+{
+  "title": "Mein Adventsdorf",
+  "year": null,
+  "intro": "Willkommen im kleinen Winterdorf! 24 Häuschen, 24 Überraschungen. Jeden Tag öffnet sich ein neues Türchen – aber erst musst du dir die Schlüssel verdienen. Sprich ruhig mit den Dorfbewohnern, sie wissen mehr, als sie zugeben.",
+  "music": null,
+  "names": [
+    "Pünktchen",
+    "Lebkuchen",
+    "Zimt",
+    "Sternchen",
+    "Fridolin",
+    "Nuss",
+    "Flocke",
+    "Mandel",
+    "Spekulatius",
+    "Muffin",
+    "Tannenzweig"
+  ],
+  "quotes": [
+    "Brrr, ist das kalt! Gut, dass es Glühwein gibt.",
+    "Hast du heute schon dein Türchen geöffnet?",
+    "Pssst … im Dorf wird getuschelt, dass heute etwas Besonderes auf dich wartet.",
+    "Ich habe Lebkuchen gerochen. Wer hat Lebkuchen?",
+    "Ich bin auf dem Weg zum Weihnachtsmann. Pakete ausliefern!",
+    "Schneeflocken fangen ist eine ernste Sache.",
+    "Manche Türchen klemmen. Ein bisschen Geschick hilft.",
+    "Hihi, ich habe schon durchs Schlüsselloch geschaut. Ich verrate aber nichts!",
+    "Wusstest du? Jedes Häuschen hier wurde mit Liebe gebaut."
+  ],
+  "minigames": {
+    "7": {
+      "type": "odd",
+      "rounds": 5,
+      "intro": "Eines davon ist anders – finde es!"
+    },
+    "8": {
+      "type": "catch",
+      "count": 10,
+      "bad": [
+        "🪨"
+      ],
+      "intro": "Fange 10 Schneeflocken – aber nicht die Kohle!"
+    },
+    "9": {
+      "type": "numbers",
+      "count": 12,
+      "intro": "Tippe die Zahlen von 1 bis 12 der Reihe nach an!"
+    },
+    "10": {
+      "type": "lightsout",
+      "size": 4,
+      "intro": "Bringe alle Lichter zum Leuchten! Ein Tipp schaltet das Licht und seine Nachbarn um."
+    },
+    "11": {
+      "type": "timing",
+      "hits": 3,
+      "intro": "Tippe im richtigen Moment, wenn der Stern im grünen Bereich ist!"
+    },
+    "12": {
+      "type": "memory",
+      "pairs": 8,
+      "intro": "Finde alle Paare!"
+    },
+    "13": {
+      "type": "whack",
+      "count": 10,
+      "intro": "Tippe 10 Schneemänner an – aber nicht die Kohle-Grinche!"
+    },
+    "14": {
+      "type": "maze",
+      "size": 8,
+      "intro": "Finde den Weg zum Geschenk!"
+    },
+    "15": {
+      "type": "hangman",
+      "word": "LEBKUCHEN",
+      "hint": "Süßes Gebäck mit Gewürzen",
+      "lives": 8
+    },
+    "16": {
+      "type": "sequence",
+      "rounds": 5,
+      "intro": "Merke dir die Lichter-Reihenfolge!"
+    },
+    "17": {
+      "type": "stack",
+      "levels": 8,
+      "intro": "Stapele 8 Geschenke übereinander!"
+    },
+    "18": {
+      "type": "runner",
+      "count": 10,
+      "intro": "Hüpfe mit Rudolf über 10 Hindernisse!"
+    },
+    "19": {
+      "type": "slide",
+      "intro": "Schiebe die Kacheln in die richtige Reihenfolge (1–8)."
+    },
+    "20": {
+      "type": "word",
+      "word": "SCHNEEFLOCKE",
+      "hint": "Jede ist ein Unikat",
+      "intro": "Bringe die Buchstaben in die richtige Reihenfolge!"
+    },
+    "21": {
+      "type": "memory",
+      "pairs": 10,
+      "intro": "Finde alle 10 Paare!"
+    },
+    "22": {
+      "type": "maze",
+      "size": 11,
+      "intro": "Ein größeres Labyrinth – finde das Geschenk!"
+    },
+    "23": {
+      "type": "lightsout",
+      "size": 5,
+      "intro": "Fast Heiligabend: Bringe alle 25 Lichter zum Leuchten!"
+    },
+    "24": {
+      "type": "catch",
+      "count": 24,
+      "symbols": [
+        "⭐",
+        "🌟",
+        "✨"
+      ],
+      "bad": [
+        "🪨"
+      ],
+      "badChance": 0.18,
+      "intro": "Heiligabend! Fange 24 Sterne – nur die Kohle lässt du fallen."
+    }
+  },
+  "special": {
+    "name": "Für dich",
+    "message": "Dieses Herz am Himmel leuchtet jeden Abend – nur für dich. ❤️",
+    "gifts": [
+      "Ein Gutschein für eine Umarmung 🤗 – jederzeit einlösbar.",
+      "Ein Wunsch ist frei! ✨ Sag ihn mir heute noch.",
+      "Eine Tafel Schokolade 🍫 wartet im Küchenschrank auf dich.",
+      "Ein Abend nur für dich: Du bestimmst, was wir machen. 🎬",
+      "Ein heißer Kakao mit Sahne ☕ – frisch gemacht."
+    ]
+  }
+}

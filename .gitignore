@@ -1,0 +1,17 @@
+node_modules/
+data/
+.env
+screenshots/
+# Eigene (private) Inhalte, Antworten, Sicherungen – Vorlage ist content.example/
+content/
+# Persönliche Planungsnotizen
+IDEEN.md
+OFFENE-FRAGEN.md
+# Sonstiges
+*.log
+.DS_Store
+Thumbs.db
+tests/_*.mjs
+public/_view.html
+__pycache__/
+*.pyc

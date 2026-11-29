@@ -1,0 +1,10 @@
+node_modules
+data
+.env
+.git
+*.md
+tests
+screenshots
+public/_view.html
+assets
+content

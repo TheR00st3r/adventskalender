@@ -1,0 +1,18 @@
+{
+  "title": "Willkommen!",
+  "icon": "💌",
+  "minigame": {
+    "type": "catch",
+    "count": 8,
+    "intro": "Fange 8 Schneeflocken, um den Schlüssel zu bekommen!"
+  },
+  "blocks": [
+    {
+      "type": "text",
+      "heading": "Hallo,",
+      "typewriter": true,
+      "text": "dies ist dein ganz persönlicher Adventskalender.\n\nJeden Tag öffnet sich ein neues Türchen im kleinen Dorf. Dahinter warten Bilder, Worte, Lieder und ein paar Überraschungen.\n\nViel Freude in den nächsten 24 Tagen!",
+      "signature": "Von mir"
+    }
+  ]
+}

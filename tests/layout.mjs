@@ -1,0 +1,41 @@
+// Layout-Audit: überlappen sich Bedienelemente und Einblendungen (Handy hoch/quer, kleines Handy, Desktop)?
+//   node tests/layout.mjs
+import { chromium, devices } from 'playwright';
+import { spawn } from 'node:child_process';
+import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), out = path.join(root, 'screenshots');
+const PORT = 3990, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-l-')) }, stdio: 'ignore' });
+for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
+await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-token': 't', 'Content-Type': 'application/json' }, body: '{"date":"2026-12-12"}' });
+let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const SCREENS = [['hoch', { ...devices['Pixel 7'] }, true], ['klein', { ...devices['iPhone SE'] }, true], ['quer', { ...devices['Pixel 7 landscape'] }, true], ['klein-quer', { ...devices['iPhone SE landscape'] }, true], ['desktop', { viewport: { width: 1280, height: 800 } }, false]];
+const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#minimap', '#goal', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross'];
+for (const [name, opts, touch] of SCREENS) {
+  const ctx = await b.newContext(opts), p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(800);
+  await p.evaluate(() => { document.getElementById('admin')?.remove(); const w = window.__advent.world; w.setMode('walk'); w.focusDoor(5, 0.05); });
+  await sleep(1200);
+  // Zustand mit möglichst vielen gleichzeitig sichtbaren Elementen: Hilfetext, Meldung, Haus in Reichweite, Sterne-Zähler
+  await p.evaluate(() => { const t = document.getElementById('toast'); t.textContent = '⭐ Goldener Stern 3 von 7 gefunden! Noch ein bisschen suchen …'; t.hidden = false; const s = document.getElementById('stars'); s.hidden = false; s.textContent = '⭐ 3 / 7'; const h = document.getElementById('help'); h.classList.add('show'); });
+  await sleep(500);
+  const info = await p.evaluate((ELEMS) => {
+    const out = { vw: innerWidth, vh: innerHeight, els: {} };
+    for (const s of ELEMS) { const e = document.querySelector(s); if (!e || e.hidden || getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden') continue; const r = e.getBoundingClientRect(); if (r.width < 1) continue; out.els[s] = { l: r.left, r: r.right, t: r.top, b: r.bottom }; }
+    return out;
+  }, ELEMS);
+  const names = Object.keys(info.els), pairs = [];
+  for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) { const a = info.els[names[i]], c = info.els[names[j]]; const ox = Math.min(a.r, c.r) - Math.max(a.l, c.l), oy = Math.min(a.b, c.b) - Math.max(a.t, c.t); if (ox > 3 && oy > 3) pairs.push(`${names[i]} × ${names[j]} (${Math.round(ox)}×${Math.round(oy)}px)`); }
+  const ignore = (x) => /#cross|#goal/.test(x);   // Fadenkreuz/Wegweiser sind absichtlich mittig/frei beweglich
+  const bad = pairs.filter((x) => !ignore(x));
+  check(`${name} (${info.vw}×${info.vh}): keine Überlappungen`, !bad.length, bad.join('; '));
+  const off = names.filter((s) => { const e = info.els[s]; return e.l < -1 || e.t < -1 || e.r > info.vw + 1 || e.b > info.vh + 1; });
+  check(`${name}: alles im sichtbaren Bereich`, !off.length, off.join(', '));
+  const small = await p.evaluate(() => [...document.querySelectorAll('.hud-buttons button, #actions button, #interact')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) < 40; }).map((e) => e.id || e.className));
+  if (touch) check(`${name}: Touch-Ziele mindestens 40 px`, !small.length, small.join(', '));
+  await p.screenshot({ path: path.join(out, `layout-${name}.png`) });
+  check(`${name}: keine JS-Fehler`, !errs.length, errs.join('|')); await ctx.close();
+}
+await b.close(); srv.kill(); console.log(fails ? fails + ' FEHLER' : 'alles ok'); process.exit(fails ? 1 : 0);

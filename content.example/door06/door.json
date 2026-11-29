@@ -1,0 +1,24 @@
+{
+  "title": "Dein Wunsch",
+  "icon": "🌟",
+  "minigame": {
+    "type": "catch",
+    "count": 12,
+    "intro": "Fange 12 Sternschnuppen-Flocken!"
+  },
+  "blocks": [
+    {
+      "type": "hint",
+      "emoji": "🌠",
+      "text": "Heute darfst du dir etwas wünschen. Schreib es auf – ich lese es und kümmere mich darum."
+    },
+    {
+      "type": "input",
+      "key": "wunsch",
+      "prompt": "Mein Wunsch an dich:",
+      "placeholder": "Ich wünsche mir …",
+      "multiline": true,
+      "button": "Abschicken ✉️"
+    }
+  ]
+}

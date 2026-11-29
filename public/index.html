@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Adventskalender</title>
+  <meta name="theme-color" content="#0e1a3a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Advent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="modulepreload" href="/vendor/three/build/three.module.js">
+  <link rel="modulepreload" href="/js/world.js">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <noscript><p style="position:fixed;inset:0;z-index:99;display:grid;place-items:center;padding:24px;text-align:center;background:#0e1a3a;color:#f4f1e8;font:18px system-ui">Dieser Adventskalender braucht JavaScript – bitte im Browser aktivieren. 🎄</p></noscript>
+  <div id="loading"><div class="spinner"></div><p id="loading-text">Das Dorf wird aufgebaut …</p><div class="bar"><i id="loading-bar"></i></div><small id="loading-tip"></small></div>
+  <canvas id="scene"></canvas>
+  <div id="vignette"></div>
+  <div id="bubbles"></div>
+
+  <div id="hud">
+    <h1 id="title">Adventskalender</h1>
+    <div class="hud-buttons">
+      <button id="btn-today" title="Zum heutigen Türchen">🏠<span class="l"> Heute</span></button>
+      <button id="btn-cal" title="Alle Türchen (T)">📅<span class="l"> Türchen</span></button>
+      <button id="btn-help" title="Hilfe">❓</button>
+      <button id="btn-photo" title="Foto machen (P)">📷</button>
+      <button id="btn-mode" title="Ansicht wechseln">🦅<span class="l"> Übersicht</span></button>
+      <button id="btn-full" title="Vollbild">⛶</button>
+      <button id="btn-sound" title="Ton aus">🔊</button>
+      <button id="btn-music" title="Musik an/aus" hidden>🔈</button>
+    </div>
+  </div>
+
+  <div id="stars" hidden></div>
+  <canvas id="minimap" width="320" height="320" title="Karte (M)"></canvas>
+  <div id="cross" hidden></div>
+  <div id="goal" hidden><i>▲</i><b></b><small></small></div>
+  <div id="flash"></div>
+  
+  <div id="joy" hidden><div id="joy-knob"></div></div>
+  <div id="actions" hidden><button id="act-angel" title="Schneeengel">👼</button><button id="act-jump" title="Hüpfen">⤴️</button><button id="act-throw" title="Schneeball werfen">❄️</button></div>
+  <button id="interact" class="primary" hidden></button>
+
+  <div id="intro" hidden>
+    <div class="intro-card">
+      <div class="intro-emoji">🎄</div>
+      <h2 id="intro-title"></h2>
+      <p id="intro-text"></p>
+      <button id="intro-start" class="primary">Los geht's ✨</button>
+    </div>
+  </div>
+
+  <div id="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <button id="modal-close" class="close" aria-label="Schließen">✕</button>
+      <div class="modal-head">
+        <div id="modal-icon" class="modal-icon"></div>
+        <div>
+          <div id="modal-day" class="modal-day"></div>
+          <h2 id="modal-title"></h2>
+        </div>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <canvas id="confetti"></canvas>
+  <div id="msgs"><div id="help"></div><div id="toast" role="status" aria-live="polite" hidden></div></div>
+  <div id="admin" hidden></div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

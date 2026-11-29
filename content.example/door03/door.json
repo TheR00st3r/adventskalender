@@ -1,0 +1,20 @@
+{
+  "title": "Erinnerung",
+  "icon": "📷",
+  "minigame": {
+    "type": "sequence",
+    "rounds": 4,
+    "intro": "Merke dir die Lichter-Reihenfolge!"
+  },
+  "blocks": [
+    {
+      "type": "photo",
+      "file": "foto.svg",
+      "caption": "Hier kommt später ein eigenes Foto hin."
+    },
+    {
+      "type": "text",
+      "text": "Ein Bild sagt mehr als tausend Worte. Dieses hier sagt: Schön, dass es dich gibt."
+    }
+  ]
+}
