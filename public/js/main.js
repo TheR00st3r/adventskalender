@@ -6,7 +6,7 @@ import { loadModels } from './models.js';
 const audio = createAudio();
 
 const $ = (id) => document.getElementById(id);
-const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+const TOUCH = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(any-pointer: fine)').matches);
 let state, world;
 
 const MONTHS_DAYS = (iso, n, year) => {

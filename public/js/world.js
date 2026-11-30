@@ -512,7 +512,7 @@ export function createWorld(canvas, opts) {
   // Hochformat (Handy): vertikales Sichtfeld vergrößern, damit seitlich genug zu sehen ist (sonst füllt schon der Weihnachtsbaum alles)
   let baseFov = 50;
   // Handy: weiteres Blickfeld als Standard (wirkte sonst "nah und groß"); mit zwei Fingern lässt es sich zusammenziehen/aufziehen, die Wahl wird gemerkt
-  const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  const isTouch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(any-pointer: fine)').matches);
   let fovScale = isTouch ? 1.14 : 1; try { const sv = parseFloat(localStorage.getItem('fovScale')); if (sv >= 0.8 && sv <= 1.45) fovScale = sv; } catch { /* egal */ }
   function setFov(f) { baseFov = f; const ff = f * fovScale; let v = ff; if (camera.aspect < 1) v = Math.min(104, Math.max(ff, 2 * Math.atan(Math.tan(ff * (isTouch ? 1.3 : 1.15) * Math.PI / 360) / camera.aspect) * 180 / Math.PI)); camera.fov = v; camera.updateProjectionMatrix(); }
   camera.position.set(0, 30, 40);
@@ -1456,7 +1456,7 @@ export function createWorld(canvas, opts) {
   const keys = new Set(), joy = { x: 0, y: 0, id: null };
   const joyEl = document.getElementById('joy'), joyKnob = document.getElementById('joy-knob');
   const lookEl = document.getElementById('look'), lookKnob = document.getElementById('look-knob'), lookPad = { x: 0, y: 0, id: null };
-  const touchCapable = (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
+  const touchCapable = (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(any-pointer: fine)').matches));
   const uiBlocked = () => !document.getElementById('modal').hidden || !document.getElementById('intro').hidden;
   const playerBlockers = [{ x: 0, z: 0, r: 3.9 }, { x: fire.x, z: fire.z, r: 1.2 }, { x: stall.x, z: stall.z, r: 2.3 }, ...extraBlockers];
   Object.values(houses).forEach((h) => { h.updateMatrixWorld(true); h.userData.q = h.quaternion.clone(); h.userData.invQ = h.quaternion.clone().invert(); });
