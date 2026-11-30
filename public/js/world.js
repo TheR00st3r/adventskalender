@@ -673,10 +673,10 @@ export function createWorld(canvas, opts) {
     for (const k of [-1, 1]) { const bow = new THREE.Mesh(new THREE.TorusGeometry(0.1 * s, 0.03 * s, 8, 16), ribbon); bow.position.set(k * 0.1 * s, bh + 0.08 * s, 0); bow.rotation.z = k * 0.9; g.add(bow); }
     g.add(box(0.08 * s, 0.08 * s, 0.08 * s, ribbon, 0, bh + 0.04 * s, 0)); mergeStatic(g); scene.add(g);
   });
-  // Laternen im Rund
+  // Laternen im Rund: neben dem inneren Ringweg, nicht mitten auf dem Pflaster
   const lamps = [], lampSpots = [];
   for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.26, x = Math.cos(a) * 6.4, z = Math.sin(a) * 6.4;
+    const a = (i / 6) * Math.PI * 2 + 0.26, x = Math.cos(a) * 10.6, z = Math.sin(a) * 10.6;
     const L = buildLamp(); L.position.set(x, 0, z); L.rotation.y = -a + Math.PI; scene.add(L); lamps.push(L); lampSpots.push({ x, z });   // Arm zeigt zum Platz
   }
 
@@ -863,15 +863,21 @@ export function createWorld(canvas, opts) {
     things.push({ x: wspot.x, z: wspot.z, r: 2.6, label: '🕯️ Adventskranz ansehen', action: () => opts.onThing?.('advent', advent.count) });
 
     // Wegweiser mit Countdown
-    const sspot = findClearing(5.9, 6.6, [{ x: wspot.x, z: wspot.z, r: 2.5 }, { x: fire.x, z: fire.z, r: 3.5 }]);   // am Rand des Platzes, nicht auf der Straße (Ringweg liegt bei r ≈ 7,4–9,8)
+    const sspot = findClearing(10.3, 11.3, [{ x: wspot.x, z: wspot.z, r: 2.5 }, { x: fire.x, z: fire.z, r: 3.5 }, ...lampSpots.map((l) => ({ x: l.x, z: l.z, r: 1.6 }))]);   // außen neben dem inneren Ringweg, nicht auf dem Pflaster
     const sg = new THREE.Group(); sg.position.set(sspot.x, 0, sspot.z); sg.lookAt(0, 0, 0); scene.add(sg);
-    const spost = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.6, 8), wood); spost.position.y = 0.8; sg.add(spost);   // endet unter dem Brett: Schrift bleibt von beiden Seiten frei
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const faceMat = new THREE.MeshBasicMaterial({ map: tex });   // Vorder- und Rückseite beschriftet: von der Straße wie vom Platz lesbar
-    const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 0.07), [wood, wood, wood, wood, faceMat, faceMat]); board.position.set(0, 2.0, 0.07); sg.add(board);
-    const sn = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 0.2), lambert(0xffffff)); sn.position.set(0, 2.52, 0.07); sg.add(sn);
+    const dark = lambert(0x4a2c14), mid = lambert(0x6a4326), snowW = lambert(0xffffff);
+    for (const k of [-1, 1]) {   // zwei kräftige Pfosten, das Brett hängt dazwischen
+      sg.add(box(0.15, 2.4, 0.15, mid, k * 1.07, 1.2, 0)); sg.add(box(0.2, 0.06, 0.2, snowW, k * 1.07, 2.43, 0));
+    }
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const faceMat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.5 });   // Vorder- und Rückseite beschriftet; leicht selbstleuchtend, damit man es nachts lesen kann
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 0.07), [dark, dark, dark, dark, faceMat, faceMat]); board.position.set(0, 1.72, 0); sg.add(board);
+    for (const y of [1.72 + 0.5, 1.72 - 0.5]) sg.add(box(2.0, 0.07, 0.11, dark, 0, y, 0));            // Rahmen oben/unten
+    for (const k of [-1, 1]) sg.add(box(0.07, 1.07, 0.11, dark, k * 0.985, 1.72, 0));                 // Rahmen links/rechts
+    sg.add(box(2.3, 0.1, 0.2, dark, 0, 2.36, 0)); sg.add(box(2.36, 0.08, 0.26, snowW, 0, 2.45, 0));   // Dachleiste mit Schnee
+    for (const [nx, ny] of [[-0.9, 0.44], [0.9, 0.44], [-0.9, -0.44], [0.9, -0.44]]) for (const z of [0.045, -0.045]) { const nl = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), lambert(0x1c1c22)); nl.position.set(nx, 1.72 + ny, z); sg.add(nl); }
     sign.cv = cv; sign.tex = tex; sign.days = null;
-    extraBlockers.push({ x: sspot.x, z: sspot.z, r: 0.5 });
+    extraBlockers.push({ x: sspot.x, z: sspot.z, r: 1.2 });
     things.push({ x: sspot.x, z: sspot.z, r: 3.0, label: '🪧 Wegweiser lesen', action: () => opts.onThing?.('sign', sign.days) });
 
     // Briefkasten an den Weihnachtsmann
@@ -884,11 +890,32 @@ export function createWorld(canvas, opts) {
     extraBlockers.push({ x: mspot.x, z: mspot.z, r: 0.5 });
     things.push({ x: mspot.x, z: mspot.z, r: 2.8, label: '✉️ Brief an den Weihnachtsmann einwerfen', action: () => opts.onThing?.('mailbox') });
   }
+  function paintWood(g, W, H) {
+    let seed = 5; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };   // eigener Zufall: verändert den Zufallsstrom der Welt nicht
+    const planks = 4, ph = H / planks;
+    for (let i = 0; i < planks; i++) {
+      const y0 = i * ph, t = 0.9 + rnd() * 0.2;
+      g.fillStyle = `rgb(${Math.round(140 * t)},${Math.round(92 * t)},${Math.round(48 * t)})`; g.fillRect(0, y0, W, ph);
+      for (let k = 0; k < 16; k++) {   // Maserung
+        const yy = y0 + 4 + rnd() * (ph - 8), amp = 1 + rnd() * 3, fr = 0.004 + rnd() * 0.008, ph0 = rnd() * 6;
+        g.strokeStyle = `rgba(60,32,12,${0.12 + rnd() * 0.2})`; g.lineWidth = 1 + rnd() * 2; g.beginPath();
+        for (let x = 0; x <= W; x += 16) { const y = yy + Math.sin(x * fr + ph0) * amp; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+      }
+      if (rnd() > 0.35) { const kx = 80 + rnd() * (W - 160), ky = y0 + ph * (0.3 + rnd() * 0.4); for (let r = 4; r >= 1; r--) { g.strokeStyle = `rgba(55,28,10,${0.55 - r * 0.08})`; g.lineWidth = 2; g.beginPath(); g.ellipse(kx, ky, r * 9, r * 4.5, 0, 0, 7); g.stroke(); } }
+      g.fillStyle = 'rgba(30,14,4,0.75)'; g.fillRect(0, y0, W, 3);                 // Fuge zwischen den Brettern
+      g.fillStyle = 'rgba(255,220,160,0.12)'; g.fillRect(0, y0 + 3, W, 2);         // helle Kante darunter
+    }
+  }
   function drawSign(days) {
-    const g = sign.cv.getContext('2d'); g.fillStyle = '#7a4a24'; g.fillRect(0, 0, 512, 256); g.strokeStyle = '#4a2a10'; g.lineWidth = 8; g.strokeRect(6, 6, 500, 244);
-    g.fillStyle = '#ffe9b0'; g.textAlign = 'center'; g.font = 'bold 40px Georgia, serif'; g.fillText(days > 0 ? 'Noch' : (days === 0 ? 'Heute ist' : 'Frohe'), 256, 70);
-    g.font = 'bold 96px Georgia, serif'; g.fillStyle = '#ffd25a'; g.fillText(days > 0 ? String(days) : '🎄', 256, 160);
-    g.font = '34px Georgia, serif'; g.fillStyle = '#ffe9b0'; g.fillText(days > 0 ? (days === 1 ? 'Tag bis Heiligabend' : 'Tage bis Heiligabend') : (days === 0 ? 'Heiligabend!' : 'Weihnachten!'), 256, 222);
+    const g = sign.cv.getContext('2d'), W = 1024, H = 512; paintWood(g, W, H);
+    const txt = (str, y, size, col, bold = true) => {
+      g.textAlign = 'center'; g.font = `${bold ? 'bold ' : ''}${size}px Georgia, serif`;
+      g.fillStyle = 'rgba(30,14,4,0.7)'; g.fillText(str, W / 2 + 4, y + 4);   // aufgemalt: dunkler Schatten, helle Farbe
+      g.fillStyle = col; g.fillText(str, W / 2, y);
+    };
+    txt(days > 0 ? 'Noch' : (days === 0 ? 'Heute ist' : 'Frohe'), 130, 84, '#fbeccb');
+    txt(days > 0 ? String(days) : '🎄', 320, 196, '#ffd25a');
+    txt(days > 0 ? (days === 1 ? 'Tag bis Heiligabend' : 'Tage bis Heiligabend') : (days === 0 ? 'Heiligabend!' : 'Weihnachten!'), 442, 70, '#fbeccb', false);
     sign.tex.needsUpdate = true; sign.days = days;
   }
   function setCountdown(days) { drawSign(days); }
@@ -966,13 +993,13 @@ export function createWorld(canvas, opts) {
   const strings = { mesh: null, n: 0, cols: [] };
   {
     const pairs = [], P = lampSpots.map((l) => ({ ...l, r: Math.hypot(l.x, l.z) }));
-    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const d = Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z); if (d > 3.5 && d < 9.5 && Math.abs(P[i].r - P[j].r) < 0.9) pairs.push([P[i], P[j]]); }
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const d = Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z); if (d > 3.5 && d < 11.2 && Math.abs(P[i].r - P[j].r) < 0.9) pairs.push([P[i], P[j]]); }
     const B = 10, bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }), pairs.length * B), o = new THREE.Object3D(), wire = [];
     let k = 0;
     pairs.forEach(([a, b]) => {
       let prev = null;
       for (let i = 0; i <= B; i++) {
-        const t = i / B, y = 2.38 - Math.sin(t * Math.PI) * (0.55 + 0.002 * Math.hypot(a.x - b.x, a.z - b.z) * 40), x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+        const t = i / B, y = 2.38 - Math.sin(t * Math.PI) * (0.1 + 0.012 * Math.hypot(a.x - b.x, a.z - b.z)), x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
         if (prev) wire.push(prev[0], prev[1], prev[2], x, y, z); prev = [x, y, z];
         if (i > 0 && i < B + 0 && k < pairs.length * B) { o.position.set(x, y - 0.06, z); o.updateMatrix(); bulbs.setMatrixAt(k, o.matrix); strings.cols.push(pick(BULB_COLORS)); bulbs.setColorAt(k, hot(strings.cols[k], 1.05)); k++; }
       }
