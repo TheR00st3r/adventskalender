@@ -752,11 +752,13 @@ export function createWorld(canvas, opts) {
   }
   const ROADS = [8.6, 16.9, 27.0];
   ROADS.forEach((r) => scene.add(trodRing(r, r < 10 ? 2.4 : 2.8)));
+  const pathAvoid = [];
   for (let n = 1; n <= 24; n++) {   // Hausweg: Tür → nächste Straße weiter innen; läuft an der Tür aus und geht in die Straße über
     const p = houses[n].position, r = Math.hypot(p.x, p.z), ux = -p.x / r, uz = -p.z / r, road = Math.max(...ROADS.filter((x) => x < r - 2)), a = Math.atan2(p.z, p.x);
     const r0 = r - (houses[n].userData.fz || 1.4) - 0.35, r1 = road + ringOff(road, a) + 0.4;
     if (r0 - r1 < 0.8) continue;
     scene.add(trodStrip(ux * -r0, uz * -r0, ux * -r1, uz * -r1, 1.5 + (n % 3) * 0.12, { fadeStart: 1.6, fadeEnd: 1.4 }));
+    for (let q = r1; q <= r0; q += 1.2) pathAvoid.push({ x: ux * -q, z: uz * -q, r: 1.7 });   // Freihalte-Kreise entlang des Hauswegs (für Briefkasten, Wegweiser)
   }
   // Dorfplatz: Pflaster mit Schneeresten rund um den Baum
   { const plaza = new THREE.Mesh(new THREE.CircleGeometry(7.5, 80), new THREE.MeshLambertMaterial({ map: cobbleTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -899,7 +901,7 @@ export function createWorld(canvas, opts) {
     things.push({ x: wspot.x, z: wspot.z, r: 2.6, label: '🕯️ Adventskranz ansehen', action: () => opts.onThing?.('advent', advent.count) });
 
     // Wegweiser mit Countdown
-    const sspot = findClearing(10.3, 11.3, [{ x: wspot.x, z: wspot.z, r: 2.5 }, { x: fire.x, z: fire.z, r: 3.5 }, ...lampSpots.map((l) => ({ x: l.x, z: l.z, r: 1.6 }))]);   // außen neben dem inneren Ringweg, nicht auf dem Pflaster
+    const sspot = findClearing(10.8, 13.5, [{ x: wspot.x, z: wspot.z, r: 2.5 }, { x: fire.x, z: fire.z, r: 3.5 }, ...pathAvoid, ...lampSpots.map((l) => ({ x: l.x, z: l.z, r: 1.6 }))], 2.3);   // außen neben dem inneren Ringweg, nicht auf dem Pflaster
     const sg = new THREE.Group(); sg.position.set(sspot.x, 0, sspot.z); sg.lookAt(0, 0, 0); scene.add(sg);
     const dark = lambert(0x4a2c14), mid = lambert(0x6a4326), snowW = lambert(0xffffff);
     for (const k of [-1, 1]) {   // zwei kräftige Pfosten, das Brett hängt dazwischen
@@ -950,7 +952,7 @@ export function createWorld(canvas, opts) {
     things.push({ x: sspot.x, z: sspot.z, r: 3.0, label: '🪧 Wegweiser lesen', action: () => opts.onThing?.('sign', sign.days) });
 
     // Briefkasten an den Weihnachtsmann
-    const mspot = findClearing(10, 11.5, [{ x: wspot.x, z: wspot.z, r: 2.5 }, { x: sspot.x, z: sspot.z, r: 2 }, { x: fire.x, z: fire.z, r: 3.5 }]);
+    const mspot = findClearing(10.8, 13.5, [{ x: wspot.x, z: wspot.z, r: 2.5 }, { x: sspot.x, z: sspot.z, r: 2.4 }, { x: fire.x, z: fire.z, r: 3.5 }, ...pathAvoid, ...lampSpots.map((l) => ({ x: l.x, z: l.z, r: 1.6 }))], 2.3);
     const mg = new THREE.Group(); mg.position.set(mspot.x, 0, mspot.z); mg.lookAt(0, 0, 0); scene.add(mg);
     const mpost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.3, 8), wood); mpost.position.y = 0.65; mg.add(mpost);
     mg.add(box(0.62, 0.5, 0.8, lambert(0xc4262e), 0, 1.5, 0)); mg.add(box(0.66, 0.08, 0.84, lambert(0xffffff), 0, 1.78, 0));
