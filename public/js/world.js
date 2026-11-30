@@ -897,11 +897,9 @@ export function createWorld(canvas, opts) {
           if (i % 3 === 1) { const berry = new THREE.Mesh(bGeo, red); berry.position.set(x + 0.04, y - 0.06, zz + side * 0.07); sg.add(berry); }
           if (i % 2 === 0) { const bl = new THREE.Mesh(bGeo, new THREE.MeshBasicMaterial({ color: hot(bulbCols[(i / 2) % bulbCols.length], 1.5) })); bl.position.set(x, y - 0.075, zz + side * 0.05); sg.add(bl); }
         }
-        const bw = makeBow(1.0, true); bw.position.set(0, 2.33, zz + side * 0.03); sg.add(bw);   // Schleife mitten in der Girlande
+        for (const k of [-1, 1]) { const cb = makeBow(1.2, true); cb.position.set(k * 0.86, 2.1, side * 0.1); cb.rotation.z = -k * 0.65; sg.add(cb); }   // Schleifen schräg in den oberen Ecken des Bretts
         for (const k of [-1, 1]) { const bell = new THREE.Mesh(bellGeo, new THREE.MeshBasicMaterial({ color: hot(0xffd25a, 1.3) })); bell.position.set(k * 0.5, 2.3, zz + side * 0.07); sg.add(bell); }
       }
-      // große rote Schleife oben (statt Stern)
-      { const top = makeBow(1.7, true); top.position.set(0, 2.66, 0); sg.add(top); }
       // Stechpalme + Geschenke am Fuß, Schneehäubchen
       for (const k of [-1, 1]) { const mound = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 7), snowW); mound.position.set(k * 1.07, 0.02, 0); mound.scale.set(1.1, 0.4, 1.1); sg.add(mound); }
       for (const [gx, gz, gc, sz] of [[-1.5, 0.28, 0xc6303a, 0.3], [-1.28, 0.52, 0x2f7d5a, 0.22], [1.42, -0.3, 0x3a6fd4, 0.26]]) {
