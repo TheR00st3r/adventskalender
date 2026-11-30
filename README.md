@@ -5,19 +5,11 @@ herum und plaudern, wenn man sie antippt. Jedes Häuschen ist ein Türchen: Es �
 jeweiligen Tag, und vorher muss ein kleines Minispiel gelöst werden. Dahinter: Texte, Gedichte,
 Fotos, Lieder, Videos, Gutscheine, Quiz, Wünsche ...
 
-Läuft als Docker-Container auf dem HomeServer (Node.js + Three.js, keine Datenbank, kein Build-Schritt).
-
-## Status
-
-- [x] Ideen gesammelt -> [IDEEN.md](IDEEN.md) (Konzept gewählt: Variante 5 "Kleine Welt")
-- [x] **Grundgerüst fertig** (3D-Dorf, Datumssperre, Minispiele, Inhalts-Typen, Admin-Modus, Docker)
-- [ ] Türchen-Inhalte festlegen und befüllen -> [CONTENT.md](CONTENT.md)
-- [ ] Echt-Aktionen besprechen (IDEEN.md, Abschnitt C)
-- [ ] Auf dem HomeServer deployen, am echten Handy testen
+Läuft als Docker-Container auf dem Heimserver (Node.js + Three.js, keine Datenbank, kein Build-Schritt). Gedacht als persönliches Geschenk: eigene Texte, Fotos und Lieder kommen in den Ordner `content/`, mitgeliefert sind nur neutrale Beispiele.
 
 ## Schnellstart
 
-Lokal (Node >= 20):
+Lokal (Node >= 22):
 
 ```
 npm install
@@ -26,7 +18,7 @@ ADMIN_TOKEN=geheim npm start        # PowerShell: $env:ADMIN_TOKEN="geheim"; npm
 
 Dann `http://localhost:3000/?admin=geheim` (Admin-Leiste ⚙ am Rand, Datum simulieren; am Handy zunächst eingeklappt).
 
-Docker (HomeServer) – beim ersten Mal die eigenen Inhalte aus der Vorlage anlegen (`content/` und `.env` sind nicht im Git, damit Privates privat bleibt):
+Docker (Heimserver) – beim ersten Mal die eigenen Inhalte aus der Vorlage anlegen (`content/` und `.env` sind nicht im Git, damit Privates privat bleibt):
 
 ```
 cp -r content.example content   # neutrale Beispiele, dann in der Admin-Seite /admin oder per Hand anpassen
@@ -116,24 +108,24 @@ Kollisionen mit Häusern, Bäumen, Weihnachtsbaum, Feuer und Marktstand sind ein
 | [public/js/doors.js](public/js/doors.js) | Inhalts-Typen (text, poem, photo, gallery, audio, video, coupon, quiz, input ...) |
 | [public/js/ui.js](public/js/ui.js) | Intro, Fenster, Konfetti, Klang, Admin-Leiste |
 | [content.example/](content.example/) | Neutrale Vorlage; Kopie nach `content/` = **deine Inhalte** (nicht im Git) |
-| [ARCHITEKTUR.md](ARCHITEKTUR.md) | Technische Überlegungen (ursprünglicher Entwurf) |
-
-## Dateien
-
-| Datei | Zweck |
-|---|---|
-| [IDEEN.md](IDEEN.md) | Brainstorming |
-| [CONTENT.md](CONTENT.md) | Anleitung zum Befüllen der Türchen |
-| [OFFENE-FRAGEN.md](OFFENE-FRAGEN.md) | Offene Entscheidungen |
 
 ## Tests
 
-Automatischer End-to-End-Test (Playwright, echter Browser, Screenshots nach `screenshots/`):
+Automatische End-to-End-Tests (Playwright, echter Browser):
 
 ```
-cd tests && npm install && npx playwright install chromium
-node e2e.mjs                                                   # startet eigenen Server
-TARGET=http://localhost:8099 ADMIN_TOKEN=... node e2e.mjs      # gegen laufenden Container
+npm install && npx playwright install chromium
+npm test                                                  # startet eigenen Server
+TARGET=http://localhost:8099 ADMIN_TOKEN=... npm test      # gegen laufenden Container
 ```
 
-Tests: `npm test` (Playwright nötig: `npm i` und `npx playwright install chromium`). Stand: 57/57 Prüfungen bestanden (lokal und gegen den Docker-Container, Desktop + Handy-Ansicht).
+Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`). Screenshots landen in `screenshots/` (nicht im Git).
+
+## Lizenz & Herkunft
+
+- Code: [MIT](LICENSE).
+- 3D-Modelle (`public/models/*.glb`): vollständig selbst per Skript erzeugt (`assets/blender/*.py`, Blender 4.5), ohne fremde Vorlagen oder Texturen; gleiche Lizenz wie der Code.
+- Töne werden zur Laufzeit synthetisiert (WebAudio), Schriften sind Systemschriften (keine Webfonts), Icons selbst gezeichnet.
+- Abhängigkeiten: [three.js](https://threejs.org) (MIT); zum Testen Playwright (Apache-2.0).
+- Eigene Fotos, Musik und Texte in `content/` gehören dir und sind nicht Teil des Repos.
+- Sicherheitshinweise: [SECURITY.md](SECURITY.md).
