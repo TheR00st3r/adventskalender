@@ -65,8 +65,14 @@ def join(objs, name):
     return o
 
 
+# Flächenbudget: Die Figuren sind im Spiel meist 3-40 m entfernt (ein paar Dutzend Pixel hoch). Mit sehr vielen winzigen Dreiecken
+# rechnet die Grafikkarte ineffizient (Überschattung); die weiche Schattierung trägt die Form ohnehin. Per Umgebungsvariable FACE_SCALE änderbar (1.0 = altes Detail).
+FACE_SCALE = float(os.environ.get('FACE_SCALE', '0.4'))
+
+
 def blend_smooth(o, voxel=0.012, smooth_iters=12, target_faces=6000):
     """Alle überlappenden Teile zu EINER weich verlaufenden Oberfläche verschmelzen (Voxel-Remesh), glätten, auf Zielgröße reduzieren."""
+    target_faces = max(250, int(target_faces * FACE_SCALE))
     bpy.context.view_layer.objects.active = o
     m = o.modifiers.new('remesh', 'REMESH')
     m.mode = 'VOXEL'
@@ -84,7 +90,21 @@ def blend_smooth(o, voxel=0.012, smooth_iters=12, target_faces=6000):
         bpy.ops.object.modifier_apply(modifier='dec')
     for p in o.data.polygons:
         p.use_smooth = True
+    o['blended'] = True   # schon auf Zielgröße gebracht (siehe shrink_parts)
     return o
+
+
+def shrink_parts(ratio):
+    """Die übrigen Einzelteile (Kugeln/Ringe mit je ~1.500 Dreiecken für Augen, Mützenränder, Stiefel ...) beim Export ausdünnen."""
+    for o in list(bpy.data.objects):
+        if o.type != 'MESH' or o.get('blended') or len(o.data.polygons) < 300:
+            continue
+        bpy.context.view_layer.objects.active = o
+        d = o.modifiers.new('dec', 'DECIMATE')
+        d.ratio = max(0.2, ratio)
+        bpy.ops.object.modifier_apply(modifier='dec')
+        for p in o.data.polygons:
+            p.use_smooth = True
 
 
 def paint(o, fn, mult_noise=0.0):
@@ -110,6 +130,7 @@ def set_pivot(o, pivot):
 def export(name):
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, name + '.glb')
+    shrink_parts(min(1.0, FACE_SCALE * 1.2))
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_apply=True,
                               export_cameras=False, export_lights=False, export_materials='EXPORT',

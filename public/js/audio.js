@@ -7,7 +7,7 @@ export function createAudio() {
   let ctx = null, master = null, windGain = null, windFilt = null, fireGain = null, started = false;
   let vol = 1; try { const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) vol = v; } catch { /* egal */ }
   let muted = false; try { muted = localStorage.getItem('sound') === 'off'; } catch { /* egal */ }
-  let noiseBuf = null, lastJingle = 0, carolUntil = 0;
+  let noiseBuf = null, lastJingle = 0, carolUntil = 0, lastUpdate = 0;
   const listeners = new Set();
 
   function noise(seconds = 2) {
@@ -79,6 +79,7 @@ export function createAudio() {
     // jeden Frame: Windstärke (0..1), Abstand zum Feuer, Abstand zum Schlitten (null = nicht da)
     update({ gust = 0.5, fireDist = 99, sleighDist = null }) {
       if (!ctx) return;
+      const nowMs = performance.now(); if (nowMs - lastUpdate < 90) return; lastUpdate = nowMs;   // Reglerwerte ~11x pro Sekunde reichen (Zeitkonstanten 0,2-0,4 s); jeden Frame würde die Automations-Zeitleiste fluten
       const t = ctx.currentTime;
       windGain.gain.setTargetAtTime(0.045 + gust * 0.12, t, 0.4); windFilt.frequency.setTargetAtTime(220 + gust * 650, t, 0.4);
       fireVol = Math.max(0, 1 - fireDist / 22) ** 1.6; fireGain.gain.setTargetAtTime(fireVol * 0.07, t, 0.2);

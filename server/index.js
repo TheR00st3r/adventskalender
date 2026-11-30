@@ -345,7 +345,8 @@ const server = http.createServer(async (req, res) => {
     // --- Frontend ---
     if (method === 'GET') {
       const file = safeJoin(PUBLIC_DIR, p === '/' ? 'index.html' : p === '/admin' ? 'admin.html' : p.slice(1));
-      if (file) return sendFile(req, res, file, 'no-cache');
+      // 3D-Modelle und Symbole ändern sich fast nie: eine Stunde ohne Nachfrage, danach im Hintergrund prüfen (ETag) – spart beim Wiederkommen 8 Rückfragen
+      if (file) return sendFile(req, res, file, /^\/(models\/|icon|apple-touch-icon)/.test(p) ? 'public, max-age=3600, stale-while-revalidate=604800' : 'no-cache');
     }
     send(res, 404, 'Nicht gefunden');
   } catch (e) {

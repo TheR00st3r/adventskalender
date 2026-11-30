@@ -1,6 +1,7 @@
 services:
   adventskalender:
-    build: .
+    image: ghcr.io/ther00st3r/adventskalender:latest   # fertiges Image aus der CI (linux/amd64 + arm64)
+    build: .                                            # Alternative: selbst bauen mit `docker compose up -d --build`
     container_name: adventskalender
     restart: unless-stopped
     ports:
@@ -8,6 +9,7 @@ services:
     environment:
       TZ: Europe/Berlin
       ADMIN_TOKEN: ${ADMIN_TOKEN:?Bitte ADMIN_TOKEN in .env setzen}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}   # größte erlaubte Datei beim Upload in /admin
     volumes:
       - ./content:/app/content       # Türchen-Inhalte (ohne Neu-Build änderbar; die Admin-Seite /admin schreibt hierhin)
       - ./data:/app/data            # Fortschritt + Antworten

@@ -20,22 +20,59 @@ ADMIN_TOKEN=geheim npm start        # PowerShell: $env:ADMIN_TOKEN="geheim"; npm
 
 Dann `http://localhost:3000/?admin=geheim` (Admin-Leiste ⚙ am Rand, Datum simulieren; am Handy zunächst eingeklappt).
 
-Docker (Heimserver) – beim ersten Mal die eigenen Inhalte aus der Vorlage anlegen (`content/` und `.env` sind nicht im Git, damit Privates privat bleibt):
+Docker: siehe [Auf dem Heimserver / NAS betreiben](#auf-dem-heimserver--nas-betreiben).
+
+## Auf dem Heimserver / NAS betreiben
+
+**Voraussetzungen:** Docker mit Compose v2 (`docker compose`), ca. 500 MB Platz, x86 oder ARM (Basis ist `node:24-alpine`). Die CI baut bei jedem Push auf `main` ein Image für x86 und ARM und veröffentlicht es als `ghcr.io/ther00st3r/adventskalender` (Tags `latest`, `sha-…`, bei `v1.2.3`-Tags auch die Version). Das NAS lädt es nur noch herunter, ein Bauen vor Ort ist nicht nötig. Beim ersten Mal muss das Paket in GitHub (Profil → Packages → Paket → Package settings) auf **Public** gestellt werden, sonst ist ein `docker login ghcr.io` nötig.
+
+**1. Einrichten** (`content/`, `data/` und `.env` sind nicht im Git, damit Privates privat bleibt):
 
 ```
-cp -r content.example content   # neutrale Beispiele, dann in der Admin-Seite /admin oder per Hand anpassen
-cp .env.example .env            # ADMIN_TOKEN ändern!
+git clone <REPO-URL> adventskalender && cd adventskalender
+cp -r content.example content   # neutrale Beispiele, später in /admin oder per Hand anpassen
+cp .env.example .env            # ADMIN_TOKEN ändern! Optional PORT
+docker compose pull && docker compose up -d
 ```
 
-Dann:
+(Ohne Git genügen `docker-compose.yml`, `.env` und der Ordner `content/` aus `content.example/`. Selbst bauen statt ziehen: `docker compose up -d --build`.)
+
+**2. Aufrufen:** `http://SERVER-IP:PORT` (Standard-Port 8080). Einrichtung der Türchen unter `http://SERVER-IP:PORT/admin` mit dem `ADMIN_TOKEN`. Ohne gesetztes `ADMIN_TOKEN` startet der Container absichtlich nicht.
+
+**Einstellungen** (in `.env`):
+
+| Variable | Bedeutung | Standard |
+|---|---|---|
+| `PORT` | Port auf dem Server (im Container immer 3000) | `8080` |
+| `ADMIN_TOKEN` | Passwort für `/admin` und die Admin-Leiste | Pflicht |
+| `MAX_UPLOAD_MB` | größte Datei beim Upload in `/admin` | `300` |
+
+Die Zeitzone ist fest `Europe/Berlin` (Türchen öffnen um 0:00; in `docker-compose.yml` und `Dockerfile` änderbar).
+
+**Daten:** `./content` (Texte, Fotos, Lieder; die Admin-Seite schreibt hierhin) und `./data` (Fortschritt, Antworten) liegen als Ordner neben der Compose-Datei. Inhalte ändern = Datei speichern, **kein Rebuild**.
+
+**NAS (Synology, QNAP, Unraid, Portainer):** Einen Ordner auf dem NAS anlegen mit `docker-compose.yml`, `.env` und einer Kopie von `content.example/` als `content/`, dann in Container Manager bzw. Portainer ein Projekt/Stack aus dieser Compose-Datei erstellen (das Image wird aus GHCR gezogen, kein Build-Kontext nötig). Die Variablen aus `.env` ggf. in der Oberfläche als Umgebungsvariablen eintragen. Der Container läuft als root, daher gibt es keine Rechteprobleme auf den Ordnern.
+
+**Betrieb:**
 
 ```
-docker compose up -d --build
+docker compose logs -f                  # Logs
+docker compose ps                       # Status inkl. Healthcheck (/health)
+docker compose pull && docker compose up -d   # Update auf das neueste Image (content/ und data/ bleiben erhalten)
+docker compose down                     # Stoppen
 ```
 
-- Erreichbar unter `http://HOMESERVER:PORT`. Zeitzone ist `Europe/Berlin` (Türchen öffnen um 0:00).
-- `./content` (Inhalte) und `./data` (Fortschritt, Antworten) sind Volumes. Inhalte ändern = Datei speichern, **kein Rebuild**.
-- Nicht ungeschützt ins Internet stellen (private Fotos). Von unterwegs: VPN oder Reverse Proxy mit HTTPS.
+**Backup:** Die Ordner `content/` und `data/` sichern, mehr gibt es nicht (keine Datenbank).
+
+**Hinweise:**
+
+- Nicht ungeschützt ins Internet stellen (private Fotos). Von unterwegs: VPN (WireGuard/Tailscale) oder Reverse Proxy mit HTTPS, z. B. mit Caddy:
+  ```
+  advent.example.org {
+      reverse_proxy localhost:8080
+  }
+  ```
+- Fehlersuche: „port is already allocated“ → anderen `PORT` in `.env` wählen. Seite lädt nicht → `docker compose logs`.
 - Auf dem Handy: im Browser "Zum Home-Bildschirm hinzufügen" -> Vollbild wie eine App.
 
 ## Szene & Stimmung
@@ -57,7 +94,7 @@ Auf dem Dorfplatz und im Dorf gibt es einiges zu entdecken (vor Ort erscheint ei
 
 Anpassen in `content/config.json`: `special: { "name": "...", "message": "...", "starsMessage": "...", "snowKingMessage": "...", "gifts": ["...", "..."] }`.
 
-Technik: Statische Teile von Häusern, Bäumen und Laternen werden beim Laden zu wenigen Meshes verschmolzen (ca. 2000 statt ~8000 Draw-Calls). Auf schwachen Geräten schaltet sich die Qualität automatisch herunter.
+Technik: Statische Teile von Häusern, Bäumen und Laternen werden beim Laden zu wenigen Meshes verschmolzen (ca. 2000 statt ~8000 Draw-Calls). Auf schwachen Geräten schaltet sich die Qualität automatisch herunter. Gemessen werden Zeichenaufrufe, Dreiecke und Bildzeit mit `node tests/perf-probe.mjs` (Software-Rendering, nur als Vergleichswert).
 
 ## Modelle aus Blender
 
@@ -69,6 +106,8 @@ cd assets/blender
 "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" --background --python villager.py   # erzeugt public/models/villager.glb
 cd ../../tests && node view-model.mjs villager 0.9 3.4                                                 # Vorschau aus 4 Richtungen
 ```
+
+Das Detailniveau steuert `FACE_SCALE` (Standard 0.4; `FACE_SCALE=1.0` ergibt das alte, rund 2,3-mal feinere Netz): Zielgröße der verschmolzenen Körper und Ausdünnung der Einzelteile beim Export (`bl.py`).
 
 Namen der Knoten (z. B. `head`, `armL`, `legFL`) werden in `characters.js` für die Animation benutzt; Materialnamen `coat`, `hat`, `scarf`, `hair` werden je Figur umgefärbt.
 

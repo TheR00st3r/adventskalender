@@ -15,6 +15,14 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="modulepreload" href="/vendor/three/build/three.module.js">
   <link rel="modulepreload" href="/js/world.js">
+  <link rel="preload" as="fetch" crossorigin href="/models/villager.glb">
+  <link rel="preload" as="fetch" crossorigin href="/models/reindeer.glb">
+  <link rel="preload" as="fetch" crossorigin href="/models/snowman.glb">
+  <link rel="preload" as="fetch" crossorigin href="/models/sleigh.glb">
+  <link rel="preload" as="fetch" crossorigin href="/models/owl.glb">
+  <link rel="preload" as="fetch" crossorigin href="/models/rabbit.glb">
+  <link rel="preload" as="fetch" crossorigin href="/models/bird.glb">
+  <link rel="preload" as="fetch" crossorigin href="/models/houseroof.glb">
   <script type="importmap">
     { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
   </script>
@@ -47,6 +55,7 @@
   <div id="flash"></div>
   
   <div id="joy" hidden><div id="joy-knob"></div></div>
+  <div id="look" hidden aria-label="Umschauen"><div id="look-knob"></div></div>
   <div id="actions" hidden><button id="act-angel" title="Schneeengel">👼</button><button id="act-jump" title="Hüpfen">⤴️</button><button id="act-throw" title="Schneeball werfen">❄️</button></div>
   <button id="interact" class="primary" hidden></button>
 

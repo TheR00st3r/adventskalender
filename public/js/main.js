@@ -73,7 +73,7 @@ function onThing(id, v) {
   else if (id === 'moon') ui.toast('🌙 Heute: ' + v + '. Der Mond zwinkert dir zu.', 4500);
   else if (id === 'blizzard') ui.toast(v ? '❄️ Ein Schneesturm zieht auf – halt dich warm!' : '✨ Der Sturm legt sich.', 4000);
   else if (id === 'fireworks') ui.toast('🎆 Frohes Fest!', 3000);
-  else if (id === 'igloo') ui.toast('Drinnen riecht es nach heißem Kakao und Plätzchen. 🍪 Niemand zu Hause – aber der Ofen ist warm.', 6000);
+  else if (id === 'igloo') ui.toast('Wie gemütlich! 🏠 Kakao, Plätzchen, ein Mini-Tannenbaum – und ein Hase schläft tief und fest. 🐰 Zum Rausgehen einfach loslaufen.', 9000);
   else if (id === 'snowman-ready') { ui.confetti(); ui.toast('Fertig! ⛄ Er heißt ' + v + ' und freut sich riesig.', 6000); }
   else if (id === 'snowman-done') ui.toast(v + ' strahlt dich an. ⛄', 3500);
   else if (id === 'star') { paintStars(v); ui.chime(); ui.toast('⭐ Goldener Stern ' + v.found + ' von ' + v.total + ' gefunden!', 4500); }
@@ -141,6 +141,7 @@ async function boot() {
   // Wegweiser: Pfeil zum heutigen Türchen (am Bildschirmrand, wenn es nicht im Blick ist; als Pin über dem Haus, wenn doch)
   { const goal = $('goal'), gi = goal.querySelector('i'), gb = goal.querySelector('b'), gs = goal.querySelector('small');
     setInterval(() => {
+      if (document.hidden) return;
       const t = todayDoor(), d = t && state.doors.find((x) => x.n === t);
       if (!t || d.opened || world.getMode() !== 'walk' || !$('modal').hidden || !$('intro').hidden) { goal.hidden = true; return; }
       const pl = world.getPlayer(), h = world.houseInfo(t), dx = h.x - pl.x, dz = h.z - pl.z, dist = Math.hypot(dx, dz);
@@ -177,7 +178,7 @@ async function boot() {
     $('modal-icon').textContent = '❓'; $('modal-day').textContent = 'Hilfe'; $('modal-title').textContent = 'Steuerung & Geheimnisse';
     $('modal-body').innerHTML = '<div class="text-block" style="font-size:16px;line-height:1.6">'
       + '<h3>So bewegst du dich</h3>'
-      + (TOUCH ? '<b>Links</b> den Daumen auflegen und ziehen = laufen · <b>rechts wischen</b> = umschauen · <b>Boden antippen</b> = dorthin gehen · ❄️ Schneeball · ⤴️ hüpfen · 👼 Schneeengel · Haus/Figur <b>antippen</b> · ⛶ Vollbild'
+      + (TOUCH ? '<b>Links</b> den Daumen auflegen und ziehen = laufen · <b>rechter Steuerknüppel</b> (oder wischen) = umschauen · <b>zwei Finger</b> = Ansicht weiter/näher · <b>Boden antippen</b> = dorthin gehen · ❄️ Schneeball · ⤴️ hüpfen · 👼 Schneeengel · Haus/Figur <b>antippen</b> · ⛶ Vollbild'
                : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus = umschauen (Klick ins Leere fängt sie, <kbd>Esc</kbd> gibt sie frei) · <kbd>E</kbd> benutzen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>T</kbd> Türchen · <kbd>H</kbd> Hilfe · <kbd>P</kbd> Foto')
       + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d">'
       + '<h3 style="margin-top:14px">Türchen</h3>Nur das heutige und die vergangenen Türchen lassen sich öffnen. Auf der Karte leuchten sie gelb.'
@@ -232,7 +233,7 @@ async function boot() {
   // Minikarte (M): zeigt Häuser mit Nummern, Platz, Teich und dich
   { const mm = $('minimap'), g = mm.getContext('2d'), S = mm.width, C = S / 2; let on = true; const feat = world.features;
     const draw = () => {
-      if (mm.hidden || world.getMode() !== 'walk') return; const pl = world.getPlayer(), sc = 3.6, sy = Math.sin(pl.yaw), cy = Math.cos(pl.yaw);
+      if (mm.hidden || document.hidden || !$('modal').hidden || world.getMode() !== 'walk') return; const pl = world.getPlayer(), sc = 3.6, sy = Math.sin(pl.yaw), cy = Math.cos(pl.yaw);
       const P = (x, z) => { const dx = x - pl.x, dz = z - pl.z; return [C + (dx * cy - dz * sy) * sc, C + (dx * sy + dz * cy) * sc]; };   // Blick nach oben
       g.clearRect(0, 0, S, S); g.save(); g.beginPath(); g.arc(C, C, C - 2, 0, 7); g.clip(); g.fillStyle = 'rgba(214,226,250,.18)'; g.fillRect(0, 0, S, S);
       const [ox, oz] = P(0, 0); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 5; for (const r of [8.6, 16.9, 27]) { g.beginPath(); g.arc(ox, oz, r * sc, 0, 7); g.stroke(); }
@@ -256,12 +257,13 @@ async function boot() {
   if (state.admin) ui.showAdmin(state, { reload: refresh });
 
   $('interact').addEventListener('click', () => world.interact());
-  $('act-throw').addEventListener('click', () => world.throwBall()); $('act-jump').addEventListener('click', () => world.jump()); $('act-angel').addEventListener('click', () => world.angel());
+  // pointerdown statt click: reagiert sofort und auch, während der andere Daumen den Laufknüppel hält (Mehrfingerbedienung)
+  for (const [id, fn] of [['act-throw', () => world.throwBall()], ['act-jump', () => world.jump()], ['act-angel', () => world.angel()]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
   $('btn-mode').addEventListener('click', () => world.setMode(world.getMode() === 'walk' ? 'orbit' : 'walk'));
   const showHelp = () => {
     const h = $('help');
     h.innerHTML = TOUCH
-      ? '🚶 Links den Daumen auflegen und ziehen = laufen · rechts wischen = umschauen · Boden antippen = dorthin gehen · Haus oder Figur antippen'
+      ? '🚶 Links den Daumen auflegen und ziehen = laufen · rechter Steuerknüppel oder wischen = umschauen · Boden antippen = dorthin gehen · Haus oder Figur antippen'
       : '🚶 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus ziehen = umschauen (Klick ins Leere fängt die Maus, <kbd>Esc</kbd> gibt sie frei) · <kbd>E</kbd> oder Klick auf ein Haus = Türchen öffnen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>P</kbd> Foto';
     h.classList.add('show'); setTimeout(() => h.classList.remove('show'), 11000);
   };

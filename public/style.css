@@ -24,7 +24,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: calc(12px + env(safe-area-inset-top)) 16px 0; pointer-events: none; gap: 12px; }
 #hud h1 { margin: 0; font-family: var(--font); font-weight: normal; font-size: clamp(18px, 4.5vw, 28px); text-shadow: 0 2px 12px #000a; letter-spacing: .02em; }
 .hud-buttons { display: flex; gap: 8px; pointer-events: auto; }
-.hud-buttons button { background: #16244dcc; backdrop-filter: blur(8px); border: 1px solid #ffffff30; border-radius: 999px; padding: 8px 14px; font-size: 15px; }
+.hud-buttons button { background: #16244de8; border: 1px solid #ffffff30; border-radius: 999px; padding: 8px 14px; font-size: 15px; }
 .hud-buttons button:hover { background: #1d2f63; }
 
 /* Sprechblasen */
@@ -35,7 +35,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bubble b { color: #b0472a; }
 
 /* Overlays */
-#intro, #modal { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: #050b1ccc; backdrop-filter: blur(4px); z-index: 10; }
+#intro, #modal { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: #050b1cd6; z-index: 10; }
 #intro[hidden], #modal[hidden], #toast[hidden], #admin[hidden] { display: none; }
 .intro-card, .modal-card { background: linear-gradient(180deg, var(--card-2), var(--card)); border: 1px solid #ffffff22; border-radius: 24px; box-shadow: 0 20px 60px #000a; animation: pop .35s cubic-bezier(.2, 1.4, .5, 1); }
 .intro-card { max-width: 480px; padding: 28px 26px; text-align: center; }
@@ -187,10 +187,16 @@ button.ghost:hover { background: #ffffff28; }
 /* Spaziergang: Joystick, Tür-Knopf, Hilfetext */
 #joy { position: fixed; left: calc(24px + env(safe-area-inset-left)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%; background: #ffffff1a; border: 2px solid #ffffff40; backdrop-filter: blur(4px); touch-action: none; z-index: 5; }
 #joy[hidden] { display: none; }
+/* zweiter Steuerknüppel rechts unten: Blickrichtung (Daumen rechts), links bleibt Laufen */
+#look { position: fixed; right: calc(24px + env(safe-area-inset-right)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%; background: #ffffff14; border: 2px dashed #ffffff40; touch-action: none; z-index: 5; }
+#look[hidden] { display: none; }
+#look::before { content: "👁"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; opacity: .35; pointer-events: none; }
+#look-knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #9ec8ff); box-shadow: 0 4px 14px #0008; pointer-events: none; }
+#look.active { background: #ffffff2e; border-color: #ffffff77; }
 #joy-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #ffd25a); box-shadow: 0 4px 14px #0008; pointer-events: none; }
 #interact { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; animation: pop .25s; white-space: nowrap; }
 #interact[hidden] { display: none; }
-#help { max-width: 100%; text-align: center; background: #16244dcc; backdrop-filter: blur(8px); border: 1px solid #ffffff30; border-radius: 14px; padding: 10px 16px; font-size: 14px; line-height: 1.45; color: var(--ink); display: none; }
+#help { max-width: 100%; text-align: center; background: #16244de8; border: 1px solid #ffffff30; border-radius: 14px; padding: 10px 16px; font-size: 14px; line-height: 1.45; color: var(--ink); display: none; }
 #help.show { display: block; animation: toastIn .4s; }
 kbd { background: #ffffff22; border: 1px solid #ffffff44; border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; font: inherit; font-size: 12px; }
 
@@ -203,7 +209,7 @@ kbd { background: #ffffff22; border: 1px solid #ffffff44; border-bottom-width: 2
 }
 @media (max-width: 640px) { #toast { font-size: 13.5px; padding: 7px 13px; border-radius: 12px; } }
 @media (pointer: coarse) {
-  #interact { left: auto; right: calc(18px + env(safe-area-inset-right)); transform: none; bottom: calc(60px + env(safe-area-inset-bottom)); }
+  #interact { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(184px + env(safe-area-inset-bottom)); }
 }
 
 /* Ladebildschirm */
@@ -216,19 +222,19 @@ kbd { background: #ffffff22; border: 1px solid #ffffff44; border-bottom-width: 2
 .spinner { width: 54px; height: 54px; border-radius: 50%; border: 4px solid #ffffff22; border-top-color: var(--gold); animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-#actions { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: calc(130px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; z-index: 5; }
+#actions { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: calc(182px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; z-index: 5; }
 #actions[hidden] { display: none; }
-#actions button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #ffffff40; background: #16244dcc; backdrop-filter: blur(6px); font-size: 24px; touch-action: manipulation; }
+#actions button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #ffffff40; background: #16244de8; font-size: 24px; touch-action: manipulation; }
 #actions button:active { background: #2a3f85; transform: scale(.94); }
 
-#stars { position: fixed; left: 16px; top: calc(54px + env(safe-area-inset-top)); z-index: 4; background: #16244dcc; backdrop-filter: blur(8px); border: 1px solid #ffd25a66; color: #ffd25a; border-radius: 999px; padding: 4px 12px; font-size: 14px; pointer-events: none; }
+#stars { position: fixed; left: 16px; top: calc(54px + env(safe-area-inset-top)); z-index: 4; background: #16244de8; border: 1px solid #ffd25a66; color: #ffd25a; border-radius: 999px; padding: 4px 12px; font-size: 14px; pointer-events: none; }
 #stars[hidden] { display: none; }
 @media (max-width: 640px) { #stars { top: calc(66px + env(safe-area-inset-top)); } }
 @media (max-width: 640px) and (orientation: portrait) { #stars { top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); } }   /* Handy hochkant: Sterne-Zähler unten mittig, oben liegen Kopfzeile und Meldungen */
 
 .nametag { position: absolute; transform: translate(-50%, -100%); font-size: 12px; letter-spacing: .04em; color: #ffe9b0; text-shadow: 0 1px 4px #000c; background: #0a1230aa; border-radius: 999px; padding: 1px 9px; opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity .2s; }
 
-#minimap { position: fixed; right: 14px; top: calc(62px + env(safe-area-inset-top)); width: 150px; height: 150px; border-radius: 50%; border: 2px solid #ffffff44; box-shadow: 0 6px 24px #0008; z-index: 4; background: #0a123099; backdrop-filter: blur(4px); cursor: pointer; }
+#minimap { position: fixed; right: 14px; top: calc(62px + env(safe-area-inset-top)); width: 150px; height: 150px; border-radius: 50%; border: 2px solid #ffffff44; box-shadow: 0 6px 24px #0008; z-index: 4; background: #0a1230b0; cursor: pointer; }
 #minimap[hidden] { display: none; }
 @media (max-width: 640px) { #minimap { width: 104px; height: 104px; top: auto; bottom: calc(198px + env(safe-area-inset-bottom)); left: 14px; right: auto; } }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 40; }
@@ -250,19 +256,21 @@ kbd { background: #ffffff22; border: 1px solid #ffffff44; border-bottom-width: 2
 /* Handy: größere Bedienelemente, schwebender Joystick */
 #joy.active { background: #ffffff2e; border-color: #ffffff77; }
 @media (pointer: coarse) {
-  #joy { width: 150px; height: 150px; }
-  #joy-knob { width: 66px; height: 66px; margin: -33px 0 0 -33px; }
-  #actions button { width: 64px; height: 64px; font-size: 27px; }
-  #interact { font-size: 17px; padding: 13px 22px; }
+  #joy, #look { width: 126px; height: 126px; }
+  #joy-knob { width: 56px; height: 56px; margin: -28px 0 0 -28px; }
+  #look-knob { width: 50px; height: 50px; margin: -25px 0 0 -25px; }
+  #actions button { width: 54px; height: 54px; font-size: 23px; }
+  #interact { font-size: 15.5px; padding: 11px 18px; }
   .hud-buttons button { min-width: 44px; min-height: 44px; }
 }
 /* Querformat auf dem Handy: wenig Höhe -> Karte oben rechts, Knöpfe kleiner */
 @media (pointer: coarse) and (max-height: 520px) {
   #minimap { width: 84px; height: 84px; top: calc(58px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); bottom: auto; left: auto; }
-  #joy { width: 128px; height: 128px; bottom: calc(18px + env(safe-area-inset-bottom)); }
-  #actions { bottom: calc(14px + env(safe-area-inset-bottom)); flex-direction: row; right: calc(14px + env(safe-area-inset-right)); }
-  #actions button { width: 54px; height: 54px; font-size: 23px; }
-  #interact { bottom: calc(16px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right) + 190px); }
+  #joy, #look { width: 118px; height: 118px; bottom: calc(14px + env(safe-area-inset-bottom)); }
+  #look { right: calc(14px + env(safe-area-inset-right)); } #look-knob { width: 50px; height: 50px; margin: -25px 0 0 -25px; }
+  #actions { bottom: calc(14px + env(safe-area-inset-bottom)); flex-direction: row; right: calc(14px + env(safe-area-inset-right) + 130px); }
+  #actions button { width: 52px; height: 52px; font-size: 22px; }
+  #interact { bottom: calc(76px + env(safe-area-inset-bottom)); }
   #stars { top: calc(52px + env(safe-area-inset-top)); }
   #msgs { top: calc(70px + env(safe-area-inset-top)); max-width: calc(100vw - 260px); }
   #toast { font-size: 13px; padding: 6px 12px; }
@@ -296,9 +304,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* Schmale Handys (≤ 380 px): alles etwas kleiner, damit Knöpfe, Joystick und „Öffnen“ nebeneinander passen */
 @media (max-width: 380px) {
   #hud { padding-left: 6px; padding-right: 6px; } .hud-buttons { gap: 3px; } .hud-buttons button { min-width: 40px; width: 40px; min-height: 40px; height: 40px; padding: 0; font-size: 17px; }
-  #joy { width: 118px; height: 118px; left: calc(12px + env(safe-area-inset-left)); } #joy-knob { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
-  #actions { bottom: calc(118px + env(safe-area-inset-bottom)); } #actions button { width: 54px; height: 54px; font-size: 23px; }
-  #interact { font-size: 14.5px; padding: 11px 14px; right: calc(12px + env(safe-area-inset-right)); bottom: calc(50px + env(safe-area-inset-bottom)); }
+  #joy, #look { width: 118px; height: 118px; bottom: calc(24px + env(safe-area-inset-bottom)); } #joy { left: calc(12px + env(safe-area-inset-left)); } #look { right: calc(12px + env(safe-area-inset-right)); }
+  #joy-knob { width: 52px; height: 52px; margin: -26px 0 0 -26px; } #look-knob { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
+  #actions { bottom: calc(154px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); } #actions button { width: 52px; height: 52px; font-size: 22px; }
+  #interact { font-size: 14.5px; padding: 11px 14px; bottom: calc(160px + env(safe-area-inset-bottom)); }
   #minimap { width: 88px; height: 88px; bottom: calc(166px + env(safe-area-inset-bottom)); }
 }
 
