@@ -880,6 +880,14 @@ export function createWorld(canvas, opts) {
     {   // Weihnachtsschmuck (von vorn wie von hinten)
       const greens = [lambert(0x1f6b45), lambert(0x2a7d52), lambert(0x17553a)], red = lambert(0xd43a3f), bulbCols = [0xff5a5a, 0xffd25a, 0x6ad0ff, 0x7dffa0, 0xffa0e0];
       const gGeo = new THREE.SphereGeometry(0.1, 7, 6), bGeo = new THREE.SphereGeometry(0.035, 6, 5), bellGeo = new THREE.SphereGeometry(0.045, 8, 6);
+      const bowM = lambert(0xf0343c, { emissive: 0x5a0a10 }), bowDark = lambert(0xc01f2c, { emissive: 0x3a0508 }), loopGeo = new THREE.SphereGeometry(0.1, 12, 8), knotGeo = new THREE.SphereGeometry(0.06, 8, 6);
+      const makeBow = (sc, tails) => {   // rote Schleife: zwei Schlaufen, Knoten, zwei Bänder; von beiden Seiten sichtbar
+        const b = new THREE.Group();
+        for (const k of [-1, 1]) { const lp = new THREE.Mesh(loopGeo, bowM); lp.position.set(k * 0.12, 0.02, 0); lp.scale.set(1.35, 1.0, 0.55); lp.rotation.z = k * 0.45; b.add(lp); const hi = new THREE.Mesh(loopGeo, bowDark); hi.position.set(k * 0.12, 0.02, 0); hi.scale.set(0.8, 0.55, 0.62); hi.rotation.z = k * 0.45; b.add(hi); }
+        const kn = new THREE.Mesh(knotGeo, bowM); kn.scale.set(1, 1, 0.9); b.add(kn);
+        if (tails) for (const k of [-1, 1]) { const t = box(0.06, 0.26, 0.025, bowM, k * 0.06, -0.15, 0); t.rotation.z = k * 0.22; b.add(t); }
+        b.scale.setScalar(sc); return b;
+      };
       let seed = 9; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };   // eigener Zufall: lässt den Zufallsstrom der Welt unberührt
       for (const side of [1, -1]) {
         const zz = side * 0.13;
@@ -889,15 +897,11 @@ export function createWorld(canvas, opts) {
           if (i % 3 === 1) { const berry = new THREE.Mesh(bGeo, red); berry.position.set(x + 0.04, y - 0.06, zz + side * 0.07); sg.add(berry); }
           if (i % 2 === 0) { const bl = new THREE.Mesh(bGeo, new THREE.MeshBasicMaterial({ color: hot(bulbCols[(i / 2) % bulbCols.length], 1.5) })); bl.position.set(x, y - 0.075, zz + side * 0.05); sg.add(bl); }
         }
-        // Schleife in der Mitte
-        const bowM = lambert(0xd43a3f);
-        for (const k of [-1, 1]) { const w = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 4), bowM); w.position.set(k * 0.15, 2.38, zz + side * 0.06); w.rotation.z = k * -Math.PI / 2; w.rotation.y = Math.PI / 4; sg.add(w); }
-        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), bowM); knot.position.set(0, 2.38, zz + side * 0.07); sg.add(knot);
-        
-        for (const k of [-1, 1]) { const bell = new THREE.Mesh(bellGeo, new THREE.MeshBasicMaterial({ color: hot(0xffd25a, 1.3) })); bell.position.set(k * 0.45, 2.3, zz + side * 0.07); sg.add(bell); }
+        const bw = makeBow(1.0, true); bw.position.set(0, 2.33, zz + side * 0.03); sg.add(bw);   // Schleife mitten in der Girlande
+        for (const k of [-1, 1]) { const bell = new THREE.Mesh(bellGeo, new THREE.MeshBasicMaterial({ color: hot(0xffd25a, 1.3) })); bell.position.set(k * 0.5, 2.3, zz + side * 0.07); sg.add(bell); }
       }
-      // goldener Stern oben
-      const star = new THREE.Mesh(starGeometry(0.3, 0.13, 0.07), new THREE.MeshBasicMaterial({ color: hot(0xffd25a, 1.6) })); star.position.set(0, 2.78, 0); sg.add(star);
+      // große rote Schleife oben (statt Stern)
+      { const top = makeBow(1.7, true); top.position.set(0, 2.66, 0); sg.add(top); }
       // Stechpalme + Geschenke am Fuß, Schneehäubchen
       for (const k of [-1, 1]) { const mound = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 7), snowW); mound.position.set(k * 1.07, 0.02, 0); mound.scale.set(1.1, 0.4, 1.1); sg.add(mound); }
       for (const [gx, gz, gc, sz] of [[-1.5, 0.28, 0xc6303a, 0.3], [-1.28, 0.52, 0x2f7d5a, 0.22], [1.42, -0.3, 0x3a6fd4, 0.26]]) {
