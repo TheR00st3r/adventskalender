@@ -1,5 +1,7 @@
 # Interaktiver Adventskalender: Winterdorf in 3D
 
+![Das Winterdorf in der Übersichtsansicht](docs/screenshot.jpg)
+
 Ein 3D-Winterdorf mit 24 Häuschen rund um einen Weihnachtsbaum. Figuren und Schneemänner laufen
 herum und plaudern, wenn man sie antippt. Jedes Häuschen ist ein Türchen: Es öffnet sich erst am
 jeweiligen Tag, und vorher muss ein kleines Minispiel gelöst werden. Dahinter: Texte, Gedichte,
