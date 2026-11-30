@@ -1,13 +1,26 @@
 name: Tests
 on: [push, pull_request]
 jobs:
-  e2e:
+  smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: CONTENT_DIR=content.example npm run check
-      - run: npm test
+      - name: Inhalte der Vorlage prüfen
+        run: CONTENT_DIR=content.example npm run check
+      - name: Server starten und Datumssperre prüfen
+        env:
+          ADMIN_TOKEN: ci-test-token
+          CONTENT_DIR: content.example
+          DATA_DIR: ${{ runner.temp }}/data
+          PORT: 3000
+        run: |
+          node server/index.js &
+          sleep 3
+          curl -fsS http://127.0.0.1:3000/health
+          curl -fsS -o /dev/null http://127.0.0.1:3000/
+          curl -fsS -o /dev/null http://127.0.0.1:3000/admin
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/door/24)" = "403"
+# Der Browser-E2E-Test (npm test, 3D mit Playwright) läuft lokal: auf den CI-Runnern ohne GPU ist das Rendering zu langsam.

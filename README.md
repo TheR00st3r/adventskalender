@@ -116,7 +116,7 @@ Kollisionen mit Häusern, Bäumen, Weihnachtsbaum, Feuer und Marktstand sind ein
 Automatische End-to-End-Tests (Playwright, echter Browser):
 
 ```
-npm install && npx playwright install chromium
+npm install && npx playwright install chromium   # läuft lokal; die CI prüft nur Inhalte und Server (Rendering ohne GPU ist dort zu langsam)
 npm test                                                  # startet eigenen Server
 TARGET=http://localhost:8099 ADMIN_TOKEN=... npm test      # gegen laufenden Container
 ```
