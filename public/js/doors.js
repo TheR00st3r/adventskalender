@@ -77,15 +77,39 @@ const renderers = {
     if (!m) return null;
     const d = el('div', 'audio-card spotify-card');
     if (b.title) d.append(el('div', 'audio-title', '🎵 ' + b.title));
+    const height = ['track', 'episode'].includes(m[1]) ? 152 : 352, uri = `spotify:${m[1]}:${m[2]}`;
     const f = el('iframe'); f.src = `https://open.spotify.com/embed/${m[1]}/${m[2]}`; f.loading = 'lazy'; f.title = b.title || 'Spotify';
-    f.allow = 'encrypted-media'; f.height = ['track', 'episode'].includes(m[1]) ? '152' : '352';
+    f.allow = 'autoplay; encrypted-media'; f.height = String(height);
     // Klick in den (fremden) iframe = Fokuswechsel: dann Hintergrundmusik und andere Medien pausieren
     const onBlur = () => {
       if (!f.isConnected) { window.removeEventListener('blur', onBlur); return; }
       if (document.activeElement === f) { ctx.onMediaPlay?.(); document.querySelectorAll('#modal-body audio, #modal-body video').forEach((x) => x.pause()); }
     };
     window.addEventListener('blur', onBlur);
-    d.append(f);
+    if (b.autoplay === false) d.append(f);
+    else {   // Lied startet direkt (Spotify-iFrame-API); klappt das nicht (API blockiert, Browser verweigert Autoplay), bleibt der normale Player mit Play-Knopf
+      const slot = el('div'); slot.style.minHeight = height + 'px'; d.append(slot);
+      let tries = 0, done = false;
+      const fallback = () => { if (done) return; done = true; slot.replaceChildren(f); };
+      const timer = setTimeout(fallback, 6000); ctx.cleanups?.push(() => { clearTimeout(timer); done = true; });
+      const start = (api) => {
+        if (done) return;
+        if (!slot.isConnected && tries++ < 120) return void requestAnimationFrame(() => start(api));
+        const host = el('div'); slot.replaceChildren(host);
+        try {
+          api.createController(host, { uri, width: '100%', height }, (c) => {
+            done = true; clearTimeout(timer);
+            c.addListener('ready', () => c.play());
+            c.addListener('playback_update', (e) => { if (e.data && !e.data.isPaused && !e.data.isBuffering) { ctx.onMediaPlay?.(); document.querySelectorAll('#modal-body audio, #modal-body video').forEach((x) => x.pause()); } });
+          });
+        } catch { fallback(); }
+      };
+      if (window.__spotifyApi) start(window.__spotifyApi);
+      else {
+        const prev = window.onSpotifyIframeApiReady; window.onSpotifyIframeApiReady = (api) => { window.__spotifyApi = api; prev?.(api); start(api); };
+        if (!document.getElementById('spotify-api')) { const sc = document.createElement('script'); sc.id = 'spotify-api'; sc.src = 'https://open.spotify.com/embed/iframe-api/v1'; sc.async = true; sc.onerror = fallback; document.head.append(sc); }
+      }
+    }
     if (b.lyrics) d.append(el('div', 'lyrics', b.lyrics));
     return d;
   },

@@ -57,7 +57,7 @@ Medien und Inhalte werden vom Server erst am jeweiligen Tag herausgegeben.
 | `photo` | `file`, `caption` |
 | `gallery` | `files`: Liste aus `"a.jpg"` oder `{ "file": "a.jpg", "caption": "..." }` |
 | `audio` | `file` (mp3/m4a), `title`, `lyrics` |
-| `spotify` | `url` (Spotify-Link zu Lied/Album/Playlist), `title`, `lyrics` – eingebetteter Spotify-Player; ohne Spotify-Login im Browser spielt er nur 30-Sekunden-Ausschnitte |
+| `spotify` | `url` (Spotify-Link zu Lied/Album/Playlist), `title`, `lyrics`, `autoplay` (Standard: Lied startet beim Öffnen von selbst; `false` = nur Play-Knopf) – eingebetteter Spotify-Player; ohne Spotify-Login im Browser spielt er nur 30-Sekunden-Ausschnitte |
 | `video` | `file` (mp4), `poster` |
 | `hint` | `emoji`, `text` (große Mitteilung, z. B. Hinweis auf echte Aktion) |
 | `coupon` | `title`, `text`, `valid`, `key` – „Einlösen"-Knopf, wird gespeichert |
