@@ -221,6 +221,8 @@ const WIN_ON = hot(0xffd27a, 1.05), WIN_OFF = new THREE.Color(0x232c4d);
 const BULB_OFF = new THREE.Color(0x3a4266);
 
 const roofMats = new Map();
+let _icGeo; const _icicleGeo = () => _icGeo ||= new THREE.ConeGeometry(1, 1, 5);
+const icicleMats = [new THREE.MeshBasicMaterial({ color: 0xd2ecff, transparent: true, opacity: 0.85 }), new THREE.MeshBasicMaterial({ color: 0xb4dcf6, transparent: true, opacity: 0.75 })];
 function buildHouse(n) {
   const g = new THREE.Group(), H = new THREE.Group(); g.add(H);
   const w = 3.0 + rng() * 0.4, d = 2.5 + rng() * 0.4, h = 1.9 + rng() * 0.3;
@@ -250,10 +252,18 @@ function buildHouse(n) {
     const t = i / 10, lump = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), snowMat);
     lump.scale.set(0.24 + rng() * 0.1, 0.11, 0.2); lump.position.set(-ex * 0.92 + t * ex * 1.84, h + 0.06, ez * 0.97); H.add(lump);
   }
-  const icicle = new THREE.MeshBasicMaterial({ color: 0xd2ecff, transparent: true, opacity: 0.85 });
-  for (let i = 0; i < 12; i++) {
-    const len = 0.14 + rng() * 0.2, ic = new THREE.Mesh(new THREE.ConeGeometry(0.03, len, 5), icicle);
-    ic.rotation.x = Math.PI; ic.position.set(-ex * 0.9 + (i / 11) * ex * 1.8 + (rng() - 0.5) * 0.05, h - len / 2 + 0.01, ez * 0.96); H.add(ic);
+  { // Eiszapfen: unregelmäßig verteilt, verschieden lang/dick/schief, nie unter dem Vordach (dort ragten sie durchs Dach)
+    let sd = n * 7919 + 13; const r2 = () => ((sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296);   // eigener Zufall: das Aussehen der Häuser bleibt sonst gleich
+    let x = -ex * 0.9 + r2() * 0.15;
+    while (x < ex * 0.9) {
+      if (Math.abs(x) > 1.0) {
+        const big = r2() < 0.18, len = (big ? 0.38 : 0.1) + r2() * (big ? 0.22 : 0.2), rad = 0.016 + r2() * 0.02 + (big ? 0.012 : 0);
+        const ic = new THREE.Mesh(_icicleGeo(), icicleMats[Math.floor(r2() * 2)]);
+        ic.scale.set(rad, len, rad); ic.rotation.set(Math.PI + (r2() - 0.5) * 0.14, r2() * 6, (r2() - 0.5) * 0.16);
+        ic.position.set(x, h - len / 2 + 0.02, ez * 0.96 + (r2() - 0.5) * 0.06); H.add(ic);
+      }
+      x += 0.1 + r2() * 0.3;
+    }
   }
   // Lichterkette an der Dachkante (13 Lämpchen als ein InstancedMesh, Farbe je Lämpchen)
   { const inst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), 13), bo = new THREE.Object3D();
@@ -427,7 +437,7 @@ function buildLamp() {
     glass: new THREE.MeshBasicMaterial({ color: hot(0xffc870, 1.35), transparent: true, opacity: 0.62, depthWrite: false }),
     core: new THREE.MeshBasicMaterial({ color: hot(0xffe2a0, 3.0) }),
     beam: new THREE.MeshBasicMaterial({ color: hot(0xffc060, 0.55), vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
-    g: { base: new THREE.CylinderGeometry(0.2, 0.25, 0.22, 8), base2: new THREE.CylinderGeometry(0.12, 0.17, 0.3, 8), post: new THREE.CylinderGeometry(0.04, 0.06, 1.9, 8), ring: new THREE.TorusGeometry(0.07, 0.022, 6, 12), arm: new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 2.15, 0), new THREE.Vector3(0.015, 2.46, 0), new THREE.Vector3(0.16, 2.66, 0), new THREE.Vector3(0.42, 2.68, 0), new THREE.Vector3(0.62, 2.58, 0)]), 28, 0.028, 6), chain: new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), hook: new THREE.TorusGeometry(0.045, 0.014, 6, 12), knob: new THREE.SphereGeometry(0.06, 8, 6), glass: new THREE.CylinderGeometry(0.15, 0.11, 0.38, 6), bar: new THREE.BoxGeometry(0.025, 0.4, 0.025), roof: new THREE.ConeGeometry(0.24, 0.2, 6), cap: new THREE.ConeGeometry(0.16, 0.12, 6), plate: new THREE.CylinderGeometry(0.13, 0.08, 0.05, 6), core: new THREE.SphereGeometry(0.075, 10, 8), fin: new THREE.SphereGeometry(0.035, 6, 6), beam: fadeCone(new THREE.ConeGeometry(1.1, 2.3, 18, 1, true)) },
+    g: { base: new THREE.CylinderGeometry(0.2, 0.25, 0.22, 8), base2: new THREE.CylinderGeometry(0.12, 0.17, 0.3, 8), post: new THREE.CylinderGeometry(0.04, 0.06, 1.9, 8), ring: new THREE.TorusGeometry(0.07, 0.022, 6, 12), arm: new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 2.15, 0), new THREE.Vector3(0.015, 2.46, 0), new THREE.Vector3(0.16, 2.66, 0), new THREE.Vector3(0.42, 2.68, 0), new THREE.Vector3(0.62, 2.58, 0)]), 28, 0.028, 6), chain: new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), hook: new THREE.TorusGeometry(0.045, 0.014, 6, 12), knob: new THREE.SphereGeometry(0.06, 8, 6), glass: new THREE.CylinderGeometry(0.15, 0.11, 0.38, 6), bar: new THREE.BoxGeometry(0.025, 0.4, 0.025), roof: new THREE.ConeGeometry(0.24, 0.2, 6), cap: new THREE.ConeGeometry(0.16, 0.12, 6), plate: new THREE.CylinderGeometry(0.13, 0.08, 0.05, 6), core: new THREE.SphereGeometry(0.075, 10, 8), fin: new THREE.SphereGeometry(0.035, 6, 6), beam: fadeCone(new THREE.ConeGeometry(1.1, 2.3, 18, 1, true)), up: fadeCone(new THREE.ConeGeometry(0.62, 1.1, 14, 1, true)) },
   };
   const M = _lampGeo, G = M.g, g = new THREE.Group();
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
@@ -443,6 +453,7 @@ function buildLamp() {
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffcf80, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.set(2.6, 2.6, 1); L.add(halo);
   const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff1cf, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending })); spark.scale.set(0.75, 0.75, 1); L.add(spark);
   const beam = new THREE.Mesh(G.beam, M.beam); beam.position.set(0, -1.2, 0); L.add(beam);
+  const up = new THREE.Mesh(G.up, M.beam); up.rotation.x = Math.PI; up.position.set(0, 0.55, 0); L.add(up);   // Glas strahlt in alle Richtungen: auch ein sanfter Kegel nach oben
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffb55a, 0.85), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(0.62, 0.05, 0); g.add(pool);
   g.userData.flicker = { halo, spark, pool, ph: Math.random() * 10 };
   mergeStatic(g);
@@ -473,8 +484,13 @@ function buildSleigh() {   // der Weihnachtsmann, der gelegentlich tief über da
       const r2 = box(len, 0.03, 0.03, rein, 1.25 + len / 2, 0.62, z * 0.9); g.add(r2);
       for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), bell); b.position.set(1.8 + i * 0.95, 0.74, z); g.add(b); }
     } }
-  const trail = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd27a, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending })); trail.scale.set(6, 3, 1); trail.position.set(-3, 0.5, 0); g.add(trail);
-  const trail2 = trail.clone(); trail2.scale.set(12, 3, 1); trail2.position.set(-7, 0.5, 0); trail2.material = trail.material.clone(); trail2.material.opacity = 0.35; g.add(trail2);
+  { // Funkenschweif: viele kleine, nach hinten kleiner und blasser werdende Lichtpunkte (statt zweier gestreckter Leuchtflecken)
+    const tm = glowTex();
+    for (let i = 0; i < 16; i++) {
+      const k = i / 15, sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tm, color: i % 3 ? 0xffd27a : 0xfff1cf, transparent: true, opacity: 0.7 * (1 - k) ** 1.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+      sp.scale.setScalar(0.75 * (1 - k * 0.8)); sp.position.set(-1.6 - k * 7 + Math.sin(i * 12.9) * 0.3, 0.5 + Math.sin(i * 4.1) * 0.35 + k * 0.2, Math.sin(i * 7.7) * 0.45); g.add(sp);
+    }
+  }
   g.scale.setScalar(1.7);
   return g;
 }
@@ -1498,7 +1514,7 @@ export function createWorld(canvas, opts) {
     let best = null, bd = 1e9;
     for (let n = 1; n <= 24; n++) {
       const h = houses[n], u = h.userData; _v.set(player.x - h.position.x, 0, player.z - h.position.z).applyQuaternion(u.invQ);
-      if (_v.z > u.d / 2 + 0.5 && _v.z < u.d / 2 + 5.2 && Math.abs(_v.x) < 3.2) { const d = Math.hypot(_v.x, _v.z); if (d < bd) { bd = d; best = n; } }
+      if (_v.z > u.d / 2 + 0.4 && _v.z < u.d / 2 + 3.3 && Math.abs(_v.x) < 2.3) { const d = Math.hypot(_v.x, _v.z); if (d < bd) { bd = d; best = n; } }
     }
     return best;
   }
@@ -1908,7 +1924,7 @@ export function createWorld(canvas, opts) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObjects(pickables, true).find((h) => h.object.userData.fig || h.object.userData.doorN || h.object.userData.moon);
-    return hit ? hit.object.userData : null;
+    return hit ? (hit.object.userData.doorN ? { ...hit.object.userData, dist: hit.distance } : hit.object.userData) : null;
   }
   let down = null;
   canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
@@ -1929,7 +1945,7 @@ export function createWorld(canvas, opts) {
       if (mode === 'walk' && e.pointerType === 'mouse' && !locked() && !uiBlocked()) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } }   // Klick ins Leere: Maus fangen
       return;
     }
-    if (u.fig) { if (u.fig.owl) audio?.hoot?.(0.9); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) onDoorClick(u.doorN); else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
+    if (u.fig) { if (u.fig.owl) audio?.hoot?.(0.9); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) { if (mode !== 'walk' || u.dist < 5.5) onDoorClick(u.doorN); } else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
   });
   let hoverN = null, lastMove = 0;
   canvas.addEventListener('pointermove', (e) => {
@@ -1989,7 +2005,7 @@ export function createWorld(canvas, opts) {
   }
 
   // Foto speichern (nur die 3D-Szene, ohne Bedienelemente)
-  function photo() { return new Promise((res) => { composer.render(); canvas.toBlob((b) => res(b), 'image/png'); }); }
+  function photo() { return new Promise((res) => { draw(); canvas.toBlob((b) => res(b), 'image/png'); }); }
 
   // Spielschleife
   const clock = { elapsedTime: 0, _last: null, getDelta() { const n = performance.now(), d = this._last == null ? 0 : (n - this._last) / 1000; this._last = n; this.elapsedTime += d; return d; } };   // eigene Uhr (THREE.Clock ist veraltet)
@@ -2008,9 +2024,17 @@ export function createWorld(canvas, opts) {
   }
   const _pSph = new THREE.Sphere(), _pFr = new THREE.Frustum(), _pM = new THREE.Matrix4();
   let skip = 0, bulbLast = 0; const modalEl = document.getElementById('modal');
+  // Robust: ein Fehler in einem Bild darf die Schleife nicht stilllegen (sonst bleibt nur die Hintergrundfarbe stehen);
+  // scheitert die Nachbearbeitung (Bloom/MSAA), wird direkt gezeichnet
+  let plain = false, frameErrs = 0;
+  const draw = () => { if (plain) { renderer.setRenderTarget(null); renderer.render(scene, camera); } else composer.render(); };
   function frame() {
+    try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); }
+    requestAnimationFrame(frame);
+  }
+  function frameBody() {
     // Solange ein Türchen-Fenster offen ist, wird das Dorf dahinter nur sparsam gezeichnet (schont Akku, Minispiele laufen flüssig)
-    if (!modalEl.hidden && (skip++ % 10) !== 0) { requestAnimationFrame(frame); return; }
+    if (!modalEl.hidden && (skip++ % 10) !== 0) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
     if (perf.auto) {   // erst nach 6 s Aufwärmzeit messen; bei offenem Türchen-Fenster nicht messen
       if (!perf.warm) perf.warm = now + 6000;
@@ -2143,8 +2167,7 @@ export function createWorld(canvas, opts) {
       }
       fGeo.attributes.position.needsUpdate = true; }
 
-    composer.render();
-    requestAnimationFrame(frame);
+    try { draw(); } catch (e) { console.error('Nachbearbeitung fehlgeschlagen, zeichne ohne:', e); plain = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; draw(); }
   }
   requestAnimationFrame(frame);
 
