@@ -66,9 +66,9 @@ const trodTex = () => {
   _trod = canvasTex(128, (g, s) => {
     const im = g.createImageData(s, s);
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-      const u = x / (s - 1), d = Math.min(u, 1 - u), berm = 1 - smooth(0.12, 0.3, d), rut = Math.exp(-Math.pow((d - 0.34) / 0.05, 2)) * 0.07, n = (Math.random() - 0.5) * 16, k = 1 - rut, i = (y * s + x) * 4;
+      const u = x / (s - 1), d = Math.min(u, 1 - u), berm = 1 - smooth(0.1, 0.34, d), rut = Math.exp(-Math.pow((d - 0.36) / 0.08, 2)) * 0.045, n = (Math.random() - 0.5) * 22, k = 1 - rut, i = (y * s + x) * 4;
       im.data[i] = (148 + berm * 80) * k + n; im.data[i + 1] = (164 + berm * 72) * k + n; im.data[i + 2] = (206 + berm * 44) * k + n * 0.6;
-      im.data[i + 3] = smooth(0, 0.12, d) * 240;
+      im.data[i + 3] = smooth(0, 0.3, d) * 235;   // weiche Ränder: Weg geht ohne harte Kante in den Schnee über
     }
     g.putImageData(im, 0, 0);
   });
@@ -95,23 +95,25 @@ const cobbleTex = () => _cobble ||= canvasTex(1024, (g, s) => {
   const m = g.createRadialGradient(c, c, c * 0.84, c, c, c); m.addColorStop(0, '#fff'); m.addColorStop(1, '#fff0'); g.fillStyle = m; g.fillRect(0, 0, s, s);
 });
 function trodMat(opacity = 1) { return new THREE.MeshLambertMaterial({ map: trodTex(), transparent: true, opacity, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); }
-// gerader Weg von (x1,z1) nach (x2,z2); fadeEnd: Ende läuft aus (Trampelpfad vor der Haustür)
-function trodStrip(x1, z1, x2, z2, w, { fadeStart = false, fadeEnd = false } = {}) {
-  const len = Math.hypot(x2 - x1, z2 - z1), seg = Math.max(2, Math.round(len / 2)), pos = [], uv = [], col = [], idx = [];
+// gerader Weg von (x1,z1) nach (x2,z2); fadeStart/fadeEnd: Länge (in Metern), über die der Weg am Anfang/Ende ausläuft
+function trodStrip(x1, z1, x2, z2, w, { fadeStart = 0, fadeEnd = 0 } = {}) {
+  const len = Math.hypot(x2 - x1, z2 - z1), seg = Math.max(2, Math.ceil(len / 0.5)), pos = [], uv = [], col = [], idx = [];
   for (let i = 0; i <= seg; i++) {
-    const t = i / seg, a = Math.min(fadeStart ? smooth(0, 0.5, t) : 1, fadeEnd ? smooth(0, 0.5, 1 - t) : 1);
-    for (const sx of [-0.5, 0.5]) { pos.push(sx * w, 0, (t - 0.5) * len); uv.push(sx + 0.5, t * len / 4); col.push(1, 1, 1, a); }
+    const t = i / seg, wob = 1 + 0.07 * Math.sin(t * len * 1.7 + x1 * 3), a = Math.min(fadeStart ? smooth(0, fadeStart, t * len) : 1, fadeEnd ? smooth(0, fadeEnd, (1 - t) * len) : 1);
+    for (const sx of [-0.5, 0.5]) { pos.push(sx * w * wob, 0, (t - 0.5) * len); uv.push(sx + 0.5, t * len / 4); col.push(1, 1, 1, a); }
     if (i < seg) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx); geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, trodMat()); m.position.set((x1 + x2) / 2, 0.035, (z1 + z2) / 2); m.rotation.y = Math.atan2(x2 - x1, z2 - z1);
   return m;
 }
-function trodRing(r, w, seg = 200) {   // Ringweg um den Platz
-  const pos = [], uv = [], col = [], idx = [], len = 2 * Math.PI * r;
+// Ringwege sind keine perfekten Kreise: Radius und Breite schwanken leicht, die Deckkraft wechselt (mal festgetreten, mal verweht)
+const ringOff = (r, a) => 0.3 * Math.sin(3 * a + r) + 0.16 * Math.sin(7 * a + r * 2.1) + 0.08 * Math.sin(13 * a + r * 0.7);
+function trodRing(r, w, seg = 360) {   // Ringweg um den Platz
+  const pos = [], uv = [], col = [], idx = [], len = 2 * Math.PI * r, reps = Math.max(1, Math.round(len / 4));
   for (let i = 0; i <= seg; i++) {
-    const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    pos.push(c * (r - w / 2), 0, s * (r - w / 2), c * (r + w / 2), 0, s * (r + w / 2)); uv.push(0, (i / seg) * len / 4, 1, (i / seg) * len / 4); col.push(1, 1, 1, 1, 1, 1, 1, 1);
+    const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), rc = r + ringOff(r, a), ww = w * (1 + 0.14 * Math.sin(5 * a + r * 1.3) + 0.06 * Math.sin(11 * a + r)), al = 0.86 + 0.14 * Math.sin(4 * a + r * 2.7) * Math.sin(9 * a + r);
+    pos.push(c * (rc - ww / 2), 0, s * (rc - ww / 2), c * (rc + ww / 2), 0, s * (rc + ww / 2)); uv.push(0, (i / seg) * reps, 1, (i / seg) * reps); col.push(1, 1, 1, al, 1, 1, 1, al);
     if (i < seg) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx); geo.computeVertexNormals();
@@ -339,8 +341,8 @@ function buildHouse(n) {
   const gGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd25a, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); gGlow.scale.set(1.1, 1.1, 1); gGlow.position.y = 0.25; gift.add(gGlow);
   mergeStatic(gift); gift.userData.dyn = true; gift.visible = false; u.gift = gift;
 
-  // Trampelpfad + Lichtschein auf dem Schnee
-  const path = trodStrip(0, fz + 0.5, 0, fz + 5.2, 1.7, { fadeEnd: true }); H.add(path);
+  // Lichtschein auf dem Schnee
+  g.userData.fz = fz;   // Weg zur Straße wird in der Welt gebaut (siehe ROADS)
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(6, 5), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffb55a, 1.0), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0.05, fz + 1.5); H.add(ground);
 
@@ -717,6 +719,12 @@ export function createWorld(canvas, opts) {
   }
   const ROADS = [8.6, 16.9, 27.0];
   ROADS.forEach((r) => scene.add(trodRing(r, r < 10 ? 2.4 : 2.8)));
+  for (let n = 1; n <= 24; n++) {   // Hausweg: Tür → nächste Straße weiter innen; läuft an der Tür aus und geht in die Straße über
+    const p = houses[n].position, r = Math.hypot(p.x, p.z), ux = -p.x / r, uz = -p.z / r, road = Math.max(...ROADS.filter((x) => x < r - 2)), a = Math.atan2(p.z, p.x);
+    const r0 = r - (houses[n].userData.fz || 1.4) - 0.35, r1 = road + ringOff(road, a) + 0.4;
+    if (r0 - r1 < 0.8) continue;
+    scene.add(trodStrip(ux * -r0, uz * -r0, ux * -r1, uz * -r1, 1.5 + (n % 3) * 0.12, { fadeStart: 1.6, fadeEnd: 1.4 }));
+  }
   // Dorfplatz: Pflaster mit Schneeresten rund um den Baum
   { const plaza = new THREE.Mesh(new THREE.CircleGeometry(7.5, 80), new THREE.MeshLambertMaterial({ map: cobbleTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.045; scene.add(plaza);
@@ -818,7 +826,7 @@ export function createWorld(canvas, opts) {
     for (const [r0, r1, n] of [[ROADS[0], ROADS[1], 4], [ROADS[1], ROADS[2], 5]]) {
       for (const a of pick(r0 + 0.5, r1 - 0.5, n)) {
         spokeList.push({ a, r0, r1 });
-        scene.add(trodStrip(Math.cos(a) * (r0 - 0.4), Math.sin(a) * (r0 - 0.4), Math.cos(a) * (r1 + 0.4), Math.sin(a) * (r1 + 0.4), 2.0));
+        scene.add(trodStrip(Math.cos(a) * (r0 + 0.3), Math.sin(a) * (r0 + 0.3), Math.cos(a) * (r1 - 0.3), Math.sin(a) * (r1 - 0.3), 2.0, { fadeStart: 1.5, fadeEnd: 1.5 }));
         for (let r = r0 + 1.5; r < r1; r += 2.5) keepClear.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, r: 1.7 });   // keine Bäume mitten auf dem Weg
       }
     } }
@@ -855,11 +863,12 @@ export function createWorld(canvas, opts) {
     things.push({ x: wspot.x, z: wspot.z, r: 2.6, label: '🕯️ Adventskranz ansehen', action: () => opts.onThing?.('advent', advent.count) });
 
     // Wegweiser mit Countdown
-    const sspot = findClearing(7.0, 8.0, [{ x: wspot.x, z: wspot.z, r: 2.5 }, { x: fire.x, z: fire.z, r: 3.5 }]);
+    const sspot = findClearing(5.9, 6.6, [{ x: wspot.x, z: wspot.z, r: 2.5 }, { x: fire.x, z: fire.z, r: 3.5 }]);   // am Rand des Platzes, nicht auf der Straße (Ringweg liegt bei r ≈ 7,4–9,8)
     const sg = new THREE.Group(); sg.position.set(sspot.x, 0, sspot.z); sg.lookAt(0, 0, 0); scene.add(sg);
-    const spost = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.5, 8), wood); spost.position.y = 1.25; sg.add(spost);
+    const spost = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.6, 8), wood); spost.position.y = 0.8; sg.add(spost);   // endet unter dem Brett: Schrift bleibt von beiden Seiten frei
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 0.07), [wood, wood, wood, wood, new THREE.MeshBasicMaterial({ map: tex }), wood]); board.position.set(0, 2.0, 0.07); sg.add(board);
+    const faceMat = new THREE.MeshBasicMaterial({ map: tex });   // Vorder- und Rückseite beschriftet: von der Straße wie vom Platz lesbar
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 0.07), [wood, wood, wood, wood, faceMat, faceMat]); board.position.set(0, 2.0, 0.07); sg.add(board);
     const sn = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 0.2), lambert(0xffffff)); sn.position.set(0, 2.52, 0.07); sg.add(sn);
     sign.cv = cv; sign.tex = tex; sign.days = null;
     extraBlockers.push({ x: sspot.x, z: sspot.z, r: 0.5 });
