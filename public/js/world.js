@@ -867,7 +867,8 @@ export function createWorld(canvas, opts) {
     const sg = new THREE.Group(); sg.position.set(sspot.x, 0, sspot.z); sg.lookAt(0, 0, 0); scene.add(sg);
     const dark = lambert(0x4a2c14), mid = lambert(0x6a4326), snowW = lambert(0xffffff);
     for (const k of [-1, 1]) {   // zwei kräftige Pfosten, das Brett hängt dazwischen
-      sg.add(box(0.15, 2.4, 0.15, mid, k * 1.07, 1.2, 0)); sg.add(box(0.2, 0.06, 0.2, snowW, k * 1.07, 2.43, 0));
+      for (let i = 0; i < 8; i++) sg.add(box(0.15, 0.3, 0.15, i % 2 ? lambert(0xf4efe6) : lambert(0xc6303a), k * 1.07, 0.15 + i * 0.3, 0));   // rot-weiß geringelt wie eine Zuckerstange
+      sg.add(box(0.2, 0.06, 0.2, snowW, k * 1.07, 2.43, 0));
     }
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const faceMat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.5 });   // Vorder- und Rückseite beschriftet; leicht selbstleuchtend, damit man es nachts lesen kann
@@ -876,8 +877,37 @@ export function createWorld(canvas, opts) {
     for (const k of [-1, 1]) sg.add(box(0.07, 1.07, 0.11, dark, k * 0.985, 1.72, 0));                 // Rahmen links/rechts
     sg.add(box(2.3, 0.1, 0.2, dark, 0, 2.36, 0)); sg.add(box(2.36, 0.08, 0.26, snowW, 0, 2.45, 0));   // Dachleiste mit Schnee
     for (const [nx, ny] of [[-0.9, 0.44], [0.9, 0.44], [-0.9, -0.44], [0.9, -0.44]]) for (const z of [0.045, -0.045]) { const nl = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), lambert(0x1c1c22)); nl.position.set(nx, 1.72 + ny, z); sg.add(nl); }
+    {   // Weihnachtsschmuck (von vorn wie von hinten)
+      const greens = [lambert(0x1f6b45), lambert(0x2a7d52), lambert(0x17553a)], red = lambert(0xd43a3f), bulbCols = [0xff5a5a, 0xffd25a, 0x6ad0ff, 0x7dffa0, 0xffa0e0];
+      const gGeo = new THREE.SphereGeometry(0.1, 7, 6), bGeo = new THREE.SphereGeometry(0.035, 6, 5), bellGeo = new THREE.SphereGeometry(0.045, 8, 6);
+      let seed = 9; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };   // eigener Zufall: lässt den Zufallsstrom der Welt unberührt
+      for (const side of [1, -1]) {
+        const zz = side * 0.13;
+        for (let i = 0; i <= 22; i++) {   // Girlande, in der Mitte durchhängend
+          const t = i / 22, x = -1.16 + t * 2.32, y = 2.34 - Math.sin(t * Math.PI) * 0.06;
+          for (let j = 0; j < 2; j++) { const m = new THREE.Mesh(gGeo, greens[(i + j) % 3]); m.position.set(x + (rnd() - 0.5) * 0.06, y + (rnd() - 0.5) * 0.07, zz + (rnd() - 0.5) * 0.08 * side); m.scale.set(1.15, 0.8, 1); sg.add(m); }
+          if (i % 3 === 1) { const berry = new THREE.Mesh(bGeo, red); berry.position.set(x + 0.04, y - 0.06, zz + side * 0.07); sg.add(berry); }
+          if (i % 2 === 0) { const bl = new THREE.Mesh(bGeo, new THREE.MeshBasicMaterial({ color: hot(bulbCols[(i / 2) % bulbCols.length], 1.5) })); bl.position.set(x, y - 0.075, zz + side * 0.05); sg.add(bl); }
+        }
+        // Schleife in der Mitte
+        const bowM = lambert(0xd43a3f);
+        for (const k of [-1, 1]) { const w = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 4), bowM); w.position.set(k * 0.15, 2.38, zz + side * 0.06); w.rotation.z = k * -Math.PI / 2; w.rotation.y = Math.PI / 4; sg.add(w); }
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), bowM); knot.position.set(0, 2.38, zz + side * 0.07); sg.add(knot);
+        
+        for (const k of [-1, 1]) { const bell = new THREE.Mesh(bellGeo, new THREE.MeshBasicMaterial({ color: hot(0xffd25a, 1.3) })); bell.position.set(k * 0.45, 2.3, zz + side * 0.07); sg.add(bell); }
+      }
+      // goldener Stern oben
+      const star = new THREE.Mesh(starGeometry(0.3, 0.13, 0.07), new THREE.MeshBasicMaterial({ color: hot(0xffd25a, 1.6) })); star.position.set(0, 2.78, 0); sg.add(star);
+      // Stechpalme + Geschenke am Fuß, Schneehäubchen
+      for (const k of [-1, 1]) { const mound = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 7), snowW); mound.position.set(k * 1.07, 0.02, 0); mound.scale.set(1.1, 0.4, 1.1); sg.add(mound); }
+      for (const [gx, gz, gc, sz] of [[-1.5, 0.28, 0xc6303a, 0.3], [-1.28, 0.52, 0x2f7d5a, 0.22], [1.42, -0.3, 0x3a6fd4, 0.26]]) {
+        sg.add(box(sz, sz * 0.9, sz, lambert(gc), gx, sz * 0.45, gz)); sg.add(box(sz * 1.04, sz * 0.14, sz * 0.2, lambert(0xffd25a), gx, sz * 0.5, gz)); sg.add(box(sz * 0.2, sz * 0.92, sz * 1.04, lambert(0xffd25a), gx, sz * 0.45, gz));
+      }
+      // warmer Schein: macht das Schild nachts gemütlich
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb04a, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(4.2, 3.0, 1); glow.position.set(0, 1.8, 0.0); sg.add(glow);
+    }
     sign.cv = cv; sign.tex = tex; sign.days = null;
-    extraBlockers.push({ x: sspot.x, z: sspot.z, r: 1.2 });
+    extraBlockers.push({ x: sspot.x, z: sspot.z, r: 1.4 });
     things.push({ x: sspot.x, z: sspot.z, r: 3.0, label: '🪧 Wegweiser lesen', action: () => opts.onThing?.('sign', sign.days) });
 
     // Briefkasten an den Weihnachtsmann
@@ -913,9 +943,15 @@ export function createWorld(canvas, opts) {
       g.fillStyle = 'rgba(30,14,4,0.7)'; g.fillText(str, W / 2 + 4, y + 4);   // aufgemalt: dunkler Schatten, helle Farbe
       g.fillStyle = col; g.fillText(str, W / 2, y);
     };
-    txt(days > 0 ? 'Noch' : (days === 0 ? 'Heute ist' : 'Frohe'), 130, 84, '#fbeccb');
+    txt(days > 0 ? 'Noch' : (days === 0 ? 'Heute ist' : 'Frohe'), 138, 80, '#fbeccb');
     txt(days > 0 ? String(days) : '🎄', 320, 196, '#ffd25a');
     txt(days > 0 ? (days === 1 ? 'Tag bis Heiligabend' : 'Tage bis Heiligabend') : (days === 0 ? 'Heiligabend!' : 'Weihnachten!'), 442, 70, '#fbeccb', false);
+    const star5 = (cx, cy, R, col) => { g.fillStyle = col; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? R * 0.45 : R; i ? g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } g.closePath(); g.fill(); };
+    const flake = (cx, cy, R) => { g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 3; g.lineCap = 'round'; for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(cx - Math.cos(a) * R, cy - Math.sin(a) * R); g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); g.stroke(); } };
+    for (const x of [150, W - 150]) star5(x, 120, 26, '#ffd25a');
+    flake(110, 330, 30); flake(W - 110, 330, 30); flake(190, 250, 14); flake(W - 190, 250, 14);
+    g.strokeStyle = 'rgba(255,210,90,0.7)'; g.lineWidth = 4; g.beginPath(); g.moveTo(250, 372); g.lineTo(W - 250, 372); g.stroke();
+    for (const x of [W / 2 - 270, W / 2 + 270]) star5(x, 372, 11, '#ffd25a');
     sign.tex.needsUpdate = true; sign.days = days;
   }
   function setCountdown(days) { drawSign(days); }
