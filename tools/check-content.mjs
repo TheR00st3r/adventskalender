@@ -2,7 +2,7 @@
 //   node tools/check-content.mjs            (oder: npm run check)
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), content = process.env.CONTENT_DIR || path.join(root, 'content');
-const BLOCKS = new Set(['text', 'poem', 'photo', 'gallery', 'audio', 'video', 'hint', 'link', 'coupon', 'quiz', 'input']);
+const BLOCKS = new Set(['text', 'poem', 'photo', 'gallery', 'audio', 'spotify', 'video', 'hint', 'link', 'coupon', 'quiz', 'input']);
 const GAMES = new Set(['catch', 'memory', 'sequence', 'slide', 'word', 'odd', 'numbers', 'lightsout', 'timing', 'maze', 'hangman', 'stack', 'runner', 'whack']);
 const MAXMB = 25;
 let errors = 0, warnings = 0, filled = 0;
@@ -34,6 +34,7 @@ for (let n = 1; n <= 24; n++) {
     if (b.type === 'photo') media(b.file, w);
     if (b.type === 'gallery') (b.files || []).forEach((f) => media(typeof f === 'string' ? f : f.file, w));
     if (b.type === 'audio') media(b.file, w);
+    if (b.type === 'spotify' && !/^https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show)\/[A-Za-z0-9]+/.test(b.url || '')) msgs.push(`${w}: „url“ muss ein Spotify-Link sein (https://open.spotify.com/track/…)`);
     if (b.type === 'video') { media(b.file, w); if (b.poster) media(b.poster, w + ' Poster'); }
     if (b.type === 'quiz') (b.questions || []).forEach((q, k) => { if (!q.options || typeof q.answer !== 'number' || q.answer >= q.options.length) msgs.push(`${w}, Frage ${k + 1}: „options“/„answer“ prüfen`); });
     if ((b.type === 'text' || b.type === 'poem') && !b.text) msgs.push(`${w}: Text fehlt`);

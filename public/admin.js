@@ -240,6 +240,7 @@ const BLOCKS = {
   photo: { l: 'Foto', i: '📷', blank: () => ({ type: 'photo', file: '', caption: '' }), f: [{ k: 'file', l: 'Foto', t: 'file', kind: 'image' }, { k: 'caption', l: 'Bildunterschrift (optional)', t: 'text' }] },
   gallery: { l: 'Fotogalerie', i: '🖼️', blank: () => ({ type: 'gallery', files: [] }), custom: 'gallery' },
   audio: { l: 'Lied / Audio', i: '🎵', blank: () => ({ type: 'audio', file: '', title: '' }), f: [{ k: 'file', l: 'Audio-Datei (mp3, m4a)', t: 'file', kind: 'audio' }, { k: 'title', l: 'Titel', t: 'text' }, { k: 'lyrics', l: 'Text zum Mitlesen (optional)', t: 'area', rows: 5 }] },
+  spotify: { l: 'Spotify-Lied', i: '🟢', blank: () => ({ type: 'spotify', url: '', title: '' }), f: [{ k: 'url', l: 'Spotify-Link (Lied, Album oder Playlist → Teilen → Link kopieren)', t: 'text', ph: 'https://open.spotify.com/track/…' }, { k: 'title', l: 'Titel (optional)', t: 'text' }, { k: 'lyrics', l: 'Text zum Mitlesen (optional)', t: 'area', rows: 5 }] },
   video: { l: 'Video', i: '🎬', blank: () => ({ type: 'video', file: '' }), f: [{ k: 'file', l: 'Video (mp4)', t: 'file', kind: 'video' }, { k: 'poster', l: 'Vorschaubild (optional)', t: 'file', kind: 'image' }] },
   hint: { l: 'Hinweis / echte Aktion', i: '🎅', blank: () => ({ type: 'hint', emoji: '🎅', text: '' }), f: [{ k: 'emoji', l: 'Symbol', t: 'text', ph: '🎅' }, { k: 'text', l: 'Mitteilung (z. B. „Schau heute Abend unter das Kopfkissen!“)', t: 'area', rows: 4 }] },
   coupon: { l: 'Gutschein', i: '🎟️', blank: () => ({ type: 'coupon', title: '', text: '', valid: '', key: 'gutschein' + Math.random().toString(36).slice(2, 5) }), f: [{ k: 'title', l: 'Was wird geschenkt?', t: 'text', ph: '1× Frühstück ans Bett' }, { k: 'text', l: 'Beschreibung', t: 'area', rows: 3 }, { k: 'valid', l: 'Gültigkeit (optional)', t: 'text', ph: 'einlösbar bis 31.01.' }] },
@@ -352,6 +353,7 @@ async function clearDoor(n) {
 }
 
 // ---------- Prüfen ----------
+const SPOTIFY_RE = /^https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show)\/[A-Za-z0-9]+/;
 function problems(n) {
   const d = S.doors[n], out = [], err = (t, f) => out.push({ lvl: 'err', t, n }), warn = (t) => out.push({ lvl: 'warn', t, n });
   if (!d) return out;
@@ -367,7 +369,8 @@ function problems(n) {
     if (b.type === 'gallery') { if (!(b.files || []).length) err(nm + ': keine Fotos'); (b.files || []).forEach((f) => fileOk(typeof f === 'string' ? f : f.file, nm)); }
     if (b.type === 'hint' && !(b.text || '').trim()) err(nm + ': kein Text');
     if (b.type === 'coupon' && !(b.title || '').trim()) err(nm + ': kein Titel');
-    if (b.type === 'link' && !/^https?:\/\//.test(b.url || '')) err(nm + ': Adresse muss mit https:// beginnen');
+    if (b.type === 'spotify' && !SPOTIFY_RE.test(b.url || '')) err(nm + ': Spotify-Link fehlt oder ist ungültig (https://open.spotify.com/track/…)');
+    if (b.type === 'link' &&!/^https?:\/\//.test(b.url || '')) err(nm + ': Adresse muss mit https:// beginnen');
     if (b.type === 'input' && !(b.prompt || '').trim()) warn(nm + ': keine Frage/Aufforderung');
     if (b.type === 'quiz') (b.questions || []).forEach((q, qi) => { if (!(q.q || '').trim()) err(`${nm}: Frage ${qi + 1} ist leer`); if ((q.options || []).filter((o) => (o || '').trim()).length < 2) err(`${nm}: Frage ${qi + 1} braucht mindestens 2 Antworten`); else if (!(q.options[q.answer] || '').trim()) err(`${nm}: Frage ${qi + 1}: richtige Antwort ist leer`); });
     if (SAMPLES.some((s) => JSON.stringify(b).includes(s))) warn(`${nm}: enthält noch Beispieltext`);

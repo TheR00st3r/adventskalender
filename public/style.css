@@ -78,6 +78,7 @@ button.ghost:hover { background: #ffffff28; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .gallery .photo:nth-child(even) { transform: rotate(1.2deg); }
 .audio-card { background: #ffffff10; border: 1px solid #ffffff22; border-radius: var(--radius); padding: 14px; }
+.spotify-card iframe { width: 100%; border: 0; border-radius: 12px; display: block; color-scheme: normal; }
 .audio-card .audio-title { font-family: var(--font); font-size: 19px; margin-bottom: 8px; }
 .audio-card audio, .block video { width: 100%; }
 .block video { border-radius: 12px; background: #000; max-height: 60vh; }

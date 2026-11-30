@@ -72,6 +72,23 @@ const renderers = {
     if (b.lyrics) d.append(el('div', 'lyrics', b.lyrics));
     return d;
   },
+  spotify(b, ctx) {
+    const m = /^https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show)\/([A-Za-z0-9]+)/.exec(b.url || '');
+    if (!m) return null;
+    const d = el('div', 'audio-card spotify-card');
+    if (b.title) d.append(el('div', 'audio-title', '🎵 ' + b.title));
+    const f = el('iframe'); f.src = `https://open.spotify.com/embed/${m[1]}/${m[2]}`; f.loading = 'lazy'; f.title = b.title || 'Spotify';
+    f.allow = 'encrypted-media'; f.height = ['track', 'episode'].includes(m[1]) ? '152' : '352';
+    // Klick in den (fremden) iframe = Fokuswechsel: dann Hintergrundmusik und andere Medien pausieren
+    const onBlur = () => {
+      if (!f.isConnected) { window.removeEventListener('blur', onBlur); return; }
+      if (document.activeElement === f) { ctx.onMediaPlay?.(); document.querySelectorAll('#modal-body audio, #modal-body video').forEach((x) => x.pause()); }
+    };
+    window.addEventListener('blur', onBlur);
+    d.append(f);
+    if (b.lyrics) d.append(el('div', 'lyrics', b.lyrics));
+    return d;
+  },
   video(b, ctx) {
     const v = el('video'); v.controls = true; v.preload = 'metadata'; v.playsInline = true; v.src = mediaUrl(ctx.n, b.file);
     if (b.poster) v.poster = mediaUrl(ctx.n, b.poster);
