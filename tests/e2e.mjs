@@ -35,7 +35,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  const shot = async (name) => { await page.screenshot({ path: path.join(shots, name + '.png') }); console.log('  📸 ' + name + '.png'); };
+  const shot = async (name) => { await page.screenshot({ path: path.join(shots, name + '.png'), timeout: 120000 }); console.log('  📸 ' + name + '.png'); };
   const modalVisible = () => page.locator('#modal').isVisible();
   const clickHouse = async (n) => {
     const p = await page.evaluate((n) => window.__advent.world.screenPos(n), n);

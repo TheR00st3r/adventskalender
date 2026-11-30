@@ -9,5 +9,5 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run check
+      - run: CONTENT_DIR=content.example npm run check
       - run: npm test
