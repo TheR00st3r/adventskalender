@@ -532,7 +532,7 @@ export function createWorld(canvas, opts) {
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color(0x040820) }, mid: { value: new THREE.Color(0x14265a) }, hor: { value: new THREE.Color(HORIZON) }, glow: { value: new THREE.Color(0x6a4a8a) } },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: 'uniform vec3 top,mid,hor,glow; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 c = mix(hor, mid, smoothstep(0.0,0.3,h)); c = mix(c, top, smoothstep(0.25,0.85,h)); c += glow*0.35*smoothstep(0.18,0.0,abs(h-0.03)); gl_FragColor = vec4(c,1.0); }',
+    fragmentShader: 'uniform vec3 top,mid,hor,glow; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 c = mix(hor, mid, smoothstep(0.0,0.3,h)); c = mix(c, top, smoothstep(0.25,0.85,h)); c += glow*0.35*(1.0-smoothstep(0.0,0.18,abs(h-0.03))); gl_FragColor = vec4(c,1.0); }',
   }));
   scene.add(dome);
 
@@ -590,7 +590,7 @@ export function createWorld(canvas, opts) {
   const auroraMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, uniforms: { t: { value: 0 } },
     vertexShader: 'varying vec2 vUv; uniform float t; void main(){ vUv = uv; vec3 p = position; p.z += sin(p.x*0.025 + t*0.25)*18.0; p.y += sin(p.x*0.05 + t*0.4)*5.0*uv.y; gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.0); }',
-    fragmentShader: 'varying vec2 vUv; uniform float t; void main(){ float v = smoothstep(0.0,0.18,vUv.y)*pow(1.0-vUv.y,1.4); float b = 0.55+0.45*sin(vUv.x*38.0 + t*0.6 + sin(vUv.x*9.0 + t*0.8)*2.5); float e = smoothstep(0.0,0.12,vUv.x)*smoothstep(1.0,0.88,vUv.x); vec3 c = mix(vec3(0.15,1.0,0.55), vec3(0.45,0.3,1.0), vUv.y); gl_FragColor = vec4(c*v*b*e*0.55, 1.0); }',
+    fragmentShader: 'varying vec2 vUv; uniform float t; void main(){ float yy = clamp(vUv.y,0.0,1.0); float v = smoothstep(0.0,0.18,yy)*pow(max(1.0-yy,0.0001),1.4); float b = 0.55+0.45*sin(vUv.x*38.0 + t*0.6 + sin(vUv.x*9.0 + t*0.8)*2.5); float e = smoothstep(0.0,0.12,vUv.x)*(1.0-smoothstep(0.88,1.0,vUv.x)); vec3 c = mix(vec3(0.15,1.0,0.55), vec3(0.45,0.3,1.0), yy); gl_FragColor = vec4(clamp(c*v*b*e*0.55, 0.0, 4.0), 1.0); }',
   });
   [[0, 95, -240, 0, 1], [240, 85, 20, -Math.PI / 2, 0.8], [-200, 90, 130, Math.PI / 2 + 0.6, 0.7]].forEach(([x, y, z, ry, sc]) => {
     const a = new THREE.Mesh(new THREE.PlaneGeometry(320 * sc, 90, 80, 1), auroraMat); a.position.set(x, y, z); a.rotation.y = ry; scene.add(a);
@@ -1955,7 +1955,7 @@ export function createWorld(canvas, opts) {
 
   // Nachbearbeitung: Leuchten (Bloom)
   // MSAA ist der teuerste Regler (HalfFloat-Ziel): bei hoher Pixeldichte (>= 1.5) sind Kanten ohnehin fein, dort reichen 2 Samples
-  const msaa0 = small || renderer.getPixelRatio() >= 1.5 ? 2 : 4;
+  const msaa0 = small || renderer.getPixelRatio() >= 1.5 || innerWidth * innerHeight * renderer.getPixelRatio() ** 2 > 2.4e6 ? 2 : 4;   // auch bei sehr großen Fenstern nur 2 Samples
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: msaa0 }));
   const setMsaa = (n) => { for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== n) { rt.samples = n; rt.dispose(); } };
   composer.addPass(new RenderPass(scene, camera));
@@ -1965,8 +1965,10 @@ export function createWorld(canvas, opts) {
   // Shader parallel im Treiber übersetzen lassen, solange der Ladebildschirm noch steht (statt beim ersten Bild nacheinander)
   try { renderer.compileAsync(scene, camera).catch(() => {}); } catch { /* ältere Treiber: dann eben beim ersten Bild */ }
 
+  const PIXEL_BUDGET = 3.2e6;
   function resize() {
     const w = innerWidth, h = innerHeight;
+    { const pr = renderer.getPixelRatio(), area = w * h * pr * pr; if (area > PIXEL_BUDGET) renderer.setPixelRatio(Math.max(0.6, pr * Math.sqrt(PIXEL_BUDGET / area))); }   // riesige Fenster (Ultrawide/4K): Pixelmenge deckeln, sonst ist die GPU beim Blick in den (überlappungsreichen) Himmel überlastet
     renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
     bloom.setSize(w, h);   // Leuchten rechnet in CSS-Pixeln, nicht in Geräte-Pixeln: wirkt auf jedem Display gleich und spart auf Retina/4K bis zu 3/4 der Bloom-Arbeit
     camera.aspect = w / h; setFov(baseFov);
