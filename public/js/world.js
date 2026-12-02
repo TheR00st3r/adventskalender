@@ -38,12 +38,18 @@ export function heightAt(x, z) {
   return _pond ? h * THREE.MathUtils.smoothstep(pondSd(x, z), 3, 9) : h;   // bis 3 m hinter dem Ufer flach, dann weich in den Hang
 }
 // Teichform: "Stadion" = Kreis mit Radius half, entlang der Achse (ax, az) von (x0, z0) nach hinten bis (x1, z1) um len gestreckt; wird beim Aufbau gesetzt
-let _pond = null;
-export function pondNormal(x, z) {   // nächster Punkt (cx, cz) auf der Mittelachse, Abstand d dazu und Richtung (nx, nz) zum Ufer
-  const p = _pond, t = Math.max(0, Math.min(p.len, (x - p.x0) * p.ax + (z - p.z0) * p.az)), cx = p.x0 + p.ax * t, cz = p.z0 + p.az * t, d = Math.hypot(x - cx, z - cz);
+// Der Teich besteht aus zwei Teilen: vorne die Schlittschuhbahn (_skate, genau der frühere kleine Teich) und dahinter, durch eine niedrige Bande getrennt, die Eisstockbahn (_rink)
+let _pond = null, _skate = null, _rink = null;
+export function stadiumNormal(p, x, z) {   // nächster Punkt (cx, cz) auf der Mittelachse eines Stadions p, Abstand d dazu und Richtung (nx, nz) zum Ufer
+  const t = Math.max(0, Math.min(p.len, (x - p.x0) * p.ax + (z - p.z0) * p.az)), cx = p.x0 + p.ax * t, cz = p.z0 + p.az * t, d = Math.hypot(x - cx, z - cz);
   return d > 1e-4 ? { cx, cz, d, nx: (x - cx) / d, nz: (z - cz) / d } : { cx, cz, d, nx: -p.az, nz: p.ax };
 }
+export function pondNormal(x, z) { return stadiumNormal(_pond, x, z); }
 export function pondSd(x, z) { return _pond ? pondNormal(x, z).d - _pond.half : Infinity; }   // Abstand zum Ufer, negativ = auf dem Eis
+export function skateSd(x, z) { return _skate ? stadiumNormal(_skate, x, z).d - _skate.half : Infinity; }   // dasselbe für die Schlittschuhbahn (vorne)
+export function rinkSd(x, z) { return _rink ? Math.max(pondSd(x, z), _rink.board - skateSd(x, z)) : Infinity; }   // Eisstockbahn: auf dem Eis und hinter der Bande (negativ = drin)
+export function rinkLane(x, z) { const r = _rink, dx = x - r.start.x, dz = z - r.start.z; return { s: dx * r.ax + dz * r.az, q: dz * r.ax - dx * r.az }; }   // Bahnkoordinaten: s ab Abwurflinie Richtung Daube, q quer (in Richtung (-az, ax))
+export function rinkXZ(s, q) { const r = _rink; return { x: r.start.x + r.ax * s - r.az * q, z: r.start.z + r.az * s + r.ax * q }; }
 
 // weiche Texturen für Wege, Schatten (keine harten Kanten)
 let _strip, _edge, _shadow;
@@ -848,9 +854,10 @@ export function createWorld(canvas, opts) {
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.045; scene.add(plaza);
   }
 
-  // Zugefrorener Teich mit Schilf = Schlittschuhbahn: der Platz mit dem meisten Raum (bis 9 m breit), Ufer endet vor Häusern und Wegen.
-  // Länglich: vorne ein Halbkreis um (x0, z0), nach hinten (radial weg vom Dorf) um PL gestreckt; dort wird der Hang flach gemacht (heightAt).
-  const pondFx = {}, PL = 4.5;
+  // Zugefrorener Teich mit Schilf: vorne die Schlittschuhbahn (der Platz mit dem meisten Raum, bis 9 m breit, Ufer endet vor Häusern und Wegen), dahinter die Eisstockbahn.
+  // Länglich: vorne ein Halbkreis um (x0, z0), nach hinten (radial weg vom Dorf) um PL gestreckt; dort wird der Hang flach gemacht (heightAt). Das hintere Ufer bleibt bei r ≤ 72 (dahinter später die Bahnstrecke).
+  // Die Schlittschuhbahn ist genau das vordere Stadion mit SL = 4,5 m Streckung; eine niedrige Bande auf ihrem hinteren Halbkreis trennt die Eisstockbahn ab.
+  const pondFx = {}, SL = 4.5, PL = 22.5;
   const pondSpot = (() => {
     let best = { score: -1e9 };
     for (let r = 14; r <= 46; r += 0.5) {
@@ -858,29 +865,41 @@ export function createWorld(canvas, opts) {
       for (let a = 0; a < 6.283; a += 0.03) {
         const ux = Math.cos(a), uz = Math.sin(a), x = ux * r, z = uz * r; let c = Infinity;
         for (const hp of houseObstacles) { const t = Math.max(0, Math.min(PL, (hp.x - x) * ux + (hp.z - z) * uz)); c = Math.min(c, Math.hypot(hp.x - x - ux * t, hp.z - z - uz * t)); }
-        const R = Math.min(9, c - 4.6, road - 2.9, 57 - r - PL), score = R - 0.04 * r;   // bei gleicher Größe lieber näher am Dorf
+        const R = Math.min(9, c - 4.6, road - 2.9, 72 - r - PL), score = R - 0.04 * r;   // bei gleicher Größe lieber näher am Dorf
         if (score > best.score) best = { x, z, ux, uz, R, score };
       }
     }
     return best;
   })();
   const pondR = Math.max(3, pondSpot.R);
-  const pond = { x: pondSpot.x + pondSpot.ux * PL / 2, z: pondSpot.z + pondSpot.uz * PL / 2, r: pondR, half: pondR, len: PL, L: pondR + PL / 2, ax: pondSpot.ux, az: pondSpot.uz,
-    x0: pondSpot.x, z0: pondSpot.z, x1: pondSpot.x + pondSpot.ux * PL, z1: pondSpot.z + pondSpot.uz * PL };   // x, z = Mitte; r = halbe Breite; L = halbe Länge
-  _pond = pond;
+  const stadium = (len) => ({ x: pondSpot.x + pondSpot.ux * len / 2, z: pondSpot.z + pondSpot.uz * len / 2, r: pondR, half: pondR, len, L: pondR + len / 2, ax: pondSpot.ux, az: pondSpot.uz,
+    x0: pondSpot.x, z0: pondSpot.z, x1: pondSpot.x + pondSpot.ux * len, z1: pondSpot.z + pondSpot.uz * len });   // x, z = Mitte; r = halbe Breite; L = halbe Länge
+  const pond = stadium(PL), skateArea = stadium(SL);   // ganzer Teich und vorne die Schlittschuhbahn (= der frühere Teich)
+  _pond = pond; _skate = skateArea;
   { const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals(); }   // Boden um den Teich eben
-  const pondAt = (off, f) => {   // Punkt auf der Uferlinie (um off nach außen versetzt), f = 0..1 einmal herum; n = Richtung nach außen
-    const R = pond.half + off, H = Math.PI * R, th = Math.atan2(pond.az, pond.ax); let s = f * (2 * H + 2 * PL), cx, cz, a;
-    if (s < H) { a = th - Math.PI / 2 + s / R; cx = pond.x1; cz = pond.z1; }
-    else if ((s -= H) < PL) { a = th + Math.PI / 2; cx = pond.x1 - pond.ax * s; cz = pond.z1 - pond.az * s; }
-    else if ((s -= PL) < H) { a = th + Math.PI / 2 + s / R; cx = pond.x0; cz = pond.z0; }
-    else { s -= H; a = th - Math.PI / 2; cx = pond.x0 + pond.ax * s; cz = pond.z0 + pond.az * s; }
+  const stadiumAt = (p, off, f) => {   // Punkt auf der Uferlinie eines Stadions (um off nach außen versetzt), f = 0..1 einmal herum (ab dem hinteren Halbkreis); n = Richtung nach außen
+    const R = p.half + off, H = Math.PI * R, th = Math.atan2(p.az, p.ax), len = p.len; let s = f * (2 * H + 2 * len), cx, cz, a;
+    if (s < H) { a = th - Math.PI / 2 + s / R; cx = p.x1; cz = p.z1; }
+    else if ((s -= H) < len) { a = th + Math.PI / 2; cx = p.x1 - p.ax * s; cz = p.z1 - p.az * s; }
+    else if ((s -= len) < H) { a = th + Math.PI / 2 + s / R; cx = p.x0; cz = p.z0; }
+    else { s -= H; a = th - Math.PI / 2; cx = p.x0 + p.ax * s; cz = p.z0 + p.az * s; }
     return { x: cx + Math.cos(a) * R, z: cz + Math.sin(a) * R, nx: Math.cos(a), nz: Math.sin(a) };
   };
-  const pondDisks = (m) => { const out = []; for (let i = 0; i <= 3; i++) out.push({ x: pond.x0 + pond.ax * PL * i / 3, z: pond.z0 + pond.az * PL * i / 3, r: pondR + m }); return out; };   // Kreise entlang der Achse (für Abstandsregeln)
-  const pondUV = (x, z) => { const dx = x - pond.x, dz = z - pond.z; return [((dx * pond.ax + dz * pond.az) / pond.L + 1) / 2, ((dz * pond.ax - dx * pond.az) / pond.half + 1) / 2]; };   // Eis-Leinwand: u längs, v quer
+  const pondAt = (off, f) => stadiumAt(pond, off, f);
+  const skateShore = (off, u) => { const R = pondR + off, h = Math.PI * R / (2 * Math.PI * R + 2 * SL); return stadiumAt(skateArea, off, h + u * (1 - h)); };   // Ufer der Schlittschuhbahn ohne den hinteren Halbkreis (dort ist die Bande), u = 0..1
+  const pondDisks = (m) => { const out = [], n = Math.ceil(PL / 1.5); for (let i = 0; i <= n; i++) out.push({ x: pond.x0 + pond.ax * PL * i / n, z: pond.z0 + pond.az * PL * i / n, r: pondR + m }); return out; };   // Kreise entlang der Achse (für Abstandsregeln), höchstens 1,5 m auseinander
+  const pondUV = (x, z) => { const s = skateArea, dx = x - s.x, dz = z - s.z; return [((dx * s.ax + dz * s.az) / s.L + 1) / 2, ((dz * s.ax - dx * s.az) / s.half + 1) / 2]; };   // Spuren-Leinwand der Schlittschuhbahn: u längs, v quer
   const benchA = Math.atan2(-pond.az, -pond.ax);   // Bank mit Schlittschuhen: am vorderen Ufer zur Dorfmitte hin
   const skateBench = { x: pond.x0 + Math.cos(benchA) * (pondR + 1.7), z: pond.z0 + Math.sin(benchA) * (pondR + 1.7), a: benchA };
+  // Eisstockbahn hinter der Bande: Bahn längs der Teichachse, t = Abstand entlang der Achse ab x0, q quer (Richtung (-az, ax))
+  const curling = (() => {
+    const at = (t, q) => ({ x: pond.x0 + pond.ax * t - pond.az * q, z: pond.z0 + pond.az * t + pond.ax * q });
+    const W = 1.75, tTip = SL + pondR, tS = tTip + 2.0, tE = PL + Math.sqrt(pondR * pondR - W * W) - 0.5, tH = tS + 12.5;   // Bandenspitze, Abwurflinie, Bahnende, Daube
+    const side = 1;   // Stand an der Seite gegenüber dem Eisloch (das liegt bei benchA + 2.0, also auf der Seite q < 0)
+    return { at, W, tTip, tS, tE, tH, side, ax: pond.ax, az: pond.az, board: 0.2, rings: [0.45, 1.0, 1.6],
+      start: at(tS, 0), house: at(tH, 0), end: at(tE, 0), throw: at(tS - 0.7, 0), stand: at(tS, side * (pondR + 1.7)), divider: { x: skateArea.x1, z: skateArea.z1, r: pondR } };
+  })();
+  _rink = curling;
   {
     const S = 512, mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; };
     const base = mk(), bg = base.getContext('2d');
@@ -891,23 +910,63 @@ export function createWorld(canvas, opts) {
     const trail = mk(), tctx = trail.getContext('2d'), disp = mk(), dctx = disp.getContext('2d');
     const tex = new THREE.CanvasTexture(disp); tex.colorSpace = THREE.SRGBColorSpace; dctx.drawImage(base, 0, 0);
     Object.assign(pondFx, { S, base, trail, tctx, disp, dctx, tex, acc: 0, last: [] });
-    const NP = 144, iceG = (() => {   // Eisfläche als Fächer um die Mitte, UVs passend zur Spuren-Leinwand
+    const NP = 144, iceG = (() => {   // Eis der Schlittschuhbahn als Fächer um ihre Mitte, UVs passend zur Spuren-Leinwand
       const pos = [0, 0, 0], nrm = [0, 1, 0], uv = [0.5, 0.5], idx = [];
-      for (let i = 0; i < NP; i++) { const q = pondAt(0, i / NP), [u, v] = pondUV(q.x, q.z); pos.push(q.x - pond.x, 0, q.z - pond.z); nrm.push(0, 1, 0); uv.push(u, 1 - v); idx.push(0, 1 + (i + 1) % NP, 1 + i); }
+      for (let i = 0; i < NP; i++) { const q = stadiumAt(skateArea, 0, i / NP), [u, v] = pondUV(q.x, q.z); pos.push(q.x - skateArea.x, 0, q.z - skateArea.z); nrm.push(0, 1, 0); uv.push(u, 1 - v); idx.push(0, 1 + (i + 1) % NP, 1 + i); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
     })();
-    const ice = new THREE.Mesh(iceG, new THREE.MeshPhongMaterial({ map: tex, color: 0xffffff, specular: 0xbfe6ff, shininess: 160, transparent: true, opacity: 0.97, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    ice.position.set(pond.x, 0.08, pond.z); scene.add(ice);
+    const iceMat = (map) => new THREE.MeshPhongMaterial({ map, color: 0xffffff, specular: 0xbfe6ff, shininess: 160, transparent: true, opacity: 0.97, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const ice = new THREE.Mesh(iceG, iceMat(tex)); ice.position.set(skateArea.x, 0.08, skateArea.z); scene.add(ice);
     const rimG = (() => {   // Uferstreifen mit weichen Rändern (wie softRing, aber entlang der Teichform)
       const pos = [], uv = [], idx = [];
       for (let i = 0; i <= NP; i++) { const q = pondAt(0.5, (i % NP) / NP); pos.push(q.x - q.nx * 1.3 - pond.x, 0, q.z - q.nz * 1.3 - pond.z, q.x + q.nx * 1.3 - pond.x, 0, q.z + q.nz * 1.3 - pond.z); uv.push(0, i / NP, 1, i / NP); if (i < NP) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
     })();
     const rim = new THREE.Mesh(rimG, new THREE.MeshLambertMaterial({ map: edgeTex(), color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide })); rim.position.set(pond.x, 0.05, pond.z); scene.add(rim);
+    // Eisstockbahn: eigenes Eis mit fester Leinwand (keine Kufenspuren, also nie nachgemalt) mit Bahnlinien, Abwurflinie und Zielkreisen um die Daube
+    { const C = curling, R = pondR, T0 = SL, T1 = PL + R, CW = 1024, CH = 512, mx = CW / (T1 - T0), my = CH / (2 * R), px = (t) => (t - T0) * mx, py = (q) => (q + R) * my;
+      let cs = 2412; const crnd = () => { cs = (cs * 16807) % 2147483647; return cs / 2147483647; };   // eigener Zufall: verändert den Zufallsstrom der Welt nicht
+      const cv = document.createElement('canvas'); cv.width = CW; cv.height = CH; const g = cv.getContext('2d'), im = g.createImageData(CW, CH), c0 = [0xd9, 0xee, 0xfb], c1 = [0x86, 0xc3, 0xe6], c2 = [0xa9, 0xdc, 0xf5];
+      for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {   // Farbverlauf wie auf der Schlittschuhbahn: hell am Rand (Ufer und Bande), dunkler und dann wieder heller zur Mitte
+        const t = T0 + (x + 0.5) / mx, q = (y + 0.5) / my - R, d = Math.max(0, Math.min(R - Math.hypot(t - Math.max(0, Math.min(PL, t)), q), Math.hypot(t - Math.max(0, Math.min(SL, t)), q) - R));
+        const k = Math.min(1, d / 2.7), k2 = Math.min(1, Math.max(0, (d - 2.7) / 6.3)), i = (y * CW + x) * 4;
+        for (let c = 0; c < 3; c++) im.data[i + c] = c0[c] + (c1[c] - c0[c]) * k + (c2[c] - c1[c]) * k2;
+        im.data[i + 3] = 255;
+      }
+      g.putImageData(im, 0, 0); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineCap = 'round';
+      for (let i = 0; i < 14; i++) { let t = T0 + 3 + crnd() * (T1 - T0 - 6), q = (crnd() - 0.5) * 2 * (R - 2), a = crnd() * 6.283; g.lineWidth = 1 + crnd() * 1.6; g.beginPath(); g.moveTo(px(t), py(q)); for (let k = 0; k < 9; k++) { a += (crnd() - 0.5) * 0.9; t += Math.cos(a) * 0.85; q += Math.sin(a) * 0.85; g.lineTo(px(t), py(q)); } g.stroke(); }
+      for (let i = 0; i < 90; i++) { g.fillStyle = 'rgba(255,255,255,' + (0.08 + crnd() * 0.12) + ')'; const r = 0.15 + crnd() * 0.75; g.beginPath(); g.ellipse(crnd() * CW, crnd() * CH, r * mx, r * my, 0, 0, 7); g.fill(); }
+      const rect = (t0, t1, q0, q1, col) => { g.fillStyle = col; g.fillRect(px(t0), py(q0), px(t1) - px(t0), py(q1) - py(q0)); }, blue = 'rgba(40,85,170,.6)';
+      rect(C.tS - 1.2, C.tE, -C.W, C.W, 'rgba(232,247,255,.45)');   // gepflegte, glatte Bahn
+      for (const s of [-1, 1]) rect(C.tS - 1.2, C.tE, s * C.W - 0.05, s * C.W + 0.05, blue);   // Seitenlinien
+      rect(C.tE - 0.04, C.tE + 0.04, -C.W, C.W, blue);   // Bahnende
+      for (let t = C.tS + 0.8; t < C.tH - C.rings[2] - 0.4; t += 1) rect(t, t + 0.5, -0.025, 0.025, 'rgba(40,85,170,.35)');   // Mittellinie gestrichelt
+      for (const [r, col] of [[C.rings[2], 'rgba(45,95,200,.62)'], [C.rings[1], 'rgba(255,255,255,.9)'], [C.rings[0], 'rgba(205,40,50,.72)'], [0.13, 'rgba(255,255,255,.95)']]) { g.fillStyle = col; g.beginPath(); g.ellipse(px(C.tH), py(0), r * mx, r * my, 0, 0, 7); g.fill(); }   // Zielkreise um die Daube
+      rect(C.tH - 0.02, C.tH + 0.02, -C.rings[2], C.rings[2], 'rgba(30,50,100,.45)'); rect(C.tH - C.rings[2], C.tH + C.rings[2], -0.02, 0.02, 'rgba(30,50,100,.45)');
+      rect(C.tS - 0.06, C.tS + 0.06, -C.W, C.W, 'rgba(200,35,45,.85)');   // Abwurflinie (rot)
+      const rt = new THREE.CanvasTexture(cv); rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      // Fläche: ganzer Teich ohne die Schlittschuhbahn = von der Bande (hinterer Halbkreis der Schlittschuhbahn) bis zum hinteren Ufer
+      const pts = [], N = 48; for (let i = 0; i <= N; i++) { const f = -Math.PI / 2 + Math.PI * i / N; pts.push(new THREE.Vector2(SL + R * Math.cos(f), R * Math.sin(f))); }
+      for (let i = 0; i <= N; i++) { const f = Math.PI / 2 - Math.PI * i / N; pts.push(new THREE.Vector2(PL + R * Math.cos(f), R * Math.sin(f))); }
+      const sg = new THREE.ShapeGeometry(new THREE.Shape(pts)), sp = sg.attributes.position, pos = [], nrm = [], uv = [], ix = [...sg.index.array];
+      for (let i = 0; i < sp.count; i++) { const t = sp.getX(i), q = sp.getY(i), w = C.at(t, q); pos.push(w.x - pond.x, 0, w.z - pond.z); nrm.push(0, 1, 0); uv.push((t - T0) / (T1 - T0), 1 - (q + R) / (2 * R)); }
+      { const P = (k) => new THREE.Vector3(pos[ix[k] * 3], 0, pos[ix[k] * 3 + 2]), a = P(0), n = P(1).sub(a).cross(P(2).sub(a)); if (n.y < 0) for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]]; }   // Dreiecke nach oben drehen
+      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(ix); sg.dispose();
+      const rinkIce = new THREE.Mesh(rg, iceMat(rt)); rinkIce.position.set(pond.x, 0.08, pond.z); scene.add(rinkIce);
+      // Niedrige Holzbande mit Schnee obendrauf auf dem hinteren Halbkreis der Schlittschuhbahn, Pfosten auf der Eisstock-Seite, Schneehaufen an beiden Enden
+      const bd = new THREE.Group(), dv = C.divider, th = Math.atan2(pond.az, pond.ax), NB = 30, rb = R + 0.06, woodA = lambert(0x8a5a2a), woodB = lambert(0x7a4e24), postM = lambert(0x5e3b1c), snowB = lambert(0xf6f9ff);
+      const onArc = (f, r) => ({ x: dv.x + Math.cos(th + f) * r, z: dv.z + Math.sin(th + f) * r });
+      for (let i = 0; i < NB; i++) { const f = -Math.PI / 2 + Math.PI * (i + 0.5) / NB, p = onArc(f, rb), segL = Math.PI * rb / NB + 0.03;
+        const pl = new THREE.Group(); pl.position.set(p.x, 0, p.z); pl.lookAt(dv.x, 0, dv.z); bd.add(pl);
+        pl.add(box(segL, 0.3, 0.07, i % 2 ? woodA : woodB, 0, 0.23, 0)); pl.add(box(segL + 0.02, 0.06, 0.13, snowB, 0, 0.405, 0)); pl.add(box(segL * (0.4 + 0.5 * crnd()), 0.04, 0.1, snowB, (crnd() - 0.5) * 0.3, 0.45, 0));   // Brett, Schnee darauf
+      }
+      for (let i = 0; i <= 10; i++) { const f = -Math.PI / 2 + Math.PI * i / 10, p = onArc(f, rb + 0.08), po = new THREE.Group(); po.position.set(p.x, 0, p.z); po.lookAt(dv.x, 0, dv.z); bd.add(po); po.add(box(0.09, 0.46, 0.09, postM, 0, 0.23, 0)); po.add(box(0.12, 0.06, 0.12, snowB, 0, 0.48, 0)); }
+      for (const s of [-1, 1]) { const p = onArc(s * Math.PI / 2, R + 0.5), h = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 6), snowB); h.scale.set(1.1, 0.5, 0.9); h.position.set(p.x, 0.05, p.z); bd.add(h); }
+      scene.add(bd); mergeStatic(bd); }
     const reedMat = lambert(0x8a7a55);
     for (let i = 0; i < 26; i++) {
       const f = rng(), q = pondAt(0.2 + rng() * 0.6, f), a = Math.atan2(q.nz, q.nx);
-      if (Math.abs(Math.atan2(Math.sin(a - benchA), Math.cos(a - benchA))) < 0.45) continue;   // vor der Bank bleibt das Ufer frei (Einstieg aufs Eis)
+      if (Math.abs(Math.atan2(Math.sin(a - benchA), Math.cos(a - benchA))) < 0.45 || Math.hypot(q.x - curling.stand.x, q.z - curling.stand.z) < 2.6) continue;   // vor der Bank (Einstieg aufs Eis) und am Eisstock-Stand bleibt das Ufer frei
       for (let k = 0; k < 3; k++) { const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 0.9 + rng() * 0.5, 4), reedMat); reed.position.set(q.x + (rng() - 0.5) * 0.3, 0.5, q.z + (rng() - 0.5) * 0.3); reed.rotation.z = (rng() - 0.5) * 0.3; scene.add(reed); }
     }
     blockers.push(...pondDisks(0.5)); keepClear.push(...pondDisks(3.2));
@@ -1666,7 +1725,7 @@ export function createWorld(canvas, opts) {
   for (let i = 0; i < 2; i++) {
     const g = buildVillager({ coat: i ? 0x2f9e66 : 0xc23b3b, hat: pick(hats), scarf: pick(hats) }); scene.add(g);
     const f = { g, snowman: false, name: i ? 'Flocke' : 'Zimt', speed: 1, state: 'walk', idle: 0, target: new THREE.Vector3(), phase: i * 3, hop: 0, wave: 0, walkTime: 0, targetHouse: null,
-      orbit: { r: pond.r * (i ? 0.45 : 0.68), l: pond.L * (i ? 0.45 : 0.68), speed: (i ? -0.5 : 0.38), a: i * 2.5 }, quotes: ['Wheee! Das Eis ist heute perfekt!', 'Schau mal, eine Pirouette! ... ups.', 'Kommst du mit aufs Eis?'] };
+      orbit: { r: skateArea.r * (i ? 0.45 : 0.68), l: skateArea.L * (i ? 0.45 : 0.68), speed: (i ? -0.5 : 0.38), a: i * 2.5 }, quotes: ['Wheee! Das Eis ist heute perfekt!', 'Schau mal, eine Pirouette! ... ups.', 'Kommst du mit aufs Eis?'] };
     g.traverse((o) => { o.userData.fig = f; }); figures.push(f);
   }
   // Rentiere (eins mit leuchtender Nase)
@@ -1682,7 +1741,7 @@ export function createWorld(canvas, opts) {
     const roll = rng(); f.targetHouse = null;
     if (roll < 0.14) { const a = rng() * 6.283; f.target.set(fire.x + Math.cos(a) * 2.2, 0, fire.z + Math.sin(a) * 2.2); f.faceTo = Math.atan2(-Math.cos(a), -Math.sin(a)); f.atFire = true; }
     else if (roll < 0.22) { const a = rng() * 6.283; f.target.set(stall.x, 0, stall.z); const dir = new THREE.Vector3(-stall.x, 0, -stall.z).normalize(); f.target.addScaledVector(dir, 2.8); f.target.x += (rng() - 0.5) * 1.5; }
-    else if (roll < 0.28) { const q = pondAt(1.4, rng()); f.target.set(q.x, 0, q.z); }
+    else if (roll < 0.28) { const q = skateShore(1.4, rng()); f.target.set(q.x, 0, q.z); }   // ans Ufer der Schlittschuhbahn (nicht hinten in den Hang)
     else if (roll < 0.55) {
       const n = 1 + Math.floor(rng() * 24), hp = houses[n].position;
       const dir = new THREE.Vector3(-hp.x, 0, -hp.z).normalize();
@@ -1695,10 +1754,10 @@ export function createWorld(canvas, opts) {
   let allBlockers = null;   // beim ersten Bild einmal zusammengesetzt (alle Hindernisse stehen dann fest)
   function updateFigure(f, dt) {
     const g = f.g, P = g.userData.parts; f.phase += dt;
-    if (f.orbit) {   // Schlittschuhläufer: gleiten auf dem Teich in Ellipsen (lang l entlang der Teichachse, breit r)
+    if (f.orbit) {   // Schlittschuhläufer: gleiten auf der Schlittschuhbahn in Ellipsen (lang l entlang der Teichachse, breit r)
       const o = f.orbit; o.a += o.speed * dt;
       const ca = Math.cos(o.a), sa = Math.sin(o.a), sg = Math.sign(o.speed), tl = -sa * o.l * sg, tq = ca * o.r * sg;
-      g.position.set(pond.x + pond.ax * ca * o.l - pond.az * sa * o.r, 0.06, pond.z + pond.az * ca * o.l + pond.ax * sa * o.r);
+      g.position.set(skateArea.x + pond.ax * ca * o.l - pond.az * sa * o.r, 0.06, skateArea.z + pond.az * ca * o.l + pond.ax * sa * o.r);
       g.rotation.y = Math.atan2(pond.ax * tl - pond.az * tq, pond.az * tl + pond.ax * tq);
       g.rotation.z = Math.sign(o.speed) * -0.12;
       const s = Math.sin(f.phase * 3);
@@ -2257,7 +2316,7 @@ export function createWorld(canvas, opts) {
     if (mode !== 'walk' || uiBlocked() || skate.on) return;
     const ex = pond.x0 + Math.cos(benchA) * (pond.r - 1.2), ez = pond.z0 + Math.sin(benchA) * (pond.r - 1.2);
     skate.on = true; skate.spin = 0; skate.lean = 0; skate.trail = null; wtween = null; player.vx = player.vz = 0; player.lay = 0;
-    skate.enter = { t: 0, x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1: ex, z1: ez, yaw1: Math.atan2(-(pond.x - ex), -(pond.z - ez)) };
+    skate.enter = { t: 0, x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1: ex, z1: ez, yaw1: Math.atan2(-(skateArea.x - ex), -(skateArea.z - ez)) };
     skateBench.thing.label = '⛸️ Schlittschuhe ausziehen'; audio?.pop?.(); opts.onThing?.('skate-start');
   }
   function stopSkate(quiet = false) {
@@ -2296,11 +2355,11 @@ export function createWorld(canvas, opts) {
       }
       if (skate.spin > 0) { const s0 = skate.spin; skate.spin = Math.max(0, skate.spin - dt); player.yaw += (s0 - skate.spin) / 1.1 * Math.PI * 2; player.vx *= Math.exp(-1.5 * dt); player.vz *= Math.exp(-1.5 * dt); }
       player.x += player.vx * dt; player.z += player.vz * dt;
-      // Ufer: sanft abprallen
-      const pn = pondNormal(player.x, player.z), lim = pond.r - 0.45;
+      // Ufer und Bande zur Eisstockbahn: sanft abprallen (die Schlittschuhbahn ist genau der vordere Teil des Teichs)
+      const pn = stadiumNormal(skateArea, player.x, player.z), lim = skateArea.r - 0.45;
       if (pn.d > lim) {
         const { nx, nz, cx, cz } = pn, vn = player.vx * nx + player.vz * nz; player.x = cx + nx * lim; player.z = cz + nz * lim;
-        if (vn > 0) { player.vx -= 1.5 * vn * nx; player.vz -= 1.5 * vn * nz; player.vx *= 0.8; player.vz *= 0.8; if (vn > 2.2) { audio?.step(0.9); puff(new THREE.Vector3(cx + nx * (pond.r + 0.2), 0.3, cz + nz * (pond.r + 0.2)), 8); } }
+        if (vn > 0) { player.vx -= 1.5 * vn * nx; player.vz -= 1.5 * vn * nz; player.vx *= 0.8; player.vz *= 0.8; if (vn > 2.2) { audio?.step(0.9); puff(new THREE.Vector3(cx + nx * (skateArea.r + 0.2), 0.3, cz + nz * (skateArea.r + 0.2)), 8); } }
       }
       // Zusammenstoß mit Zimt und Flocke: beide hüpfen erschrocken
       for (const f of figures) {
@@ -2334,7 +2393,7 @@ export function createWorld(canvas, opts) {
   function stretch(m, a, b) { _dv.subVectors(b, a); const L = _dv.length() || 1e-4; m.position.copy(a).addScaledVector(_dv, 0.5); m.scale.set(1, L, 1); m.quaternion.setFromUnitVectors(_yAx, _dv.multiplyScalar(1 / L)); }
 
   // ---- Eisfischen: Loch im Teich, Angel auswerfen, bei Biss schnell E. Es beißen nur Schuhe, Dosen, Töpfe, Reifen – und selten eine Christbaumkugel. Nie ein Fisch. ----
-  const holeA = benchA + 2.0, hole = { x: pond.x1 + Math.cos(holeA) * pond.r * 0.84, z: pond.z1 + Math.sin(holeA) * pond.r * 0.84 };   // im hinteren Halbkreis, seitlich
+  const holeA = benchA + 2.0, hole = { x: skateArea.x1 + Math.cos(holeA) * skateArea.r * 0.84, z: skateArea.z1 + Math.sin(holeA) * skateArea.r * 0.84 };   // im hinteren Halbkreis der Schlittschuhbahn, seitlich (vor der Bande, nicht auf der Eisstockbahn)
   const fish = { on: false, phase: 'wait', t: 0, catches: 0, pile: [], fly: null, force: null, lastId: null, stand: null, bucket: null, rod: null, line: null, bob: null, rest: null, thing: null, ph: 0 };
   // Fänge: id = Objektname in catch.glb (assets/blender/catch.py); kind = Form des prozeduralen Rückfalls, falls die GLB fehlt
   const CATCH = [
@@ -2355,7 +2414,7 @@ export function createWorld(canvas, opts) {
   const pickCatch = () => { let r = Math.random() * CATCH.reduce((a, c) => a + (c.weight ?? 1), 0); for (const c of CATCH) { r -= c.weight ?? 1; if (r <= 0) return c; } return CATCH[0]; };   // bewusst Math.random: pro Sitzung abwechslungsreich
   let catchTpl = null;
   {
-    const ux = pond.x - hole.x, uz = pond.z - hole.z, L = Math.hypot(ux, uz);
+    const ux = skateArea.x - hole.x, uz = skateArea.z - hole.z, L = Math.hypot(ux, uz);
     fish.stand = { x: hole.x + ux / L * 1.15, z: hole.z + uz / L * 1.15 };
     const side = { x: -uz / L, z: ux / L }; fish.bucket = { x: fish.stand.x + side.x * 1.0, z: fish.stand.z + side.z * 1.0 };
     const water = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), new THREE.MeshPhongMaterial({ color: 0x0a1626, specular: 0x5f7fa8, shininess: 80, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
@@ -2894,7 +2953,7 @@ export function createWorld(canvas, opts) {
     { const h = houses[13], u = h.userData; spots.push({ x: h.position.x, z: h.position.z, y: u.h + u.rh + 0.55 }); }                                  // auf einem Dachfirst
     { let big = null; for (const t of trees) if (t.userData.kind === 'spruce' && (!big || t.scale.x > big.scale.x) && Math.hypot(t.position.x, t.position.z) < 70) big = t; if (big) spots.push({ x: big.position.x, z: big.position.z, y: big.position.y + 3.5 * big.scale.x + 0.4 }); }   // höchster Baum
     spots.push({ x: snowmanBuild.ig.x + (snowmanBuild.ig.x > 0 ? 3 : -3), z: snowmanBuild.ig.z + 3, y: 0.6 });                                              // hinter dem Iglu
-    { const x = pond.x1 + pond.ax * (pond.r + 1.2), z = pond.z1 + pond.az * (pond.r + 1.2); spots.push({ x, z, y: heightAt(x, z) + 0.7 }); }   // am hinteren Teichufer (vorne steht die Schlittschuh-Bank)
+    { const x = pond.x1 + pond.ax * (pond.r + 1.2), z = pond.z1 + pond.az * (pond.r + 1.2); spots.push({ x, z, y: heightAt(x, z) + 0.7 }); }   // am hinteren Teichufer hinter der Eisstockbahn (vorne steht die Schlittschuh-Bank)
     spots.push({ x: stall.x, z: stall.z, y: 3.2 });                                                                                                         // auf dem Marktstand
     { let best = { h: -1, x: 0, z: 0 }; for (let r = 58; r < 86; r += 2) for (let a = 0; a < 6.283; a += 0.12) { const x = Math.cos(a) * r, z = Math.sin(a) * r, hh = heightAt(x, z); if (hh > best.h) best = { h: hh, x, z }; } spots.push({ x: best.x, z: best.z, y: best.h + 0.8 }); }   // höchster Hügel
     { const o = owlFig.g.position; spots.push({ x: o.x + 1.6, z: o.z + 1.0, y: 0.7 }); }                                                                  // bei der Eule
@@ -3148,8 +3207,8 @@ export function createWorld(canvas, opts) {
     pondFx.acc += dt;
     if (pondFx.acc > 0.1 && pondFx.tctx) {
       pondFx.acc = 0; const { S, tctx } = pondFx;
-      _pSph.center.set(pond.x, 0, pond.z); _pSph.radius = pond.L; _pFr.setFromProjectionMatrix(_pM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      if (!_pFr.intersectsSphere(_pSph)) { pondFx.last.length = 0; skate.trail = null; }   // Teich nicht im Bild: Eisspuren (3 Leinwände à 512², Textur-Upload) nicht neu malen
+      _pSph.center.set(skateArea.x, 0, skateArea.z); _pSph.radius = skateArea.L; _pFr.setFromProjectionMatrix(_pM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      if (!_pFr.intersectsSphere(_pSph)) { pondFx.last.length = 0; skate.trail = null; }   // Schlittschuhbahn nicht im Bild: Eisspuren (3 Leinwände à 512², Textur-Upload) nicht neu malen
       else {
       figures.forEach((fg, i) => { if (!fg.orbit) return; const [u, v] = pondUV(fg.g.position.x, fg.g.position.z), x = u * S, y = v * S, l = pondFx.last[i];
         if (l) { tctx.strokeStyle = 'rgba(255,255,255,.5)'; tctx.lineWidth = 2.2; tctx.lineCap = 'round'; tctx.beginPath(); tctx.moveTo(l[0], l[1]); tctx.lineTo(x, y); tctx.stroke(); } pondFx.last[i] = [x, y]; });
@@ -3242,7 +3301,10 @@ export function createWorld(canvas, opts) {
   // Hilfen für Tests/Screenshots: Orte im Dorf ansteuern, Schlitten sofort starten
   // Glüh-Sprites, die unten im Boden stecken, würden dort hart abgeschnitten (sichtbare Kante) -> so weit anheben, dass sie auf dem Boden aufliegen
   { const v = new THREE.Vector3(); scene.updateMatrixWorld(true); scene.traverse((o) => { if (!o.isSprite || !o.visible || o.material.blending !== THREE.AdditiveBlending) return; o.getWorldPosition(v); const gh = heightAt(v.x, v.z), clip = gh + 0.02 - (v.y - o.scale.y / 2); if (clip > 0.03 && clip < 2) o.position.y += clip; }); }
-  const features = { pond, fire: { x: fire.x, z: fire.z }, stall, lamps: lampSpots, grove: { x: grove.x, z: grove.z, a: grove.a }, things: things.map((t) => ({ x: t.x, z: t.z, label: t.label })) };
+  // Eisstockbahn für Spiele: Abwurflinie start, Daube/Zielkreise house (Radien rings), Bahnachse (ax, az), halbe Breite W, Länge length (Abwurflinie bis Bahnende), Abwurfstelle throw (auf dem Eis),
+  // Stand am Ufer stand (zu Fuß erreichbar), Bande divider; Grenzen über rinkSd(x, z) < 0, Bahnkoordinaten über rinkLane(x, z) / rinkXZ(s, q) (Exporte oben)
+  const cu = curling, xz = (p) => ({ x: p.x, z: p.z });
+  const features = { pond, skateArea, curling: { start: xz(cu.start), house: xz(cu.house), daube: xz(cu.house), end: xz(cu.end), throw: xz(cu.throw), stand: xz(cu.stand), ax: cu.ax, az: cu.az, width: 2 * cu.W, halfWidth: cu.W, length: cu.tE - cu.tS, houseDist: cu.tH - cu.tS, rings: [...cu.rings], board: cu.board, divider: { ...cu.divider } }, fire: { x: fire.x, z: fire.z }, stall, lamps: lampSpots, grove: { x: grove.x, z: grove.z, a: grove.a }, things: things.map((t) => ({ x: t.x, z: t.z, label: t.label })) };
   function lookAtPoint(x, z, dist = 9, height = 5) {
     const inward = new THREE.Vector3(-x, 0, -z).normalize();   // Blick von der Dorfmitte aus auf den Ort
     controls.target.set(x, 1, z); camera.position.set(x + inward.x * dist, height, z + inward.z * dist); controls.autoRotate = false; tween = null; controls.update();
