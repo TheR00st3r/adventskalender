@@ -12,7 +12,7 @@ await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-toke
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const SCREENS = [['hoch', { ...devices['Pixel 7'] }, true], ['klein', { ...devices['iPhone SE'] }, true], ['quer', { ...devices['Pixel 7 landscape'] }, true], ['klein-quer', { ...devices['iPhone SE landscape'] }, true], ['desktop', { viewport: { width: 1280, height: 800 } }, false]];
-const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#minimap', '#goal', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power'];
+const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#minimap', '#goal', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#sf-warn-l', '#sf-warn-r'];
 for (const [name, opts, touch] of SCREENS) {
   const ctx = await b.newContext(opts), p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(800);
@@ -46,6 +46,27 @@ for (const [name, opts, touch] of SCREENS) {
   check(`${name}: Eisstockschießen ohne Überlappungen`, ['#curl-hud', '#curl-power', '#interact'].every((s) => gn.includes(s)) && !gbad.length, gbad.join('; ') || gn.join(' '));
   check(`${name}: Eisstockschießen im sichtbaren Bereich`, gn.every((s) => { const e = game.els[s]; return e.l >= -1 && e.t >= -1 && e.r <= game.vw + 1 && e.b <= game.vh + 1; }));
   await p.screenshot({ path: path.join(out, `layout-curling-${name}.png`) });
+  // Dritter Zustand: Schneeballschlacht (Spielstand, Warnpfeile, Wurfknopf, Steuerknüppel, Meldung), danach das Ergebnis mit dem Knopf „Nochmal“
+  const measure = () => p.evaluate((ELEMS) => { const out = {}; for (const s of ELEMS) { const e = document.querySelector(s); if (!e || e.hidden || getComputedStyle(e).display === 'none') continue; const r = e.getBoundingClientRect(); if (r.width >= 1) out[s] = { l: r.left, r: r.right, t: r.top, b: r.bottom }; } return { els: out, vw: innerWidth, vh: innerHeight }; }, ELEMS);
+  const judge = (label, m, need) => {
+    const n = Object.keys(m.els).filter((s) => s !== '#cross'), bad = [];
+    for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) { const a = m.els[n[i]], c = m.els[n[j]], ox = Math.min(a.r, c.r) - Math.max(a.l, c.l), oy = Math.min(a.b, c.b) - Math.max(a.t, c.t); if (ox > 3 && oy > 3) bad.push(`${n[i]} × ${n[j]} (${Math.round(ox)}×${Math.round(oy)}px)`); }
+    check(`${name}: ${label} ohne Überlappungen`, need.every((s) => n.includes(s)) && !bad.length, bad.join('; ') || n.join(' '));
+    check(`${name}: ${label} im sichtbaren Bereich`, n.every((s) => { const e = m.els[s]; return e.l >= -1 && e.t >= -1 && e.r <= m.vw + 1 && e.b <= m.vh + 1; }));
+  };
+  await p.evaluate(() => { const w = window.__advent.world; w.curlingStop(); w.snowfightStart(); w.snowfightAI(false); }); await sleep(1500);
+  await p.evaluate(() => { const t = document.getElementById('toast'); t.textContent = '❄️ Kind antippen oder ❄️ drücken = werfen · hinter den Mauern bist du sicher.'; t.hidden = false; });
+  await sleep(400);
+  await p.evaluate(() => { for (const id of ['sf-warn-l', 'sf-warn-r']) document.getElementById(id).hidden = false; });
+  const sf = await measure(); await p.screenshot({ path: path.join(out, `layout-snowfight-${name}.png`) });
+  judge('Schneeballschlacht', sf, touch ? ['#sf-hud', '#actions', '#joy', '#look'] : ['#sf-hud']);
+  await p.evaluate(() => window.__advent.world.snowfightSpeed(8));
+  await p.waitForFunction(() => window.__advent.world.snowfightInfo().phase === 'play', null, { timeout: 60000 });
+  await p.evaluate(() => window.__advent.world.snowfightLeft(0.1));
+  await p.waitForFunction(() => window.__advent.world.snowfightInfo().phase === 'done', null, { timeout: 60000 });
+  await p.evaluate(() => { window.__advent.world.snowfightSpeed(1); const t = document.getElementById('toast'); t.textContent = '🏆 Durchgehalten! 12 Treffer. Neuer Rekord!'; t.hidden = false; }); await sleep(500);
+  judge('Ergebnis der Schneeballschlacht', await measure(), ['#sf-hud', '#interact']);
+  await p.screenshot({ path: path.join(out, `layout-snowfight-ende-${name}.png`) });
   check(`${name}: keine JS-Fehler`, !errs.length, errs.join('|')); await ctx.close();
 }
 await b.close(); srv.kill(); console.log(fails ? fails + ' FEHLER' : 'alles ok'); process.exit(fails ? 1 : 0);

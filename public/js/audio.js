@@ -131,6 +131,14 @@ export function createAudio() {
       if (!ctx || muted) return;
       tone(rnd(620, 700), { dur: 0.12, gain: 0.03 + v * 0.1, type: 'triangle', glide: 0.7 }); burst({ freq: rnd(1900, 2500), q: 3, dur: 0.05, gain: 0.04 + v * 0.2, attack: 0.001 });
     },
+    squeal() {   // Kind quietscht vergnügt: zwei kurze, hohe Gleittöne
+      if (!ctx || muted) return;
+      const f = rnd(760, 980); tone(f, { dur: 0.16, gain: 0.05, type: 'triangle', glide: 1.6 }); tone(f * 1.35, { dur: 0.22, gain: 0.04, type: 'triangle', glide: 0.8, when: 0.15 });
+    },
+    snowHit() {   // Schneeball klatscht einem ins Gesicht
+      if (!ctx || muted) return;
+      burst({ freq: 300, q: 0.7, dur: 0.22, gain: 0.3, attack: 0.002 }); burst({ freq: 4200, q: 0.5, dur: 0.35, gain: 0.07, type: 'highpass', when: 0.02 });
+    },
     splat() { if (!ctx || muted) return; burst({ freq: 420, q: 0.7, dur: 0.14, gain: 0.22 }); burst({ freq: 3000, q: 0.5, dur: 0.06, gain: 0.06, type: 'highpass', when: 0.01 }); },
     hoot(v = 0.6) { if (!ctx || muted) return; tone(392, { dur: 0.45, gain: 0.05 * v, glide: 0.82 }); tone(392, { dur: 0.5, gain: 0.05 * v, glide: 0.8, when: 0.55 }); },
     chirp() { if (!ctx || muted) return; for (let i = 0; i < 3; i++) tone(2800 + Math.random() * 900, { dur: 0.09, gain: 0.025, when: i * 0.11, glide: 1.25, type: 'triangle' }); },

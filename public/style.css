@@ -460,3 +460,28 @@ body.curling #msgs { top: calc(132px + env(safe-area-inset-top)); }
   body.curling #msgs { top: calc(110px + env(safe-area-inset-top)); max-width: calc(100vw - 24px); }
 }
 @media (max-width: 380px) { #curl-power { bottom: calc(216px + env(safe-area-inset-bottom)); } .curl-row { gap: 10px; font-size: 14px; } }
+
+/* Schneeballschlacht: Spielstand oben, Warnpfeile am Rand, Schneeflash beim Treffer; was stört, ist währenddessen ausgeblendet */
+#sf-hud { position: fixed; left: 50%; top: calc(60px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 7; background: #16244de8; border: 1px solid #ffffff30; border-radius: 16px; padding: 4px 8px 6px 14px; width: max-content; max-width: calc(100vw - 16px); font-size: 16px; text-align: center; }
+#sf-hud[hidden], .sf-warn[hidden] { display: none; }
+.sf-row { display: flex; align-items: center; justify-content: center; gap: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#sf-time { min-width: 3.2em; text-align: left; } #sf-hearts { color: #ff6b6f; letter-spacing: 2px; font-size: 19px; }
+#sf-exit { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #ffffff40; background: #ffffff18; flex: none; }
+#sf-status { color: #ffe9b0; font-size: 14px; line-height: 1.3; padding-right: 6px; }
+.sf-warn { position: fixed; top: 40%; z-index: 6; pointer-events: none; background: #b01c18e0; border-radius: 99px; padding: 6px 10px; font-size: 18px; white-space: nowrap; animation: sfWarn .5s ease-in-out infinite alternate; }
+#sf-warn-l { left: calc(8px + env(safe-area-inset-left)); } #sf-warn-r { right: calc(8px + env(safe-area-inset-right)); }
+@keyframes sfWarn { from { opacity: .55; } to { opacity: 1; } }
+#sf-flash { position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: 0; background: radial-gradient(circle at 22% 30%, #fff 0 9%, #fff0 15%), radial-gradient(circle at 74% 62%, #fff 0 12%, #fff0 19%), radial-gradient(circle at 60% 18%, #fff 0 5%, #fff0 10%), radial-gradient(circle at center, #eef4ff55 20%, #eef4ffee 90%); }
+#sf-flash.go { animation: sfFlash 1.1s ease-out; }
+@keyframes sfFlash { 0% { opacity: 0; } 8% { opacity: 1; } 35% { opacity: .85; } 100% { opacity: 0; } }
+body.snowfight #minimap, body.snowfight #stars, body.snowfight #goal, body.snowfight #help, body.snowfight #act-jump, body.snowfight #act-angel, body.snowfight #act-flip { display: none; }
+body.snowfight #msgs { top: calc(148px + env(safe-area-inset-top)); }
+body.sf-done #actions { display: none; }   /* nach der Runde macht der Knopf „Nochmal“ Platz */
+body.snowfight #actions #act-throw { width: 72px; height: 72px; font-size: 32px; }
+@media (pointer: coarse) and (max-height: 520px) {   /* Handy quer: Spielstand einzeilig, damit mehr von der Arena sichtbar bleibt */
+  #sf-hud { top: calc(54px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; padding-bottom: 4px; white-space: nowrap; }
+  #sf-status { order: -1; }
+  body.snowfight #msgs { top: calc(118px + env(safe-area-inset-top)); max-width: calc(100vw - 160px); }   /* an den Rändern bleibt Platz für die Warnpfeile */
+  body.snowfight #actions #act-throw { width: 64px; height: 64px; }
+}
+@media (max-width: 380px) { .sf-row { gap: 10px; font-size: 15px; } #sf-status { font-size: 13px; } }
