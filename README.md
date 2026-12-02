@@ -77,7 +77,18 @@ docker compose down                     # Stoppen
 
 ## Szene & Stimmung
 
-Laternen aus Gusseisen mit Lichtkegel, Lichterketten von Laterne zu Laterne, Häuser mit Schindeldach, Holzwänden, Fenstermotiven, Wetterfahne/Vogelhaus/Schlitten u. a., Türkränze mit Nummer, Fußspuren und Schneewehen, drei Baumarten, Teich mit Schlittschuhläufern, Lagerfeuer, Marktstand, Rentiere, Dorfbewohner mit Laternen, Nordlicht, Wolken, Sternschnuppen, Weihnachtsmann-Schlitten, Windböen, Klangkulisse (Wind, Schritte, Feuer, Glocken; Knopf 🔊 oben rechts). Auf schwachen Geräten schaltet das Dorf nach ein paar Sekunden automatisch Effekte ab.
+Laternen aus Gusseisen mit Lichtkegel, Lichterketten von Laterne zu Laterne, Häuser mit Schindeldach, Holzwänden, Fenstermotiven, Wetterfahne/Vogelhaus/Schlitten u. a., Türkränze mit Nummer, Fußspuren und Schneewehen, drei Baumarten, Teich mit Schlittschuhläufern, Lagerfeuer, Marktstand, Rentiere, Dorfbewohner mit Laternen, Nordlicht, Wolken, Sternenhimmel mit echten Wintersternbildern (Orion, Stier mit Plejaden, Zwillinge, Fuhrmann, Kleiner Hund, Großer und Kleiner Bär, Kassiopeia, Perseus, Schwan, Pegasus, Andromeda, Fische; berechnet für 50° N, 21 Uhr am Kalendertag), Sternschnuppen, Weihnachtsmann-Schlitten, Windböen, Klangkulisse (Wind, Schritte, Feuer, Glocken; Knopf 🔊 oben rechts). Auf schwachen Geräten schaltet das Dorf nach ein paar Sekunden automatisch Effekte ab.
+
+## Winteraktivitäten
+
+Vor Ort erscheint jeweils ein Knopf bzw. Taste `E`; die Hilfe (❓) erklärt die Steuerung.
+
+- **Schlittschuhlaufen** auf dem zugefrorenen Teich: Schlittschuhe an der Bank am Ufer anziehen, dann gleiten, springen (Leertaste), Pirouette (`X`) und Rückwärtssalto (`Q`).
+- **Eisfischen** am Eisloch: Bei Biss schnell `E` – an den Haken gehen allerdings nur alte Schuhe, Dosen, Töpfe, Reifen … (und ganz selten etwas Schönes).
+- **Rentierschlitten-Rundfahrt** auf fester Route ums Dorf, Haltestelle am äußeren Ringweg. Die beiden Rentiere lassen sich streicheln.
+- **Schneemobil** zum freien Fahren (`W`/`S`, `A`/`D`, `Shift` = Turbo), hinterlässt Spuren im Schnee.
+- **Christbaum selbst schlagen** im Tannenwäldchen am Dorfrand: Axt (Hiebe mit `E`) oder Handsäge (`E` halten), Baum mitnehmen – er steht dann am Dorfplatz (höchstens 5 Bäume; weitere werden Brennholz, im Wäldchen wächst alles nach).
+- **Bäume schmücken** am Schmucktisch daneben: Kugeln, Lichterkette, Lametta, Spitze, Zuckerstangen, Lebkuchenmännchen – und eine einzige Weihnachtsgurke zum Verstecken. Bäume und Schmuck bleiben im Browser gespeichert.
 
 ## Zusätze, Easter Eggs & Spielereien
 
@@ -98,12 +109,12 @@ Technik: Statische Teile von Häusern, Bäumen und Laternen werden beim Laden zu
 
 ## Modelle aus Blender
 
-Dorfbewohner, Rentiere, Schneemänner, Hasen, Uhu, Rotkehlchen, der Schlitten des Weihnachtsmanns und die Hausdächer sind in Blender (4.5, per Skript) modelliert und als `public/models/*.glb` eingebunden (Rückfall: prozedurale Figuren in `characters.js`, falls eine Datei fehlt).
+Dorfbewohner, Rentiere, Schneemänner, Hasen, Uhu, Rotkehlchen, der Schlitten des Weihnachtsmanns, die Hausdächer sowie Rentierschlitten, Schneemobil, Schlittschuhe, Axt und Säge, die Fundstücke beim Eisfischen und der Christbaumschmuck samt Tisch sind in Blender (per Skript) modelliert und als `public/models/*.glb` eingebunden (Rückfall: prozedurale Figuren in `characters.js`, falls eine Datei fehlt).
 Quellen: `assets/blender/*.py` (gemeinsame Helfer in `bl.py`: Teile verschmelzen, glätten, Vertexfarben, Gelenk-Knoten).
 
 ```
 cd assets/blender
-"C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" --background --python villager.py   # erzeugt public/models/villager.glb
+"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python villager.py   # erzeugt public/models/villager.glb
 cd ../../tests && node view-model.mjs villager 0.9 3.4                                                 # Vorschau aus 4 Richtungen
 ```
 
@@ -127,7 +138,7 @@ Standard ist ein **Spaziergang in Ich-Perspektive** durch das Dorf; über den Kn
 | Vollbild | Knopf ⛶ | Knopf ⛶ (startet beim ersten Antippen automatisch; iPhone: „Zum Home-Bildschirm“) |
 | Lautstärke | ❓ → Regler | dito |
 
-Kollisionen mit Häusern, Bäumen, Weihnachtsbaum, Feuer und Marktstand sind eingebaut; über den Teich kann man laufen.
+Kollisionen mit Häusern, Bäumen, Weihnachtsbaum, Feuer und Marktstand sind eingebaut; über den Teich kann man laufen. Steuerung für Schlittschuhe, Schneemobil, Angeln und Holzfällen: siehe [Winteraktivitäten](#winteraktivitäten) bzw. Hilfe (❓).
 
 ## Komfort & Technik
 
@@ -160,12 +171,12 @@ npm test                                                  # startet eigenen Serv
 TARGET=http://localhost:8099 ADMIN_TOKEN=... npm test      # gegen laufenden Container
 ```
 
-Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`). Screenshots landen in `screenshots/` (nicht im Git).
+Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`; zu den Winteraktivitäten `skate.mjs`, `vehicles.mjs`, `grove.mjs`, `decorate.mjs`, `sky.mjs`, `rocks.mjs` – Software-Rendering, dauern ein paar Minuten). Screenshots landen in `screenshots/` (nicht im Git).
 
 ## Lizenz & Herkunft
 
 - Code: [MIT](LICENSE).
-- 3D-Modelle (`public/models/*.glb`): vollständig selbst per Skript erzeugt (`assets/blender/*.py`, Blender 4.5), ohne fremde Vorlagen oder Texturen; gleiche Lizenz wie der Code.
+- 3D-Modelle (`public/models/*.glb`): vollständig selbst per Skript erzeugt (`assets/blender/*.py`, Blender 4.5/5.3), ohne fremde Vorlagen oder Texturen; gleiche Lizenz wie der Code.
 - Töne werden zur Laufzeit synthetisiert (WebAudio), Schriften sind Systemschriften (keine Webfonts), Icons selbst gezeichnet.
 - Abhängigkeiten: [three.js](https://threejs.org) (MIT); zum Testen Playwright (Apache-2.0).
 - Eigene Fotos, Musik und Texte in `content/` gehören dir und sind nicht Teil des Repos.
