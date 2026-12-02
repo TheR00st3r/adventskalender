@@ -7,7 +7,7 @@ export function createAudio() {
   let ctx = null, master = null, windGain = null, windFilt = null, fireGain = null, started = false;
   let vol = 1; try { const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) vol = v; } catch { /* egal */ }
   let muted = false; try { muted = localStorage.getItem('sound') === 'off'; } catch { /* egal */ }
-  let noiseBuf = null, lastJingle = 0, carolUntil = 0, lastUpdate = 0;
+  let noiseBuf = null, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null;
   const listeners = new Set();
 
   function noise(seconds = 2) {
@@ -99,9 +99,43 @@ export function createAudio() {
       burst({ freq: 260, q: 2, dur: 0.12, gain: 0.25, when: 0 });
     },
     whoosh() { if (!ctx || muted) return; burst({ freq: 900, q: 0.6, dur: 0.22, gain: 0.06, attack: 0.08, type: 'highpass' }); },
+    bells(v = 1) {   // Schlittenschellen: ein paar helle, leicht verstimmte Glöckchen
+      if (!ctx || muted || v < 0.02) return;
+      for (let i = 0; i < 2; i++) if (Math.random() < 0.8) tone(rnd(2600, 5400), { dur: 0.3, gain: 0.035 * v, type: 'triangle', when: i * 0.05 + Math.random() * 0.03 });
+    },
+    engine(v, thr = 0) {   // Schneemobil-Motor: tiefes Sägezahn-Brummen, Drehzahl folgt Tempo und Gas; null = Motor aus
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      if (v === null) { if (engineNode) { engineNode.g.gain.setTargetAtTime(0, t, 0.15); const n = engineNode; engineNode = null; setTimeout(() => { try { n.o.stop(); n.o2.stop(); } catch { /* schon aus */ } }, 800); } return; }
+      if (!engineNode) {
+        const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 2; g.gain.value = 0;
+        o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); engineNode = { o, o2, f, g, last: 0 };
+      }
+      const now = performance.now(); if (now - engineNode.last < 60) return; engineNode.last = now;
+      const rpm = 38 + v * 95 + Math.max(0, thr) * 14;
+      engineNode.o.frequency.setTargetAtTime(rpm, t, 0.12); engineNode.o2.frequency.setTargetAtTime(rpm * 0.5, t, 0.12);
+      engineNode.f.frequency.setTargetAtTime(300 + v * 900, t, 0.15); engineNode.g.gain.setTargetAtTime(muted ? 0 : 0.045 + v * 0.05, t, 0.1);
+    },
+    skate(speed01) {   // Kufe kratzt übers Eis: helles, langgezogenes Schaben beim Abstoßen
+      if (!ctx || muted) return;
+      const v = 0.025 + speed01 * 0.045;
+      burst({ freq: rnd(3200, 4400), q: 1.4, dur: 0.38, gain: v, attack: 0.06 }); burst({ freq: rnd(7000, 9000), q: 0.7, dur: 0.3, gain: v * 0.45, type: 'highpass', attack: 0.05 });
+    },
     splat() { if (!ctx || muted) return; burst({ freq: 420, q: 0.7, dur: 0.14, gain: 0.22 }); burst({ freq: 3000, q: 0.5, dur: 0.06, gain: 0.06, type: 'highpass', when: 0.01 }); },
     hoot(v = 0.6) { if (!ctx || muted) return; tone(392, { dur: 0.45, gain: 0.05 * v, glide: 0.82 }); tone(392, { dur: 0.5, gain: 0.05 * v, glide: 0.8, when: 0.55 }); },
     chirp() { if (!ctx || muted) return; for (let i = 0; i < 3; i++) tone(2800 + Math.random() * 900, { dur: 0.09, gain: 0.025, when: i * 0.11, glide: 1.25, type: 'triangle' }); },
+    grunt(v = 1) {   // zufriedenes Rentier-Grunzen: drei tiefe, gedämpfte Stöße mit Abwärts-Glide, dazu ein leises Schnauben
+      if (!ctx || muted) return;
+      for (let i = 0; i < 3; i++) {
+        const t = ctx.currentTime + i * 0.42 + rnd(-0.03, 0.03), f = rnd(92, 130), o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();   // Stöße etwas unregelmäßig
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 0.32);
+        lp.type = 'lowpass'; lp.frequency.value = 320; lp.Q.value = 2;   // Tiefpass dämpft das Sägezahn-Summen zu einem Grunzen
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09 * v, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+        o.connect(lp).connect(g).connect(master); o.start(t); o.stop(t + 0.38);
+      }
+      burst({ freq: 180, q: 0.8, dur: 0.9, gain: 0.04 * v, type: 'lowpass', attack: 0.15, when: 0.1 });   // leises tiefes Schnauben
+    },
     carol(v = 0.6) {   // "Stille Nacht" (Anfang) als weiche Glockenklänge, solange man beim Chor steht
       if (!ctx || muted || performance.now() < carolUntil) return;
       const N = { G4: 392, A4: 440, B4: 494, C5: 523, D5: 587, E4: 330, D4: 294, F4: 349 };
@@ -110,6 +144,34 @@ export function createAudio() {
       for (const [n, d] of m) { tone(N[n], { when: tt * beat, dur: d * beat + 0.8, gain: 0.04 * v, type: 'sine' }); tone(N[n] * 2, { when: tt * beat, dur: d * beat * 0.6, gain: 0.012 * v, type: 'sine' }); tt += d; }
       carolUntil = performance.now() + (tt * beat + 14) * 1000;
     },
+    chop() {   // Axthieb: dumpfes "Tock" (tiefer Ton mit Abwärts-Glide) + kurzes Holzknacken
+      if (!ctx || muted) return;
+      tone(rnd(150, 175), { dur: 0.16, gain: 0.16, type: 'triangle', glide: 0.55 }); burst({ freq: 520, q: 1.2, dur: 0.12, gain: 0.32, attack: 0.002 });
+      burst({ freq: rnd(2200, 3000), q: 2, dur: 0.04, gain: 0.07, attack: 0.002, when: 0.004 });
+    },
+    saw(dir = 0) {   // ein Sägezug: raspelndes, gefiltertes Rauschen, hin und zurück etwas anders gestimmt
+      if (!ctx || muted) return;
+      const f = dir ? rnd(2300, 2700) : rnd(1700, 2000);
+      for (let i = 0; i < 5; i++) burst({ freq: f * (1 + i * 0.04), q: 4, dur: 0.07, gain: 0.05, attack: 0.01, when: i * 0.075 });   // einzelne Zähne
+      burst({ freq: 5200, q: 0.8, dur: 0.38, gain: 0.018, type: 'highpass', attack: 0.06 });
+    },
+    creak() {   // der Baum ächzt und knackt, bevor er kippt
+      if (!ctx || muted) return;
+      tone(95, { dur: 1.4, gain: 0.035, type: 'sawtooth', glide: 0.6 }); tone(143, { dur: 1.1, gain: 0.015, type: 'sawtooth', glide: 0.5, when: 0.25 });
+      for (let i = 0; i < 7; i++) burst({ freq: rnd(1200, 2600), q: 1.5, dur: rnd(0.02, 0.05), gain: rnd(0.08, 0.2), attack: 0.002, when: 0.1 + i * rnd(0.1, 0.22) });
+    },
+    thud() {   // Aufprall im Schnee: tiefes Wummern und ein weiches Stäuben
+      if (!ctx || muted) return;
+      tone(62, { dur: 0.5, gain: 0.2, glide: 0.7 }); burst({ freq: 260, q: 0.7, dur: 0.55, gain: 0.45, type: 'lowpass', attack: 0.01 });
+      burst({ freq: 1400, q: 0.5, dur: 0.6, gain: 0.07, attack: 0.08, when: 0.05 });
+    },
     pop() { tone(880, { dur: 0.25, gain: 0.04 }); },
+    ornament(kind = 'add') {   // Christbaumschmuck: helles Glas-Klingeln beim Anhängen, Lichterkette mit kleinem Funkeln, Abnehmen abwärts, Gurke mit Augenzwinkern
+      if (!ctx || muted) return;
+      if (kind === 'remove') { tone(1320, { dur: 0.3, gain: 0.03, glide: 0.6 }); tone(990, { dur: 0.3, gain: 0.02, when: 0.08, glide: 0.6 }); return; }
+      if (kind === 'pickle') { tone(330, { dur: 0.18, gain: 0.05, type: 'triangle', glide: 1.6 }); tone(2640, { dur: 0.6, gain: 0.03, when: 0.16 }); tone(3520, { dur: 0.5, gain: 0.02, when: 0.22 }); return; }
+      const f = rnd(1800, 2300), n = kind === 'lights' ? 5 : 2;
+      for (let i = 0; i < n; i++) tone(f * [1, 1.5, 1.26, 2, 1.68][i], { dur: 0.7 - i * 0.08, gain: 0.03 - i * 0.004, when: i * 0.07 });
+    },
   };
 }

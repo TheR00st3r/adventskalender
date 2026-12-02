@@ -194,12 +194,13 @@ def lerp3(a, b, t):
     return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
 
 
-def tube(name, pts, radius, mat=None, taper=True):
+def tube(name, pts, radius, mat=None, taper=True, res=12):
     """Gekrümmte Röhre (z. B. Geweih) entlang der Punkte pts."""
     cu = bpy.data.curves.new(name, 'CURVE')
     cu.dimensions = '3D'
     cu.bevel_depth = radius
-    cu.bevel_resolution = 4
+    cu.bevel_resolution = 3
+    cu.resolution_u = res
     cu.use_fill_caps = True
     sp = cu.splines.new('NURBS')
     sp.points.add(len(pts) - 1)
@@ -219,4 +220,137 @@ def tube(name, pts, radius, mat=None, taper=True):
         o.data.materials.append(mat)
     for p in o.data.polygons:
         p.use_smooth = True
+    return o
+
+
+# ---- Saubere Grundformen statt Voxel-Blobs: Querschnitte verbinden (Loft), Schale, Fase, Subdivision ----
+
+def loft(name, sections, mat=None, closed=True, caps=(True, True), crease_pts=(), crease_secs=(), crease=1.0):
+    """Querschnitte (gleich viele Punkte) der Reihe nach zu einer Quad-Fläche verbinden. closed = Querschnitt ist ein Ring,
+    caps = Anfangs-/Endquerschnitt als Fläche schließen. crease_pts: Punkt-Indizes, deren Längskanten für Subdivision scharf bleiben,
+    (auch als dict {Index: Schärfe 0..1}), crease_secs: Querschnitts-Indizes, deren Ringkanten scharf bleiben."""
+    me = bpy.data.meshes.new(name); bm = bmesh.new()
+    rows = [[bm.verts.new(p) for p in s] for s in sections]
+    K = len(sections[0]); J = K if closed else K - 1
+    for i in range(len(rows) - 1):
+        for j in range(J):
+            bm.faces.new((rows[i][j], rows[i][(j + 1) % K], rows[i + 1][(j + 1) % K], rows[i + 1][j]))
+    if closed and caps[0]: bm.faces.new(list(reversed(rows[0])))
+    if closed and caps[1]: bm.faces.new(rows[-1])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    if crease_pts or crease_secs:
+        cl = bm.edges.layers.float.get('crease_edge') or bm.edges.layers.float.new('crease_edge')
+        bm.verts.index_update()
+        for e in bm.edges:
+            a, b = e.verts
+            ia, ib = a.index // K, b.index // K; ja, jb = a.index % K, b.index % K
+            if ja == jb and ja in crease_pts: e[cl] = crease_pts[ja] if isinstance(crease_pts, dict) else crease
+            elif ia == ib and ia in crease_secs: e[cl] = crease
+    bm.normal_update()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    return _finish(o, mat, name)
+
+
+def _mod(o, typ, **kw):
+    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    m = o.modifiers.new(typ.lower(), typ)
+    for k, v in kw.items(): setattr(m, k, v)
+    bpy.ops.object.modifier_apply(modifier=m.name)
+    return o
+
+
+def subsurf(o, levels=2):
+    """Catmull-Clark-Glättung anwenden (Crease-Kanten aus loft bleiben scharf)."""
+    return _mod(o, 'SUBSURF', levels=levels, render_levels=levels)
+
+
+def solidify(o, thick, offset=-1.0):
+    """Fläche zur Schale mit Wandstärke machen (offset -1: nach innen, gegen die Normalen)."""
+    return _mod(o, 'SOLIDIFY', thickness=thick, offset=offset, use_even_offset=True)
+
+
+def bevel(o, width, segments=3, angle=35):
+    """Kanten ab angle Grad weich abrunden."""
+    return _mod(o, 'BEVEL', width=width, segments=segments, limit_method='ANGLE', angle_limit=math.radians(angle))
+
+
+def shade_angle(o, deg=40):
+    """Glatt schattieren, Kanten über deg Grad bleiben scharf (wird als Normalen-Split exportiert)."""
+    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(deg))
+    return o
+
+
+def rbox(name, loc, size, mat=None, bev=0.02, seg=3):
+    """Quader (size = volle Kantenlängen) mit abgerundeten Kanten."""
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+    o = bpy.context.object; o.scale = size
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    o = _finish(o, mat, name)
+    if bev: bevel(o, bev, seg, 30)
+    return shade_angle(o, 50)
+
+
+def resample(pts, n):
+    """Polylinie gleichmäßig nach Bogenlänge auf n Punkte verteilen."""
+    pts = [Vector(p) for p in pts]; d = [0.0]
+    for i in range(1, len(pts)): d.append(d[-1] + (pts[i] - pts[i - 1]).length)
+    out = []
+    for k in range(n):
+        s = d[-1] * k / (n - 1); i = 1
+        while i < len(d) - 1 and d[i] < s: i += 1
+        t = (s - d[i - 1]) / max(1e-9, d[i] - d[i - 1]); out.append(tuple(pts[i - 1].lerp(pts[i], t)))
+    return out
+
+
+def spline(knots, x):
+    """Glatte Kurve (Catmull-Rom) durch Stützstellen [(x, y), ...] (x aufsteigend), außerhalb konstant."""
+    if x <= knots[0][0]: return knots[0][1]
+    if x >= knots[-1][0]: return knots[-1][1]
+    i = 0
+    while knots[i + 1][0] < x: i += 1
+    p0 = knots[max(0, i - 1)][1]; p1 = knots[i][1]; p2 = knots[i + 1][1]; p3 = knots[min(len(knots) - 1, i + 2)][1]
+    t = (x - knots[i][0]) / (knots[i + 1][0] - knots[i][0])
+    return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3)
+
+
+_bvh = {}
+def ray_snap(o, org, d, off=0.0):
+    """Punkt auf der Oberfläche von o: Strahl von org in Richtung d, um off nach außen versetzt (für Zierteile auf Wänden).
+    Der Suchbaum wird je Objekt zwischengespeichert – o danach nicht mehr verformen."""
+    from mathutils.bvhtree import BVHTree
+    if o.name not in _bvh: _bvh[o.name] = BVHTree.FromObject(o, bpy.context.evaluated_depsgraph_get())
+    mw = o.matrix_world; d = Vector(d).normalized()
+    loc, nor, _, _ = _bvh[o.name].ray_cast(mw.inverted() @ Vector(org), mw.inverted().to_3x3() @ d)
+    return tuple(mw @ loc - d * off) if loc else None
+
+
+def paint_faces(o, fn, noise=0.0):
+    """Vertexfarben je Fläche (Ecken-Domäne): fn(world_center, world_normal, face_index) -> (r, g, b) linear. Farbgrenzen bleiben scharf
+    an Kanten; vor subsurf angewendet, erben die Teilflächen die Farbe ihrer Grobfläche (Lackierung folgt den Loft-Bändern).
+    Exporter teilt Punkte nur an Farbgrenzen – noise daher nur sparsam (jede Fläche eigene Farbe = alle Punkte doppelt)."""
+    me = o.data
+    if me.color_attributes.get('Col'): me.color_attributes.remove(me.color_attributes['Col'])
+    attr = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+    mw = o.matrix_world; m3 = mw.to_3x3()
+    for p in me.polygons:
+        r, g, b = fn(mw @ p.center, m3 @ p.normal, p.index)
+        if noise:
+            k = 1.0 + (random.random() - 0.5) * noise
+            r, g, b = r * k, g * k, b * k
+        for li in p.loop_indices: attr.data[li].color = (r, g, b, 1.0)
+    me.color_attributes.active_color = attr
+
+
+def rod(name, a, b, r, mat=None, verts=8):
+    """Gerade Stange (Zylinder) von Punkt a nach b."""
+    a, b = Vector(a), Vector(b); d = b - a
+    o = cylinder(name, tuple((a + b) / 2), r, d.length, mat, verts=verts)
+    o.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
     return o

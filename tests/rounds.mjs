@@ -38,7 +38,7 @@ await W(([x, z, yw]) => window.__advent.world.setPlayer(x, z, yw, 0.02), [Math.c
   for (const [k, ang] of [['e', 1.57], ['w', -1.57], ['s', 3.14]]) { const q2 = await W(() => window.__advent.world.figureXZ(1)); const bx = Math.atan2(q2.x, q2.z) + ang; const px2 = q2.x + Math.sin(bx) * 2.4, pz2 = q2.z + Math.cos(bx) * 2.4;
     await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.08), [px2, pz2, Math.atan2(-(q2.x - px2), -(q2.z - pz2))]); await shot('6' + k + '-figur'); } }
 // 7 Teich (Eis, Spuren) und Himmel
-{ const pd = f.pond, L = Math.hypot(pd.x, pd.z) || 1, ux = pd.x / L, uz = pd.z / L; const px = pd.x - ux * (pd.r + 3.2), pz = pd.z - uz * (pd.r + 3.2);
+{ const pd = f.pond, L = Math.hypot(pd.x, pd.z) || 1, ux = pd.x / L, uz = pd.z / L; const px = pd.x - ux * (pd.L + 3.2), pz = pd.z - uz * (pd.L + 3.2);
   await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.38), [px, pz, Math.atan2(-(pd.x - px), -(pd.z - pz))]); await sleep(9000); await shot('7-teich'); }
 await W(() => window.__advent.world.setPlayer(0, 10.5, Math.PI * 0.9, 0.75)); await shot('7-himmel');
 // 9 Tür öffnen: Funkenregen + Lichtstrahl

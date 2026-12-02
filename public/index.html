@@ -13,19 +13,20 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/style.css">
-  <link rel="modulepreload" href="/vendor/three/build/three.module.js">
-  <link rel="modulepreload" href="/js/world.js">
-  <link rel="preload" as="fetch" crossorigin href="/models/villager.glb">
-  <link rel="preload" as="fetch" crossorigin href="/models/reindeer.glb">
-  <link rel="preload" as="fetch" crossorigin href="/models/snowman.glb">
-  <link rel="preload" as="fetch" crossorigin href="/models/sleigh.glb">
-  <link rel="preload" as="fetch" crossorigin href="/models/owl.glb">
-  <link rel="preload" as="fetch" crossorigin href="/models/rabbit.glb">
-  <link rel="preload" as="fetch" crossorigin href="/models/bird.glb">
-  <link rel="preload" as="fetch" crossorigin href="/models/houseroof.glb">
+  <!-- Import-Map muss vor jedem (Vor-)Laden eines Moduls stehen, sonst verwirft Firefox sie ("three" bleibt unauflösbar) -->
   <script type="importmap">
     { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
   </script>
+  <link rel="modulepreload" href="/vendor/three/build/three.module.js">
+  <link rel="modulepreload" href="/js/world.js">
+  <link rel="preload" as="fetch" crossorigin href="/models/villager.glb?v=2">
+  <link rel="preload" as="fetch" crossorigin href="/models/reindeer.glb?v=2">
+  <link rel="preload" as="fetch" crossorigin href="/models/snowman.glb?v=2">
+  <link rel="preload" as="fetch" crossorigin href="/models/sleigh.glb?v=2">
+  <link rel="preload" as="fetch" crossorigin href="/models/owl.glb?v=2">
+  <link rel="preload" as="fetch" crossorigin href="/models/rabbit.glb?v=2">
+  <link rel="preload" as="fetch" crossorigin href="/models/bird.glb?v=2">
+  <link rel="preload" as="fetch" crossorigin href="/models/houseroof.glb?v=2">
 </head>
 <body>
   <noscript><p style="position:fixed;inset:0;z-index:99;display:grid;place-items:center;padding:24px;text-align:center;background:#0e1a3a;color:#f4f1e8;font:18px system-ui">Dieser Adventskalender braucht JavaScript – bitte im Browser aktivieren. 🎄</p></noscript>
@@ -56,7 +57,7 @@
   
   <div id="joy" hidden><div id="joy-knob"></div></div>
   <div id="look" hidden aria-label="Umschauen"><div id="look-knob"></div></div>
-  <div id="actions" hidden><button id="act-angel" title="Schneeengel">👼</button><button id="act-jump" title="Hüpfen">⤴️</button><button id="act-throw" title="Schneeball werfen">❄️</button></div>
+  <div id="actions" hidden><button id="act-flip" title="Rückwärtssalto" hidden>🤸</button><button id="act-angel" title="Schneeengel">👼</button><button id="act-jump" title="Hüpfen">⤴️</button><button id="act-throw" title="Schneeball werfen">❄️</button></div>
   <button id="interact" class="primary" hidden></button>
 
   <div id="intro" hidden>

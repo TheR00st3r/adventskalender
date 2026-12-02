@@ -80,8 +80,62 @@ function onThing(id, v) {
   else if (id === 'allstars') { ui.confetti(); ui.toast((v && v.starsMessage) || '🌟 Alle sieben goldenen Sterne gefunden! Du bist der beste Sternensucher der Welt. ❤️', 10000); }
   else if (id === 'cocoa') ui.toast('☕ Eine heiße Schokolade mit Sahne – Prost! Jetzt ist dir wieder warm.', 5000);
   else if (id === 'gift') { ui.confetti(); ui.chime(); ui.toast('🎁 ' + v, 9000); }
+  else if (id === 'pet') {   // Rentier streicheln: Komet und Tänzer, beim 5. Mal insgesamt eine Sondermeldung
+    const n = v.name, lines = [n + ' grunzt zufrieden und stupst dich mit der Nase an. 🦌', 'Weiches Winterfell! ' + n + ' nickt dir dankbar zu. 🦌', n + ' schnaubt wohlig und schließt kurz die Augen. 😌', 'Die Glöckchen am Geschirr bimmeln leise mit – ' + n + ' genießt die Streicheleinheit. 🔔'];
+    if (v.total === 5) { ui.confetti(); ui.toast('Fünfmal gestreichelt! Komet und Tänzer halten dich ab jetzt für ihren besten Freund. ❤️🦌', 8000); }
+    else ui.toast(lines[v.total % lines.length], 3500);
+  }
   else if (id === 'sled-start') ui.toast('🛷 Festhalten! Mit A/D lenken.', 3000);
   else if (id === 'sled-end') ui.toast('Das war wild! 🎿 Nochmal? Der Schlitten steht oben am Hügel.', 5000);
+  else if (id === 'skate-start') { $('act-flip').hidden = false; ui.toast(TOUCH ? '⛸️ Schlittschuhe an! Joystick = abstoßen, umschauen = lenken, 👼 = Pirouette, 🤸 = Rückwärtssalto. Ausziehen an der Bank.' : '⛸️ Schlittschuhe an! W = abstoßen, S = bremsen, Maus = lenken, Leertaste = Sprung, X = Pirouette, Q = Rückwärtssalto. E an der Bank oder Esc = ausziehen.', 7000); }
+  else if (id === 'skate-end') { $('act-flip').hidden = true; ui.toast('Schön war\'s! ⛸️ Die Schlittschuhe liegen wieder auf der Bank.', 4000); }
+  else if (id === 'backflip') { if (v === 1) { ui.chime(); ui.toast('🤸 Rückwärtssalto – gestanden! Wahnsinn!', 4000); } else if (v === 5) { ui.confetti(); ui.toast('Fünf Saltos! 🏆 Die Jury zückt überall die 10,0.', 5000); } else ui.toast(['🤸 Sauber gelandet!', '🤸 Noch einer!', '🤸 Die Zuschauer jubeln!', '🤸 Wie ein Profi!'][v % 4], 2000); }
+  else if (id === 'fish-start') ui.toast(TOUCH ? '🎣 Angel ausgeworfen … warte, bis der Schwimmer zappelt, dann schnell den Knopf drücken!' : '🎣 Angel ausgeworfen … warte, bis der Schwimmer zappelt, dann schnell E! (Loslaufen = Angel weglegen)', 6000);
+  else if (id === 'fish-bite') ui.toast('❗ Es zappelt! Schnell einholen!', 1700);
+  else if (id === 'fish-miss') ui.toast('Weg ist er … war bestimmt eh nur ein Schuh. 🎣', 3000);
+  else if (id === 'fish-nothing') ui.toast('Nichts dran. Nicht mal ein Schuh. 🎣', 3000);
+  else if (id === 'fish-skates') ui.toast('Mit Schlittschuhen an den Füßen angelt es sich schlecht. Erst an der Bank ausziehen! ⛸️', 4500);
+  else if (id === 'fish') { ui.toast((v.emoji || '❓') + ' ' + v.text + (v.n === 5 ? ' Fünf Fänge – und kein einziger Fisch. Der Teich ist wohl eher ein Schuhgeschäft.' : ''), v.n === 5 ? 8000 : 5000); if (v.n === 5) ui.chime(); }
+  else if (id === 'ride-start') ui.toast(TOUCH ? '🦌 Los geht\'s – einmal rund ums Dorf! Lehn dich zurück und schau dich um.' : '🦌 Los geht\'s – einmal rund ums Dorf! Maus = umschauen, E oder Esc = aussteigen.', 6000);
+  else if (id === 'ride-end') ui.toast(v ? 'Danke fürs Mitfahren! 🦌✨ Die Rentiere freuen sich schon auf die nächste Runde.' : 'Ausgestiegen. 🦌 Der Schlitten fährt allein zur Haltestelle zurück.', 5000);
+  else if (id === 'snowmobile-start') ui.toast(TOUCH ? '🏍️ Brumm! Joystick = Gas und Lenken. Absteigen mit dem Knopf.' : '🏍️ Brumm! W = Gas, S = Bremse/rückwärts, A/D = lenken, Shift = Turbo, E oder Esc = absteigen.', 6000);
+  else if (id === 'snowmobile-end') ui.toast('Motor aus. 🏍️ Das Schneemobil wartet hier auf dich.', 3500);
+  else if (id === 'pirouette' && v === 3) { ui.chime(); ui.toast('Drei Pirouetten – reif für die Eiskunstlauf-WM! ⛸️✨', 5000); }
+  else if (id === 'shootingstar') ui.toast('🌠 Eine Sternschnuppe! Wünsch dir was.', 4500);
+  else if (id === 'grove-tool') {   // Tannenwäldchen: Werkzeug genommen / getauscht / zurückgelegt
+    if (v.tool === 'axe') ui.toast('🪓 Axt geschultert! Such dir eine schöne Tanne aus: jeder Druck auf ' + (TOUCH ? 'den Knopf' : 'E') + ' ist ein kräftiger Hieb.', 5500);
+    else if (v.tool === 'saw') ui.toast('🪚 Handsäge in der Hand! An einer Tanne ' + (TOUCH ? 'den Knopf gedrückt halten oder mehrmals drücken' : 'E gedrückt halten oder mehrmals drücken') + ' – Zug um Zug.', 5500);
+    else ui.toast(v.prev === 'axe' ? 'Die Axt steckt wieder im Hackklotz. 🪓' : 'Die Säge hängt wieder am Gestell. 🪚', 3000);
+    if (v.tool && v.item) setTimeout(() => ui.toast('(' + v.item + ' bringt ein Wichtel zurück auf den Schmucktisch.)', 3000), 3200);
+  }
+  else if (id === 'grove-notool') ui.toast('🌲 Mit bloßen Händen? Hol dir erst am Hackklotz eine Axt 🪓 oder eine Handsäge 🪚!', 5000);
+  else if (id === 'grove-small') ui.toast('🌱 Die ist noch zu klein – lass sie noch ein bisschen wachsen.', 3500);
+  else if (id === 'grove-start') { if (!v.hp) ui.toast(v.tool === 'axe' ? '🪓 Ausholen … und zuschlagen! Fünf Hiebe braucht es. (Loslaufen = Pause)' : '🪚 Säge ansetzen … ' + (TOUCH ? 'Knopf halten' : 'E halten') + ', bis der Baum kippt. (Loslaufen = Pause)', 4000); }
+  else if (id === 'grove-felled') {
+    ui.chime();
+    if (v.full) ui.toast((v.tool === 'axe' ? 'Baaaum fällt! 🌲💨 ' : 'Sauber gesägt! 🪚🌲 ') + 'Aber der Dorfplatz ist voll – fünf Bäume sind genug, sonst wird es um den großen Baum zu eng. Diesen machen wir zu Brennholz fürs Lagerfeuer. 🪵', 8000);
+    else ui.toast(v.tool === 'axe' ? 'Baaaum fällt! 🌲💨 Fünf saubere Hiebe – ein echter Holzfäller! Jetzt kannst du ihn mitnehmen.' : 'Sauber gesägt! 🪚🌲 Ein gerader Schnitt wie vom Förster persönlich. Jetzt kannst du ihn mitnehmen.', 6000);
+  }
+  else if (id === 'grove-taken') {
+    if (v.n === 1 || v.placed === 5) ui.confetti();
+    ui.toast(v.placed === 5 ? '🎄🎄🎄🎄🎄 Fünf Bäume – jetzt ist der Dorfplatz voll! Weitere Bäume kannst du fällen, sie werden zu Brennholz. Jetzt aber: schmücken!'
+      : '🎄 Dein Baum steht jetzt auf dem Dorfplatz – noch ganz nackig! Am Tisch daneben liegt Christbaumschmuck: nimm dir etwas und häng es an. ' + (v.n === 1 ? 'Dein allererster selbst geschlagener Weihnachtsbaum!' : '(' + v.placed + ' von 5 Plätzen belegt)'), 8000);
+  }
+  else if (id === 'grove-wood') ui.toast('🪵 Der Dorfplatz ist voll – fünf Bäume sind genug! Dieser Baum wird Brennholz fürs Lagerfeuer (schau mal auf den Holzstapel). Im Wäldchen wächst alles nach.', 6500);
+  else if (id === 'decor-take') ui.toast(v.em + ' ' + v.name + ' in der Hand – jetzt an einem Baum ' + (TOUCH ? 'den Knopf drücken' : 'E drücken') + '.' + (v.tool ? (v.tool === 'axe' ? ' (Die Axt' : ' (Die Säge') + ' bringt ein Wichtel zum Hackklotz zurück.)' : ''), 4000);
+  else if (id === 'decor-back') ui.toast(v.em + ' ' + v.name + ' liegt wieder auf dem Tisch.', 2500);
+  else if (id === 'decor-hint') ui.toast('🎄 Hol dir erst Schmuck: Auf dem Tisch nebenan liegen Kugeln, Lichterkette, Lametta, Spitze, Zuckerstangen, Lebkuchen … und noch etwas Besonderes.', 5500);
+  else if (id === 'decor-add') {
+    const T = { balls: '🔴 Kugeln dran! ', lights: '💡 Die Lichterkette leuchtet!', tinsel: '✨ Lametta! „Früher war mehr Lametta“ – heute auch.', top: '🔺 Die Spitze sitzt – jetzt ist es ein richtiger Christbaum!', canes: '🍭 Zuckerstangen zum Naschen! ', ginger: '🍪 Lebkuchenmännchen baumeln im Baum! ' };
+    if (v.done) { ui.chime(); ui.confetti(); ui.toast('🌟 Prachtbaum! Alles dran, was der Tisch hergibt.', 6000); }
+    else ui.toast((T[v.id] || v.em + ' ' + v.name + ' dran! ') + (v.max > 1 ? (v.n < v.max ? '(' + v.n + '/' + v.max + ' – nochmal drücken für mehr)' : '(' + v.n + '/' + v.max + ' – mehr passen nicht)') : ''), 3500);
+  }
+  else if (id === 'decor-remove') ui.toast(v.em + ' ' + v.name + ' wieder abgenommen.', 2500);
+  else if (id === 'decor-pickle') {
+    if (v.first) { ui.chime(); ui.toast('🥒 Die Weihnachtsgurke! Ein Brauch, der als „deutsch“ gilt (hier kennt ihn aber kaum jemand): Eine gläserne Gurke wird gut im Baum versteckt – wer sie am Weihnachtsmorgen zuerst entdeckt, bekommt ein extra Geschenk. Es gibt nur eine einzige!', 11000); }
+    else ui.toast('🥒 Gurke versteckt. Pssst! 🤫', 3000);
+  }
+  else if (id === 'decor-pickle-back') ui.toast('🥒 Gurke zurückgeholt – such ihr ein neues Versteck!', 3500);
   else if (id === 'mailbox') { ui.chime(); ui.toast('Dein Brief ist unterwegs zum Nordpol. ✉️ Der Weihnachtsmann liest ihn ganz bestimmt.', 6000); }
 }
 
@@ -104,7 +158,7 @@ async function boot() {
     : ['W A S D zum Laufen, Maus zum Umschauen (Klick aktiviert die Maus, Esc gibt sie frei).', 'Mit T siehst du alle Türchen auf einen Blick.', 'Es gibt sieben goldene Sterne im Dorf zu finden.', 'Manchmal fliegt der Weihnachtsmann über das Dorf.'];
   if (tipEl) tipEl.textContent = '💡 ' + TIPS[Math.floor(Math.random() * TIPS.length)];
   progress(0.05);
-  await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof'], (d, n) => progress(0.05 + 0.55 * d / n));
+  await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof', 'snowmobile', 'ridesleigh', 'catch', 'tools', 'decor', 'skates'], (d, n) => progress(0.05 + 0.55 * d / n));
   progress(0.62); await frame(); await frame();
   try {
     world = createWorld($('scene'), {
@@ -180,6 +234,19 @@ async function boot() {
       + '<h3>So bewegst du dich</h3>'
       + (TOUCH ? '<b>Links</b> den Daumen auflegen und ziehen = laufen · <b>rechter Steuerknüppel</b> (oder wischen) = umschauen · <b>zwei Finger</b> = Ansicht weiter/näher · <b>Boden antippen</b> = dorthin gehen · ❄️ Schneeball · ⤴️ hüpfen · 👼 Schneeengel · Haus/Figur <b>antippen</b> · ⛶ Vollbild'
                : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus = umschauen (Klick ins Leere fängt sie, <kbd>Esc</kbd> gibt sie frei) · <kbd>E</kbd> benutzen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>T</kbd> Türchen · <kbd>H</kbd> Hilfe · <kbd>P</kbd> Foto')
+      + '<h3 style="margin-top:14px">Schlittschuhlaufen</h3>Am Teich liegen auf einer Bank Schlittschuhe. '
+      + (TOUCH ? 'An der Bank den Knopf drücken = anziehen · Joystick = abstoßen · umschauen = lenken · ⤴️ Sprung · 👼 Pirouette · an der Bank wieder ausziehen'
+               : '<kbd>E</kbd> an der Bank = anziehen · <kbd>W</kbd> abstoßen · <kbd>S</kbd> bremsen · Maus = lenken · <kbd>Shift</kbd> kräftiger · <kbd>Leertaste</kbd> Sprung · <kbd>X</kbd> Pirouette · <kbd>Q</kbd> Rückwärtssalto · <kbd>E</kbd> an der Bank oder <kbd>Esc</kbd> = ausziehen')
+      + '<h3 style="margin-top:14px">Eisfischen, Schlitten, Schneemobil</h3>'
+      + '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · '
+      + '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · '
+      + '🏍️ Am Dorfrand parkt ein Schneemobil: ' + (TOUCH ? 'Joystick = Gas und Lenken' : '<kbd>W</kbd> Gas · <kbd>S</kbd> Bremse · <kbd>A</kbd><kbd>D</kbd> lenken · <kbd>Shift</kbd> Turbo · <kbd>E</kbd>/<kbd>Esc</kbd> absteigen')
+      + '<h3 style="margin-top:14px">Weihnachtsbaum selbst schlagen</h3>🌲 Im Tannenwäldchen am Dorfrand (Trampelpfad vom äußeren Ringweg) liegen am Hackklotz eine 🪓 Axt und eine 🪚 Handsäge. '
+      + (TOUCH ? 'Werkzeug nehmen, an einer Tanne den Knopf drücken: mit der Axt ist jeder Druck ein Hieb, die Säge sägt, solange du den Knopf hältst. ' : 'Werkzeug nehmen, an einer Tanne <kbd>E</kbd>: mit der Axt ist jeder Druck ein Hieb, die Säge sägt, solange du <kbd>E</kbd> hältst. ')
+      + 'Loslaufen macht eine Pause. Den gefällten Baum mitnehmen – er steht dann auf dem Dorfplatz (Platz für fünf Bäume; danach wird jeder weitere Baum Brennholz).'
+      + '<h3 style="margin-top:14px">Christbaum schmücken</h3>🎄 Neben den Bäumen steht ein Tisch mit Schmuck. Schau auf ein Teil und ' + (TOUCH ? 'drück den Knopf' : 'drück <kbd>E</kbd>') + ' = nehmen, dann an einem Baum anbringen. '
+      + 'Kugeln (3×), Zuckerstangen und Lebkuchen (je 2×) kommen rundenweise dazu; Lichterkette, Lametta und Spitze je einmal. Dasselbe Teil an einem vollen Baum nimmt es wieder ab. '
+      + '🥒 Die Weihnachtsgurke gibt es nur ein einziges Mal – versteck sie gut!'
       + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d">'
       + '<h3 style="margin-top:14px">Türchen</h3>Nur das heutige und die vergangenen Türchen lassen sich öffnen. Auf der Karte leuchten sie gelb.'
       + '<h3 style="margin-top:14px">Geheimnisse</h3><ul style="margin:6px 0 0 18px;padding:0">'
@@ -238,7 +305,8 @@ async function boot() {
       g.clearRect(0, 0, S, S); g.save(); g.beginPath(); g.arc(C, C, C - 2, 0, 7); g.clip(); g.fillStyle = 'rgba(214,226,250,.18)'; g.fillRect(0, 0, S, S);
       const [ox, oz] = P(0, 0); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 5; for (const r of [8.6, 16.9, 27]) { g.beginPath(); g.arc(ox, oz, r * sc, 0, 7); g.stroke(); }
       g.fillStyle = '#2f9e66'; g.beginPath(); g.arc(ox, oz, 3.2 * sc, 0, 7); g.fill();
-      const [px, pz] = P(feat.pond.x, feat.pond.z); g.fillStyle = 'rgba(140,200,240,.7)'; g.beginPath(); g.arc(px, pz, feat.pond.r * sc, 0, 7); g.fill();
+      { const fp = feat.pond, [px0, pz0] = P(fp.x0, fp.z0), [px1, pz1] = P(fp.x1, fp.z1); g.strokeStyle = 'rgba(140,200,240,.7)'; g.lineWidth = fp.r * 2 * sc; g.lineCap = 'round'; g.beginPath(); g.moveTo(px0, pz0); g.lineTo(px1, pz1); g.stroke(); g.lineCap = 'butt'; }   // Teich: länglich (Stadionform) = dicke Linie mit runden Enden
+      if (feat.grove) { const [gx, gz] = P(feat.grove.x, feat.grove.z); g.fillStyle = '#2f9e66'; for (const [dx, dy] of [[-9, 4], [0, -5], [9, 4]]) { g.beginPath(); g.moveTo(gx + dx, gz + dy - 9); g.lineTo(gx + dx + 7, gz + dy + 6); g.lineTo(gx + dx - 7, gz + dy + 6); g.closePath(); g.fill(); } }   // Tannenwäldchen
       const [fx, fz] = P(feat.fire.x, feat.fire.z); g.fillStyle = '#ff9a3a'; g.beginPath(); g.arc(fx, fz, 5, 0, 7); g.fill();
       g.font = 'bold 20px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const d of state.doors) { const h = world.houseInfo(d.n), [x, z] = P(h.x, h.z); g.fillStyle = d.opened ? '#3fae75' : d.unlocked ? '#ffd25a' : '#566083'; g.beginPath(); g.arc(x, z, 13, 0, 7); g.fill(); g.fillStyle = d.unlocked && !d.opened ? '#3a2400' : '#fff'; g.fillText(String(d.n), x, z + 1); }
@@ -257,8 +325,10 @@ async function boot() {
   if (state.admin) ui.showAdmin(state, { reload: refresh });
 
   $('interact').addEventListener('click', () => world.interact());
+  { const ib = $('interact'), off = () => world.interactHold(false);   // gedrückt halten (Säge im Tannenwäldchen)
+    ib.addEventListener('pointerdown', () => world.interactHold(true)); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) ib.addEventListener(ev, off); }
   // pointerdown statt click: reagiert sofort und auch, während der andere Daumen den Laufknüppel hält (Mehrfingerbedienung)
-  for (const [id, fn] of [['act-throw', () => world.throwBall()], ['act-jump', () => world.jump()], ['act-angel', () => world.angel()]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
+  for (const [id, fn] of [['act-throw', () => world.throwBall()], ['act-jump', () => world.jump()], ['act-angel', () => world.angel()], ['act-flip', () => world.backflip()]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
   $('btn-mode').addEventListener('click', () => world.setMode(world.getMode() === 'walk' ? 'orbit' : 'walk'));
   const showHelp = () => {
     const h = $('help');

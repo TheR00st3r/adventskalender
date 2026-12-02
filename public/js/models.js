@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const cache = {};
+// Neue Adresse = am Browser-Cache vorbei. Früher wurden Modelle bis zu einer Woche zwischengespeichert; seit Server-Header 'no-cache'
+// kommen Updates von selbst an – hochzählen ist nur nötig, falls je wieder lange gecacht wird (dann auch die Preload-Links in index.html).
+const MODEL_V = 2;
 const UNLIT = new Set(['eye', 'pupil', 'shine']);
 
 function prepare(scene) {
@@ -22,7 +25,7 @@ function prepare(scene) {
 export async function loadModels(names, onProgress) {
   const loader = new GLTFLoader(); let done = 0;
   await Promise.all(names.map(async (n) => {
-    try { const g = await loader.loadAsync(`/models/${n}.glb`); prepare(g.scene); cache[n] = g.scene; }
+    try { const g = await loader.loadAsync(`/models/${n}.glb?v=${MODEL_V}`); prepare(g.scene); cache[n] = g.scene; }
     catch (e) { console.warn('Modell nicht geladen:', n, e.message); }
     onProgress?.(++done, names.length);
   }));

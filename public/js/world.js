@@ -29,13 +29,21 @@ const hot = (hex, k = 1.7) => new THREE.Color(hex).multiplyScalar(k);   // Farbe
 function box(w, h, d, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; }
 
 // ---------- Gelände ----------
-// Das Dorf liegt auf ebenem Grund (r < 46), dahinter steigen sanfte Hügel an.
+// Das Dorf liegt auf ebenem Grund (r < 46), dahinter steigen sanfte Hügel an. Um den Teich bleibt der Boden eben (das Eis reicht hinten in den Hang).
 export function heightAt(x, z) {
   const r = Math.hypot(x, z), m = THREE.MathUtils.smoothstep(r, 46, 74);
   if (m <= 0) return 0;
   const n = Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.05 - 0.4) + 0.6 * Math.sin(x * 0.11 + z * 0.09) + 0.35 * Math.sin(z * 0.17 - x * 0.13 + 2);
-  return Math.max(0, (2.5 + n * 2.2) * m * (0.5 + Math.min(1.5, (r - 46) / 60)));
+  const h = Math.max(0, (2.5 + n * 2.2) * m * (0.5 + Math.min(1.5, (r - 46) / 60)));
+  return _pond ? h * THREE.MathUtils.smoothstep(pondSd(x, z), 3, 9) : h;   // bis 3 m hinter dem Ufer flach, dann weich in den Hang
 }
+// Teichform: "Stadion" = Kreis mit Radius half, entlang der Achse (ax, az) von (x0, z0) nach hinten bis (x1, z1) um len gestreckt; wird beim Aufbau gesetzt
+let _pond = null;
+export function pondNormal(x, z) {   // nächster Punkt (cx, cz) auf der Mittelachse, Abstand d dazu und Richtung (nx, nz) zum Ufer
+  const p = _pond, t = Math.max(0, Math.min(p.len, (x - p.x0) * p.ax + (z - p.z0) * p.az)), cx = p.x0 + p.ax * t, cz = p.z0 + p.az * t, d = Math.hypot(x - cx, z - cz);
+  return d > 1e-4 ? { cx, cz, d, nx: (x - cx) / d, nz: (z - cz) / d } : { cx, cz, d, nx: -p.az, nz: p.ax };
+}
+export function pondSd(x, z) { return _pond ? pondNormal(x, z).d - _pond.half : Infinity; }   // Abstand zum Ufer, negativ = auf dem Eis
 
 // weiche Texturen für Wege, Schatten (keine harten Kanten)
 let _strip, _edge, _shadow;
@@ -428,6 +436,20 @@ function buildTree(scale = 1) {
   }
   mergeStatic(g); g.scale.setScalar(scale * (kind === 'birch' ? 1 : 1)); g.userData.sway = 0.4 + rng() * 0.8; g.userData.kind = kind; return g;
 }
+// Junge Tanne fürs Wäldchen (zum Selberschlagen): dicht und buschig, sechs Astetagen mit Schneehauben, Ursprung am Boden, Modellhöhe 2,1 m
+const FIR_H = 2.1;
+function buildFir(rnd) {
+  const g = new THREE.Group(), green = lambert([0x1f6b4c, 0x22704f, 0x1b6446, 0x2a7a55][Math.floor(rnd() * 4)]), dark = lambert(0x175a3e);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 0.5, 7), lambert(0x6a4326)); trunk.position.y = 0.25; g.add(trunk);
+  const T = [[0.74, 0.5, 0.42], [0.66, 0.48, 0.72], [0.56, 0.45, 1.0], [0.46, 0.42, 1.27], [0.35, 0.4, 1.52], [0.23, 0.36, 1.75]];
+  T.forEach(([r, hh, y], i) => {
+    const c = new THREE.Mesh(tierGeo(r, hh * 1.1, 9), i % 2 ? dark : green); c.position.set((rnd() - 0.5) * 0.04, y, (rnd() - 0.5) * 0.04); c.rotation.y = rnd() * 6; g.add(c);
+    const s = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, hh * 0.42, 12), SNOWM); s.position.y = y + hh * 0.3; s.rotation.y = rnd() * 6; g.add(s);
+    if (i < 4) { const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.84, 0.035, 4, 18), SNOWM); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1, 0.7); rim.position.y = y - hh * 0.45; g.add(rim); }   // Schneelast auf dem Astkranz
+  });
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.38, 7), green); tip.position.y = 2.0; g.add(tip);
+  mergeStatic(g); g.userData.tiers = T; return g;
+}
 
 // Gusseiserne Gaslaterne: Sockel, Zierringe, geschwungener Arm, Glaslaterne mit Käfig, Schneehaube, Lichtkegel
 let _lampGeo;
@@ -535,11 +557,11 @@ export function createWorld(canvas, opts) {
   }));
   scene.add(dome);
 
-  // Sterne, Mond mit Schein
+  // Sterne (schwacher Hintergrund – die Sternbilder weiter unten stechen heraus), Mond mit Schein
   const starPos = new Float32Array(900 * 3);
   for (let i = 0; i < 900; i++) { const a = rng() * Math.PI * 2, e = 0.1 + rng() * 1.35, R = 380; starPos[i * 3] = Math.cos(a) * Math.cos(e) * R; starPos[i * 3 + 1] = Math.sin(e) * R; starPos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * R; }
   const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: hot(0xffffff, 1.6), size: 2.2, sizeAttenuation: false, fog: false, map: flakeTex(), transparent: true, depthWrite: false })));
+  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: new THREE.Color(0xc4cfee), size: 1.8, sizeAttenuation: false, fog: false, map: flakeTex(), transparent: true, opacity: 0.6, depthWrite: false })));
   const [dY, dM, dD] = (date || new Date().toISOString().slice(0, 10)).split('-').map(Number);
   const synodic = 29.530588853, jd = Date.UTC(dY, dM - 1, dD, 20) / 86400000 + 2440587.5;
   const phase = (((jd - 2451550.1) / synodic) % 1 + 1) % 1;           // 0 = Neumond, 0.5 = Vollmond
@@ -562,13 +584,17 @@ export function createWorld(canvas, opts) {
   const twPos = new Float32Array(260 * 3);
   for (let i = 0; i < 260; i++) { const a = rng() * Math.PI * 2, e = 0.15 + rng() * 1.3, R = 372; twPos[i * 3] = Math.cos(a) * Math.cos(e) * R; twPos[i * 3 + 1] = Math.sin(e) * R; twPos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * R; }
   const twGeo = new THREE.BufferGeometry(); twGeo.setAttribute('position', new THREE.BufferAttribute(twPos, 3));
-  const twinkle = new THREE.Points(twGeo, new THREE.PointsMaterial({ color: hot(0xdfeaff, 2.4), size: 3.4, sizeAttenuation: false, fog: false, map: flakeTex(), transparent: true, depthWrite: false })); scene.add(twinkle);
+  const twinkle = new THREE.Points(twGeo, new THREE.PointsMaterial({ color: new THREE.Color(0xb4c2e6), size: 2.2, sizeAttenuation: false, fog: false, map: flakeTex(), transparent: true, depthWrite: false })); scene.add(twinkle);
   const cloudTex = canvasTex(128, (g, s) => { for (let i = 0; i < 14; i++) { const x = 38 + rng() * 52, y = 46 + rng() * 36, r = 12 + rng() * 17, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); } });
   const clouds = [];
   for (let i = 0; i < 9; i++) { const c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, color: 0x5b6aa8, transparent: true, opacity: 0.28 + rng() * 0.15, depthWrite: false, fog: false })); const a = rng() * 6.283, R = 300; c.position.set(Math.cos(a) * R, 70 + rng() * 70, Math.sin(a) * R); c.scale.set(150 + rng() * 120, 50 + rng() * 30, 1); c.userData = { a, R, y: c.position.y, sp: 0.004 + rng() * 0.006 }; scene.add(c); clouds.push(c); }
-  const streakTex = canvasTex(64, (g, s) => { const gr = g.createLinearGradient(0, 0, s, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = gr; g.fillRect(0, s * 0.45, s, s * 0.1); });
-  const streak = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshBasicMaterial({ map: streakTex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, color: hot(0xdfe9ff, 1.8) })); streak.visible = false; scene.add(streak);
-  const shoot = { t: -1, next: 6, dir: new THREE.Vector3(), from: new THREE.Vector3() };
+  // Sternschnuppe: Band aus SH_SEG Abschnitten, Eckpunkte jeden Frame aus der Bahn (Großkreis) berechnet – zur Kamera gedreht, verjüngt und verglüht nach hinten; dazu ein Leuchtkopf
+  const SH_SEG = 28, SH_R = 330, shPos = new Float32Array((SH_SEG + 1) * 6), shCol = new Float32Array((SH_SEG + 1) * 6), shGeo = new THREE.BufferGeometry(), shIdx = [];
+  for (let i = 0; i < SH_SEG; i++) { const a = i * 2; shIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  shGeo.setIndex(shIdx); shGeo.setAttribute('position', new THREE.BufferAttribute(shPos, 3).setUsage(THREE.DynamicDrawUsage)); shGeo.setAttribute('color', new THREE.BufferAttribute(shCol, 3).setUsage(THREE.DynamicDrawUsage));
+  const streak = new THREE.Mesh(shGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); streak.frustumCulled = false; streak.visible = false; scene.add(streak);
+  const shootHead = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: hot(0xeef3ff, 2.4), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); shootHead.visible = false; scene.add(shootHead);
+  const shoot = { t: -1, next: 18 + rng() * 22, dur: 1, arc: 0.3, tail: 0.15, from: new THREE.Vector3(), dir: new THREE.Vector3(), twin: false, seen: false, n: 0 };
 
   // Herz und Widmung aus Sternen (Easter Egg: lange hinschauen)
   const d0 = new THREE.Vector3(0.42, 0.5, -0.76).normalize(), rightV = new THREE.Vector3().crossVectors(d0, new THREE.Vector3(0, 1, 0)).normalize(), upV = new THREE.Vector3().crossVectors(rightV, d0).normalize();
@@ -583,6 +609,63 @@ export function createWorld(canvas, opts) {
     hearts.forEach(([x, y], i) => { const p = d0.clone().multiplyScalar(R).addScaledVector(rightV, x * SC).addScaledVector(upV, y * SC); arr[i * 3] = p.x; arr[i * 3 + 1] = p.y; arr[i * 3 + 2] = p.z; });
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     scene.add(new THREE.Points(hg, new THREE.PointsMaterial({ color: hot(0xffe2b0, 2.0), size: 4.6, sizeAttenuation: false, fog: false, map: flakeTex(), transparent: true, opacity: 0.85, depthWrite: false })));
+  }
+
+  // Sternbilder der Nordhalbkugel: echte Örter (J2000) und Helligkeiten der Hauptsterne, umgerechnet in Horizontkoordinaten für den Kalendertag
+  // um 21 Uhr MEZ, 50° N / 10° O (Deutschland). Nur die bekannten, im Winterhalbjahr abends sichtbaren Bilder; was unter dem Horizont steht, fehlt – wie am echten Himmel.
+  // Weltrichtungen: Y = Zenit, Norden = (-sin 20°, 0, -cos 20°) (knapp links von -Z: Nordlicht im Norden), Osten = (cos 20°, 0, -sin 20°).
+  // Die 20° halten Herz und Widmung (Easter Egg, d0) frei vom Großen Wagen und den Mond fern von Schwan und Drache; Sterne direkt am Herz oder hinter dem Mond entfallen.
+  // [Rektaszension h, Deklination °, Helligkeit mag (null = nur Linienpunkt), Spektralklasse]; Linien: Ketten lokaler Indizes
+  const CONSTELLATIONS = [
+    ['Großer Bär', [[11.062, 61.751, 1.79, 'K'], [11.031, 56.382, 2.37, 'A'], [11.897, 53.695, 2.44, 'A'], [12.257, 57.033, 3.31, 'A'], [12.900, 55.960, 1.77, 'A'], [13.399, 54.925, 2.27, 'A'], [13.792, 49.313, 1.86, 'B'], [9.526, 63.062, 3.65, 'F'], [8.504, 60.718, 3.36, 'G'], [9.849, 59.039, 3.80, 'F'], [9.548, 51.678, 3.17, 'F'], [8.987, 48.042, 3.14, 'A'], [9.060, 47.157, 3.60, 'A'], [11.768, 47.779, 3.71, 'K'], [11.161, 44.498, 3.01, 'K'], [10.372, 41.499, 3.05, 'M'], [10.284, 42.914, 3.45, 'A'], [11.308, 33.094, 3.48, 'K'], [11.303, 31.529, 3.79, 'G'], [13.420, 54.988, 4.01, 'A']],
+      '0-1-2-3-0 3-4-5-6 0-7-8 7-9-10-11-12 2-13-14-15-16 13-17-18'],
+    ['Kleiner Bär', [[2.530, 89.264, 1.98, 'F'], [17.537, 86.586, 4.35, 'A'], [16.766, 82.037, 4.21, 'G'], [15.734, 77.795, 4.32, 'A'], [14.845, 74.156, 2.08, 'K'], [15.345, 71.834, 3.05, 'A'], [16.292, 75.755, 4.95, 'F']], '0-1-2-3-4-5-6-3'],
+    ['Kassiopeia', [[0.153, 59.150, 2.28, 'F'], [0.675, 56.537, 2.24, 'K'], [0.945, 60.717, 2.15, 'B'], [1.430, 60.235, 2.68, 'A'], [1.907, 63.670, 3.37, 'B']], '0-1-2-3-4'],
+    ['Orion', [[5.919, 7.407, 0.45, 'M'], [5.242, -8.202, 0.13, 'B'], [5.419, 6.350, 1.64, 'B'], [5.533, -0.299, 2.23, 'B'], [5.604, -1.202, 1.69, 'B'], [5.679, -1.943, 1.77, 'O'], [5.796, -9.670, 2.06, 'B'], [5.585, 9.934, 3.39, 'O'], [5.591, -5.910, 2.77, 'O'], [4.830, 6.961, 3.19, 'F'], [4.843, 8.900, 4.35, 'A'], [4.853, 5.605, 3.69, 'B'], [4.904, 2.441, 3.72, 'B'], [6.040, 9.648, 4.12, 'A'], [6.126, 14.768, 4.42, 'B'], [6.399, 14.209, 4.48, 'B']],
+      '0-2 0-5 2-3-4-5-6 3-1 0-7-2 4-8 2-9 10-9-11-12 0-13-14-15'],
+    ['Stier', [[4.599, 16.509, 0.87, 'K'], [5.438, 28.608, 1.65, 'B'], [5.627, 21.142, 3.00, 'B'], [4.478, 15.871, 3.40, 'A'], [4.330, 15.628, 3.65, 'K'], [4.382, 17.543, 3.76, 'K'], [4.477, 19.180, 3.53, 'K'], [4.011, 12.490, 3.47, 'B'], [3.414, 9.029, 3.60, 'G'], [3.453, 9.733, 3.74, 'B']], '2-0-3-4-5-6-1 4-7-8'],
+    ['Plejaden', [[3.791, 24.105, 2.87, 'B'], [3.819, 24.053, 3.62, 'B'], [3.748, 24.113, 3.70, 'B'], [3.764, 24.368, 3.87, 'B'], [3.772, 23.948, 4.18, 'B'], [3.754, 24.467, 4.30, 'B'], [3.819, 24.137, 5.05, 'B'], [3.738, 24.289, 5.45, 'B']], ''],
+    ['Zwillinge', [[7.577, 31.888, 1.58, 'A'], [7.755, 28.026, 1.14, 'K'], [6.629, 16.399, 1.92, 'A'], [6.732, 25.131, 2.98, 'G'], [6.383, 22.514, 2.88, 'M'], [6.248, 22.507, 3.28, 'M'], [7.335, 21.982, 3.53, 'F'], [7.068, 20.570, 3.79, 'G'], [7.186, 30.245, 4.41, 'K'], [7.741, 24.398, 3.57, 'G'], [6.755, 12.896, 3.35, 'F'], [7.301, 16.540, 3.58, 'A'], [7.599, 26.896, 4.06, 'M'], [7.429, 27.798, 3.79, 'K'], [6.880, 33.961, 3.60, 'A']],
+      '0-8-3-4-5 8-14 8-13-12-1 12-6-7-2 6-11-10 1-9'],
+    ['Kleiner Hund', [[7.655, 5.225, 0.34, 'F'], [7.453, 8.289, 2.89, 'B']], '0-1'],
+    ['Perseus', [[3.405, 49.861, 1.79, 'F'], [3.136, 40.956, 2.12, 'B'], [3.902, 31.884, 2.85, 'B'], [3.964, 40.010, 2.88, 'B'], [3.080, 53.506, 2.93, 'G'], [3.715, 47.788, 3.01, 'B'], [2.845, 55.896, 3.76, 'K'], [3.086, 38.840, 3.39, 'M'], [3.753, 42.579, 3.77, 'F'], [3.983, 35.791, 4.04, 'O'], [3.738, 32.288, 3.83, 'B'], [3.158, 44.857, 3.80, 'K'], [3.152, 49.613, 4.05, 'G']],
+      '6-4-0-5-8-3-9-2-10 0-12-11-1-7'],
+    ['Fuhrmann', [[5.278, 45.998, 0.08, 'G'], [5.992, 44.948, 1.90, 'A'], [5.995, 37.213, 2.62, 'A'], [4.950, 33.166, 2.69, 'K'], [5.032, 43.823, 2.99, 'F'], [5.109, 41.234, 3.17, 'B'], [5.041, 41.076, 3.75, 'K'], [5.438, 28.608, null]], '0-1-2-7-3-0 0-4-6-5'],
+    ['Schwan', [[20.690, 45.280, 1.25, 'A'], [20.370, 40.257, 2.23, 'F'], [20.770, 33.970, 2.48, 'K'], [19.750, 45.131, 2.87, 'B'], [19.512, 27.960, 3.08, 'K'], [21.216, 30.227, 3.21, 'G'], [19.938, 35.083, 3.89, 'K'], [19.495, 51.730, 3.76, 'A'], [19.285, 53.368, 3.80, 'K']], '0-1-6-4 3-1-2-5 3-7-8'],
+    ['Pegasus', [[23.079, 15.205, 2.48, 'B'], [23.063, 28.083, 2.42, 'M'], [0.220, 15.184, 2.83, 'B'], [21.736, 9.875, 2.39, 'K'], [22.691, 10.831, 3.40, 'B'], [22.717, 30.221, 2.94, 'G'], [22.170, 6.198, 3.53, 'A'], [0.140, 29.091, null], [22.775, 23.566, 3.95, 'G'], [22.117, 25.345, 3.76, 'F']], '7-1-0-2-7 0-4-6-3 1-5 1-8-9'],
+    ['Andromeda', [[0.140, 29.091, 2.06, 'B'], [0.655, 30.861, 3.27, 'K'], [1.162, 35.621, 2.07, 'M'], [2.065, 42.330, 2.10, 'K'], [0.946, 38.499, 3.86, 'A'], [0.830, 41.079, 4.53, 'B']], '0-1-2-3 2-4-5'],
+    ['Fische', [[2.034, 2.764, 3.82, 'A'], [1.688, 5.487, 4.44, 'K'], [1.524, 15.346, 3.62, 'G'], [1.757, 9.158, 4.26, 'K'], [1.640, 12.136, 5.50, 'K'], [1.049, 7.890, 4.28, 'K'], [0.811, 7.585, 4.43, 'K'], [23.988, 6.863, 4.01, 'F'], [23.665, 5.626, 4.13, 'A'], [23.464, 6.379, 4.28, 'F'], [23.286, 3.282, 3.69, 'G'], [23.449, 1.256, 4.94, 'K'], [23.700, 1.780, 4.50, 'A']], '0-1-5-6-7-8-9-10-11-12-8 1-3-4-2'],
+  ];
+  const SPEC = { O: 0x9db4ff, B: 0xb0c4ff, A: 0xdde6ff, F: 0xf8f6ff, G: 0xfff0d0, K: 0xffcf98, M: 0xffa870 };
+  const sky = { names: [], stars: 0, lines: 0, polaris: 0, centers: {}, alpha: {}, minY: 1, north: new THREE.Vector3(-Math.sin(0.349), 0, -Math.cos(0.349)), lineK: 0, mat: null, lineMat: null };
+  {
+    const lat = 50 * Math.PI / 180, cl = Math.cos(lat), sl = Math.sin(lat), cn = Math.cos(0.349), sn = Math.sin(0.349), R = 365;
+    const lst = ((18.697374558 + 24.06570982441908 * (Date.UTC(dY, dM - 1, dD, 20) / 86400000 + 2440587.5 - 2451545) + 10 / 15) % 24 + 24) % 24;   // Ortssternzeit (h), 20 Uhr UT
+    const toWorld = (ra, de) => { const H = (lst - ra) * Math.PI / 12, d = de * Math.PI / 180, e = -Math.cos(d) * Math.sin(H), n = Math.sin(d) * cl - Math.cos(d) * Math.cos(H) * sl, u = sl * Math.sin(d) + cl * Math.cos(d) * Math.cos(H); return new THREE.Vector3(e * cn - n * sn, u, -(e * sn + n * cn)); };
+    const heartPoly = hearts.slice(0, 70), inHeart = (x, y) => { let c = false; for (let i = 0, j = 69; i < 70; j = i++) { const [xi, yi] = heartPoly[i], [xj, yj] = heartPoly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+    const moonDir = moon.position.clone().normalize();
+    const blocked = (v) => { if (v.dot(moonDir) > 0.9962) return true; if (v.dot(d0) < 0.8) return false; const x = v.dot(rightV) * 360 / 1.05, y = v.dot(upV) * 360 / 1.05; return inHeart(x, y) || hearts.some(([hx, hy]) => Math.hypot(hx - x, hy - y) < 8); };
+    const pos = [], col = [], size = [], seg = [], c = new THREE.Color();
+    for (const [name, list, chains] of CONSTELLATIONS) {
+      const dirs = list.map(([ra, de, mag]) => { const v = toWorld(ra, de); return v.y > 0.009 && !blocked(v) ? v : null; }); let n = 0; const ctr = new THREE.Vector3();
+      list.forEach(([, , mag, sp], i) => { const v = dirs[i]; if (!v || mag === null) return;
+        const ext = 0.3 + 0.7 * smooth(0, 0.22, v.y), b = Math.max(0.55, Math.min(3, 2.3 - 0.36 * mag)) * ext;   // Helligkeit nach Magnitude, in Horizontnähe gedämpft (Extinktion)
+        pos.push(v.x * R, v.y * R, v.z * R); c.set(SPEC[sp]).multiplyScalar(b); col.push(c.r, c.g, c.b); size.push(Math.max(4.5, Math.min(19, 4.2 + (4.6 - mag) * 2.7)) * (0.7 + 0.3 * ext));
+        n++; ctr.add(v); sky.minY = Math.min(sky.minY, v.y); });
+      if (name === 'Kleiner Bär' && dirs[0]) sky.polaris = Math.asin(dirs[0].y) * 180 / Math.PI;
+      for (const ch of chains.split(' ').filter(Boolean)) { const k = ch.split('-').map(Number); for (let i = 1; i < k.length; i++) { const a = dirs[k[i - 1]], b = dirs[k[i]]; if (!a || !b) continue;   // Linien mit Lücke vor den Sternen
+        const A = a.clone().multiplyScalar(R * 0.995), B = b.clone().multiplyScalar(R * 0.995), L = A.distanceTo(B), f = Math.min(0.3, 5.5 / L); seg.push(...A.clone().lerp(B, f).toArray(), ...B.clone().lerp(A, f).toArray()); sky.lines++; } }
+      if (n >= 2) { sky.names.push(name); sky.centers[name] = ctr.normalize().toArray(); if (dirs[0]) sky.alpha[name] = dirs[0].toArray(); }
+      sky.stars += n;
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('col', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('size', new THREE.Float32BufferAttribute(size, 1));
+    sky.mat = new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, pr: { value: renderer.getPixelRatio() } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'attribute vec3 col; attribute float size; uniform float t, pr; varying vec3 vC; void main(){ float ph = fract(sin(dot(position, vec3(12.99, 78.23, 37.72))) * 43758.55) * 6.283; float lo = 1.0 - clamp(normalize(position).y * 3.0, 0.0, 1.0); vC = col * (1.0 + (0.07 + 0.2 * lo) * sin(t * (1.7 + ph * 0.4) + ph * 3.0)); gl_PointSize = size * pr; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec3 vC; void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard; float a = exp(-d * 5.0) + 0.3 * exp(-d * 1.6) * (1.0 - d); gl_FragColor = vec4(vC * a, 1.0); }' });
+    const pts = new THREE.Points(g, sky.mat); pts.frustumCulled = false; scene.add(pts);
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
+    sky.lineMat = new THREE.LineBasicMaterial({ color: 0x9fb6ff, transparent: true, opacity: 0.028, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+    const ls = new THREE.LineSegments(lg, sky.lineMat); ls.frustumCulled = false; scene.add(ls);
   }
 
   // Nordlicht
@@ -751,12 +834,13 @@ export function createWorld(canvas, opts) {
   }
   const ROADS = [8.6, 16.9, 27.0];
   ROADS.forEach((r) => scene.add(trodRing(r, r < 10 ? 2.4 : 2.8)));
-  const pathAvoid = [];
+  const pathAvoid = [], pathSegs = [];   // pathSegs: Wegstrecken {ax, az, bx, bz, hw} (Hausweg, Verbindungsweg, Trampelpfad) für onPath
   for (let n = 1; n <= 24; n++) {   // Hausweg: Tür → nächste Straße weiter innen; läuft an der Tür aus und geht in die Straße über
     const p = houses[n].position, r = Math.hypot(p.x, p.z), ux = -p.x / r, uz = -p.z / r, road = Math.max(...ROADS.filter((x) => x < r - 2)), a = Math.atan2(p.z, p.x);
     const r0 = r - (houses[n].userData.fz || 1.4) - 0.35, r1 = road + ringOff(road, a) + 0.4;
     if (r0 - r1 < 0.8) continue;
     scene.add(trodStrip(ux * -r0, uz * -r0, ux * -r1, uz * -r1, 1.5 + (n % 3) * 0.12, { fadeStart: 1.6, fadeEnd: 1.4 }));
+    pathSegs.push({ ax: ux * -r0, az: uz * -r0, bx: ux * -r1, bz: uz * -r1, hw: 0.75 + (n % 3) * 0.06 });
     for (let q = r1; q <= r0; q += 1.2) pathAvoid.push({ x: ux * -q, z: uz * -q, r: 1.7 });   // Freihalte-Kreise entlang des Hauswegs (für Briefkasten, Wegweiser)
   }
   // Dorfplatz: Pflaster mit Schneeresten rund um den Baum
@@ -764,11 +848,39 @@ export function createWorld(canvas, opts) {
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.045; scene.add(plaza);
   }
 
-  // Zugefrorener Teich mit Schilf
-  const pondFx = {};
-  const pondSpot = findClearing(14, 44, [], 6.4);
-  const pondRoad = Math.min(...ROADS.map((q) => Math.abs(Math.hypot(pondSpot.x, pondSpot.z) - q))), pondR = Math.max(3, Math.min(5.8, pondSpot.clear - 4.6, pondRoad - 2.9));   // Ufer endet vor dem Weg
-  const pond = { x: pondSpot.x, z: pondSpot.z, r: pondR };
+  // Zugefrorener Teich mit Schilf = Schlittschuhbahn: der Platz mit dem meisten Raum (bis 9 m breit), Ufer endet vor Häusern und Wegen.
+  // Länglich: vorne ein Halbkreis um (x0, z0), nach hinten (radial weg vom Dorf) um PL gestreckt; dort wird der Hang flach gemacht (heightAt).
+  const pondFx = {}, PL = 4.5;
+  const pondSpot = (() => {
+    let best = { score: -1e9 };
+    for (let r = 14; r <= 46; r += 0.5) {
+      const road = Math.min(...ROADS.map((q) => q < r ? r - q : q > r + PL ? q - r - PL : 0));
+      for (let a = 0; a < 6.283; a += 0.03) {
+        const ux = Math.cos(a), uz = Math.sin(a), x = ux * r, z = uz * r; let c = Infinity;
+        for (const hp of houseObstacles) { const t = Math.max(0, Math.min(PL, (hp.x - x) * ux + (hp.z - z) * uz)); c = Math.min(c, Math.hypot(hp.x - x - ux * t, hp.z - z - uz * t)); }
+        const R = Math.min(9, c - 4.6, road - 2.9, 57 - r - PL), score = R - 0.04 * r;   // bei gleicher Größe lieber näher am Dorf
+        if (score > best.score) best = { x, z, ux, uz, R, score };
+      }
+    }
+    return best;
+  })();
+  const pondR = Math.max(3, pondSpot.R);
+  const pond = { x: pondSpot.x + pondSpot.ux * PL / 2, z: pondSpot.z + pondSpot.uz * PL / 2, r: pondR, half: pondR, len: PL, L: pondR + PL / 2, ax: pondSpot.ux, az: pondSpot.uz,
+    x0: pondSpot.x, z0: pondSpot.z, x1: pondSpot.x + pondSpot.ux * PL, z1: pondSpot.z + pondSpot.uz * PL };   // x, z = Mitte; r = halbe Breite; L = halbe Länge
+  _pond = pond;
+  { const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals(); }   // Boden um den Teich eben
+  const pondAt = (off, f) => {   // Punkt auf der Uferlinie (um off nach außen versetzt), f = 0..1 einmal herum; n = Richtung nach außen
+    const R = pond.half + off, H = Math.PI * R, th = Math.atan2(pond.az, pond.ax); let s = f * (2 * H + 2 * PL), cx, cz, a;
+    if (s < H) { a = th - Math.PI / 2 + s / R; cx = pond.x1; cz = pond.z1; }
+    else if ((s -= H) < PL) { a = th + Math.PI / 2; cx = pond.x1 - pond.ax * s; cz = pond.z1 - pond.az * s; }
+    else if ((s -= PL) < H) { a = th + Math.PI / 2 + s / R; cx = pond.x0; cz = pond.z0; }
+    else { s -= H; a = th - Math.PI / 2; cx = pond.x0 + pond.ax * s; cz = pond.z0 + pond.az * s; }
+    return { x: cx + Math.cos(a) * R, z: cz + Math.sin(a) * R, nx: Math.cos(a), nz: Math.sin(a) };
+  };
+  const pondDisks = (m) => { const out = []; for (let i = 0; i <= 3; i++) out.push({ x: pond.x0 + pond.ax * PL * i / 3, z: pond.z0 + pond.az * PL * i / 3, r: pondR + m }); return out; };   // Kreise entlang der Achse (für Abstandsregeln)
+  const pondUV = (x, z) => { const dx = x - pond.x, dz = z - pond.z; return [((dx * pond.ax + dz * pond.az) / pond.L + 1) / 2, ((dz * pond.ax - dx * pond.az) / pond.half + 1) / 2]; };   // Eis-Leinwand: u längs, v quer
+  const benchA = Math.atan2(-pond.az, -pond.ax);   // Bank mit Schlittschuhen: am vorderen Ufer zur Dorfmitte hin
+  const skateBench = { x: pond.x0 + Math.cos(benchA) * (pondR + 1.7), z: pond.z0 + Math.sin(benchA) * (pondR + 1.7), a: benchA };
   {
     const S = 512, mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; };
     const base = mk(), bg = base.getContext('2d');
@@ -779,19 +891,48 @@ export function createWorld(canvas, opts) {
     const trail = mk(), tctx = trail.getContext('2d'), disp = mk(), dctx = disp.getContext('2d');
     const tex = new THREE.CanvasTexture(disp); tex.colorSpace = THREE.SRGBColorSpace; dctx.drawImage(base, 0, 0);
     Object.assign(pondFx, { S, base, trail, tctx, disp, dctx, tex, acc: 0, last: [] });
-    const ice = new THREE.Mesh(new THREE.CircleGeometry(pondR, 72), new THREE.MeshPhongMaterial({ map: tex, color: 0xffffff, specular: 0xbfe6ff, shininess: 160, transparent: true, opacity: 0.97, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    ice.rotation.x = -Math.PI / 2; ice.position.set(pond.x, 0.08, pond.z); scene.add(ice);
-    const rim = softRing(pondR + 0.5, 2.6, 96); rim.material.color.set(0xffffff); rim.material.opacity = 0.95; rim.position.set(pond.x, 0.05, pond.z); scene.add(rim);
+    const NP = 144, iceG = (() => {   // Eisfläche als Fächer um die Mitte, UVs passend zur Spuren-Leinwand
+      const pos = [0, 0, 0], nrm = [0, 1, 0], uv = [0.5, 0.5], idx = [];
+      for (let i = 0; i < NP; i++) { const q = pondAt(0, i / NP), [u, v] = pondUV(q.x, q.z); pos.push(q.x - pond.x, 0, q.z - pond.z); nrm.push(0, 1, 0); uv.push(u, 1 - v); idx.push(0, 1 + (i + 1) % NP, 1 + i); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+    })();
+    const ice = new THREE.Mesh(iceG, new THREE.MeshPhongMaterial({ map: tex, color: 0xffffff, specular: 0xbfe6ff, shininess: 160, transparent: true, opacity: 0.97, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    ice.position.set(pond.x, 0.08, pond.z); scene.add(ice);
+    const rimG = (() => {   // Uferstreifen mit weichen Rändern (wie softRing, aber entlang der Teichform)
+      const pos = [], uv = [], idx = [];
+      for (let i = 0; i <= NP; i++) { const q = pondAt(0.5, (i % NP) / NP); pos.push(q.x - q.nx * 1.3 - pond.x, 0, q.z - q.nz * 1.3 - pond.z, q.x + q.nx * 1.3 - pond.x, 0, q.z + q.nz * 1.3 - pond.z); uv.push(0, i / NP, 1, i / NP); if (i < NP) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+    })();
+    const rim = new THREE.Mesh(rimG, new THREE.MeshLambertMaterial({ map: edgeTex(), color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide })); rim.position.set(pond.x, 0.05, pond.z); scene.add(rim);
     const reedMat = lambert(0x8a7a55);
-    for (let i = 0; i < 16; i++) {
-      const a = rng() * 6.283, rr = pondR + 0.2 + rng() * 0.6;
-      for (let k = 0; k < 3; k++) { const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 0.9 + rng() * 0.5, 4), reedMat); reed.position.set(pond.x + Math.cos(a) * rr + (rng() - 0.5) * 0.3, 0.5, pond.z + Math.sin(a) * rr + (rng() - 0.5) * 0.3); reed.rotation.z = (rng() - 0.5) * 0.3; scene.add(reed); }
+    for (let i = 0; i < 26; i++) {
+      const f = rng(), q = pondAt(0.2 + rng() * 0.6, f), a = Math.atan2(q.nz, q.nx);
+      if (Math.abs(Math.atan2(Math.sin(a - benchA), Math.cos(a - benchA))) < 0.45) continue;   // vor der Bank bleibt das Ufer frei (Einstieg aufs Eis)
+      for (let k = 0; k < 3; k++) { const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 0.9 + rng() * 0.5, 4), reedMat); reed.position.set(q.x + (rng() - 0.5) * 0.3, 0.5, q.z + (rng() - 0.5) * 0.3); reed.rotation.z = (rng() - 0.5) * 0.3; scene.add(reed); }
     }
-    blockers.push({ x: pond.x, z: pond.z, r: pondR + 0.5 }); keepClear.push({ x: pond.x, z: pond.z, r: pondR + 2.5 });
+    blockers.push(...pondDisks(0.5)); keepClear.push(...pondDisks(3.2));
+    // Holzbank am Ufer, darauf ein Paar Schlittschuhe: E = anziehen und los
+    const bench = new THREE.Group(); bench.position.set(skateBench.x, 0, skateBench.z); bench.lookAt(pond.x0, 0, pond.z0); scene.add(bench);
+    const wood = lambert(0x8a5a2a), snowW = lambert(0xf6f9ff);
+    for (const sx of [-0.75, 0.75]) { bench.add(box(0.1, 0.42, 0.4, wood, sx, 0.21, 0)); }
+    bench.add(box(1.8, 0.08, 0.46, wood, 0, 0.46, 0)); bench.add(box(1.8, 0.3, 0.06, wood, 0, 0.75, -0.22)); bench.add(box(0.7, 0.05, 0.46, snowW, 0.52, 0.525, 0)); bench.add(box(1.84, 0.05, 0.1, snowW, 0, 0.92, -0.22));   // Schneereste auf Sitz und Lehne
+    const bootM = lambert(0xf4efe6), bladeM = new THREE.MeshPhongMaterial({ color: 0xd8e2ee, specular: 0xffffff, shininess: 120 }), laceM = lambert(0xc4262e);
+    if (hasModel('skates')) {   // in Blender modelliert (assets/blender/skates.py): einer steht, einer liegt auf der Seite
+      const tpl = instance('skates').getObjectByName('skate');
+      const a = tpl.clone(true); a.position.set(-0.36, 0.5, 0.02); a.rotation.y = 0.3; a.scale.setScalar(1.2); bench.add(a);
+      const b = tpl.clone(true); b.position.set(0.1, 0.5 + 0.044, -0.02); b.rotation.set(0, -0.2, Math.PI / 2); b.scale.setScalar(1.2); bench.add(b);
+    } else for (const sx of [-0.32, -0.08]) {
+      const sk = new THREE.Group(); sk.position.set(sx, 0.5, 0.04); sk.rotation.y = 0.25; bench.add(sk);
+      sk.add(box(0.12, 0.2, 0.28, bootM, 0, 0.14, 0)); sk.add(box(0.12, 0.12, 0.14, bootM, 0, 0.3, -0.06)); sk.add(box(0.125, 0.02, 0.2, laceM, 0, 0.25, 0.02));
+      sk.add(box(0.02, 0.05, 0.36, bladeM, 0, 0.02, 0.01));
+    }
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9fd8ff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(1.3, 1.3, 1); glow.position.set(-0.2, 0.7, 0.05); bench.add(glow);
+    extraBlockers.push({ x: skateBench.x, z: skateBench.z, r: 1.0 });
+    things.push(skateBench.thing = { x: skateBench.x + Math.cos(benchA) * 0.2, z: skateBench.z + Math.sin(benchA) * 0.2, r: 3.0, label: '⛸️ Schlittschuh laufen', action: () => (skate.on ? stopSkate() : startSkate()) });
   }
 
   // Lagerfeuer mit Baumstamm-Bänken
-  const fireSpot = findClearing(7.5, 44, [{ x: pond.x, z: pond.z, r: pondR + 1 }], 4.6);
+  const fireSpot = findClearing(7.5, 44, pondDisks(1), 4.6);
   const fire = { x: fireSpot.x, z: fireSpot.z, flames: [], light: null, sparks: null };
   {
     const fg = new THREE.Group(); fg.position.set(fire.x, 0, fire.z); scene.add(fg);
@@ -821,7 +962,7 @@ export function createWorld(canvas, opts) {
   }
 
   // Weihnachtsmarkt-Stand
-  const stallSpot = findClearing(7.5, 44, [{ x: pond.x, z: pond.z, r: pondR + 1 }, { x: fire.x, z: fire.z, r: 6 }], 4.6);
+  const stallSpot = findClearing(7.5, 44, [...pondDisks(1), { x: fire.x, z: fire.z, r: 6 }], 4.6);
   const stall = { x: stallSpot.x, z: stallSpot.z };
   {
     const sg = new THREE.Group(); sg.position.set(stall.x, 0, stall.z); sg.lookAt(0, 0, 0); scene.add(sg);
@@ -848,7 +989,7 @@ export function createWorld(canvas, opts) {
       for (let r = r0; r <= r1; r += 1) {
         const x = Math.cos(a) * r, z = Math.sin(a) * r;
         for (const hp of houseObstacles) c = Math.min(c, Math.hypot(hp.x - x, hp.z - z) - 2.2);
-        c = Math.min(c, Math.hypot(pond.x - x, pond.z - z) - pondR - 2.0, Math.hypot(fire.x - x, fire.z - z) - 2.4, Math.hypot(stall.x - x, stall.z - z) - 3.2);
+        c = Math.min(c, pondSd(x, z) - 2.0, Math.hypot(fire.x - x, fire.z - z) - 2.4, Math.hypot(stall.x - x, stall.z - z) - 3.2);
       }
       return c;
     };
@@ -863,12 +1004,13 @@ export function createWorld(canvas, opts) {
       for (const a of pick(r0 + 0.5, r1 - 0.5, n)) {
         spokeList.push({ a, r0, r1 });
         scene.add(trodStrip(Math.cos(a) * (r0 + 0.3), Math.sin(a) * (r0 + 0.3), Math.cos(a) * (r1 - 0.3), Math.sin(a) * (r1 - 0.3), 2.0, { fadeStart: 1.5, fadeEnd: 1.5 }));
+        pathSegs.push({ ax: Math.cos(a) * (r0 + 0.3), az: Math.sin(a) * (r0 + 0.3), bx: Math.cos(a) * (r1 - 0.3), bz: Math.sin(a) * (r1 - 0.3), hw: 1.0 });
         for (let r = r0 + 1.5; r < r1; r += 2.5) keepClear.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, r: 1.7 });   // keine Bäume mitten auf dem Weg
       }
     } }
 
   // Fußspuren im Schnee entlang der Ring- und Verbindungswege (abwechselnd links/rechts, ein einziges Instanz-Mesh)
-  { const prints = [], ok = (x, z) => !houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 2.6) && Math.hypot(pond.x - x, pond.z - z) > pondR + 1.2 && Math.hypot(fire.x - x, fire.z - z) > 2.2 && Math.hypot(stall.x - x, stall.z - z) > 2.8;
+  { const prints = [], ok = (x, z) => !houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 2.6) && pondSd(x, z) > 1.2 && Math.hypot(fire.x - x, fire.z - z) > 2.2 && Math.hypot(stall.x - x, stall.z - z) > 2.8;
     ROADS.forEach((r) => { const n = Math.floor((2 * Math.PI * r) / 1.2); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, s = i % 2 ? 1 : -1, off = s * 0.3 + (rng() - 0.5) * 0.35, x = Math.cos(a) * (r + off), z = Math.sin(a) * (r + off); if (ok(x, z)) prints.push([x, z, Math.PI - a + (rng() - 0.5) * 0.3]); } });
     for (const sp of spokeList) { const len = sp.r1 - sp.r0, n = Math.floor(len / 1.2); for (let i = 0; i < n; i++) { const r = sp.r0 + (i + 0.5) * (len / n), s = i % 2 ? 1 : -1, ca = Math.cos(sp.a), sa = Math.sin(sp.a), off = s * 0.3 + (rng() - 0.5) * 0.3, x = ca * r - sa * off, z = sa * r + ca * off; if (ok(x, z)) prints.push([x, z, Math.atan2(-ca, -sa) + (rng() - 0.5) * 0.3]); } }
     const tex = canvasTex(64, (g, s) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(s / 2, s * 0.36, s * 0.2, s * 0.3, 0, 0, 6.2832); g.fill(); g.beginPath(); g.ellipse(s / 2, s * 0.83, s * 0.15, s * 0.13, 0, 0, 6.2832); g.fill(); });
@@ -1161,6 +1303,224 @@ export function createWorld(canvas, opts) {
   }
   { let st = 0; try { st = Number(localStorage.getItem('snowman') || 0); } catch { /* egal */ } snowmanBuild.name = 'Frosti'; setSnowmanStage(Math.min(3, st), true); }
 
+  // ---- Tannenbaum-Wäldchen am Dorfrand: Weihnachtsbaum selbst schlagen (Axt oder Handsäge), danach steht er geschmückt auf dem Dorfplatz ----
+  // Muss vor der Baum-Schleife stehen: reserviert seine Fläche per keepClear und setzt eigene junge Tannen (Kollision in treeObs).
+  // Christbaumschmuck zum Selberschmücken: max = wie oft je Baum (Kugeln, Zuckerstangen, Lebkuchen kommen rundenweise dazu); die Gurke gibt es im ganzen Dorf nur einmal
+  const DECOR = [{ id: 'balls', name: 'Kugeln', em: '🔴', max: 3, verb: 'anhängen' }, { id: 'lights', name: 'Lichterkette', em: '💡', max: 1, verb: 'anbringen' }, { id: 'tinsel', name: 'Lametta', em: '✨', max: 1, verb: 'aufhängen' },
+    { id: 'top', name: 'Christbaumspitze', em: '🔺', max: 1, verb: 'aufsetzen' }, { id: 'canes', name: 'Zuckerstangen', em: '🍭', max: 2, verb: 'anhängen' }, { id: 'ginger', name: 'Lebkuchenmännchen', em: '🍪', max: 2, verb: 'anhängen' },
+    { id: 'pickle', name: 'Weihnachtsgurke', em: '🥒', max: 1, verb: 'verstecken' }], DEC = Object.fromEntries(DECOR.map((D) => [D.id, D]));
+  const grove = { x: 0, z: 0, a: 0, ux: 1, uz: 0, spots: [], tool: null, chop: null, hold: false, n: 0, nAxe: 0, nSaw: 0, slots: [], fade: null, dip: 0, hand: null, held: {}, rack: {}, things: {}, chips: [], chipI: 0, item: null, pickle: -1, wood: 0 };
+  {
+    let gs = 4711; const grnd = () => { gs = (gs * 16807) % 2147483647; return gs / 2147483647; };   // eigener Zufall: verändert den Zufallsstrom der Welt nicht
+    const GR = 41, rideA = Math.atan2(pond.z, pond.x) + Math.PI, avoid = [...blockers, ...extraBlockers];
+    let best = { s: -1e9, a: 0 };
+    for (let a = 0; a < 6.283; a += 0.02) {   // Richtung: freie Sichtachse vom Dorf (kein Haus nah am Strahl), Abstand zu Teich, Iglu, Bauplatz, Feuer, Stand und Haltestelle
+      const ca = Math.cos(a), sa = Math.sin(a), gx = ca * GR, gz = sa * GR; let ray = 99, c = 99;
+      for (const hp of houseObstacles) { const t = hp.x * ca + hp.z * sa; if (t > 9 && t < 35) ray = Math.min(ray, Math.abs(hp.x * sa - hp.z * ca)); c = Math.min(c, Math.hypot(hp.x - gx, hp.z - gz) - 10); }
+      for (const v of avoid) c = Math.min(c, Math.hypot(v.x - gx, v.z - gz) - v.r - 9);
+      c = Math.min(c, pondSd(gx, gz) - 11, Math.abs(Math.atan2(Math.sin(a - rideA), Math.cos(a - rideA))) * 27 - 9);
+      const s = Math.min(ray, 5) * 1.6 + Math.min(c, 3);
+      if (s > best.s) best = { s, a };
+    }
+    const ux = Math.cos(best.a), uz = Math.sin(best.a), vx = -uz, vz = ux, cx = ux * GR, cz = uz * GR;
+    Object.assign(grove, { a: best.a, ux, uz, x: cx, z: cz });
+    const at = (u, v) => ({ x: cx + ux * u + vx * v, z: cz + uz * u + vz * v });   // u = radial nach außen, v = seitlich
+    keepClear.push({ x: cx, z: cz, r: 8.6 }); blockers.push({ x: cx + ux * 1.5, z: cz + uz * 1.5, r: 6.2 });   // keine Waldbäume/Felsen; Dorfbewohner laufen außen herum
+    { const p0 = at(-GR + ROADS[2] + 1.5, 0), p1 = at(-6.2, 0); scene.add(trodStrip(p0.x, p0.z, p1.x, p1.z, 1.6, { fadeStart: 1.4, fadeEnd: 2.2 })); pathSegs.push({ ax: p0.x, az: p0.z, bx: p1.x, bz: p1.z, hw: 0.8 });   // Trampelpfad vom äußeren Ringweg
+      for (let u = -GR + ROADS[2] + 1.5; u < -6; u += 2.2) { const q = at(u, 0); keepClear.push({ x: q.x, z: q.z, r: u < -GR + ROADS[2] + 3 ? 2.3 : 1.7 }); } }
+    // junge Tannen auf versetztem Raster innerhalb einer Ellipse; vorn bleibt eine Lichtung für Schild und Werkzeugständer
+    for (let row = 0; row < 4; row++) for (let col = -3; col <= 3; col++) {
+      const u = -2.4 + row * 2.4 + (grnd() - 0.5) * 0.6, v = col * 2.4 + (row % 2 ? 1.2 : 0) + (grnd() - 0.5) * 0.6;
+      if ((u / 6.2) ** 2 + (v / 6.6) ** 2 > 1 || (u < -1.2 && Math.abs(v) > 4.5)) continue;
+      const p = at(u, v), side = grnd() * 6.283, h = 1.5 + grnd() * 1.1;
+      const sp = { i: grove.spots.length, base: p, alt: { x: p.x + Math.cos(side) * 0.5, z: p.z + Math.sin(side) * 0.5 }, side: 0, h, w: 0.9 + grnd() * 0.25, rot: grnd() * 6, g: 1, hp: 0, state: 'tree', root: null, pivot: null, tree: null, stump: null, obs: null, thing: null, shake: 0, fall: null, cutAt: 0 };
+      grove.spots.push(sp);
+    }
+    // Stumpf: Rinde, helle Schnittfläche mit Jahresringen, Schneekragen (geteilte Geometrien)
+    const ringTex = canvasTex(64, (g, w) => { g.fillStyle = '#e6c996'; g.fillRect(0, 0, w, w); g.strokeStyle = 'rgba(140,90,40,.55)'; g.lineWidth = 1.5; for (let r = 4; r < w / 2; r += 4.5) { g.beginPath(); g.arc(w / 2 + 1, w / 2, r, 0, 7); g.stroke(); } g.fillStyle = '#8a5a2a'; g.beginPath(); g.arc(w / 2 + 1, w / 2, 2.5, 0, 7); g.fill(); });
+    const SG = { bark: new THREE.CylinderGeometry(0.075, 0.095, 0.2, 9).translate(0, 0.1, 0), top: new THREE.CircleGeometry(0.074, 16).rotateX(-Math.PI / 2).translate(0, 0.202, 0), snow: new THREE.TorusGeometry(0.11, 0.045, 5, 14).rotateX(Math.PI / 2).scale(1, 0.6, 1) };
+    const SM = { bark: lambert(0x5e3b20), top: lambert(0xffffff, { map: ringTex }) };
+    grove.makeStump = () => { const s = new THREE.Group(); s.add(new THREE.Mesh(SG.bark, SM.bark), new THREE.Mesh(SG.top, SM.top), new THREE.Mesh(SG.snow, SNOWM)); s.visible = false; scene.add(s); return s; };
+    grove.newTree = (sp) => {   // (neue) Tanne an der aktuellen Stelle des Platzes aufbauen
+      const p = sp.side ? sp.alt : sp.base, root = new THREE.Group(), pivot = new THREE.Group(), tree = buildFir(grnd);
+      root.position.set(p.x, heightAt(p.x, p.z), p.z); pivot.position.y = 0.2; tree.position.y = -0.2; tree.rotation.y = sp.rot + sp.side; pivot.add(tree); root.add(pivot); scene.add(root);
+      Object.assign(sp, { root, pivot, tree, state: 'tree', hp: 0, fall: null, pos: p });
+      if (!sp.obs) { sp.obs = { x: p.x, z: p.z, r: 0 }; treeObs.push(sp.obs); }
+      sp.obs.x = p.x; sp.obs.z = p.z; grove.sizeTree(sp);
+    };
+    grove.sizeTree = (sp) => { const k = (0.22 + 0.78 * sp.g) * sp.h / FIR_H; sp.root.scale.set(k * sp.w, k, k * sp.w); sp.obs.r = sp.state === 'tree' ? 0.3 + 0.25 * sp.g : 0.24; };
+    let saved = null; try { saved = JSON.parse(localStorage.getItem('grove') || 'null'); } catch { /* egal */ }
+    if (saved) { grove.n = saved.n | 0; grove.nAxe = saved.axe | 0; grove.nSaw = saved.saw | 0; }
+    for (const sp of grove.spots) {
+      const s = saved?.s?.[sp.i];   // [Wuchs, Seite, Stumpf]: beim Neuladen sind geschlagene Bäume ein halbes Stück nachgewachsen, Stümpfe bleiben
+      if (s) { sp.g = Math.min(1, (+s[0] || 0) + 0.5); if (sp.g < 1) sp.cutAt = 1; sp.side = s[1] ? 1 : 0; if (s[2]) { const q = sp.side ? sp.base : sp.alt; sp.stump = grove.makeStump(); sp.stump.position.set(q.x, heightAt(q.x, q.z), q.z); sp.stump.scale.setScalar(s[2]); sp.stump.visible = true; sp.stumpK = s[2]; } }
+      grove.newTree(sp);
+      sp.thing = { x: sp.pos.x, z: sp.pos.z, r: 1.75, label: '🌲 Baum fällen', action: () => groveSpotAction(sp) }; things.push(sp.thing);
+    }
+    // Schneehügel zwischen den Bäumchen
+    { const N = 22, mound = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), lambert(0xf4f8ff), N), o = new THREE.Object3D(); let k = 0;
+      for (let t = 0; t < 120 && k < N; t++) { const u = -3 + grnd() * 9.5, v = (grnd() - 0.5) * 13, p = at(u, v); if ((u / 7) ** 2 + (v / 7.4) ** 2 > 1 || grove.spots.some((sp) => Math.hypot(sp.base.x - p.x, sp.base.z - p.z) < 0.9)) continue; const s = 0.35 + grnd() * 0.5; o.position.set(p.x, -s * 0.12, p.z); o.rotation.y = grnd() * 6; o.scale.set(s * 1.5, s * 0.45, s); o.updateMatrix(); mound.setMatrixAt(k++, o.matrix); }
+      mound.count = k; scene.add(mound); }
+    // Holzschild "Weihnachtsbäume – selbst schlagen" an der Lichtung, zum Dorf gewandt
+    { const sp = at(-5.2, -2.3), sg = new THREE.Group(); sg.position.set(sp.x, 0, sp.z); sg.lookAt(0, 0, 0); scene.add(sg);
+      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const g = cv.getContext('2d'); paintWood(g, 1024, 512);
+      const txt = (s, y, size, col, font = 'bold') => { g.textAlign = 'center'; g.font = `${font} ${size}px Georgia, serif`; g.fillStyle = 'rgba(30,14,4,0.7)'; g.fillText(s, 516, y + 4); g.fillStyle = col; g.fillText(s, 512, y); };
+      const fir = (x, y, s) => { g.fillStyle = '#2f8a5a'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x, y - s * (1 - i * 0.28)); g.lineTo(x + s * (0.55 - i * 0.1), y - s * (0.35 - i * 0.28) + s * 0.25); g.lineTo(x - s * (0.55 - i * 0.1), y - s * (0.35 - i * 0.28) + s * 0.25); g.fill(); } g.fillStyle = '#6a4326'; g.fillRect(x - s * 0.07, y + s * 0.22, s * 0.14, s * 0.18); };
+      txt('Weihnachtsbäume', 185, 98, '#fbeccb'); txt('– selbst schlagen –', 330, 76, '#ffd25a', 'italic bold'); txt('Axt oder Säge am Hackklotz', 440, 46, '#fbeccb', '');
+      fir(105, 330, 110); fir(919, 330, 110);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const face = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.45 }), dark = lambert(0x4a2c14);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 0.06), [dark, dark, dark, dark, face, face]); board.position.y = 1.45; sg.add(board);
+      for (const k of [-1, 1]) { sg.add(box(0.12, 1.95, 0.12, dark, k * 0.72, 0.97, -0.07)); sg.add(box(0.16, 0.06, 0.16, SNOWM, k * 0.72, 1.97, -0.07)); }
+      sg.add(box(1.72, 0.07, 0.18, SNOWM, 0, 1.88, 0));
+      extraBlockers.push({ x: sp.x, z: sp.z, r: 0.75 }); }
+    // Werkzeugständer: Hackklotz mit eingeschlagener Axt, daneben ein Holzgestell mit der Handsäge und einer kleinen Laterne
+    const blockP = at(-4.7, 1.7), rackP = at(-4.4, 3.5), wood = lambert(0x6a4326), dark = lambert(0x4a2c14);
+    const tools = hasModel('tools') ? instance('tools') : null;
+    grove.toolMesh = (n) => {   // in Blender modelliert (assets/blender/tools.py); Rückfall: einfache Formen
+      const src = tools && tools.getObjectByName(n); if (src) { const m = src.clone(true); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); return m; }
+      const g = new THREE.Group(), steel = lambert(0xb8c0c8), hw = lambert(0x9a6434);
+      if (n === 'axe') { g.add(box(0.035, 0.78, 0.035, hw, 0, 0.39, 0)); g.add(box(0.04, 0.12, 0.2, steel, 0, 0.68, 0.07)); }
+      else { g.add(box(0.004, 0.1, 0.52, steel, 0, -0.01, 0.32)); g.add(box(0.05, 0.15, 0.12, hw, 0, 0, 0)); }
+      return g;
+    };
+    { const bg = new THREE.Group(); bg.position.set(blockP.x, 0, blockP.z); bg.lookAt(0, 0, 0); scene.add(bg);
+      const blk = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.55, 14), lambert(0x6e4a2a)); blk.position.y = 0.275; bg.add(blk);
+      const top = new THREE.Mesh(new THREE.CircleGeometry(0.335, 20), lambert(0xffffff, { map: ringTex })); top.rotation.x = -Math.PI / 2; top.position.y = 0.552; bg.add(top);
+      for (let i = 0; i < 3; i++) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 8), i % 2 ? wood : dark); lg.rotation.z = Math.PI / 2; lg.position.set(-0.05 + i * 0.02, 0.09 + (i === 2 ? 0.16 : 0), -0.55 + (i === 2 ? -0.09 : i * -0.19)); lg.rotation.y = 0.2; bg.add(lg); }   // ein paar Scheite daneben
+      const ax = grove.toolMesh('axe'); ax.rotation.set(2.094, Math.PI, 0, 'YXZ'); ax.position.set(0, 1.011, 0.508); bg.add(ax); grove.rack.axe = ax;   // Schneide steckt schräg im Klotz, der Stiel ragt 30° ansteigend zum Dorf hin heraus
+      extraBlockers.push({ x: blockP.x, z: blockP.z, r: 0.5 }); }
+    { const rg = new THREE.Group(); rg.position.set(rackP.x, 0, rackP.z); rg.lookAt(0, 0, 0); scene.add(rg);   // Gestell quer zur Blickrichtung aus dem Dorf
+      for (const k of [-1, 1]) { rg.add(box(0.09, 1.35, 0.09, dark, k * 0.55, 0.67, 0)); rg.add(box(0.12, 0.05, 0.12, SNOWM, k * 0.55, 1.37, 0)); const ft = box(0.09, 0.08, 0.5, dark, k * 0.55, 0.04, 0); rg.add(ft); }
+      rg.add(box(1.3, 0.08, 0.08, wood, 0, 1.25, 0)); rg.add(box(1.32, 0.05, 0.12, SNOWM, 0, 1.31, 0));
+      rg.add(box(0.025, 0.12, 0.025, dark, -0.15, 1.17, 0.05));
+      const sw = grove.toolMesh('saw'); sw.position.set(-0.15, 1.08, 0.06); sw.rotation.set(0, Math.PI / 2, -Math.PI / 2 + 0.1, 'ZYX'); rg.add(sw); grove.rack.saw = sw;   // hängt am Griff, Blatt nach unten
+      const lan = new THREE.Group(); lan.position.set(0.42, 1.12, 0.06); rg.add(lan);
+      lan.add(box(0.13, 0.17, 0.13, new THREE.MeshBasicMaterial({ color: hot(0xffc870, 1.5) }), 0, 0, 0)); lan.add(box(0.17, 0.03, 0.17, dark, 0, 0.1, 0)); lan.add(box(0.15, 0.02, 0.15, dark, 0, -0.095, 0));
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb25a, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(1.8, 1.8, 1); lan.add(gl);
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffa050, 0.7), transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(-0.4, 0.05, 0.6); rg.add(pool);
+      extraBlockers.push({ x: rackP.x, z: rackP.z, r: 0.6 }); }
+    // Knöpfe am Ständer: je Werkzeug einer (Abstand groß genug, dass immer der nähere gilt), zum Dorf hin versetzt
+    const tb = at(-5.4, 1.5), ts = at(-5.3, 3.7);
+    grove.things.axe = { x: tb.x, z: tb.z, r: 1.35, label: '🪓 Axt nehmen', action: () => takeTool('axe') };
+    grove.things.saw = { x: ts.x, z: ts.z, r: 1.35, label: '🪚 Handsäge nehmen', action: () => takeTool('saw') };
+    things.push(grove.things.axe, grove.things.saw);
+    grove.stand = { axe: blockP, saw: rackP };
+    // Werkzeug in der Hand: hängt an der Kamera (unten rechts im Bild)
+    const hand = new THREE.Group(); hand.visible = false; camera.add(hand); scene.add(camera); grove.hand = hand;
+    // Säge flach: Blattebene waagerecht, Zähne nach vorn, Blattlänge quer (Rz 90° um die Blattlänge, dann Ry 90°)
+    const sawLay = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)));
+    for (const n of ['axe', 'saw']) { const m = grove.toolMesh(n), g = new THREE.Group(); if (n === 'saw') m.quaternion.copy(sawLay); g.add(m); g.visible = false; hand.add(g); grove.held[n] = g; m.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.renderOrder = 5; } }); }
+    // Abblende (beim Mitnehmen des Baums): schwarze Fläche direkt vor der Kamera
+    grove.fadeM = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x05070f, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+    grove.fadeM.position.z = -0.3; grove.fadeM.renderOrder = 999; grove.fadeM.visible = false; grove.fadeM.frustumCulled = false; camera.add(grove.fadeM);
+    // Holzspäne / Sägemehl: kleiner Teilchen-Vorrat
+    { const geo = new THREE.BoxGeometry(0.05, 0.012, 0.03), mats = [lambert(0xe3c58f), lambert(0xc99a5c), lambert(0xf0dcb0)];
+      for (let i = 0; i < 36; i++) { const m = new THREE.Mesh(geo, mats[i % 3]); m.visible = false; m.userData = { v: new THREE.Vector3(), life: 0, spin: new THREE.Vector3() }; scene.add(m); grove.chips.push(m); } }
+    // Holzstapel neben dem Werkzeuggestell: wächst mit jedem Baum, der zu Brennholz wird (Dorfplatz voll)
+    { const wp = at(-4.3, 5.2), N = 15, logs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.09, 0.62, 8).rotateZ(Math.PI / 2), wood, N), o = new THREE.Object3D(); let k = 0;
+      const wg = new THREE.Group(); wg.position.set(wp.x, 0, wp.z); wg.lookAt(0, 0, 0); scene.add(wg);
+      for (let row = 0; row < 5; row++) for (let j = 0; j < 5 - row; j++) { o.position.set(0.03 * (j % 2), 0.09 + row * 0.155, (j - (4 - row) / 2) * 0.185); o.rotation.set(0, 0.06 * (k % 3 - 1), 0); o.updateMatrix(); logs.setMatrixAt(k++, o.matrix); }
+      logs.count = 0; wg.add(logs); grove.pile = logs;
+      extraBlockers.push({ x: wp.x, z: wp.z, r: 0.6 }); }
+    grove.setPile = (n) => { grove.pile.count = Math.min(15, n * 3); };   // je Baum drei Scheite, höchstens 15
+    // Sammelplatz auf dem Dorfplatz: Bogen aus 5 Plätzen am Rand des Pflasters, dort wo am meisten Platz ist (mehr als 5 Bäume passen nicht hin)
+    const SR = 6.3, DA = 0.27, obs = [...blockers.filter((b) => b.r < 6), ...extraBlockers, ...things.filter((t) => Math.hypot(t.x, t.z) < 15).map((t) => ({ x: t.x, z: t.z, r: 0.8 }))];
+    let bb = { c: -1e9, a: 0 };
+    for (let a = 0; a < 6.283; a += 0.03) { let c = 99; for (let i = -2; i <= 2; i++) { const x = Math.cos(a + i * DA) * SR, z = Math.sin(a + i * DA) * SR; for (const o of obs) c = Math.min(c, Math.hypot(o.x - x, o.z - z) - o.r); } c -= 0.3 * Math.abs(Math.atan2(Math.sin(a - best.a), Math.cos(a - best.a))); if (c > bb.c) bb = { c, a }; }   // bei Gleichstand: auf der Seite des Wäldchens
+    for (let i = 0; i < 5; i++) {
+      const a = bb.a + (i - 2) * DA, x = Math.cos(a) * SR, z = Math.sin(a) * SR, sg = new THREE.Group(); sg.position.set(x, 0, z); sg.rotation.y = -a; scene.add(sg);
+      const blk = { x, z, r: 0 }; extraBlockers.push(blk); blockers.push({ x, z, r: 0.7 });
+      const s = { i, x, z, a, g: sg, blk, tree: null, d: {}, deco: null, glow: null };
+      s.thing = { x, z, r: 0, prio: true, label: '🎄 Baum schmücken', action: () => slotAction(s) }; things.push(s.thing);   // erst mit Baum erreichbar (r > 0)
+      grove.slots.push(s);
+    }
+    // ---- Schmucktisch: am Ende des Baumbogens wie ein sechster Platz, Vorderseite nach außen; nicht auf Wegen, nicht an anderen Zielen ----
+    let tbl = null;
+    for (const side of [1, -1]) for (const f of [3.35, 3.6, 3.9]) {
+      const a = bb.a + side * f * DA, x = Math.cos(a) * 6.0, z = Math.sin(a) * 6.0; let c = 99;
+      for (const o of obs) c = Math.min(c, Math.hypot(o.x - x, o.z - z) - o.r);
+      c = Math.min(c, 1.6) - (onPath(x, z, 0.45) ? 9 : 0) - f * 0.1;   // so nah an den Bäumen wie möglich
+      if (!tbl || c > tbl.c) tbl = { c, a, x, z };
+    }
+    const dtpl = hasModel('decor') ? instance('decor') : null, DM = {};
+    grove.decorMesh = (n) => {   // in Blender modelliert (assets/blender/decor.py); Rückfall: einfache Formen
+      const src = dtpl && dtpl.getObjectByName(n); if (src) { const m = src.clone(true); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); if (!m.isMesh) return m; const g = new THREE.Group(); g.add(m); return g; }   // immer eine Gruppe (mergeStatic braucht eine Wurzel)
+      const g = new THREE.Group(), L = (c, e) => DM[c] ||= lambert(c, e ? { emissive: e } : {}), ball = (r, c, x, y, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), L(c)); m.position.set(x, y, z); g.add(m); };
+      if (n === 'table') { g.add(box(1.7, 0.05, 0.66, L(0x8a5a32), 0, 0.785, 0)); g.add(box(1.71, 0.008, 0.44, L(0xb3242c), 0, 0.812, 0)); for (const s of [-1, 1]) for (const t of [-1, 1]) g.add(box(0.06, 0.78, 0.06, L(0x5e3a1c), s * 0.65, 0.39, t * 0.22)); }
+      else if (n === 'balls') { g.add(box(0.25, 0.05, 0.17, L(0xc79a63), 0, 0.025, 0)); [0xc4262e, 0xd9ab2c, 0x2f6fb3].forEach((c, i) => ball(0.034, c, (i - 1) * 0.078, 0.05, 0)); }
+      else if (n === 'lights') { const t = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.004, 4, 20).rotateX(Math.PI / 2), L(0x1f3b26)); t.position.y = 0.01; g.add(t); for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), basic(0xffd98a)); m.position.set(Math.cos(i * 0.785) * 0.08, 0.02, Math.sin(i * 0.785) * 0.08); g.add(m); } }
+      else if (n === 'tinsel') { g.add(box(0.1, 0.006, 0.13, L(0x3c5a8c), 0, 0.003, -0.06)); g.add(box(0.2, 0.002, 0.16, L(0xdfe5ee, 0x3a4048), 0, 0.002, 0.08)); }
+      else if (n === 'top') { const c = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.2, 8).translate(0, 0.24, 0), L(0xc0182a)); g.add(c); ball(0.046, 0xc0182a, 0, 0.115, 0); g.add(box(0.034, 0.07, 0.034, L(0xd8dce2), 0, 0.035, 0)); }
+      else if (n === 'cane') { g.add(box(0.012, 0.12, 0.012, L(0xf2efe6), 0, -0.09, 0)); g.add(box(0.04, 0.012, 0.012, L(0xb3242c), 0.015, -0.025, 0)); }
+      else if (n === 'canes') { g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.09, 12).translate(0, 0.045, 0), L(0xc4262e))); g.add(box(0.012, 0.12, 0.012, L(0xf2efe6), 0, 0.12, 0)); }
+      else if (n === 'ginger') { const m = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), L(0xb5702f)); m.scale.set(1, 1.2, 0.3); m.position.y = -0.05; g.add(m); }
+      else if (n === 'gingers') { g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.012, 16).translate(0, 0.006, 0), L(0xf4f1ea))); g.add(box(0.08, 0.012, 0.1, L(0xb5702f), 0, 0.018, 0)); }
+      else if (n === 'pickle') { const m = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), L(0x3f9a3a)); m.scale.set(1, 2.6, 1); m.position.y = -0.055; g.add(m); }
+      else if (n === 'cushion') g.add(box(0.13, 0.028, 0.11, L(0x7a1630), 0, 0.014, 0));
+      return g;
+    };
+    const tg = new THREE.Group(); tg.position.set(tbl.x, 0, tbl.z); tg.rotation.y = Math.PI / 2 - tbl.a; scene.add(tg);   // lokal: x = entlang des Bogens, +z = Vorderseite (nach außen)
+    tg.add(grove.decorMesh('table')); { const c = grove.decorMesh('cushion'); c.position.set(0.7, 0.816, 0.02); tg.add(c); }
+    { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d'); paintWood(g, 512, 128);   // Schild vorn am Tisch
+      g.textAlign = 'center'; g.font = 'bold 42px Georgia, serif'; g.fillStyle = 'rgba(30,14,4,0.7)'; g.fillText('Christbaumschmuck', 258, 64); g.fillStyle = '#fbeccb'; g.fillText('Christbaumschmuck', 256, 61);
+      g.font = 'italic bold 30px Georgia, serif'; g.fillStyle = '#ffd25a'; g.fillText('– bitte selbst schmücken –', 256, 104);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.21), new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.4 })); sign.position.set(-0.1, 0.68, 0.336); tg.add(sign); }
+    // kleine Laterne am rechten Tischende, damit man den Schmuck auch nachts sieht
+    { const lan = new THREE.Group(); lan.position.set(0.66, 0.816, -0.24); tg.add(lan);
+      lan.add(box(0.1, 0.13, 0.1, new THREE.MeshBasicMaterial({ color: hot(0xffc870, 1.5) }), 0, 0.075, 0)); lan.add(box(0.13, 0.025, 0.13, dark, 0, 0.15, 0)); lan.add(box(0.12, 0.015, 0.12, dark, 0, 0.007, 0));
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb25a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(1.5, 1.5, 1); gl.position.y = 0.08; lan.add(gl); }
+    // Auslage: [Objekt in decor.glb, x, z, liegend (um die Querachse gekippt)]
+    const LAY = { balls: ['balls', -0.62, -0.02, 0], lights: ['lights', -0.36, 0.05, 0], tinsel: ['tinsel', -0.12, -0.04, 0], top: ['top', 0.0, 0.03, 1], canes: ['canes', 0.27, -0.08, 0], ginger: ['gingers', 0.46, 0.05, 0], pickle: ['pickle', 0.756, 0.02, 2] };
+    grove.table = { x: tbl.x, z: tbl.z, a: tbl.a, g: tg, items: {}, sel: 'balls' };
+    tg.updateMatrixWorld(true);
+    for (const D of DECOR) {   // liegende Teile: Spitze ragt nach +x, die Gurke (Aufhängung = Ursprung) nach -x
+      const [n, x, z, lie] = LAY[D.id], m = grove.decorMesh(n); m.position.set(x, 0.816 + (lie === 1 ? 0.046 : lie === 2 ? 0.047 : 0), z); if (lie) m.rotation.z = -Math.PI / 2; if (lie === 2) m.rotation.y = 0.35;
+      mergeStatic(m); m.userData.dyn = true; tg.add(m);
+      const w = tg.localToWorld(new THREE.Vector3(x + (lie === 1 ? 0.15 : lie === 2 ? -0.056 : 0), 0.85, z));
+      grove.table.items[D.id] = { m, x: w.x, y: w.y, z: w.z };
+    }
+    mergeStatic(tg); extraBlockers.push({ x: tbl.x, z: tbl.z, r: 0.85 }); blockers.push({ x: tbl.x, z: tbl.z, r: 1.0 });
+    { const ox = Math.cos(tbl.a), oz = Math.sin(tbl.a); grove.table.out = { x: ox, z: oz };
+      grove.things.table = { x: tbl.x + ox * 0.9, z: tbl.z + oz * 0.9, r: 1.6, prio: true, label: '🎄 Christbaumschmuck', action: () => tableAction() }; things.push(grove.things.table); }
+    // Schmuck in der Hand: dieselben Teile wie auf dem Tisch, je eigene Haltung
+    const HAND = { balls: [0.6, 0, 0, 0.7], lights: [0.9, 0, 0, 0.85], tinsel: [1.2, 0, 0, 0.8], top: [0.1, 0, -0.5, 0.85], canes: [0.2, 0, 0, 0.9], ginger: [0.85, 0, 0, 0.65], pickle: [0.3, 0, 0.5, 1.4] };
+    for (const D of DECOR) { const m = grove.decorMesh(LAY[D.id][0]), g = new THREE.Group(), [rx, ry, rz, k] = HAND[D.id]; m.rotation.set(rx, ry, rz); m.scale.setScalar(k); if (D.id === 'top' || D.id === 'pickle') m.position.y = D.id === 'pickle' ? 0.08 : -0.12; mergeStatic(m); g.add(m); g.visible = false; hand.add(g); grove.held[D.id] = g; m.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.renderOrder = 5; } }); }
+    // Schmuck am Baum: Teile in Baum-Modellmaßen (FIR_H), bei jeder Änderung neu zusammengesetzt und verschmolzen (wenige Zeichenaufrufe je Baum)
+    const BG = new THREE.SphereGeometry(0.075, 10, 7), LG = new THREE.SphereGeometry(0.035, 6, 5), TG = new THREE.BoxGeometry(0.008, 1, 0.003).translate(0, -0.5, 0);
+    const BALLC = [[0xc4262e, 0xe0b43a], [0x2f6fb3, 0xe9e4f0], [0xc2587a, 0x2e8a55]], BULB = [0xffd27a, 0xff6a5a, 0x7ac8ff, 0xfff1cf], MC = {};
+    const mat = (c, basicHot) => MC[c + (basicHot ? 'b' : '')] ||= basicHot ? new THREE.MeshBasicMaterial({ color: hot(c, 2.0) }) : lambert(c, { emissive: c === 0xdfe6f0 ? 0x7a8494 : 0x4a382c });
+    const glowy = (m) => { m.traverse((o) => { if (o.isMesh && o.material.isMeshLambertMaterial) o.material = mat(o.material.color.getHex()); }); return m; };   // gleiches leichtes Leuchten wie die Kugeln -> alles in einem Mesh
+    const shiny = (m) => { m.traverse((o) => { if (o.isMesh) o.material = mat(o.material.color.getHex(), true); }); return m; };   // Spitze leuchtet wie früher der Stern (unbeleuchtet, landet bei den Lämpchen)
+    const piece = (n, x, y, z, ry, k = 1) => { const m = (n === 'top' ? shiny : glowy)(grove.decorMesh(n)); m.position.set(x, y, z); m.rotation.y = ry; m.scale.setScalar(k); return m; };
+    grove.dress = (s) => {
+      if (s.deco) { s.tree.remove(s.deco); s.deco.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); s.deco = null; }
+      const d = s.d, T = s.T, g = new THREE.Group(); g.position.y = 0.16; g.scale.setScalar(s.h / FIR_H); s.tree.add(g); s.deco = g;
+      const R = (n) => mulberry32(77 + s.k * 7 + n * 101);   // feste Plätze je Baum: sieht nach dem Neuladen gleich aus
+      for (let j = 0; j < (d.balls | 0); j++) { const rr = R(j); T.forEach(([r, hh, y], i) => { const cnt = [3, 3, 2, 2, 1, 0][i]; for (let q = 0; q < cnt; q++) { const a = (q / cnt) * 6.283 + j * 0.75 + i * 1.1 + rr() * 0.4, m = new THREE.Mesh(BG, mat(BALLC[j][(q + i) % 2])); m.position.set(Math.cos(a) * r * 0.84, y - hh * (0.32 + rr() * 0.1), Math.sin(a) * r * 0.84); g.add(m); } }); }
+      if (d.lights) T.forEach(([r, hh, y], i) => { if (i > 4) return; for (let q = 0; q < 7 - i; q++) { const a = (q / (7 - i)) * 6.283 + i, m = new THREE.Mesh(LG, mat(BULB[(q + i) % BULB.length], true)); m.position.set(Math.cos(a) * r * 0.9, y - hh * 0.42 + Math.sin(a * 3) * 0.03, Math.sin(a) * r * 0.9); g.add(m); } });
+      if (d.tinsel) { const rr = R(20); T.forEach(([r, hh, y], i) => { if (i > 4) return; const n = 15 - 2 * i; for (let q = 0; q < n; q++) { const a = (q / n) * 6.283 + rr() * 0.3; for (let e = 0; e < 3; e++) { const b = a + (e - 1) * 0.05, m = new THREE.Mesh(TG, mat(0xdfe6f0)); m.position.set(Math.cos(b) * r * 0.87, y - hh * 0.36 + rr() * 0.02, Math.sin(b) * r * 0.87); m.scale.y = 0.1 + rr() * 0.07; m.rotation.set(0, -b, 0.15 + rr() * 0.1, 'YXZ'); g.add(m); } } }); }
+      if (d.canes) for (let j = 0; j < d.canes; j++) { const rr = R(30 + j); T.forEach(([r, hh, y], i) => { const cnt = [2, 2, 1, 1, 0, 0][i]; for (let q = 0; q < cnt; q++) { const a = (q / cnt) * 6.283 + j * 1.3 + i * 0.6 + 0.4 + rr() * 0.3; g.add(piece('cane', Math.cos(a) * r * 0.82, y - hh * 0.22, Math.sin(a) * r * 0.82, Math.PI / 2 - a, 1.15)); } }); }
+      if (d.ginger) for (let j = 0; j < d.ginger; j++) { const rr = R(40 + j); T.forEach(([r, hh, y], i) => { const cnt = [2, 1, 1, 1, 0, 0][i]; for (let q = 0; q < cnt; q++) { const a = (q / cnt) * 6.283 + j * 1.7 + i * 0.9 + 2.2 + rr() * 0.3; g.add(piece('ginger', Math.cos(a) * r * 0.86, y - hh * 0.2, Math.sin(a) * r * 0.86, Math.PI / 2 - a, 1.25)); } }); }
+      if (d.top) g.add(piece('top', 0, 2.05, 0, 0, 1.1));
+      if (d.pickle) { const rr = R(50), a = (rr() < 0.5 ? -1 : 1) * (1.0 + rr() * 0.5), [r, hh, y] = T[2] || [0.56, 0.45, 1.0]; g.add(piece('pickle', Math.cos(a) * r * 0.72, y - hh * 0.18, Math.sin(a) * r * 0.72, Math.PI / 2 - a, 1.1)); }   // seitlich, halb im Grün versteckt
+      mergeStatic(g); for (const c of [...g.children]) if (!c.isMesh && !c.children.length) g.remove(c);   // leere Hüllen der verschmolzenen Teile
+      if (s.glow) s.glow.visible = !!d.lights;
+    };
+    // Gespeicherter Stand: je Platz { k, h, d }; alte Stände (ohne Plätze, evtl. n > 5) -> die letzten 5 Bäume, geschmückt wie früher
+    const okD = (d) => { const o = {}; if (d && typeof d === 'object') for (const D of DECOR) { const v = Math.max(0, Math.min(D.max, d[D.id] | 0)); if (v) o[D.id] = v; } return o; };
+    if (Array.isArray(saved?.p)) saved.p.slice(0, 5).forEach((e, i) => { if (e && typeof e === 'object') { const k = Math.max(0, e.k | 0); placeOnPlaza(i, k, buildFir(mulberry32(900 + k)), Math.max(1.4, Math.min(2.7, +e.h || 2)), okD(e.d)); } });
+    else for (let k = Math.max(0, grove.n - 5); k < grove.n; k++) placeOnPlaza(k % 5, k, buildFir(mulberry32(900 + k)), 1.6 + ((k * 0.37) % 1) * 0.9, { balls: 2, lights: 1, top: 1 });
+    grove.pickle = grove.slots.findIndex((s) => s.tree && s.d.pickle); for (const s of grove.slots) if (s.d.pickle && s.i !== grove.pickle) { delete s.d.pickle; grove.dress(s); }   // es gibt genau eine Gurke
+    grove.table.items.pickle.m.visible = grove.pickle < 0;
+    grove.pickleSeen = !!saved?.gk; grove.wood = Math.max(0, saved?.w | 0); grove.setPile(grove.wood);
+    grove.placed = grove.slots.filter((s) => s.tree).length;
+    grove.saveState = () => { try { localStorage.setItem('grove', JSON.stringify({ n: grove.n, axe: grove.nAxe, saw: grove.nSaw, w: grove.wood, gk: grove.pickleSeen ? 1 : 0,
+      s: grove.spots.map((sp) => sp.state === 'tree' ? [+sp.g.toFixed(2), sp.side, sp.stump && sp.stump.visible ? +(sp.stumpK || 1).toFixed(2) : 0] : [0, sp.side ^ 1, +(sp.stumpK || 1).toFixed(2)]),   // gefällt, aber nicht abgeholt: gilt beim Neuladen als abgeholt
+      p: grove.slots.map((s) => s.tree ? { k: s.k, h: +s.h.toFixed(2), d: s.d } : 0) })); } catch { /* egal */ } };
+  }
+
   // Laternen entlang der Dorfwege
   {
     [[ROADS[1], 17], [ROADS[2], 24]].forEach(([r, cnt]) => {
@@ -1191,6 +1551,20 @@ export function createWorld(canvas, opts) {
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x14161f })));
   }
 
+  const rockSpots = [];   // Felsen und Baumstümpfe {x, z, r}: Parkplatzsuche, Absteigen, Kollision großer Brocken
+  // Liegt ein Kreis (x, z, Radius m) auf einem Weg (Ringwege samt Schwankung, Haus-/Verbindungswege, Trampelpfad; der Schlittenkurs läuft auf dem äußeren Ringweg)?
+  function onPath(x, z, m = 0) {
+    const r = Math.hypot(x, z), a = Math.atan2(z, x);
+    for (const R of ROADS) if (Math.abs(r - R - ringOff(R, a)) < (R < 10 ? 2.4 : 2.8) * 0.6 + m) return true;   // Halbbreite ww/2 ≤ 0.6 w
+    for (const s of pathSegs) {
+      const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(s.ax + dx * t - x, s.az + dz * t - z) < s.hw + m) return true;
+    }
+    return false;
+  }
+  // Fels/Stumpf-Kreis auf Weg, Platz, Teich, Lampe oder Hindernis? (Radius + Rand m)
+  const spotBlocked = (x, z, rr, m = 0.5) => onPath(x, z, rr + m) || Math.hypot(x, z) < 7.5 + rr + m || pondSd(x, z) < rr + m
+    || lampSpots.some((l) => Math.hypot(l.x - x, l.z - z) < rr + m + 0.4) || blockers.concat(extraBlockers).some((b) => Math.hypot(b.x - x, b.z - z) < b.r + rr + m);
   // Unterholz: Grasbüschel, Baumstümpfe mit Schneehaube, Stechpalmen (alles instanziert)
   {
     const GN = 1500, grass = new THREE.InstancedMesh(new THREE.ConeGeometry(0.03, 0.34, 4), lambert(0xcbbf90), GN), o = new THREE.Object3D(); let k = 0;
@@ -1200,11 +1574,12 @@ export function createWorld(canvas, opts) {
       for (let j = 0; j < 3; j++) { o.position.set(x + (rng() - 0.5) * 0.25, heightAt(x, z) + 0.15, z + (rng() - 0.5) * 0.25); o.rotation.set((rng() - 0.5) * 1.1, rng() * 6, (rng() - 0.5) * 1.1); o.scale.setScalar(0.7 + rng() * 0.8); o.updateMatrix(); grass.setMatrixAt(k++, o.matrix); }
     }
     grass.count = k; scene.add(grass);
-    const SN = 16, stump = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.36, 0.45, 8), lambert(0x6a4a2e), SN), cap = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.34, 0.32, 0.1, 8), lambert(0xffffff), SN); let q = 0;
-    for (let t = 0; t < 200 && q < SN; t++) {
+    const SN = 16, stump = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.36, 0.45, 8), lambert(0x6a4a2e), SN), cap = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.34, 0.32, 0.1, 8), lambert(0xffffff), SN); let q = 0, qa = 0;   // qa: Versuchszähler wie bisher (hält den rng-Verlauf), q: wirklich gesetzte Stümpfe
+    for (let t = 0; t < 200 && qa < SN; t++) {
       const a = rng() * 6.283, r = 12 + rng() * 60, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 4.5) || keepClear.some((c) => Math.hypot(c.x - x, c.z - z) < c.r) || (r < 40 && ROADS.some((rr) => Math.abs(r - rr) < 2.2))) continue;
-      const y = heightAt(x, z), sc = 0.8 + rng() * 0.7; o.position.set(x, y + 0.22 * sc, z); o.rotation.set(0, rng() * 6, 0); o.scale.setScalar(sc); o.updateMatrix(); stump.setMatrixAt(q, o.matrix);
+      const y = heightAt(x, z), sc = 0.8 + rng() * 0.7, rot = rng() * 6; qa++; if (spotBlocked(x, z, 0.4 * sc)) continue;   // gleicher rng-Verlauf wie zuvor, der Stumpf bleibt aber weg
+      o.position.set(x, y + 0.22 * sc, z); o.rotation.set(0, rot, 0); o.scale.setScalar(sc); o.updateMatrix(); stump.setMatrixAt(q, o.matrix); rockSpots.push({ x, z, r: 0.4 * sc, stump: true });
       o.position.y = y + 0.48 * sc; o.updateMatrix(); cap.setMatrixAt(q, o.matrix); q++;
     }
     stump.count = cap.count = q; scene.add(stump, cap);
@@ -1228,13 +1603,14 @@ export function createWorld(canvas, opts) {
     const boulder = (amp) => { let g = new THREE.IcosahedronGeometry(1, 3); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g, 1e-4); const p = g.attributes.position, v = new THREE.Vector3();
       for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = Math.sin(v.x * 3.1 + 1.2) * Math.cos(v.y * 2.7 - 0.4) + 0.6 * Math.sin(v.z * 4.3 + v.x * 2.1) + 0.35 * Math.sin(v.y * 7.1 + v.z * 5.3); v.multiplyScalar(1 + n * amp); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; };
     const N = 70, rockM = new THREE.InstancedMesh(boulder(0.16), lambert(0x7b84a0), N), capM = new THREE.InstancedMesh(boulder(0.1), lambert(0xffffff), N);
-    const o = new THREE.Object3D(); let k = 0;
-    for (let t = 0; t < 600 && k < N; t++) {
+    const o = new THREE.Object3D(); let k = 0, ka = 0;   // ka: Versuchszähler wie bisher (hält den rng-Verlauf der restlichen Welt), k: wirklich gesetzte Felsen
+    for (let t = 0; t < 600 && ka < N; t++) {
       const a = rng() * 6.283, r = 10 + rng() * 85, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 4.5) || keepClear.some((c) => Math.hypot(c.x - x, c.z - z) < c.r)) continue;
-      const s = 0.35 + rng() * 1.0, y = heightAt(x, z);
-      o.position.set(x, y + s * 0.25, z); o.rotation.set(rng() * 3, rng() * 3, rng() * 3); o.scale.set(s, s * 0.7, s * 0.9); o.updateMatrix(); rockM.setMatrixAt(k, o.matrix);
-      o.position.y = y + s * 0.5; o.rotation.set(0, rng() * 3, 0); o.scale.set(s * 0.8, s * 0.35, s * 0.7); o.updateMatrix(); capM.setMatrixAt(k, o.matrix); k++;
+      const s = 0.35 + rng() * 1.0, y = heightAt(x, z), rot = [rng() * 3, rng() * 3, rng() * 3, rng() * 3]; ka++;   // s und alle Drehungen immer ziehen, auch wenn der Fels verworfen wird
+      if (spotBlocked(x, z, s * 1.05)) continue;   // Felsradius + 0.5 m Rand darf keinen Weg/Platz/Teich/Lampe berühren
+      o.position.set(x, y + s * 0.25, z); o.rotation.set(rot[0], rot[1], rot[2]); o.scale.set(s, s * 0.7, s * 0.9); o.updateMatrix(); rockM.setMatrixAt(k, o.matrix); rockSpots.push({ x, z, r: s * 1.05 });
+      o.position.y = y + s * 0.5; o.rotation.set(0, rot[3], 0); o.scale.set(s * 0.8, s * 0.35, s * 0.7); o.updateMatrix(); capM.setMatrixAt(k, o.matrix); k++;
     }
     rockM.count = capM.count = k; scene.add(rockM, capM);
   }
@@ -1290,7 +1666,7 @@ export function createWorld(canvas, opts) {
   for (let i = 0; i < 2; i++) {
     const g = buildVillager({ coat: i ? 0x2f9e66 : 0xc23b3b, hat: pick(hats), scarf: pick(hats) }); scene.add(g);
     const f = { g, snowman: false, name: i ? 'Flocke' : 'Zimt', speed: 1, state: 'walk', idle: 0, target: new THREE.Vector3(), phase: i * 3, hop: 0, wave: 0, walkTime: 0, targetHouse: null,
-      orbit: { r: pond.r * (i ? 0.45 : 0.68), speed: (i ? -0.5 : 0.38), a: i * 2.5 }, quotes: ['Wheee! Das Eis ist heute perfekt!', 'Schau mal, eine Pirouette! ... ups.', 'Kommst du mit aufs Eis?'] };
+      orbit: { r: pond.r * (i ? 0.45 : 0.68), l: pond.L * (i ? 0.45 : 0.68), speed: (i ? -0.5 : 0.38), a: i * 2.5 }, quotes: ['Wheee! Das Eis ist heute perfekt!', 'Schau mal, eine Pirouette! ... ups.', 'Kommst du mit aufs Eis?'] };
     g.traverse((o) => { o.userData.fig = f; }); figures.push(f);
   }
   // Rentiere (eins mit leuchtender Nase)
@@ -1306,7 +1682,7 @@ export function createWorld(canvas, opts) {
     const roll = rng(); f.targetHouse = null;
     if (roll < 0.14) { const a = rng() * 6.283; f.target.set(fire.x + Math.cos(a) * 2.2, 0, fire.z + Math.sin(a) * 2.2); f.faceTo = Math.atan2(-Math.cos(a), -Math.sin(a)); f.atFire = true; }
     else if (roll < 0.22) { const a = rng() * 6.283; f.target.set(stall.x, 0, stall.z); const dir = new THREE.Vector3(-stall.x, 0, -stall.z).normalize(); f.target.addScaledVector(dir, 2.8); f.target.x += (rng() - 0.5) * 1.5; }
-    else if (roll < 0.28) { const a = rng() * 6.283; f.target.set(pond.x + Math.cos(a) * (pond.r + 1.4), 0, pond.z + Math.sin(a) * (pond.r + 1.4)); }
+    else if (roll < 0.28) { const q = pondAt(1.4, rng()); f.target.set(q.x, 0, q.z); }
     else if (roll < 0.55) {
       const n = 1 + Math.floor(rng() * 24), hp = houses[n].position;
       const dir = new THREE.Vector3(-hp.x, 0, -hp.z).normalize();
@@ -1319,10 +1695,11 @@ export function createWorld(canvas, opts) {
   let allBlockers = null;   // beim ersten Bild einmal zusammengesetzt (alle Hindernisse stehen dann fest)
   function updateFigure(f, dt) {
     const g = f.g, P = g.userData.parts; f.phase += dt;
-    if (f.orbit) {   // Schlittschuhläufer: gleiten auf dem Teich im Kreis
+    if (f.orbit) {   // Schlittschuhläufer: gleiten auf dem Teich in Ellipsen (lang l entlang der Teichachse, breit r)
       const o = f.orbit; o.a += o.speed * dt;
-      g.position.set(pond.x + Math.cos(o.a) * o.r, 0.06, pond.z + Math.sin(o.a) * o.r);
-      g.rotation.y = Math.atan2(-Math.sin(o.a) * Math.sign(o.speed), Math.cos(o.a) * Math.sign(o.speed));
+      const ca = Math.cos(o.a), sa = Math.sin(o.a), sg = Math.sign(o.speed), tl = -sa * o.l * sg, tq = ca * o.r * sg;
+      g.position.set(pond.x + pond.ax * ca * o.l - pond.az * sa * o.r, 0.06, pond.z + pond.az * ca * o.l + pond.ax * sa * o.r);
+      g.rotation.y = Math.atan2(pond.ax * tl - pond.az * tq, pond.az * tl + pond.ax * tq);
       g.rotation.z = Math.sign(o.speed) * -0.12;
       const s = Math.sin(f.phase * 3);
       P.legL.rotation.x = s * 0.25; P.legR.rotation.x = -s * 0.25; P.armL.rotation.z = 0.9; P.armR.rotation.z = -0.9; P.armL.rotation.x = P.armR.rotation.x = 0;
@@ -1460,6 +1837,7 @@ export function createWorld(canvas, opts) {
   const touchCapable = (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(any-pointer: fine)').matches));
   const uiBlocked = () => !document.getElementById('modal').hidden || !document.getElementById('intro').hidden;
   const playerBlockers = [{ x: 0, z: 0, r: 3.9 }, { x: fire.x, z: fire.z, r: 1.2 }, { x: stall.x, z: stall.z, r: 2.3 }, ...extraBlockers];
+  for (const c of rockSpots) if (c.stump ? c.r > 0.44 : c.r > 0.85) playerBlockers.push({ x: c.x, z: c.z, r: c.r + 0.15 });   // nur große Brocken sperren (kleine überfährt/umläuft man)
   Object.values(houses).forEach((h) => { h.updateMatrixWorld(true); h.userData.q = h.quaternion.clone(); h.userData.invQ = h.quaternion.clone().invert(); });
   const _v = new THREE.Vector3();
   let wtween = null, nearN = null, nearT = null, nearLabel = null, peek = null;
@@ -1477,7 +1855,9 @@ export function createWorld(canvas, opts) {
     const f = iglooPeek.front, ig = iglooPeek.igl, dx = ig.position.x - f.x, dz = ig.position.z - f.z;
     player.x = f.x; player.z = f.z; player.yaw = Math.atan2(-dx, -dz); player.pitch = -0.05; player.vx = player.vz = 0;
   }
-  function findNearThing() { let best = null, bd = 1e9; for (const t of things) { const d = Math.hypot(player.x - t.x, player.z - t.z); if (d < t.r && d < bd) { bd = d; best = t; } } return best; }
+  function findNearThing() {
+    if (grove.chop) { const t = grove.chop.sp.thing; if (Math.hypot(player.x - t.x, player.z - t.z) < t.r) return t; }   // beim Fällen bleibt der Knopf beim angefangenen Baum
+    let best = null, bd = 1e9; for (const t of things) { const d = Math.hypot(player.x - t.x, player.z - t.z); if (d < t.r && d < bd) { bd = d; best = t; } } return best; }
   function interact() { if (nearN) onDoorClick(nearN); else if (nearT) nearT.action(); }
   // Fußspuren im Schnee (die letzten 160 bleiben liegen)
   const FP = 160, prints = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.26, 0.46), new THREE.MeshBasicMaterial({ color: 0x4b5788, map: canvasTex(64, (g, w) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(w * 0.5, w * 0.34, w * 0.22, w * 0.3, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(w * 0.5, w * 0.82, w * 0.15, w * 0.14, 0, 0, 7); g.fill(); }), transparent: true, opacity: 0.6, depthWrite: false }), FP);
@@ -1521,6 +1901,7 @@ export function createWorld(canvas, opts) {
   }
 
   function walkToDoor(n, dur = 1.6) {
+    stopSkate(true); exitSnowmobile(true); hopOffRide(true); stopFishing(); stopChop();
     const h = houses[n], u = h.userData, front = new THREE.Vector3(0, 0, 1).applyQuaternion(u.q);
     const dist = u.d / 2 + 3.1, x1 = h.position.x + front.x * dist, z1 = h.position.z + front.z * dist;
     wtween = { t: 0, dur: Math.max(dur, 0.01), x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1, z1, yaw1: Math.atan2(front.x, front.z), pitch1: -0.12 };
@@ -1529,6 +1910,7 @@ export function createWorld(canvas, opts) {
 
   function setMode(m) {
     if (m === mode) return;
+    if (m !== 'walk') { stopSkate(true); exitSnowmobile(true); hopOffRide(true); stopFishing(); stopChop(); }
     mode = m;
     const walk = m === 'walk';
     if (!walk) document.exitPointerLock?.();
@@ -1551,6 +1933,8 @@ export function createWorld(canvas, opts) {
     const blocked = uiBlocked();
     if (blocked && document.pointerLockElement === canvas) document.exitPointerLock?.();
     if (sled.on && !blocked) { rideSled(dt); return; }
+    if (ride.on && !blocked) { rideCamera(dt); return; }
+    if (sm.on && !blocked) { driveSnowmobile(dt); return; }
     if (blocked) { keys.clear(); joy.x = joy.y = 0; }
     // Eingabe
     let kf = 0, ks = 0, run = false;
@@ -1562,6 +1946,7 @@ export function createWorld(canvas, opts) {
       if (lookPad.x || lookPad.y) { player.yaw -= lookPad.x * Math.abs(lookPad.x) * 2.6 * dt; player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch + lookPad.y * Math.abs(lookPad.y) * 1.5 * dt)); }
     }
     const mag = Math.min(1, Math.hypot(kf + joy.x * 0, ks) + Math.hypot(joy.x, joy.y));
+    if (skate.on) { rideSkate(dt, kf, ks, run); return; }
     if (peek) {
       peek.t += dt; const k = Math.min(1, peek.t / 1.6), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       if (peek.t > 1.0 && (mag > 0.1 || kf || ks || keys.has('Escape'))) { endPeek(); }
@@ -1571,6 +1956,8 @@ export function createWorld(canvas, opts) {
         return;
       }
     }
+    if (fish.on && (mag > 0.1 || keys.has('Escape'))) { keys.delete('Escape'); stopFishing(); }   // Loslaufen legt die Angel weg
+    if (grove.chop && mag > 0.1) stopChop();                 // Loslaufen unterbricht das Fällen (der Fortschritt am Baum bleibt)
     if (mag > 0.1 && wtween) wtween = null;                  // eigene Bewegung bricht das automatische Hingehen ab
     if (wtween) {
       wtween.t += dt; const k = Math.min(1, wtween.t / wtween.dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
@@ -1596,23 +1983,28 @@ export function createWorld(canvas, opts) {
     if (player.jy > 0 || player.vy > 0) { player.vy -= 15 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; player.vy = 0; audio?.step(0.8); } }
     if (player.lay > 0) player.lay = Math.max(0, player.lay - dt);
     const layDip = player.lay > 0 ? Math.sin(Math.PI * Math.min(1, (1.6 - player.lay) / 1.6)) * 0.95 : 0;
-    player.y = ground + EYE + player.jy - layDip + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
+    player.y = ground + EYE + player.jy - layDip - grove.dip + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
     camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
     // Steht man vor einer Tür? -> Knopf "Türchen öffnen"
-    const nn = blocked ? null : findNearDoor(), nt = (blocked || nn) ? null : findNearThing();
+    const nt0 = blocked ? null : findNearThing(), nn = blocked || nt0?.prio ? null : findNearDoor(), nt = (blocked || nn) ? null : nt0;   // prio: Baum/Tisch auf dem Dorfplatz geht vor einer Tür dahinter
     if (nn !== nearN || nt !== nearT || (nt && nt.label !== nearLabel)) { nearN = nn; nearT = nt; nearLabel = nt ? nt.label : null; onNearDoor?.(nn ? { kind: 'door', n: nn } : nt ? { kind: 'thing', label: nt.label } : null); }
   }
 
   addEventListener('keydown', (e) => {
     if (mode !== 'walk' || uiBlocked() || e.target.closest?.('input, textarea')) return;
-    if (e.code === 'KeyE' || e.code === 'Enter') { interact(); return; }
+    if (e.code === 'KeyE' || e.code === 'Enter') { grove.hold = true; if (e.repeat && grove.chop) return; interact(); return; }   // gehalten: Säge sägt weiter; Axt braucht einzelne Drücke
     if (e.code === 'KeyF') { throwBall(); return; }
     if (e.code === 'KeyX') { angel(); return; }
     if (e.code === 'Space') { jump(); e.preventDefault(); return; }
+    if (e.code === 'KeyQ') { backflip(); return; }
+    if (e.code === 'Escape' && (ride.on || sm.on || skate.on || fish.on)) {   // sofort reagieren, auch wenn die Taste kürzer als ein Bild gedrückt ist
+      if (ride.on) hopOffRide(); else if (sm.on) exitSnowmobile(); else if (skate.on) stopSkate(); else stopFishing();
+      e.preventDefault(); return;
+    }
     if (/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Escape)$/.test(e.code)) { keys.add(e.code); e.preventDefault(); }
   });
-  addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => keys.clear());
+  addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyE' || e.code === 'Enter') grove.hold = false; });
+  addEventListener('blur', () => { keys.clear(); grove.hold = false; });
 
   // Umschauen per Ziehen (Maus und Finger)
   let look = null;
@@ -1715,11 +2107,13 @@ export function createWorld(canvas, opts) {
     }
     for (const p of puffs) { if (!p.visible) continue; const d = p.userData; d.life -= dt * 1.8; if (d.life <= 0) { p.visible = false; continue; } d.v.y -= 3 * dt; p.position.addScaledVector(d.v, dt); p.material.opacity = d.life * 0.8; p.scale.setScalar(0.25 + (1 - d.life) * 0.5); }
   }
-  function jump() { if (mode !== 'walk' || uiBlocked() || player.jy > 0 || player.lay > 0) return; player.vy = 5.4; player.jy = 0.001; }
+  function jump() { if (mode !== 'walk' || uiBlocked() || player.jy > 0 || player.lay > 0 || vehicleBusy() || fish.on) return; player.vy = 5.4; player.jy = 0.001; }
   const angelTex = canvasTex(128, (g, w) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(w / 2, w * 0.2, w * 0.09, 0, 7); g.fill(); g.beginPath(); g.moveTo(w / 2 - 6, w * 0.3); g.lineTo(w / 2 + 6, w * 0.3); g.lineTo(w / 2 + 22, w * 0.92); g.lineTo(w / 2 - 22, w * 0.92); g.closePath(); g.fill();
     for (const s of [-1, 1]) { g.beginPath(); g.moveTo(w / 2 + s * 6, w * 0.34); g.quadraticCurveTo(w / 2 + s * 52, w * 0.3, w / 2 + s * 50, w * 0.62); g.quadraticCurveTo(w / 2 + s * 34, w * 0.5, w / 2 + s * 8, w * 0.5); g.closePath(); g.fill(); } });
   const angelMeshes = [];
   function angel() {
+    if (vehicleBusy() || fish.on) return;
+    if (mode === 'walk' && skate.on && !uiBlocked()) { pirouette(); return; }   // auf dem Eis: Pirouette statt Schneeengel
     if (mode !== 'walk' || uiBlocked() || player.jy > 0 || player.lay > 0) return;
     player.lay = 1.6; wtween = null;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: angelTex, color: 0x4b5788, transparent: true, opacity: 0.55, depthWrite: false }));
@@ -1829,7 +2223,7 @@ export function createWorld(canvas, opts) {
   // ---- Rodelbahn: Schlitten auf dem Hügel, E = losfahren ----
   const sled = { on: false, v: 0, dx: 0, dz: 0, snd: 0, x: 0, z: 0 };
   { let best = { m: -1, a: 0 };
-    for (let a = 0; a < 6.283; a += 0.07) { let m = 99; for (let r = 86; r >= 44; r -= 2) { const x = Math.cos(a) * r, z = Math.sin(a) * r; for (const c of treeObs) m = Math.min(m, Math.hypot(c.x - x, c.z - z) - c.r); } if (m > best.m) best = { m, a }; }
+    for (let a = 0; a < 6.283; a += 0.07) { let m = 99; for (let r = 86; r >= 44; r -= 2) { const x = Math.cos(a) * r, z = Math.sin(a) * r; for (const c of treeObs) m = Math.min(m, Math.hypot(c.x - x, c.z - z) - c.r); m = Math.min(m, pondSd(x, z) - 1); /* Abfahrt endet nicht auf dem Teich */ } if (m > best.m) best = { m, a }; }
     const sx = Math.cos(best.a) * 84, sz = Math.sin(best.a) * 84, sg = new THREE.Group(); sg.position.set(sx, heightAt(sx, sz), sz); sg.rotation.y = Math.atan2(-sx, -sz); scene.add(sg);
     const wd = lambert(0x8a5a2a), rd = lambert(0xc4262e);
     for (const k of [-1, 1]) { sg.add(box(0.07, 0.07, 1.7, lambert(0x4a4f66), k * 0.32, 0.12, 0)); sg.add(box(0.07, 0.3, 0.07, wd, k * 0.32, 0.27, 0.5)); sg.add(box(0.07, 0.3, 0.07, wd, k * 0.32, 0.27, -0.4)); }
@@ -1855,6 +2249,640 @@ export function createWorld(canvas, opts) {
     if (r < 43 || keys.has('Escape')) { sled.on = false; player.vx = sled.dx * sled.v * 0.5; player.vz = sled.dz * sled.v * 0.5; opts.onThing?.('sled-end'); }
   }
 
+  // ---- Schlittschuhlaufen auf dem Teich: an der Bank anziehen, dann gleiten ----
+  // W/Joystick = abstoßen (Schwung bleibt erhalten), S = bremsen, A/D = seitlich abstoßen, Maus = lenken, Shift = kräftiger,
+  // Leertaste = Sprung, X / 👼 = Pirouette, E an der Bank oder Esc = Schlittschuhe ausziehen. Am Ufer prallt man sanft ab.
+  const skate = { on: false, gt: 0, flip: 0, flips: 0, enter: null, spin: 0, spins: 0, lean: 0, prevYaw: 0, snd: 0, trail: null };
+  function startSkate() {
+    if (mode !== 'walk' || uiBlocked() || skate.on) return;
+    const ex = pond.x0 + Math.cos(benchA) * (pond.r - 1.2), ez = pond.z0 + Math.sin(benchA) * (pond.r - 1.2);
+    skate.on = true; skate.spin = 0; skate.lean = 0; skate.trail = null; wtween = null; player.vx = player.vz = 0; player.lay = 0;
+    skate.enter = { t: 0, x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1: ex, z1: ez, yaw1: Math.atan2(-(pond.x - ex), -(pond.z - ez)) };
+    skateBench.thing.label = '⛸️ Schlittschuhe ausziehen'; audio?.pop?.(); opts.onThing?.('skate-start');
+  }
+  function stopSkate(quiet = false) {
+    if (!skate.on) return;
+    skate.on = false; skate.enter = null; skate.spin = 0; skate.flip = 0; skate.trail = null; skateBench.thing.label = '⛸️ Schlittschuh laufen';
+    const ox = Math.cos(benchA), oz = Math.sin(benchA);   // vor die Bank, Blick weg vom Teich
+    player.x = skateBench.x + ox * 1.3; player.z = skateBench.z + oz * 1.3; player.yaw = Math.atan2(-ox, -oz); player.pitch = -0.05; player.vx = player.vz = 0;
+    camera.rotation.z = 0; if (!quiet) opts.onThing?.('skate-end');
+  }
+  function pirouette() { if (skate.spin > 0 || player.jy > 0) return; skate.spin = 1.1; audio?.skate?.(0.8); skate.spins++; opts.onThing?.('pirouette', skate.spins); }
+  function rideSkate(dt, kf, ks, run) {
+    skate.gt += dt;   // Spielzeit auf dem Eis (für Tests)
+    if (keys.has('Escape')) { keys.delete('Escape'); stopSkate(); return; }
+    if (skate.enter) {   // von der Bank aufs Eis gleiten
+      const en = skate.enter; en.t += dt; const k = Math.min(1, en.t / 0.9), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      player.x = en.x0 + (en.x1 - en.x0) * e; player.z = en.z0 + (en.z1 - en.z0) * e; player.yaw = en.yaw0 + angDiff(en.yaw0, en.yaw1) * e; player.pitch = en.pitch0 + (-0.06 - en.pitch0) * e;
+      if (k >= 1) { skate.enter = null; player.vx = -Math.sin(player.yaw) * 1.2; player.vz = -Math.cos(player.yaw) * 1.2; }
+      skate.prevYaw = player.yaw;
+    } else {
+      const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), fx = -sy, fz = -cy;
+      const useKb = !!(kf || ks), len = useKb ? Math.hypot(kf, ks) : Math.hypot(joy.x, joy.y), act = len > 0.08;
+      const ff = act ? (useKb ? kf : joy.y) / len : 0, ss = act ? (useKb ? ks : joy.x) / len : 0;
+      let sp = Math.hypot(player.vx, player.vz);
+      if (act && skate.spin <= 0) {
+        const fwd = player.vx * fx + player.vz * fz;
+        const push = ff < 0 && fwd > 0.3 ? 9 : (run ? 6.5 : 4.2) * Math.min(1, len);   // rückwärts drücken bei Fahrt = Bremsen (stärker)
+        player.vx += (fx * ff + cy * ss) * push * dt; player.vz += (fz * ff - sy * ss) * push * dt;
+        skate.snd -= dt; if (skate.snd < 0 && ff > 0) { skate.snd = run ? 0.42 : 0.6; audio?.skate?.(Math.min(1, sp / 8)); }
+      }
+      sp = Math.hypot(player.vx, player.vz);
+      if (sp > 0.05) {   // die Kufen greifen: die Fahrtrichtung dreht langsam mit dem Blick mit, solange man vorwärts gleitet
+        const dot = (player.vx * fx + player.vz * fz) / sp;
+        if (dot > 0.25 && skate.spin <= 0) { const k = Math.min(1, dt * 1.6 * dot); player.vx += (fx * sp - player.vx) * k; player.vz += (fz * sp - player.vz) * k; }
+        const fr = Math.exp(-(act ? 0.12 : 0.32) * dt); player.vx *= fr; player.vz *= fr;   // kaum Reibung: lange ausgleiten
+        const vmax = run ? 10 : 7.2; sp = Math.hypot(player.vx, player.vz); if (sp > vmax) { player.vx *= vmax / sp; player.vz *= vmax / sp; }
+      }
+      if (skate.spin > 0) { const s0 = skate.spin; skate.spin = Math.max(0, skate.spin - dt); player.yaw += (s0 - skate.spin) / 1.1 * Math.PI * 2; player.vx *= Math.exp(-1.5 * dt); player.vz *= Math.exp(-1.5 * dt); }
+      player.x += player.vx * dt; player.z += player.vz * dt;
+      // Ufer: sanft abprallen
+      const pn = pondNormal(player.x, player.z), lim = pond.r - 0.45;
+      if (pn.d > lim) {
+        const { nx, nz, cx, cz } = pn, vn = player.vx * nx + player.vz * nz; player.x = cx + nx * lim; player.z = cz + nz * lim;
+        if (vn > 0) { player.vx -= 1.5 * vn * nx; player.vz -= 1.5 * vn * nz; player.vx *= 0.8; player.vz *= 0.8; if (vn > 2.2) { audio?.step(0.9); puff(new THREE.Vector3(cx + nx * (pond.r + 0.2), 0.3, cz + nz * (pond.r + 0.2)), 8); } }
+      }
+      // Zusammenstoß mit Zimt und Flocke: beide hüpfen erschrocken
+      for (const f of figures) {
+        if (!f.orbit) continue; const gx = player.x - f.g.position.x, gz = player.z - f.g.position.z, gd = Math.hypot(gx, gz);
+        if (gd < 0.75 && gd > 0.001) { player.x = f.g.position.x + gx / gd * 0.75; player.z = f.g.position.z + gz / gd * 0.75; const vn = player.vx * gx / gd + player.vz * gz / gd; if (vn < 0) { player.vx -= 1.6 * vn * gx / gd; player.vz -= 1.6 * vn * gz / gd; } if (f.hop <= 0) { f.hop = 1; audio?.pop?.(); } }
+      }
+      sp = Math.hypot(player.vx, player.vz);
+      const yawRate = angDiff(skate.prevYaw, player.yaw) / Math.max(dt, 1e-3); skate.prevYaw = player.yaw;
+      const leanT = skate.spin > 0 ? 0 : Math.max(-0.16, Math.min(0.16, yawRate * sp * 0.02 - ss * 0.05));   // in die Kurve legen
+      skate.lean += (leanT - skate.lean) * Math.min(1, dt * 5);
+      player.bob += sp * dt * 0.8;
+    }
+    if (player.jy > 0 || player.vy > 0) { player.vy -= 15 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; player.vy = 0; audio?.skate?.(0.9); if (skate.flip > 0) { skate.flip = 0; skate.flips++; puff(new THREE.Vector3(player.x, 0.25, player.z), 10); opts.onThing?.('backflip', skate.flips); } } }
+    if (skate.flip > 0) skate.flip += dt;
+    player.y = 0.08 + EYE - 0.05 + player.jy + (REDUCED ? 0 : Math.sin(player.bob) * 0.025);
+    camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch + flipAngle(), player.yaw, REDUCED ? 0 : skate.lean);
+    const nt = uiBlocked() ? null : findNearThing();
+    if (nearN !== null || nt !== nearT || (nt && nt.label !== nearLabel)) { nearN = null; nearT = nt; nearLabel = nt ? nt.label : null; onNearDoor?.(nt ? { kind: 'thing', label: nt.label } : null); }
+  }
+
+  // ---- Rückwärtssalto auf Schlittschuhen: Q / 🤸 = hoher Sprung, die Kamera dreht einmal rückwärts über Kopf ----
+  const FLIP_V = 7.2, FLIP_T = 2 * FLIP_V / 15;   // Absprung-Tempo und Flugzeit (Schwerkraft 15)
+  function backflip() {
+    if (mode !== 'walk' || uiBlocked() || !skate.on || skate.enter || player.jy > 0 || skate.spin > 0) return;
+    player.vy = FLIP_V; player.jy = 0.001; skate.flip = 1e-4; audio?.whoosh?.();
+  }
+  const flipAngle = () => { if (!(skate.flip > 0)) return 0; const k = Math.min(1, skate.flip / FLIP_T); return Math.PI * 2 * (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2); };
+
+  // Hilfsfunktion: Einheitszylinder (Höhe 1) zwischen zwei Punkte spannen (Angelrute, Schnur, Zügel)
+  const _yAx = new THREE.Vector3(0, 1, 0), _dv = new THREE.Vector3();
+  function stretch(m, a, b) { _dv.subVectors(b, a); const L = _dv.length() || 1e-4; m.position.copy(a).addScaledVector(_dv, 0.5); m.scale.set(1, L, 1); m.quaternion.setFromUnitVectors(_yAx, _dv.multiplyScalar(1 / L)); }
+
+  // ---- Eisfischen: Loch im Teich, Angel auswerfen, bei Biss schnell E. Es beißen nur Schuhe, Dosen, Töpfe, Reifen – und selten eine Christbaumkugel. Nie ein Fisch. ----
+  const holeA = benchA + 2.0, hole = { x: pond.x1 + Math.cos(holeA) * pond.r * 0.84, z: pond.z1 + Math.sin(holeA) * pond.r * 0.84 };   // im hinteren Halbkreis, seitlich
+  const fish = { on: false, phase: 'wait', t: 0, catches: 0, pile: [], fly: null, force: null, lastId: null, stand: null, bucket: null, rod: null, line: null, bob: null, rest: null, thing: null, ph: 0 };
+  // Fänge: id = Objektname in catch.glb (assets/blender/catch.py); kind = Form des prozeduralen Rückfalls, falls die GLB fehlt
+  const CATCH = [
+    { id: 'boot_hike', kind: 'boot', emoji: '🥾', text: 'Ein alter Wanderschuh, Größe 46 – links.' },
+    { id: 'boot_rubber', kind: 'boot', emoji: '🥾', text: 'Ein Gummistiefel! Der zweite liegt bestimmt auch noch da unten.' },
+    { id: 'sneaker', kind: 'boot', emoji: '👟', text: 'Ein Turnschuh mit Loch. Riecht nach Teich und Sommerferien.' },
+    { id: 'slipper', kind: 'boot', emoji: '🩴', text: 'Ein Hausschuh mit Bommel. Wer geht denn damit aufs Eis?' },
+    { id: 'can_peas', kind: 'can', emoji: '🥫', text: 'Eine rostige Blechdose: Erbsensuppe, haltbar bis 1987.' },
+    { id: 'can_sardines', kind: 'can', emoji: '🥫', text: 'Eine Dose Ölsardinen – leer. Die Fische waren schneller.' },
+    { id: 'can_cookies', kind: 'can', emoji: '🍪', text: 'Eine Keksdose! … leider nur mit Teichwasser gefüllt.' },
+    { id: 'can_soda', kind: 'can', emoji: '🥤', text: 'Eine plattgedrückte Limodose. Ein echter Fang für die Wertstofftonne.' },
+    { id: 'pot', kind: 'pot', emoji: '🍲', text: 'Ein verbeulter Kochtopf ohne Deckel. Die Suppe war schon vor Jahren aus.' },
+    { id: 'kettle', kind: 'pot', emoji: '🫖', text: 'Ein Teekessel mit Pfeife – pfeift leider nicht mehr. Eingefroren, vermutlich.' },
+    { id: 'tire_flat', kind: 'tire', emoji: '🛞', text: 'Ein Fahrradreifen, platt wie eine Flunder. Der Fisch ist sicher längst weg.' },
+    { id: 'tire_spokes', kind: 'tire', emoji: '🚲', text: 'Ein Reifen mit Speichen. Der Radler wird ihn vermissen – oder auch nicht.' },
+    { id: 'bauble', kind: 'bauble', emoji: '🎄', weight: 0.6, text: 'Eine Christbaumkugel, rot und glänzend! Die einzige schöne Sache im ganzen Teich.' },   // selten
+  ];
+  const pickCatch = () => { let r = Math.random() * CATCH.reduce((a, c) => a + (c.weight ?? 1), 0); for (const c of CATCH) { r -= c.weight ?? 1; if (r <= 0) return c; } return CATCH[0]; };   // bewusst Math.random: pro Sitzung abwechslungsreich
+  let catchTpl = null;
+  {
+    const ux = pond.x - hole.x, uz = pond.z - hole.z, L = Math.hypot(ux, uz);
+    fish.stand = { x: hole.x + ux / L * 1.15, z: hole.z + uz / L * 1.15 };
+    const side = { x: -uz / L, z: ux / L }; fish.bucket = { x: fish.stand.x + side.x * 1.0, z: fish.stand.z + side.z * 1.0 };
+    const water = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), new THREE.MeshPhongMaterial({ color: 0x0a1626, specular: 0x5f7fa8, shininess: 80, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+    water.rotation.x = -Math.PI / 2; water.position.set(hole.x, 0.085, hole.z); scene.add(water);
+    const rim = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.66, 30), lambert(0xf4f8ff, { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); rim.rotation.x = -Math.PI / 2; rim.position.set(hole.x, 0.088, hole.z); scene.add(rim);
+    const chunkM = new THREE.MeshPhongMaterial({ color: 0xd6ecfb, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.9 });
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283 + rng() * 0.5, c = box(0.14 + rng() * 0.12, 0.06 + rng() * 0.04, 0.1 + rng() * 0.08, chunkM, hole.x + Math.cos(a) * (0.75 + rng() * 0.2), 0.11, hole.z + Math.sin(a) * (0.75 + rng() * 0.2)); c.rotation.set(rng() * 0.4, rng() * 3, rng() * 0.4); scene.add(c); }
+    const bucket = new THREE.Group(); bucket.position.set(fish.bucket.x, 0.08, fish.bucket.z); scene.add(bucket);
+    bucket.add(new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.16, 0.36, 16, 1, true), new THREE.MeshPhongMaterial({ color: 0x8b97a8, specular: 0xffffff, shininess: 60, side: THREE.DoubleSide })).translateY(0.18));
+    bucket.add(new THREE.Mesh(new THREE.CircleGeometry(0.16, 16), lambert(0x4a5363)).rotateX(-Math.PI / 2).translateZ(0.01));
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.008, 4, 16, Math.PI), lambert(0x5a6270)); handle.position.y = 0.36; handle.rotation.y = 0.6; bucket.add(handle);
+    const rodM = lambert(0x6a4326), lineM = new THREE.MeshBasicMaterial({ color: 0xe8eef8, transparent: true, opacity: 0.8 });
+    fish.rod = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.02, 1, 6), rodM); fish.line = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 4), lineM);
+    fish.bob = new THREE.Group(); fish.bob.add(new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), lambert(0xe23a3a))); fish.bob.add(new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 8, 0, 6.283, 0, 1.3), lambert(0xffffff)));
+    for (const m of [fish.rod, fish.line, fish.bob]) { m.visible = false; m.frustumCulled = false; scene.add(m); }
+    fish.rest = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.02, 1.5, 6), rodM); fish.rest.rotation.z = Math.PI / 2 - 0.05; fish.rest.rotation.y = Math.atan2(uz, -ux); fish.rest.position.set(fish.bucket.x + side.x * 0.45, 0.1, fish.bucket.z + side.z * 0.45); scene.add(fish.rest);
+    things.push(fish.thing = { x: fish.stand.x, z: fish.stand.z, r: 2.4, label: '🎣 Eisfischen', action: () => fishAction() });
+  }
+  function catchMesh(id, kind) {
+    if (catchTpl === null) catchTpl = hasModel('catch') ? instance('catch') : false;
+    const src = catchTpl && catchTpl.getObjectByName(id);
+    if (src) { const m = src.clone(true); m.position.set(0, 0, 0); m.name = id; return m; }   // in Blender modelliert (assets/blender/catch.py)
+    const g = new THREE.Group(); g.name = id;
+    if (kind === 'boot') {
+      const c = pick([0x6b4a2f, 0x3f6b3a, 0x4a4f5e, 0x8a3a2a]), m = lambert(c), dark = lambert(0x2a2622);
+      g.add(box(0.13, 0.035, 0.32, dark, 0, 0.018, 0)); g.add(box(0.12, 0.09, 0.27, m, 0, 0.08, 0.02)); g.add(box(0.12, c === 0x3f6b3a ? 0.3 : 0.16, 0.12, m, 0, c === 0x3f6b3a ? 0.2 : 0.14, -0.08));
+      g.add(new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), m).translateY(0.08).translateZ(0.13));
+    } else if (kind === 'pot') {   // Topf liegt auf der Seite, Henkel ragt nach oben
+      const inner = new THREE.Group(); inner.rotation.z = Math.PI / 2; inner.position.y = 0.085; g.add(inner);
+      const steel = new THREE.MeshPhongMaterial({ color: 0x9aa3ad, specular: 0xffffff, shininess: 40, side: THREE.DoubleSide });
+      inner.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.075, 0.09, 14, 1, true), steel).translateY(0.045));   // offener Zylinder
+      inner.add(new THREE.Mesh(new THREE.CircleGeometry(0.075, 14), steel).rotateX(-Math.PI / 2));   // Boden
+      const dent = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), lambert(0x6f7782)); dent.position.set(0.07, 0.05, 0.03); dent.scale.set(0.4, 1, 1); inner.add(dent);   // Delle
+      const hd = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.007, 4, 12, Math.PI), lambert(0x2a2622)); hd.position.y = 0.03; inner.add(hd);   // Henkel
+    } else if (kind === 'tire') {   // Fahrradreifen liegt flach auf dem Eis
+      const rimM = lambert(0xb0b4ba), tire = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.035, 8, 22), lambert(0x1f1f22)), rim = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 6, 16), rimM);
+      tire.rotation.x = rim.rotation.x = Math.PI / 2; tire.position.y = rim.position.y = 0.035; g.add(tire, rim);
+      for (let i = 0; i < 3; i++) { const s = box(0.17, 0.006, 0.008, rimM, 0, 0.035, 0); s.rotation.y = i * Math.PI / 3; g.add(s); }   // Speichen
+    } else if (kind === 'bauble') {   // Christbaumkugel: glänzend, mit Goldkappe und Öse
+      const red = new THREE.MeshPhongMaterial({ color: pick([0xc4262e, 0x2f6fb3]), specular: 0xffffff, shininess: 120 }), gold = new THREE.MeshPhongMaterial({ color: 0xd4a72c, specular: 0xffffff, shininess: 100 });
+      g.add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 18, 12), red).translateY(0.08));
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.005, 4, 18), gold); band.rotation.x = Math.PI / 2; band.position.y = 0.08; g.add(band);   // goldenes Band
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.03, 8), gold).translateY(0.165));   // Kappe
+      const oese = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.004, 4, 10), gold); oese.position.y = 0.2; g.add(oese);   // Öse
+    } else {
+      const tin = new THREE.MeshPhongMaterial({ color: 0xb8c0c8, specular: 0xffffff, shininess: 70 });
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.17, 14), tin).translateY(0.085));
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.067, 0.09, 14), lambert(pick([0xc4262e, 0x2f6fb3, 0xe0a020, 0x2f9e66]))).translateY(0.085));
+      const rust = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), lambert(0x8a4a22)); rust.position.set(0.05, 0.14, 0.02); rust.scale.set(0.5, 0.4, 1); g.add(rust);
+      g.rotation.z = Math.PI / 2;   // Dosen liegen auf der Seite
+    }
+    return g;
+  }
+  function fishAction() {
+    if (!fish.on) return startFishing();
+    if (fish.phase === 'bite') return reelIn();
+    stopFishing(); opts.onThing?.('fish-nothing');
+  }
+  function startFishing() {
+    if (mode !== 'walk' || uiBlocked() || fish.on) return;
+    if (skate.on) { opts.onThing?.('fish-skates'); return; }
+    const s = fish.stand; fish.on = true; fish.phase = 'wait'; fish.t = 2.5 + rng() * 3.5; player.vx = player.vz = 0;
+    wtween = { t: 0, dur: 0.8, x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1: s.x, z1: s.z, yaw1: Math.atan2(-(hole.x - s.x), -(hole.z - s.z)), pitch1: -0.62 };
+    fish.rod.visible = fish.line.visible = fish.bob.visible = true; fish.rest.visible = false; fish.thing.label = '🎣 Angel einholen';
+    audio?.whoosh?.(); opts.onThing?.('fish-start');
+  }
+  function stopFishing() {
+    if (!fish.on) return; fish.on = false;
+    fish.rod.visible = fish.line.visible = fish.bob.visible = false; fish.rest.visible = true; fish.thing.label = '🎣 Eisfischen';
+  }
+  function reelIn() {
+    const c = (fish.force && CATCH.find((x) => x.id === fish.force)) || pickCatch(), m = catchMesh(c.id, c.kind); fish.force = null; fish.lastId = c.id; m.userData.catchId = c.id; m.position.set(hole.x, 0.1, hole.z); scene.add(m);
+    const a = rng() * 6.283, to = new THREE.Vector3(fish.bucket.x + Math.cos(a) * (0.45 + rng() * 0.35), 0.09, fish.bucket.z + Math.sin(a) * (0.45 + rng() * 0.35));
+    fish.fly = { m, t: 0, from: m.position.clone(), to, spin: (rng() - 0.5) * 12 };
+    fish.pile.push(m); if (fish.pile.length > 8) scene.remove(fish.pile.shift());
+    puff(new THREE.Vector3(hole.x, 0.3, hole.z), 10); audio?.splat?.(); fish.catches++;
+    fish.phase = 'wait'; fish.t = 3 + rng() * 4; fish.thing.label = '🎣 Angel einholen';
+    opts.onThing?.('fish', { id: c.id, kind: c.kind, emoji: c.emoji, text: c.text, n: fish.catches });
+  }
+  const _fA = new THREE.Vector3(), _fB = new THREE.Vector3(), _fC = new THREE.Vector3();
+  function updateFishing(dt) {
+    if (fish.fly) {   // der Fang fliegt im Bogen neben den Eimer
+      const f = fish.fly; f.t += dt / 0.9; const k = Math.min(1, f.t);
+      f.m.position.lerpVectors(f.from, f.to, k); f.m.position.y = 0.1 + Math.sin(k * Math.PI) * 1.9 + (f.to.y - 0.1) * k; f.m.rotation.y += f.spin * dt * (1 - k);
+      if (k >= 1) { fish.fly = null; audio?.step?.(0.5); }
+    }
+    if (!fish.on) return;
+    fish.ph += dt; fish.t -= dt;
+    if (fish.phase === 'wait' && fish.t <= 0) { fish.phase = 'bite'; fish.t = 1.8; puff(new THREE.Vector3(hole.x, 0.2, hole.z), 6); audio?.splat?.(); fish.thing.label = '🎣 Es zappelt – einholen!'; opts.onThing?.('fish-bite'); }
+    else if (fish.phase === 'bite' && fish.t <= 0) { fish.phase = 'wait'; fish.t = 3 + rng() * 4; fish.thing.label = '🎣 Angel einholen'; opts.onThing?.('fish-miss'); }
+    const bite = fish.phase === 'bite', sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
+    _fA.set(player.x + cy * 0.24 - sy * 0.3, player.y - 0.62, player.z - sy * 0.24 - cy * 0.3);                // Griff unten rechts im Blick
+    _fB.set(hole.x + (_fA.x - hole.x) * 0.12, 1.15 - (bite ? 0.16 + Math.sin(fish.ph * 26) * 0.06 : Math.sin(fish.ph * 1.7) * 0.015), hole.z + (_fA.z - hole.z) * 0.12);   // Spitze über dem Loch, biegt sich beim Biss
+    stretch(fish.rod, _fA, _fB);
+    fish.bob.position.set(hole.x + (bite ? Math.sin(fish.ph * 31) * 0.05 : 0), 0.1 + (bite ? -0.05 + Math.sin(fish.ph * 22) * 0.035 : Math.sin(fish.ph * 2.2) * 0.012), hole.z + (bite ? Math.cos(fish.ph * 27) * 0.05 : 0));
+    _fC.copy(fish.bob.position); _fC.y += 0.05; stretch(fish.line, _fB, _fC);
+  }
+
+  // ---- Rundfahrt mit dem Rentierschlitten: feste Route auf dem äußeren Ringweg einmal ums Dorf ----
+  const ride = { on: false, active: false, s: 0, v: 0, g: null, deer: [], thing: null, blk: [], snd: 0, a0: 0, h: 0, len: 0, ph: 0 };
+  const RIDE_R = ROADS[2];
+  const _rp = new THREE.Vector3(), _rq = new THREE.Vector3();
+  const ridePoint = (a, out) => { const rc = RIDE_R + ringOff(RIDE_R, a); return out.set(Math.cos(a) * rc, 0, Math.sin(a) * rc); };
+  {
+    ride.a0 = Math.atan2(pond.z, pond.x) + Math.PI; ride.len = 2 * Math.PI * RIDE_R;   // Haltestelle gegenüber dem Teich
+    const g = new THREE.Group(); scene.add(g); ride.g = g;
+    if (hasModel('ridesleigh')) g.add(instance('ridesleigh'));   // in Blender modelliert (assets/blender/ridesleigh.py)
+    else { const red = lambert(0xb8222b), gold = lambert(0xe8b13a); g.add(box(1.1, 0.45, 2.0, red, 0, 0.6, 0)); g.add(box(1.1, 0.6, 0.15, red, 0, 1.0, -0.95)); for (const s of [-1, 1]) g.add(box(0.06, 0.06, 2.4, gold, s * 0.48, 0.08, 0.1)); }
+    // Rentier (reindeer.glb x0.85): Rumpf ±0.30 breit, Rücken y≈1.15, Brust bei z≈+0.4*0.85 vor der Mitte, Hinterteil bei z≈-0.7 -> Geschirr nur außen und zwischen den Tieren
+    const DX = 0.55, DZ = 2.55, CZ = DZ + 0.34;   // Rentierabstand, Rentier-Mitte, Brustgeschirr
+    for (const s of [-1, 1]) { const d = buildReindeer(false); d.scale.setScalar(0.85); d.position.set(s * DX, 0, DZ); g.add(d); ride.deer.push(d); }
+    const rein = lambert(0x5a2a1a), wood = lambert(0x6b4226), bell = new THREE.MeshBasicMaterial({ color: hot(0xffd060, 1.6) });
+    const cyl = (a, b, r, m) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 6), m); stretch(c, a, b); g.add(c); return c; };
+    const bellAt = (p) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), bell); b.position.copy(p); g.add(b); };
+    const pole = [new THREE.Vector3(0, 0.38, 1.15), new THREE.Vector3(0, 0.92, CZ)];   // Deichsel mittig zwischen den Tieren, steigt zum Joch an der Brust
+    cyl(pole[0], pole[1], 0.03, wood); cyl(new THREE.Vector3(-DX, 0.92, CZ), new THREE.Vector3(DX, 0.92, CZ), 0.022, wood);   // Joch quer vor den Brustkörben (zwischen den Rümpfen sichtbar)
+    for (const s of [-1, 1]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.075, 6, 20), rein); ring.scale.set(0.36, 0.47, 1); ring.position.set(s * DX, 0.9, CZ); g.add(ring);   // Brustgeschirr um Brust und Schultern
+      const ox = s * (DX + 0.4), pts = [new THREE.Vector3(s * 0.5, 0.42, 1.15), new THREE.Vector3(s * 0.98, 0.78, 1.62), new THREE.Vector3(ox + s * 0.03, 0.84, CZ)];   // Zugstrang: Kufe -> außen an der Flanke vorbei -> Ring
+      cyl(pts[0], pts[1], 0.02, rein); cyl(pts[1], pts[2], 0.02, rein);
+      for (let i = 0; i < 4; i++) bellAt(_rp.lerpVectors(pts[1], pts[2], 0.15 + i * 0.22).setY(0.74));   // Schellen am Strang, unter der Flanke sichtbar
+      bellAt(new THREE.Vector3(s * DX, 1.38, CZ + 0.02));
+    }
+    const lampGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc870, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); lampGlow.scale.set(0.9, 0.9, 1); lampGlow.position.set(0.52, 1.24, 0.82); g.add(lampGlow);
+    ride.blk = [{ x: 0, z: 0, r: 1.35 }, { x: 0, z: 0, r: 1.1 }]; playerBlockers.push(...ride.blk);
+    things.push(ride.thing = { x: 0, z: 0, r: 3.2, label: '🦌 Rundfahrt mit dem Rentierschlitten', action: () => startRide() });
+    ride.petN = 0; ride.pet = [];   // Rentiere streicheln: je ein Ding außen neben dem Kopf (lx/lz = Lage im Schlitten-System)
+    for (const [i, name] of [[0, 'Komet'], [1, 'Tänzer']]) { const sx = i === 0 ? -1 : 1, p = { name, head: ride.deer[i].userData.parts.head, nod: false, t: 0, lx: sx * (DX + 0.9), lz: DZ + 0.9, thing: null }; p.thing = { x: 0, z: 0, r: 1.2, label: '🦌 ' + name + ' streicheln', action: () => petDeer(p) }; things.push(p.thing); ride.pet.push(p); }
+    placeRide(0);
+  }
+  function placeRide(s) {   // Schlitten an Wegstrecke s (m) setzen
+    const a = ride.a0 + s / RIDE_R; ridePoint(a, _rp); ridePoint(a + 0.02, _rq); const h = Math.atan2(_rq.x - _rp.x, _rq.z - _rp.z);
+    ride.g.position.set(_rp.x, heightAt(_rp.x, _rp.z), _rp.z); ride.g.rotation.y = h; ride.h = h; ride.g.updateMatrixWorld(true);
+    const fx = Math.sin(h), fz = Math.cos(h);
+    ride.blk[0].x = _rp.x; ride.blk[0].z = _rp.z; ride.blk[1].x = _rp.x + fx * 2.5; ride.blk[1].z = _rp.z + fz * 2.5;
+    if (!ride.active) { const lx = Math.cos(h), lz = -Math.sin(h); ride.thing.x = _rp.x + lx * 1.4; ride.thing.z = _rp.z + lz * 1.4; }   // Einstieg links
+    for (const p of ride.pet) { p.thing.x = ride.active ? 1e5 : _rp.x + p.lx * fz + p.lz * fx; p.thing.z = ride.active ? 1e5 : _rp.z - p.lx * fx + p.lz * fz; }   // Streichel-Rentiere mit dem Schlitten mitführen, während der Fahrt weg
+  }
+  const rideExit = { label: '🛑 Aussteigen', action: () => hopOffRide() };
+  function startRide() {
+    if (mode !== 'walk' || uiBlocked() || ride.active || sm.on) return;
+    stopSkate(true); stopFishing(); ride.on = ride.active = true; ride.s = 0; ride.v = 0; ride.thing.x = ride.thing.z = 1e5;
+    for (const b of ride.blk) b.r = 0;   // während der Fahrt kein Hindernis (man sitzt ja drin)
+    wtween = null; player.vx = player.vz = 0; player.jy = player.vy = 0; player.lay = 0; player.yaw = ride.h + Math.PI; player.pitch = -0.08;
+    audio?.bells?.(1); opts.onThing?.('ride-start');
+  }
+  function hopOffRide(quiet = false) {
+    if (!ride.on) return; ride.on = false;
+    const h = ride.h, lx = Math.cos(h), lz = -Math.sin(h); player.x = ride.g.position.x + lx * 1.6; player.z = ride.g.position.z + lz * 1.6; player.pitch = -0.05; player.vx = player.vz = 0;
+    collidePlayer(); if (!quiet) opts.onThing?.('ride-end', ride.s >= ride.len - 0.5);
+  }
+  function updateRide(dt) {
+    if (!ride.active) return;
+    const left = ride.len - ride.s;
+    ride.v = Math.min(ride.v + 1.8 * dt, 6.5, Math.sqrt(2 * 1.4 * Math.max(0, left)) + 0.25);   // sanft anfahren, vor der Haltestelle abbremsen
+    ride.s = Math.min(ride.len, ride.s + ride.v * dt); ride.ph += dt * ride.v;
+    const h0 = ride.h; placeRide(ride.s);
+    if (ride.on) player.yaw += angDiff(h0, ride.h);   // Blick dreht mit dem Schlitten mit
+    const gal = Math.min(1, ride.v / 3);
+    ride.deer.forEach((d, i) => { d.userData.parts.legs.forEach((l, k) => { l.rotation.x = Math.sin(ride.ph * 2.6 + i * 1.3 + (k % 2) * Math.PI) * 0.55 * gal; }); d.position.y = Math.abs(Math.sin(ride.ph * 2.6 + i)) * 0.06 * gal; if (d.userData.parts.head) d.userData.parts.head.rotation.x = Math.sin(ride.ph * 2.6 + i) * 0.08 * gal; });
+    ride.g.children[0].position.y = Math.sin(ride.ph * 1.4) * 0.015;
+    const cam = camera.position, near = Math.hypot(cam.x - ride.g.position.x, cam.z - ride.g.position.z);
+    ride.snd -= dt; if (ride.snd < 0 && ride.v > 0.5) { ride.snd = 0.16; audio?.bells?.(ride.on ? 0.8 : Math.max(0, 1 - near / 30)); }
+    const fx = Math.sin(ride.h), fz = Math.cos(ride.h), px = ride.g.position.x + fx * 3.6, pz = ride.g.position.z + fz * 3.6;
+    for (const f of figures) { if (f.orbit) continue; const d = Math.hypot(f.g.position.x - px, f.g.position.z - pz); if (d < 1.8 && f.hop <= 0) { f.hop = 1; f.wave = 1.2; if (ride.on && rng() < 0.5) say(f, pick(['Frohe Fahrt!', 'Huiii, schöne Rentiere!', 'Grüß mir den Weihnachtsmann!', 'Klingeling!'])); } }
+    if (ride.s >= ride.len) {   // zurück an der Haltestelle
+      ride.active = false; ride.v = 0; for (const b of ride.blk) b.r = b === ride.blk[0] ? 1.35 : 1.1;
+      hopOffRide(); placeRide(0); ride.s = 0;
+    }
+  }
+  // ---- Rentiere streicheln: Kopf nickt, Grunzen, ein paar Herzchen ----
+  const NOD_T = 1.3;   // Dauer einer Streichel-Animation (s)
+  const heartTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.font = '46px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ff5f7e'; x.fillText('❤', 32, 36); return new THREE.CanvasTexture(c); })();
+  const heartFx = []; for (let i = 0; i < 6; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex, transparent: true, depthWrite: false })); sp.scale.set(0.32, 0.32, 1); sp.visible = false; sp.userData.life = 0; scene.add(sp); heartFx.push(sp); }
+  let heartI = 0;
+  function petDeer(p) {   // Streicheln: Kopf nickt (updatePet), Grunzen, Herzchen; während des Nickens ignorieren
+    if (mode !== 'walk' || uiBlocked() || ride.active || sm.on || p.nod) return;
+    p.nod = true; p.t = 0; ride.petN++; audio?.grunt(1);
+    const hp = p.head.getWorldPosition(new THREE.Vector3());
+    for (let i = 0; i < 3; i++) { const sp = heartFx[heartI++ % heartFx.length]; sp.position.set(hp.x + (Math.random() - 0.5) * 0.3, hp.y + 0.2 + Math.random() * 0.15, hp.z + (Math.random() - 0.5) * 0.3); sp.userData.life = 1.5; sp.userData.vx = (Math.random() - 0.5) * 0.4; sp.visible = true; }
+    opts.onThing?.('pet', { name: p.name, total: ride.petN });
+  }
+  function updatePet(dt) {
+    for (const p of ride.pet) {
+      if (p.nod && ride.active) { p.nod = false; p.head.rotation.x = p.head.rotation.z = 0; }   // die Fahrt übernimmt den Kopf (updateRide)
+      if (!p.nod) continue;
+      p.t += dt; const u = Math.min(1, p.t / NOD_T), env = Math.sin(Math.PI * u);
+      p.head.rotation.x = Math.sin(u * Math.PI * 5) * 0.16 * env; p.head.rotation.z = Math.sin(u * Math.PI * 2) * 0.07 * env;   // 2,5 Nicker, dazu sanftes Schräglegen
+      if (u >= 1) { p.nod = false; p.head.rotation.x = p.head.rotation.z = 0; }
+    }
+    for (const sp of heartFx) if (sp.visible) { const l = sp.userData.life -= dt; sp.position.y += dt * 0.45; sp.position.x += sp.userData.vx * dt; sp.material.opacity = Math.max(0, l / 1.5); if (l <= 0) sp.visible = false; }
+  }
+  const _rs = new THREE.Vector3();
+  function rideCamera(dt) {
+    if (keys.has('Escape')) { keys.delete('Escape'); hopOffRide(); return; }
+    _rs.set(0, 1.42, -0.5).applyMatrix4(ride.g.matrixWorld); player.x = _rs.x; player.z = _rs.z;
+    player.y = _rs.y + (REDUCED ? 0 : Math.sin(ride.ph * 2.6) * 0.012);
+    camera.position.copy(_rs); camera.position.y = player.y; camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
+    if (nearT !== rideExit) { nearN = null; nearT = rideExit; nearLabel = rideExit.label; onNearDoor?.({ kind: 'thing', label: rideExit.label }); }
+  }
+
+  // ---- Schneemobil: frei durchs Dorf und über die Hügel. W/S Gas/Bremse, A/D lenken, Shift = Turbo, E/Esc = absteigen ----
+  const sm = { on: false, x: 0, z: 0, h: 0, v: 0, steer: 0, pitch: 0, roll: 0, g: null, model: null, bar: null, thing: null, blk: null, spray: 0, hitT: 0, pool: null, beam: null };
+  {
+    let best = { c: -1e9, x: 36, z: 0 };
+    const obs = blockers.concat(extraBlockers);
+    for (let r = 34; r <= 44; r += 1) for (let a = 0; a < 6.283; a += 0.05) {
+      const x = Math.cos(a) * r, z = Math.sin(a) * r; let c = 99;
+      for (const hp of houseObstacles) c = Math.min(c, Math.hypot(hp.x - x, hp.z - z) - 5);
+      for (const t of treeObs) c = Math.min(c, Math.hypot(t.x - x, t.z - z) - t.r - 1.6);
+      for (const b of obs) c = Math.min(c, Math.hypot(b.x - x, b.z - z) - b.r - 2);
+      for (const t of things) c = Math.min(c, Math.hypot(t.x - x, t.z - z) - 4.5);
+      for (const t of rockSpots) c = Math.min(c, Math.hypot(t.x - x, t.z - z) - t.r - 3);
+      c = Math.min(c, pondSd(x, z) - 4);
+      if (c > best.c) best = { c, x, z };
+    }
+    sm.x = best.x; sm.z = best.z; sm.h = Math.atan2(-best.x, -best.z);   // parkt mit der Nase zum Dorf
+    const g = new THREE.Group(); scene.add(g); sm.g = g;
+    if (hasModel('snowmobile')) { sm.model = instance('snowmobile'); sm.bar = sm.model.getObjectByName('bar'); }   // in Blender modelliert (assets/blender/snowmobile.py)
+    else { sm.model = new THREE.Group(); const red = lambert(0xc4262e); sm.model.add(box(0.8, 0.45, 2.2, red, 0, 0.45, 0)); sm.model.add(box(0.5, 0.15, 1.1, lambert(0x1d1f26), 0, 0.74, -0.35)); for (const s of [-1, 1]) sm.model.add(box(0.1, 0.06, 1.2, lambert(0x1d1f26), s * 0.44, 0.05, 1.0)); }
+    g.add(sm.model);
+    sm.model.traverse((o) => { if (o.isMesh && o.material?.name === 'glass') { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.28; o.material.depthWrite = false; } });   // Windschild durchsichtig
+    const beamM = new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff1c0, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+    sm.beam = new THREE.Sprite(beamM); sm.beam.scale.set(0.7, 0.7, 1); sm.beam.position.set(0, 0.5, 1.45); g.add(sm.beam);
+    sm.pool = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 8), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xfff1c0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    sm.pool.rotation.x = -Math.PI / 2; sm.pool.position.set(0, 0.12, 5.2); g.add(sm.pool);
+    sm.blk = { x: sm.x, z: sm.z, r: 1.3 }; playerBlockers.push(sm.blk);
+    things.push(sm.thing = { x: sm.x, z: sm.z, r: 3.0, label: '🏍️ Schneemobil fahren', action: () => enterSnowmobile() });
+    poseSnowmobile(1);
+  }
+  function poseSnowmobile(dt) {
+    const fx = Math.sin(sm.h), fz = Math.cos(sm.h), rx = -Math.cos(sm.h), rz = Math.sin(sm.h);
+    const gy = heightAt(sm.x, sm.z), hf = heightAt(sm.x + fx * 1.1, sm.z + fz * 1.1), hb = heightAt(sm.x - fx * 1.1, sm.z - fz * 1.1);
+    const hr = heightAt(sm.x + rx * 0.5, sm.z + rz * 0.5), hl = heightAt(sm.x - rx * 0.5, sm.z - rz * 0.5);
+    const k = Math.min(1, dt * 8);
+    sm.pitch += (Math.atan2(hf - hb, 2.2) - sm.pitch) * k;
+    sm.roll += (Math.atan2(hl - hr, 1.0) + sm.steer * 0.1 * Math.min(1, Math.abs(sm.v) / 8) - sm.roll) * k;
+    sm.g.position.set(sm.x, Math.max(gy, (hf + hb) / 2), sm.z); sm.g.rotation.order = 'YXZ'; sm.g.rotation.set(-sm.pitch, sm.h, sm.roll); sm.g.updateMatrixWorld(true);
+    if (sm.bar) sm.bar.rotation.y = -sm.steer * 0.35;   // Lenker dreht um die Lenksäule (Blender-Z = three-Y)
+  }
+  // Spuren im Schnee: Kufen vorn (je Seite), breite geriffelte Raupe hinten; Ringpuffer, alle 0.35 m der Strecke ein Stück
+  const TS = 0.35, TN = 450, trkMat = (map, op) => new THREE.MeshBasicMaterial({ color: 0x4b5788, map, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const trk = {
+    ski: new THREE.InstancedMesh(new THREE.PlaneGeometry(0.1, 0.38), trkMat(canvasTex(32, (g, w) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.25, '#fff'); gr.addColorStop(0.75, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); }), 0.55), TN * 2),
+    belt: new THREE.InstancedMesh(new THREE.PlaneGeometry(0.55, 0.38), trkMat(canvasTex(64, (g, w) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.12, '#fff'); gr.addColorStop(0.88, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; for (let i = 0; i < 4; i++) g.fillRect(0, i * w / 4 + w * 0.03, w, w * 0.14); }), 0.5), TN),
+    n: 0, lx: 0, lz: 0, o: new THREE.Object3D(),
+  };
+  trk.o.rotation.order = 'YXZ';
+  for (const m of [trk.ski, trk.belt]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
+  function layTrack(mesh, i, x, z, h) {   // Stück bei (x, z), nach Kurs h ausgerichtet und an die Geländeneigung angelegt
+    const fx = Math.sin(h), fz = Math.cos(h), o = trk.o, sl = (heightAt(x + fx * 0.18, z + fz * 0.18) - heightAt(x - fx * 0.18, z - fz * 0.18)) / 0.36;
+    o.position.set(x, heightAt(x, z) + 0.04, z); o.rotation.set(-Math.PI / 2 - Math.atan(sl), h, 0); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+  }
+  function updateTracks() {
+    const fx = Math.sin(sm.h), fz = Math.cos(sm.h);
+    if (Math.abs(sm.v) < 0.3) { trk.lx = sm.x; trk.lz = sm.z; return; }   // im Stand keine Spuren
+    let d = Math.hypot(sm.x - trk.lx, sm.z - trk.lz); if (d > TS * 8) { trk.lx = sm.x; trk.lz = sm.z; d = 0; }
+    let dirty = false;
+    while (d >= TS) {
+      const k = TS / d; trk.lx += (sm.x - trk.lx) * k; trk.lz += (sm.z - trk.lz) * k; d = Math.hypot(sm.x - trk.lx, sm.z - trk.lz);
+      if (pondSd(trk.lx, trk.lz) < 0.5) continue;   // auf dem Eis keine Spuren
+      const i = trk.n % TN, rx = -fz, rz = fx;
+      for (const s of [-1, 1]) layTrack(trk.ski, i * 2 + (s > 0 ? 1 : 0), trk.lx + fx * 1.0 + rx * 0.44 * s, trk.lz + fz * 1.0 + rz * 0.44 * s, sm.h);
+      layTrack(trk.belt, i, trk.lx - fx * 0.7, trk.lz - fz * 0.7, sm.h);
+      trk.n++; dirty = true;
+    }
+    if (dirty) { trk.ski.count = Math.min(TN, trk.n) * 2; trk.belt.count = Math.min(TN, trk.n); trk.ski.instanceMatrix.needsUpdate = trk.belt.instanceMatrix.needsUpdate = true; }
+  }
+  const smExit = { label: '🛑 Absteigen', action: () => exitSnowmobile() };
+  function enterSnowmobile() {
+    if (mode !== 'walk' || uiBlocked() || sm.on || ride.on) return;
+    stopSkate(true); stopFishing(); sm.on = true; sm.v = 0; sm.steer = 0; sm.thing.x = sm.thing.z = 1e5; sm.blk.r = 0;
+    wtween = null; player.vx = player.vz = 0; player.jy = player.vy = 0; player.lay = 0; player.yaw = sm.h + Math.PI; player.pitch = -0.12;
+    sm.pool.material.opacity = 0.32; audio?.engine?.(0); opts.onThing?.('snowmobile-start');
+  }
+  function exitSnowmobile(quiet = false) {
+    if (!sm.on) return; sm.on = false; sm.v = 0; sm.steer = 0; poseSnowmobile(1); audio?.engine?.(null); sm.pool.material.opacity = 0;
+    const lx = Math.cos(sm.h), lz = -Math.sin(sm.h);   // links absteigen
+    const fx = Math.sin(sm.h), fz = Math.cos(sm.h), free = (x, z) => !rockSpots.concat(treeObs, playerBlockers).some((c) => c !== sm.blk && Math.hypot(c.x - x, c.z - z) < c.r + 0.5);
+    let ex = sm.x + lx * 1.5, ez = sm.z + lz * 1.5;
+    for (const [a, b] of [[1.5, 0], [-1.5, 0], [2.4, 0], [-2.4, 0], [0, -2.3], [1.8, -1.8], [-1.8, -1.8]]) { const x = sm.x + lx * a + fx * b, z = sm.z + lz * a + fz * b; if (free(x, z)) { ex = x; ez = z; break; } }   // links, sonst rechts, weiter weg, hinten
+    player.x = ex; player.z = ez; player.pitch = -0.05; player.vx = player.vz = 0; collidePlayer();
+    sm.thing.x = sm.x; sm.thing.z = sm.z; sm.blk.x = sm.x; sm.blk.z = sm.z; sm.blk.r = 1.3;
+    if (!quiet) opts.onThing?.('snowmobile-end');
+  }
+  const _sv = new THREE.Vector3();
+  function driveSnowmobile(dt) {
+    if (keys.has('Escape')) { keys.delete('Escape'); exitSnowmobile(); return; }
+    const thr = Math.max(-1, Math.min(1, (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + joy.y));
+    const st = Math.max(-1, Math.min(1, (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x));
+    const turbo = keys.has('ShiftLeft') || keys.has('ShiftRight'), vmax = turbo ? 19 : 13.5;
+    if (thr > 0.05) sm.v += thr * (sm.v < 0 ? 14 : (turbo ? 9 : 6.5)) * dt;   // Gas (aus der Rückwärtsfahrt: erst bremsen)
+    else if (thr < -0.05) sm.v += thr * (sm.v > 0 ? 14 : 4) * dt;           // Bremse, im Stand rückwärts
+    sm.v *= Math.exp(-(Math.abs(thr) > 0.05 ? 0.1 : 0.7) * dt);               // Schnee bremst
+    const slope = Math.sin(sm.pitch); sm.v -= slope * 9.8 * 0.35 * dt;          // bergauf langsamer, bergab schneller
+    sm.v = Math.max(-4.5, Math.min(vmax, sm.v));
+    sm.steer += (st - sm.steer) * Math.min(1, dt * 6);
+    const dh = -sm.steer * 1.45 * Math.min(1, Math.abs(sm.v) / 4) * Math.sign(sm.v) * dt;
+    sm.h += dh; player.yaw += dh;
+    const fx = Math.sin(sm.h), fz = Math.cos(sm.h);
+    sm.x += fx * sm.v * dt; sm.z += fz * sm.v * dt;
+    // Zusammenstöße: Mitte und Nase gegen Häuser, Bäume, feste Hindernisse
+    let hit = false;
+    for (const off of [0, 1.15]) {
+      player.x = sm.x + fx * off; player.z = sm.z + fz * off; const bx = player.x, bz = player.z; collidePlayer();
+      if (Math.abs(player.x - bx) + Math.abs(player.z - bz) > 1e-4) { sm.x += player.x - bx; sm.z += player.z - bz; hit = true; }
+    }
+    sm.hitT -= dt;
+    if (hit) { if (Math.abs(sm.v) > 3.5 && sm.hitT <= 0) { audio?.splat?.(); puff(new THREE.Vector3(sm.x + fx * 1.4, heightAt(sm.x, sm.z) + 0.6, sm.z + fz * 1.4), 12); sm.hitT = 0.6; } sm.v *= Math.exp(-6 * dt); }
+    for (const f of figures) {   // Dorfbewohner springen erschrocken zur Seite
+      if (f.orbit) continue; const d = Math.hypot(f.g.position.x - (sm.x + fx * 1.2), f.g.position.z - (sm.z + fz * 1.2));
+      if (d < 1.9 && Math.abs(sm.v) > 2) { if (f.hop <= 0) { f.hop = 1; f.wave = 1; if (rng() < 0.6) say(f, pick(['Hey, langsam!', 'Huch!', 'Fahr vorsichtig!', 'Brumm brumm!', 'Darf ich auch mal?'])); } if (d < 1.1) sm.v *= Math.exp(-8 * dt); }
+    }
+    poseSnowmobile(dt); updateTracks();
+    sm.spray -= dt; if (Math.abs(sm.v) > 5 && sm.spray < 0) { sm.spray = 0.09; puff(new THREE.Vector3(sm.x - fx * 1.4, heightAt(sm.x, sm.z) + 0.25, sm.z - fz * 1.4), 2); }
+    audio?.engine?.(Math.min(1, Math.abs(sm.v) / 19), thr);
+    _sv.set(0, 1.5, -0.38).applyMatrix4(sm.g.matrixWorld);
+    player.x = _sv.x; player.z = _sv.z; player.y = _sv.y + (REDUCED ? 0 : Math.sin(clock.elapsedTime * 31) * 0.006 * Math.min(1, Math.abs(sm.v) / 6));
+    camera.position.set(_sv.x, player.y, _sv.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch + sm.pitch, player.yaw, REDUCED ? 0 : -sm.roll * 0.6);
+    if (nearT !== smExit) { nearN = null; nearT = smExit; nearLabel = smExit.label; onNearDoor?.({ kind: 'thing', label: smExit.label }); }
+  }
+  const vehicleBusy = () => sm.on || ride.on;
+
+  // ---- Tannenbaum-Wäldchen: Werkzeug am Ständer nehmen, Baum fällen (Axt: jeder Druck ein Hieb; Säge: E halten oder mehrmals drücken), mitnehmen ----
+  const AXE_HITS = 5, SAW_T = 4.5, SWING_T = 0.55;
+  const groveBusy = () => vehicleBusy() || skate.on || fish.on || sled.on || !!peek;
+  function takeTool(t) {
+    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade) return;
+    const prev = grove.tool, item = grove.item; stopChop(); dropItem();
+    grove.tool = prev === t ? null : t; grove.swap = 1;   // neues Werkzeug hebt sich von unten ins Bild
+    showHeld(); audio?.whoosh?.(); grove.last = 'tool'; opts.onThing?.('grove-tool', { tool: grove.tool, prev, item: item && DEC[item].name });
+  }
+  function showHeld() {   // Werkzeug oder Schmuckstück in der Hand, das Gegenstück liegt am Ständer bzw. auf dem Tisch
+    grove.rack.axe.visible = grove.tool !== 'axe'; grove.rack.saw.visible = grove.tool !== 'saw';
+    for (const n in grove.held) grove.held[n].visible = grove.tool === n || grove.item === n;
+    for (const D of DECOR) grove.table.items[D.id].m.visible = grove.item !== D.id && !(D.id === 'pickle' && grove.pickle >= 0);
+  }
+  function dropItem() { grove.item = null; }   // Schmuck zurück auf den Tisch (ein Wichtel trägt ihn hin)
+  // ---- Selbst schmücken: am Tisch ein Teil nehmen (das, auf das man schaut), am Baum anbringen; dasselbe Teil am vollen Baum = wieder abnehmen ----
+  function tableSel() {   // Teil auf dem Tisch, das am nächsten an der Blickrichtung liegt
+    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw); let best = null, bd = -2;
+    for (const D of DECOR) { const it = grove.table.items[D.id], dx = it.x - player.x, dz = it.z - player.z, L = Math.hypot(dx, dz) || 1, d = (dx * fx + dz * fz) / L; if (d > bd) { bd = d; best = D.id; } }
+    return best;
+  }
+  function tableAction() {
+    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade) return;
+    const id = tableSel(), D = DEC[id], tool = grove.tool; grove.table.sel = id;
+    if (id === 'pickle' && grove.pickle >= 0 && grove.item !== 'pickle') {   // Gurke aus ihrem Versteck zurückholen
+      const s = grove.slots[grove.pickle]; delete s.d.pickle; grove.dress(s); grove.pickle = -1; grove.tool = null; grove.item = 'pickle'; grove.swap = 1; showHeld(); grove.saveState();
+      audio?.whoosh?.(); grove.last = 'pickle-back'; opts.onThing?.('decor-pickle-back', { tool }); return;
+    }
+    if (grove.item === id) { grove.item = null; showHeld(); audio?.whoosh?.(); grove.last = 'back'; opts.onThing?.('decor-back', { id, name: D.name, em: D.em }); return; }
+    const prev = grove.item; stopChop(); grove.tool = null; grove.item = id; grove.swap = 1; showHeld(); audio?.whoosh?.();
+    grove.last = 'take'; opts.onThing?.('decor-take', { id, name: D.name, em: D.em, prev: prev && DEC[prev].name, tool });
+  }
+  const decorDone = (s) => DECOR.every((D) => D.id === 'pickle' || (s.d[D.id] | 0) >= D.max);
+  function slotAction(s) {
+    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade || !s.tree) return;
+    const id = grove.item; if (!id) { grove.last = 'hint'; opts.onThing?.('decor-hint', { tool: grove.tool }); return; }
+    const D = DEC[id], c = s.d[id] | 0, top = new THREE.Vector3(s.x, 0.16 + s.h * 0.55, s.z);
+    if (id === 'pickle') {   // die eine Gurke wandert aus der Hand in den Baum
+      s.d.pickle = 1; grove.pickle = s.i; grove.item = null; const first = !grove.pickleSeen; grove.pickleSeen = true; showHeld(); grove.dress(s); grove.saveState();
+      audio?.ornament?.('pickle'); grove.last = 'pickle'; opts.onThing?.('decor-pickle', { first, slot: s.i }); return;
+    }
+    if (c < D.max) { s.d[id] = c + 1; puff(top, 3); audio?.ornament?.(id === 'lights' ? 'lights' : 'add'); grove.last = 'add'; }
+    else { delete s.d[id]; audio?.ornament?.('remove'); grove.last = 'remove'; }
+    grove.dress(s); grove.saveState();
+    opts.onThing?.(c < D.max ? 'decor-add' : 'decor-remove', { id, name: D.name, em: D.em, n: c < D.max ? c + 1 : 0, max: D.max, done: c < D.max && decorDone(s), slot: s.i });
+  }
+  function groveSpotAction(sp) {
+    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade) return;
+    if (sp.state === 'down') return grove.slots.some((s) => !s.tree) ? takeTree(sp) : toWood(sp);   // Dorfplatz voll: Brennholz statt mitnehmen
+    if (sp.state !== 'tree') return;
+    if (sp.g < 0.5) { grove.last = 'small'; opts.onThing?.('grove-small'); return; }
+    if (!grove.tool) { grove.last = 'notool'; opts.onThing?.('grove-notool'); return; }
+    const c = grove.chop;
+    if (!c || c.sp !== sp || c.tool !== grove.tool) return startChop(sp);
+    if (c.tool === 'axe') c.q = 1; else c.until = simT + 0.6;   // Axt: nächsten Hieb vormerken; Säge: ein Stück weitersägen
+  }
+  function startChop(sp) {
+    const tp = sp.pos, dx = player.x - tp.x, dz = player.z - tp.z, d = Math.hypot(dx, dz) || 1, axe = grove.tool === 'axe', D = axe ? 1.45 : 1.25;
+    const x1 = tp.x + dx / d * D, z1 = tp.z + dz / d * D;   // vor den Stamm stellen, Blick zum Stamm (Säge: in die Hocke, Blick auf die Schnittstelle)
+    wtween = { t: 0, dur: 0.6, x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1, z1, yaw1: Math.atan2(dx, dz), pitch1: axe ? -0.5 : -0.55 };
+    player.vx = player.vz = 0;
+    grove.chop = { sp, tool: grove.tool, sw: -1, q: axe ? 1 : 0, until: axe ? 0 : simT + 0.9, ph: 0, stroke: 0, dust: 0, saw: false, fx: -dx / d, fz: -dz / d };
+    grove.last = 'start'; opts.onThing?.('grove-start', { tool: grove.tool, hp: sp.hp });
+  }
+  function stopChop() { if (grove.chop) { grove.chop = null; } }
+  const _gp = new THREE.Vector3();
+  function chips(x, y, z, n, dust, dx = 0, dz = 0) {   // Holzspäne (fliegen weit) oder Sägemehl (rieselt)
+    for (let i = 0; i < n; i++) {
+      const m = grove.chips[grove.chipI++ % grove.chips.length], u = m.userData; m.visible = true; m.position.set(x, y, z); m.rotation.set(Math.random() * 6, Math.random() * 6, 0);
+      const s = dust ? 0.35 + Math.random() * 0.3 : 0.8 + Math.random() * 0.7; m.scale.set(s, s, s); u.life = dust ? 0.9 : 1.4; u.ground = heightAt(x, z) + 0.02;
+      if (dust) u.v.set((Math.random() - 0.5) * 0.6 + dx * 0.3, Math.random() * 0.5, (Math.random() - 0.5) * 0.6 + dz * 0.3);
+      else u.v.set((Math.random() - 0.5) * 2.6 + dx * 1.6, 1.4 + Math.random() * 2.4, (Math.random() - 0.5) * 2.6 + dz * 1.6);
+      u.spin.set((Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, 0);
+    }
+  }
+  function treeTop(sp, f = 0.75) { const k = sp.root.scale.y; return _gp.set(sp.pos.x, sp.root.position.y + FIR_H * k * f, sp.pos.z); }
+  function chopHit(sp, c) {
+    sp.hp = Math.min(1, sp.hp + 1 / AXE_HITS); sp.shake = 1;
+    chips(sp.pos.x - c.fx * 0.12, sp.root.position.y + 0.38 * sp.root.scale.y, sp.pos.z - c.fz * 0.12, 7, false, -c.fx, -c.fz);
+    puff(treeTop(sp, 0.6 + Math.random() * 0.3), 4); audio?.chop?.();
+  }
+  function fellTree(sp, c) {
+    let fx = c.fx, fz = c.fz, bestC = -1; const L = FIR_H * sp.root.scale.y;
+    for (const da of [0, -0.45, 0.45, -0.9, 0.9]) {   // grob vom Spieler weg, aber dorthin, wo am wenigsten Bäumchen im Weg stehen
+      const ca = Math.cos(da), sa = Math.sin(da), dx = c.fx * ca - c.fz * sa, dz = c.fx * sa + c.fz * ca; let m = 9;
+      for (const o of grove.spots) { if (o === sp || o.state !== 'tree') continue; const ox = o.pos.x - sp.pos.x, oz = o.pos.z - sp.pos.z, t = Math.max(0, Math.min(L, ox * dx + oz * dz)); m = Math.min(m, Math.hypot(ox - dx * t, oz - dz * t)); }
+      if (m > bestC + 0.25) { bestC = m; fx = dx; fz = dz; }
+    }
+    sp.state = 'fall'; sp.fall = { t: 0, fx, fz, hit: false }; sp.fellTool = c.tool; sp.cutAt = simT; grove.chop = null;
+    const k = sp.root.scale.y; if (!sp.stump) sp.stump = grove.makeStump();
+    sp.stump.position.set(sp.pos.x, sp.root.position.y, sp.pos.z); sp.stump.scale.set(k * sp.w, k, k * sp.w); sp.stump.rotation.y = Math.random() * 6; sp.stump.visible = true; sp.stumpK = k;
+    grove.n++; if (c.tool === 'axe') grove.nAxe++; else grove.nSaw++;
+    sp.obs.r = 0.24; audio?.creak?.();   // Kollision: nur noch der Stumpf
+  }
+  function takeTree(sp) {
+    if (grove.fade) return;
+    grove.fade = { t: 0, sp, done: false }; grove.fadeM.visible = true; stopChop(); audio?.whoosh?.();
+  }
+  function placeOnPlaza(i, k, tree, h, d = {}) {   // Baum Nr. k auf Platz i stellen: erst nur im Christbaumständer, Schmuck d = { balls: 2, lights: 1, … } (siehe DECOR)
+    const s = grove.slots[i]; if (s.tree) s.g.remove(s.tree);
+    const hold = new THREE.Group(), kk = h / FIR_H, rr = mulberry32(77 + k);
+    tree.position.set(0, 0.16, 0); tree.rotation.set(0, rr() * 6, 0); tree.scale.setScalar(kk); tree.userData.dyn = true; hold.add(tree);
+    const wood = lambert(0x6a4326); for (const r of [0, Math.PI / 2]) { const b = box(0.85, 0.1, 0.12, wood, 0, 0.05, 0); b.rotation.y = r; hold.add(b); }   // Christbaumständer: Holzkreuz
+    hold.add(box(0.14, 0.2, 0.14, wood, 0, 0.12, 0));
+    const mound = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 6), SNOWM); mound.scale.set(1, 0.18, 1); hold.add(mound);
+    mergeStatic(hold);
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc860, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.6, 2.6, 1); gl.position.y = 1.2 * kk + 0.2; hold.add(gl);   // Schein der Lichterkette
+    s.g.add(hold); Object.assign(s, { tree: hold, T: tree.userData.tiers || [], h, k, d: { ...d }, glow: gl, deco: null }); s.blk.r = 0.6; s.thing.r = 1.3;
+    grove.dress(s);
+  }
+  function collect(sp) {
+    const i = grove.slots.findIndex((s) => !s.tree); if (i < 0) return toWood(sp);
+    const tree = sp.tree; sp.pivot.remove(tree); scene.remove(sp.root);
+    placeOnPlaza(i, grove.n, tree, sp.h); grove.placed = grove.slots.filter((s) => s.tree).length;
+    regrow(sp);
+    const s = grove.slots[i], L = Math.hypot(s.x, s.z), ox = s.x / L, oz = s.z / L;   // vor den Baum stellen, Blick auf den Baum (Dorfmitte dahinter)
+    player.x = ox * 9.2; player.z = oz * 9.2; player.yaw = Math.atan2(ox, oz); player.pitch = 0.02; player.vx = player.vz = 0; wtween = null; collidePlayer();
+    grove.saveState(); grove.last = 'taken'; opts.onThing?.('grove-taken', { n: grove.n, placed: grove.placed, tool: sp.fellTool });
+  }
+  function regrow(sp) { sp.g = 0; sp.side ^= 1; sp.h = 1.5 + ((sp.h * 7.31) % 1) * 1.1; grove.newTree(sp); sp.thing.x = sp.pos.x; sp.thing.z = sp.pos.z; }   // an der anderen Stelle wächst ein Bäumchen nach
+  function toWood(sp) {   // Dorfplatz voll (5 Bäume): der gefällte Baum wird Brennholz – Späne, Schneewolke, Scheite auf dem Holzstapel; das Wäldchen verstopft nicht
+    const L = FIR_H * sp.root.scale.y, f = sp.fall || { fx: 1, fz: 0 };
+    for (const q of [0.25, 0.5, 0.75]) { const x = sp.pos.x + f.fx * L * q, z = sp.pos.z + f.fz * L * q; puff(_gp.set(x, sp.root.position.y + 0.3, z), 6); chips(x, sp.root.position.y + 0.2, z, 5, false); }
+    sp.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); scene.remove(sp.root); regrow(sp);
+    grove.wood++; grove.setPile(grove.wood); audio?.chop?.(); stopChop();
+    grove.saveState(); grove.last = 'wood'; opts.onThing?.('grove-wood', { n: grove.n, wood: grove.wood });
+  }
+  // Haltungen des Werkzeugs in der Hand (Kamera-Raum): [x, y, z, Kippen nach vorn, Neigen zur Mitte, Drehen (Schneide zeigt in Ruhe schräg nach links vorn, beim Hieb nach vorn)]
+  const POSE = { axe: { rest: [0.34, -0.5, -0.62, -0.3, 0.35, -2.2], up: [0.42, -0.4, -0.5, 0.3, 0.15, -2.6], hit: [0.1, -0.4, -0.8, -1.15, 0.5, -3.0] }, saw: { rest: [-0.05, -0.28, -0.52, -0.2, 0.1, 0.6] }, item: { rest: [0.3, -0.36, -0.68, 0, 0, -0.35] } };   // Schmuck: vor sich hergetragen, rechts unten   // Säge: Blatt waagerecht, Zähne zum Stamm (vorn), Blattlänge quer
+  const _pose = [0, 0, 0, 0, 0, 0], lerpPose = (a, b, e) => { for (let i = 0; i < 6; i++) _pose[i] = a[i] + (b[i] - a[i]) * e; return _pose; };
+  function updateGrove(dt) {
+    const c = grove.chop;
+    if (c && (c.sp.state !== 'tree' || grove.tool !== c.tool || mode !== 'walk' || groveBusy() || Math.hypot(player.x - c.sp.pos.x, player.z - c.sp.pos.z) > 2.3)) stopChop();
+    if (grove.chop) {
+      const sp = c.sp;
+      if (c.tool === 'axe') {
+        if (c.sw < 0 && c.q && !wtween) { c.sw = 0; c.q = 0; audio?.whoosh?.(); }
+        if (c.sw >= 0) {
+          const k0 = c.sw / SWING_T; c.sw += dt; const k = c.sw / SWING_T;
+          if (k0 < 0.5 && k >= 0.5) chopHit(sp, c);
+          if (k >= 1) { c.sw = -1; if (sp.hp >= 0.999) fellTree(sp, c); }
+        }
+      } else {
+        c.saw = !wtween && (simT < c.until || grove.hold);
+        if (c.saw) {
+          sp.hp = Math.min(1, sp.hp + dt / SAW_T); c.ph += dt * 7; sp.shake = Math.max(sp.shake, 0.18);
+          const st = Math.floor(c.ph / Math.PI); if (st !== c.stroke) { c.stroke = st; audio?.saw?.(st % 2); }
+          c.dust -= dt; if (c.dust < 0) { c.dust = 0.07; chips(sp.pos.x - c.fx * 0.3, sp.root.position.y + 0.15 * sp.root.scale.y, sp.pos.z - c.fz * 0.3, 2, true, -c.fz * (st % 2 ? 1 : -1), c.fx * (st % 2 ? 1 : -1)); }
+          if (sp.hp >= 1) fellTree(sp, c);
+        }
+      }
+    }
+    for (const sp of grove.spots) {
+      if (sp.state === 'tree') {
+        if (sp.g < 1 && sp.cutAt) { sp.g = Math.min(1, sp.g + dt / 150); grove.sizeTree(sp); }   // nachwachsen (das Wäldchen wird nie leer)
+        if (sp.shake > 0) { sp.shake = Math.max(0, sp.shake - dt * 1.8); const w = Math.sin(simT * 38 + sp.i) * 0.035 * sp.shake; sp.pivot.rotation.set(w, 0, w * 0.7); }   // zittert bei jedem Hieb else if (sp.pivot.rotation.x || sp.pivot.rotation.z) sp.pivot.rotation.set(0, 0, 0);
+      } else if (sp.state === 'fall') {   // langsam kippen, dann schneller; Aufprall mit Schneewolke, kleines Nachfedern
+        const f = sp.fall; f.t += dt; const T = 2.2, k = Math.min(1, f.t / T), MAX = Math.PI / 2 - 0.08;
+        let th = MAX * Math.pow(k, 2.4);
+        if (k >= 1) { const b = Math.min(1, (f.t - T) / 0.5); th = MAX - 0.09 * Math.sin(b * Math.PI) * (1 - b);
+          if (!f.hit) { f.hit = true; const L = FIR_H * sp.root.scale.y; for (const q of [0.3, 0.55, 0.8]) puff(_gp.set(sp.pos.x + f.fx * L * q, sp.root.position.y + 0.3, sp.pos.z + f.fz * L * q), 10); audio?.thud?.(); }
+          if (b >= 1) { sp.state = 'down'; const L = FIR_H * sp.root.scale.y * 0.45; sp.thing.x = sp.pos.x + f.fx * L; sp.thing.z = sp.pos.z + f.fz * L; grove.saveState(); grove.last = 'felled'; opts.onThing?.('grove-felled', { tool: sp.fellTool, n: grove.n, full: grove.slots.every((s) => s.tree) }); } }
+        sp.pivot.quaternion.setFromAxisAngle(_gp.set(f.fz, 0, -f.fx), th); sp.pivot.position.y = 0.2 + 0.28 * Math.pow(k, 3);   // kippt vom Spieler weg; liegt am Ende auf den unteren Ästen
+      }
+    }
+    // Werkzeug in der Hand
+    const show = !!(grove.tool || grove.item) && mode === 'walk' && !groveBusy() && !uiBlocked();
+    grove.hand.visible = show;
+    grove.dip += ((grove.chop && grove.chop.tool === 'saw' ? 0.55 : 0) - grove.dip) * Math.min(1, dt * 5);   // zum Sägen in die Hocke
+    if (show) {
+      grove.swap = Math.max(0, (grove.swap || 0) - dt * 3);
+      const ch = grove.chop, P = POSE[grove.tool || 'item']; let p = P.rest;
+      if (grove.tool === 'axe' && ch && ch.sw >= 0) { const k = ch.sw / SWING_T; p = k < 0.35 ? lerpPose(P.rest, P.up, 1 - (1 - k / 0.35) ** 2) : k < 0.5 ? lerpPose(P.up, P.hit, ((k - 0.35) / 0.15) ** 2) : k < 0.7 ? P.hit : lerpPose(P.hit, P.rest, (k - 0.7) / 0.3); }
+      const m = grove.held[grove.tool || grove.item], sawZ = grove.tool === 'saw' && ch && ch.saw ? Math.sin(ch.ph) * 0.14 : 0, bob = REDUCED ? 0 : Math.sin(player.bob * 2) * 0.012;
+      const L = new THREE.Vector3(1, 0, 0).applyEuler(m.rotation);   // Blattlänge in Kamerakoordinaten (Blatt liegt auf X)
+      grove.hand.position.set(p[0] + L.x * sawZ, p[1] - grove.swap * grove.swap * 0.5 + bob + Math.abs(sawZ) * 0.04, p[2] + L.z * sawZ);   // Sägezug entlang des Blatts
+      m.rotation.set(p[3], p[5], p[4], 'ZXY');
+    }
+    // Späne / Sägemehl
+    for (const m of grove.chips) { if (!m.visible) continue; const u = m.userData; u.life -= dt; if (u.life <= 0) { m.visible = false; continue; }
+      if (m.position.y > u.ground) { u.v.y -= 9 * dt; m.position.addScaledVector(u.v, dt); m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; if (m.position.y < u.ground) { m.position.y = u.ground; m.rotation.x = 0; } } }
+    // Mitnehmen: abblenden, Baum auf den Dorfplatz bringen, aufblenden
+    if (grove.fade) { const f = grove.fade; f.t += dt; grove.fadeM.material.opacity = f.t < 0.4 ? f.t / 0.4 : f.t < 0.65 ? 1 : Math.max(0, 1 - (f.t - 0.65) / 0.45);
+      if (f.t >= 0.4 && !f.done) { f.done = true; collect(f.sp); }
+      if (f.t >= 1.1) { grove.fade = null; grove.fadeM.visible = false; } }
+    // Knopf-Texte
+    const tl = grove.tool;
+    grove.things.axe.label = tl === 'axe' ? '🪓 Axt zurücklegen' : tl ? '🪓 Axt statt Säge nehmen' : '🪓 Axt nehmen';
+    grove.things.saw.label = tl === 'saw' ? '🪚 Handsäge zurücklegen' : tl ? '🪚 Säge statt Axt nehmen' : '🪚 Handsäge nehmen';
+    const full = grove.slots.every((s) => s.tree);
+    for (const sp of grove.spots) {
+      const t = sp.thing, on = grove.chop && grove.chop.sp === sp, pct = Math.round(sp.hp * 100) + ' %';
+      t.label = sp.state === 'down' ? (full ? '🪵 Zu Brennholz machen' : '🎄 Baum mitnehmen') : sp.state === 'fall' ? '🌲 Baum fällt …' : sp.g < 0.5 ? '🌱 Noch zu klein' : !tl ? '🌲 Baum fällen'
+        : tl === 'axe' ? (on ? '🪓 Zuschlagen (' + Math.round(sp.hp * AXE_HITS) + '/' + AXE_HITS + ')' : sp.hp > 0 ? '🪓 Weiter fällen (' + pct + ')' : '🪓 Baum fällen')
+        : (on ? (grove.chop.saw ? '🪚 Sägen … ' : '🪚 Weitersägen … ') + pct : sp.hp > 0 ? '🪚 Weitersägen (' + pct + ')' : '🪚 Baum sägen');
+    }
+    // Schmucktisch (Teil im Blick) und Bäume auf dem Dorfplatz (je nach Teil in der Hand)
+    const it = grove.item, I = it && DEC[it], tt = grove.things.table;
+    if (Math.hypot(player.x - tt.x, player.z - tt.z) < tt.r + 0.5) { const id = tableSel(), D = DEC[id]; grove.table.sel = id;
+      tt.label = id === 'pickle' && grove.pickle >= 0 && it !== 'pickle' ? '🥒 Gurke aus dem Versteck zurückholen' : it === id ? D.em + ' ' + D.name + ' zurücklegen' : it ? D.em + ' ' + D.name + ' statt ' + I.name + ' nehmen' : D.em + ' ' + D.name + ' nehmen'; }
+    for (const s of grove.slots) { if (!s.tree) continue; const c = it ? s.d[it] | 0 : 0;
+      s.thing.label = !it ? '🎄 Baum schmücken' : it === 'pickle' ? '🥒 Gurke im Baum verstecken' : c >= I.max ? I.em + ' ' + I.name + ' abnehmen' : I.em + ' ' + I.name + ' ' + I.verb + (I.max > 1 ? ' (' + c + '/' + I.max + ')' : ''); }
+  }
+
   // ---- Heiße Schokolade am Marktstand ----
   { const dir = new THREE.Vector3(-stall.x, 0, -stall.z).normalize();
     things.push({ x: stall.x + dir.x * 2.8, z: stall.z + dir.z * 2.8, r: 2.2, label: '☕ Heiße Schokolade bestellen', action: () => { puff(new THREE.Vector3(stall.x, 2.4, stall.z), 8); audio?.pop?.(); opts.onThing?.('cocoa'); } }); }
@@ -1866,7 +2894,7 @@ export function createWorld(canvas, opts) {
     { const h = houses[13], u = h.userData; spots.push({ x: h.position.x, z: h.position.z, y: u.h + u.rh + 0.55 }); }                                  // auf einem Dachfirst
     { let big = null; for (const t of trees) if (t.userData.kind === 'spruce' && (!big || t.scale.x > big.scale.x) && Math.hypot(t.position.x, t.position.z) < 70) big = t; if (big) spots.push({ x: big.position.x, z: big.position.z, y: big.position.y + 3.5 * big.scale.x + 0.4 }); }   // höchster Baum
     spots.push({ x: snowmanBuild.ig.x + (snowmanBuild.ig.x > 0 ? 3 : -3), z: snowmanBuild.ig.z + 3, y: 0.6 });                                              // hinter dem Iglu
-    spots.push({ x: pond.x - (pond.x / (Math.hypot(pond.x, pond.z) || 1)) * (pond.r + 1.0), z: pond.z - (pond.z / (Math.hypot(pond.x, pond.z) || 1)) * (pond.r + 1.0), y: 0.7 });   // am Teichufer
+    { const x = pond.x1 + pond.ax * (pond.r + 1.2), z = pond.z1 + pond.az * (pond.r + 1.2); spots.push({ x, z, y: heightAt(x, z) + 0.7 }); }   // am hinteren Teichufer (vorne steht die Schlittschuh-Bank)
     spots.push({ x: stall.x, z: stall.z, y: 3.2 });                                                                                                         // auf dem Marktstand
     { let best = { h: -1, x: 0, z: 0 }; for (let r = 58; r < 86; r += 2) for (let a = 0; a < 6.283; a += 0.12) { const x = Math.cos(a) * r, z = Math.sin(a) * r, hh = heightAt(x, z); if (hh > best.h) best = { h: hh, x, z }; } spots.push({ x: best.x, z: best.z, y: best.h + 0.8 }); }   // höchster Hügel
     { const o = owlFig.g.position; spots.push({ x: o.x + 1.6, z: o.z + 1.0, y: 0.7 }); }                                                                  // bei der Eule
@@ -1936,7 +2964,7 @@ export function createWorld(canvas, opts) {
     const u = locked() ? pick3d(innerWidth / 2, innerHeight / 2) : pick3d(e.clientX, e.clientY);
     if (!u) {
       if (sleigh.visible && ray.intersectObject(sleigh, true).length) { santaHo(); return; }
-      if (mode === 'walk' && e.pointerType === 'touch' && !uiBlocked()) {   // Handy: auf den Boden tippen = dorthin gehen
+      if (mode === 'walk' && e.pointerType === 'touch' && !uiBlocked() && !skate.on && !vehicleBusy() && !fish.on) {   // Handy: auf den Boden tippen = dorthin gehen (nicht auf Schlittschuhen)
         const gp = new THREE.Vector3(); if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), gp)) {
           const dx = gp.x - player.x, dz = gp.z - player.z, dist = Math.hypot(dx, dz);
           if (dist > 1.2 && dist < 40) { wtween = { t: 0, dur: Math.max(0.6, dist / 3.8), x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1: gp.x, z1: gp.z, yaw1: Math.atan2(-dx, -dz), pitch1: Math.max(-0.1, Math.min(0.1, player.pitch)), collide: true }; player.vx = player.vz = 0; }
@@ -2011,8 +3039,40 @@ export function createWorld(canvas, opts) {
   function photo() { return new Promise((res) => { draw(); canvas.toBlob((b) => res(b), 'image/png'); }); }
 
   // Spielschleife
+  let simT = 0;
   const clock = { elapsedTime: 0, _last: null, getDelta() { const n = performance.now(), d = this._last == null ? 0 : (n - this._last) / 1000; this._last = n; this.elapsedTime += d; return d; } };   // eigene Uhr (THREE.Clock ist veraltet)
   const weather = { base: [0.55, 0.85, 1.0, 0.7, 1.25, 0.95, 0.45][(dD || 1) % 7], cur: 1, target: 1, next: 90, storm: false, until: 0 }; weather.target = weather.base; weather.cur = weather.base;
+  // Sternschnuppen: alle 20–60 s, manchmal zwei kurz nacheinander; Start im oberen Teil des aktuellen Blickfelds, Flug schräg abwärts
+  const _shv = new THREE.Vector3(), _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sw = new THREE.Vector3(), _sc = new THREE.Color(), SH_HEAD = new THREE.Color(1.15, 1.2, 1.35), SH_TAIL = new THREE.Color(1.0, 0.62, 0.38);
+  function launchShoot() {
+    camera.getWorldDirection(_shv); const pc = Math.asin(Math.max(-1, Math.min(1, _shv.y))), half = camera.fov * Math.PI / 360;
+    const az = Math.atan2(_shv.x, _shv.z) + (rng() - 0.5) * half * 2 * Math.min(1.6, camera.aspect) * 0.7;
+    const el = Math.max(0.3, Math.min(1.25, pc + half * (0.15 + rng() * 0.7)));
+    shoot.from.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    _sa.copy(shoot.from).multiplyScalar(shoot.from.y).sub(_shv.set(0, 1, 0)).normalize();   // „abwärts“ entlang der Himmelskugel
+    _sb.crossVectors(shoot.from, _sa).normalize(); const beta = (rng() < 0.5 ? -1 : 1) * (0.5 + rng() * 0.75);
+    shoot.dir.copy(_sa).multiplyScalar(Math.cos(beta)).addScaledVector(_sb, Math.sin(beta)).normalize();
+    shoot.arc = Math.min(0.26 + rng() * 0.16, (el - 0.08) / Math.max(0.2, Math.cos(beta))); shoot.tail = 0.15 + rng() * 0.08; shoot.dur = 0.8 + rng() * 0.6;
+    shoot.t = 0; streak.visible = shootHead.visible = true; shoot.n++;
+  }
+  const shootAt = (s, out) => out.copy(shoot.from).multiplyScalar(Math.cos(s)).addScaledVector(shoot.dir, Math.sin(s)).multiplyScalar(SH_R);
+  function updateShoot(t, dt) {
+    shoot.t += dt; const T = shoot.t, D = shoot.dur, AG = 0.45;   // AG: Nachglühen des Schweifs nach dem Verlöschen des Kopfs
+    if (T >= D + AG) { shoot.t = -1; streak.visible = shootHead.visible = false; if (!shoot.twin && rng() < 0.25) { shoot.twin = true; shoot.next = t + 1.2 + rng() * 2.5; } else { shoot.twin = false; shoot.next = t + 20 + rng() * 40; } return; }
+    const k = Math.min(1, T / D), sh = shoot.arc * (1 - (1 - k) * (1 - k) * 0.35 - 0.65 * (1 - k)) , st = T < D ? Math.max(0, sh - shoot.tail * smooth(0, 0.35, k)) : sh - shoot.tail * (1 - (T - D) / AG);
+    const head = T < D ? smooth(0, 0.12, T) * (1 - smooth(0.8, 1, k)) * (0.75 + 0.55 * Math.sin(Math.PI * k)) : 0, glow = T < D ? smooth(0, 0.12, T) : 1 - (T - D) / AG;
+    for (let i = 0; i <= SH_SEG; i++) {
+      const u = i / SH_SEG, s = sh - (sh - st) * u; shootAt(s, _sa);
+      _sb.copy(shoot.from).multiplyScalar(-Math.sin(s)).addScaledVector(shoot.dir, Math.cos(s));   // Flugrichtung
+      _sw.subVectors(_sa, camera.position).cross(_sb).normalize().multiplyScalar((0.2 + 1.5 * Math.pow(1 - u, 1.2)) * (0.55 + 0.45 * Math.max(head, glow * 0.6)));
+      shPos.set([_sa.x + _sw.x, _sa.y + _sw.y, _sa.z + _sw.z, _sa.x - _sw.x, _sa.y - _sw.y, _sa.z - _sw.z], i * 6);
+      const b = Math.pow(1 - u, 1.3) * glow * (T < D ? 2.8 : 1.5); _sc.copy(SH_HEAD).lerp(SH_TAIL, Math.min(1, u * 1.4)).multiplyScalar(b); shCol.set([_sc.r, _sc.g, _sc.b, _sc.r, _sc.g, _sc.b], i * 6);
+    }
+    shGeo.attributes.position.needsUpdate = shGeo.attributes.color.needsUpdate = true;
+    shootAt(sh, shootHead.position); shootHead.scale.setScalar(3 + 5 * head); shootHead.material.opacity = Math.min(1, head);
+    if (!shoot.seen && head > 0.5) { _shv.copy(shootHead.position).project(camera); if (Math.abs(_shv.x) < 0.9 && Math.abs(_shv.y) < 0.9 && _shv.z < 1) { shoot.seen = true; opts.onThing?.('shootingstar'); } }   // Hinweis nur, wenn sie wirklich im Bild war (einmal pro Sitzung)
+  }
+
   let gust = 0.5, moonWink = 0, heartLook = 0, heartDone = false;
   // Läuft das Dorf auf einem schwachen Gerät ruckelig, schalten wir nach ein paar Sekunden schrittweise Effekte ab.
   // Leistung: Auflösung passt sich fließend an (zu langsam -> etwas weniger Pixel, wieder schnell -> zurück), erst danach werden Effekte gekürzt
@@ -2039,6 +3099,7 @@ export function createWorld(canvas, opts) {
     // Solange ein Türchen-Fenster offen ist, wird das Dorf dahinter nur sparsam gezeichnet (schont Akku, Minispiele laufen flüssig)
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
+    simT += dt;   // Spielzeit (dt begrenzt) – für Tests
     if (perf.auto) {   // erst nach 6 s Aufwärmzeit messen; bei offenem Türchen-Fenster nicht messen
       if (!perf.warm) perf.warm = now + 6000;
       if (now > perf.warm && modalEl.hidden) {
@@ -2058,7 +3119,9 @@ export function createWorld(canvas, opts) {
       controls.target.lerpVectors(tween.fromT, tween.toT, e); camera.position.lerpVectors(tween.fromP, tween.toP, e);
       if (k >= 1) tween = null;
     }
+    updateRide(dt); updatePet(dt); updateFishing(dt);
     if (mode === 'orbit') controls.update(); else updateWalk(dt);
+    updateGrove(dt);
     for (const f of figures) updateFigure(f, dt);
     updateBubbles(now);
     auroraMat.uniforms.t.value = t;
@@ -2068,7 +3131,9 @@ export function createWorld(canvas, opts) {
     weather.cur += (weather.target - weather.cur) * Math.min(1, dt * 0.45);
     gust = Math.min(1.7, gust + Math.max(0, weather.cur - 1) * 0.7);
     { const k = Math.max(0, Math.min(1, (weather.cur - 1) / 1.2)); scene.fog.near = 42 - k * 30; scene.fog.far = 115 - k * 62; snowGeo.setDrawRange(0, Math.floor(SNOW * Math.max(0.15, Math.min(1, weather.cur)))); snowPts.material.size = 0.2 + k * 0.1; }
-    twinkle.material.opacity = 0.55 + 0.45 * Math.sin(t * 2.3);
+    twinkle.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.3);
+    sky.mat.uniforms.t.value = t; sky.mat.uniforms.pr.value = renderer.getPixelRatio();
+    { camera.getWorldDirection(_shv); sky.lineK = Math.max(0, Math.min(1, sky.lineK + (_shv.y > 0.3 ? dt * 0.35 : -dt * 0.8))); sky.lineMat.opacity = 0.02 + 0.05 * smooth(0.35, 1, sky.lineK); }   // Sternbild-Linien: kaum sichtbar, erst bei längerem Blick nach oben deutlicher
     updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); updateDisco(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
     for (let pi = 0; pi < 3; pi++) { const m = snowmanBuild.parts[pi]; if (!m) break; const g = m.userData.grow; if (g !== undefined) m.scale.setScalar(m.scale.x + (g - m.scale.x) * Math.min(1, dt * 7) + (g && m.scale.x < 0.99 ? 0.001 : 0)); }
     if (moonWink > 0) { moonWink = Math.max(0, moonWink - dt * 0.9); const k = 1 + Math.sin(moonWink * Math.PI) * 0.18; moon.scale.setScalar(34 * k); moonGlow.material.opacity = 0.22 + Math.sin(moonWink * Math.PI) * 0.4; }
@@ -2078,21 +3143,20 @@ export function createWorld(canvas, opts) {
     advent.candles.forEach((c, i) => { if (c.flame.visible) { const k = 1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 27 + i) * 0.08; c.flame.scale.set(1, k, 1); c.gl.material.opacity = 0.7 * k; } });
     audio?.update({ gust, fireDist: Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), sleighDist: sleigh.visible ? camera.position.distanceTo(sleigh.position) : null });
     for (const c of clouds) { const u = c.userData; u.a += u.sp * dt * (0.5 + gust); c.position.set(Math.cos(u.a) * u.R, u.y, Math.sin(u.a) * u.R); }
-    if (shoot.t < 0 && t > shoot.next) {   // Sternschnuppe
-      const az = rng() * 6.283, el = 0.5 + rng() * 0.6; shoot.from.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).multiplyScalar(330);
-      shoot.dir.set(-Math.sin(az), -0.35, Math.cos(az)).normalize(); shoot.t = 0; streak.visible = true;
-    } else if (shoot.t >= 0) {
-      shoot.t += dt; const k = shoot.t / 0.9; streak.position.copy(shoot.from).addScaledVector(shoot.dir, k * 200); streak.lookAt(camera.position); streak.material.opacity = Math.sin(Math.min(1, k) * Math.PI);
-      streak.rotation.z = Math.atan2(shoot.dir.y, 1) ; if (k >= 1) { shoot.t = -1; streak.visible = false; shoot.next = t + 9 + rng() * 16; }
-    }
+    if (shoot.t < 0 && t > shoot.next) launchShoot();   // Sternschnuppe
+    else if (shoot.t >= 0) updateShoot(t, dt);
     pondFx.acc += dt;
     if (pondFx.acc > 0.1 && pondFx.tctx) {
       pondFx.acc = 0; const { S, tctx } = pondFx;
-      _pSph.center.set(pond.x, 0, pond.z); _pSph.radius = pond.r; _pFr.setFromProjectionMatrix(_pM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      if (!_pFr.intersectsSphere(_pSph)) { pondFx.last.length = 0; }   // Teich nicht im Bild: Eisspuren (3 Leinwände à 512², Textur-Upload) nicht neu malen
+      _pSph.center.set(pond.x, 0, pond.z); _pSph.radius = pond.L; _pFr.setFromProjectionMatrix(_pM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      if (!_pFr.intersectsSphere(_pSph)) { pondFx.last.length = 0; skate.trail = null; }   // Teich nicht im Bild: Eisspuren (3 Leinwände à 512², Textur-Upload) nicht neu malen
       else {
-      figures.forEach((fg, i) => { if (!fg.orbit) return; const x = ((fg.g.position.x - pond.x) / pond.r + 1) / 2 * S, y = ((fg.g.position.z - pond.z) / pond.r + 1) / 2 * S, l = pondFx.last[i];
+      figures.forEach((fg, i) => { if (!fg.orbit) return; const [u, v] = pondUV(fg.g.position.x, fg.g.position.z), x = u * S, y = v * S, l = pondFx.last[i];
         if (l) { tctx.strokeStyle = 'rgba(255,255,255,.5)'; tctx.lineWidth = 2.2; tctx.lineCap = 'round'; tctx.beginPath(); tctx.moveTo(l[0], l[1]); tctx.lineTo(x, y); tctx.stroke(); } pondFx.last[i] = [x, y]; });
+      if (skate.on && !skate.enter && player.jy === 0) {   // eigene Kufenspur
+        const [u, v] = pondUV(player.x, player.z), x = u * S, y = v * S, l = skate.trail;
+        if (l) { tctx.strokeStyle = 'rgba(255,255,255,.6)'; tctx.lineWidth = 2; tctx.lineCap = 'round'; tctx.beginPath(); tctx.moveTo(l[0], l[1]); tctx.lineTo(x, y); tctx.stroke(); } skate.trail = [x, y];
+      } else skate.trail = null;
       tctx.globalCompositeOperation = 'destination-out'; tctx.fillStyle = 'rgba(0,0,0,.012)'; tctx.fillRect(0, 0, S, S); tctx.globalCompositeOperation = 'source-over';
       pondFx.dctx.drawImage(pondFx.base, 0, 0); pondFx.dctx.drawImage(pondFx.trail, 0, 0); pondFx.tex.needsUpdate = true; }
     }
@@ -2178,12 +3242,28 @@ export function createWorld(canvas, opts) {
   // Hilfen für Tests/Screenshots: Orte im Dorf ansteuern, Schlitten sofort starten
   // Glüh-Sprites, die unten im Boden stecken, würden dort hart abgeschnitten (sichtbare Kante) -> so weit anheben, dass sie auf dem Boden aufliegen
   { const v = new THREE.Vector3(); scene.updateMatrixWorld(true); scene.traverse((o) => { if (!o.isSprite || !o.visible || o.material.blending !== THREE.AdditiveBlending) return; o.getWorldPosition(v); const gh = heightAt(v.x, v.z), clip = gh + 0.02 - (v.y - o.scale.y / 2); if (clip > 0.03 && clip < 2) o.position.y += clip; }); }
-  const features = { pond, fire: { x: fire.x, z: fire.z }, stall, lamps: lampSpots, things: things.map((t) => ({ x: t.x, z: t.z, label: t.label })) };
+  const features = { pond, fire: { x: fire.x, z: fire.z }, stall, lamps: lampSpots, grove: { x: grove.x, z: grove.z, a: grove.a }, things: things.map((t) => ({ x: t.x, z: t.z, label: t.label })) };
   function lookAtPoint(x, z, dist = 9, height = 5) {
     const inward = new THREE.Vector3(-x, 0, -z).normalize();   // Blick von der Dorfmitte aus auf den Ort
     controls.target.set(x, 1, z); camera.position.set(x + inward.x * dist, height, z + inward.z * dist); controls.autoRotate = false; tween = null; controls.update();
   }
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, callSleigh, sleighPos: () => sleigh.position.clone(),
-    debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, callSantaGift: () => santaHo(), carolerPos: () => carolers.center, giftsCount: () => gifts.length, disco, getStars: () => ({ found: starFound.size, total: stars.length }), starPos: (i) => ({ x: stars[i].x, z: stars[i].z }), fireworks, throwBall, jump, angel, setCountdown, setAdvent, interact, figureXZ: (i) => ({ x: figures[i].g.position.x, z: figures[i].g.position.z }), hideBeams: () => { let n = 0; scene.traverse((o) => { if (o.isMesh && o.material.side === THREE.DoubleSide && o.material.blending === THREE.AdditiveBlending && o.material.opacity === 0.16) { o.visible = false; n++; } }); return n; }, drawStats: () => { renderer.info.reset(); renderer.render(scene, camera); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, triAudit: () => { const m = new Map(); scene.traverse((o) => { if (!(o.isMesh || o.isPoints) || !o.visible) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); const key = g.type + ":" + Math.round(t / (o.isInstancedMesh ? o.count : 1)) + (o.isInstancedMesh ? "x" + o.count : ""); const e = m.get(key) || { n: 0, t: 0 }; e.n++; e.t += t; m.set(key, e); }); return [...m.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 18).map(([k, v]) => k + " meshes=" + v.n + " tris=" + Math.round(v.t)); }, spriteAudit: () => { const out = [], v = new THREE.Vector3(); scene.traverse((o) => { if (!o.isSprite || !o.visible) return; o.getWorldPosition(v); const sy = o.scale.y * (o.material.rotation ? 1 : 1), bottom = v.y - sy / 2, gh = heightAt(v.x, v.z); if (bottom < gh - 0.02 && v.y > -50) out.push({ x: +v.x.toFixed(1), y: +v.y.toFixed(2), z: +v.z.toFixed(1), sy: +sy.toFixed(2), sx: +o.scale.x.toFixed(2), op: +o.material.opacity.toFixed(2), clip: +(gh - bottom).toFixed(2) }); }); return out; }, stats: () => { let m = 0, sp = 0, inst = 0; scene.traverse((o) => { if (o.isMesh) { m++; if (o.isInstancedMesh) inst++; } else if (o.isSprite) sp++; }); return { meshes: m, instanced: inst, sprites: sp }; }, spriteLoad: () => { let v = 0, z = 0, add = 0, mv = 0, mz = 0; scene.traverse((o) => { if (!o.visible) return; let p = o.parent, hid = false; while (p) { if (!p.visible) { hid = true; break; } p = p.parent; } if (hid) return; if (o.isSprite) { v++; if (o.material.opacity < 0.01) z++; if (o.material.blending === THREE.AdditiveBlending) add++; } else if (o.isMesh && !o.isInstancedMesh) { mv++; if (o.material.transparent && o.material.opacity < 0.01) mz++; } }); return { spritesVisible: v, spritesZeroOpacity: z, additive: add, meshesVisible: mv, meshesZeroOpacity: mz }; }, stats0: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), setMode, getMode: () => mode, setPlayer: (x, z, yaw, pitch = -0.05) => { player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; wtween = null; }, getPlayer: () => ({ x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch }), nearDoor: () => nearN, houseInfo: (n) => ({ x: houses[n].position.x, z: houses[n].position.z }) };
+    debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
+    simTime: () => simT, skyInfo: () => { const pr = shootHead.visible ? shootHead.position.clone().project(camera) : null; return { catalog: CONSTELLATIONS.map((c) => c[0]), constellations: [...sky.names], stars: sky.stars, lines: sky.lines, polaris: sky.polaris, minY: sky.minY, centers: sky.centers, alpha: sky.alpha, north: sky.north.toArray(), shooting: shoot.t >= 0, shots: shoot.n, head: shootHead.visible ? shootHead.position.toArray() : null, headOnScreen: !!pr && Math.abs(pr.x) < 1 && Math.abs(pr.y) < 1 && pr.z < 1, headOpacity: shootHead.material.opacity }; }, forceShootingStar: () => { if (shoot.t < 0) launchShoot(); }, rideSkipTo: (m) => { ride.s = m; }, startRide, hopOffRide, petInfo: () => ({ count: ride.petN, nodding: ride.pet.some((p) => p.nod), heads: ride.pet.map((p) => p.head.rotation.x), pos: ride.pet.map((p) => p.head.getWorldPosition(new THREE.Vector3()).toArray()), things: ride.pet.map((p) => ({ x: p.thing.x, z: p.thing.z, label: p.thing.label })) }), rideInfo: () => ({ on: ride.on, active: ride.active, s: ride.s, len: ride.len, v: ride.v, x: ride.g.position.x, z: ride.g.position.z, h: ride.h }),
+    smPlace: (x, z, h) => { sm.x = x; sm.z = z; sm.h = h; poseSnowmobile(1); sm.thing.x = sm.blk.x = x; sm.thing.z = sm.blk.z = z; }, enterSnowmobile, exitSnowmobile, smTracks: () => trk.n, rockSpots: () => rockSpots.map((c) => ({ ...c })), onPath, smInfo: () => ({ on: sm.on, x: sm.x, z: sm.z, h: sm.h, v: sm.v, thing: { x: sm.thing.x, z: sm.thing.z } }),
+    skateInfo: () => ({ on: skate.on, spins: skate.spins, flips: skate.flips, flipA: flipAngle(), vx: player.vx, vz: player.vz, t: skate.gt }), callSantaGift: () => santaHo(), carolerPos: () => carolers.center, giftsCount: () => gifts.length, disco, getStars: () => ({ found: starFound.size, total: stars.length }), starPos: (i) => ({ x: stars[i].x, z: stars[i].z }), fireworks, throwBall, jump, angel, setCountdown, setAdvent, interact, figureXZ: (i) => ({ x: figures[i].g.position.x, z: figures[i].g.position.z }), hideBeams: () => { let n = 0; scene.traverse((o) => { if (o.isMesh && o.material.side === THREE.DoubleSide && o.material.blending === THREE.AdditiveBlending && o.material.opacity === 0.16) { o.visible = false; n++; } }); return n; }, drawStats: () => { renderer.info.reset(); renderer.render(scene, camera); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, triAudit: () => { const m = new Map(); scene.traverse((o) => { if (!(o.isMesh || o.isPoints) || !o.visible) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); const key = g.type + ":" + Math.round(t / (o.isInstancedMesh ? o.count : 1)) + (o.isInstancedMesh ? "x" + o.count : ""); const e = m.get(key) || { n: 0, t: 0 }; e.n++; e.t += t; m.set(key, e); }); return [...m.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 18).map(([k, v]) => k + " meshes=" + v.n + " tris=" + Math.round(v.t)); }, spriteAudit: () => { const out = [], v = new THREE.Vector3(); scene.traverse((o) => { if (!o.isSprite || !o.visible) return; o.getWorldPosition(v); const sy = o.scale.y * (o.material.rotation ? 1 : 1), bottom = v.y - sy / 2, gh = heightAt(v.x, v.z); if (bottom < gh - 0.02 && v.y > -50) out.push({ x: +v.x.toFixed(1), y: +v.y.toFixed(2), z: +v.z.toFixed(1), sy: +sy.toFixed(2), sx: +o.scale.x.toFixed(2), op: +o.material.opacity.toFixed(2), clip: +(gh - bottom).toFixed(2) }); }); return out; }, stats: () => { let m = 0, sp = 0, inst = 0; scene.traverse((o) => { if (o.isMesh) { m++; if (o.isInstancedMesh) inst++; } else if (o.isSprite) sp++; }); return { meshes: m, instanced: inst, sprites: sp }; }, spriteLoad: () => { let v = 0, z = 0, add = 0, mv = 0, mz = 0; scene.traverse((o) => { if (!o.visible) return; let p = o.parent, hid = false; while (p) { if (!p.visible) { hid = true; break; } p = p.parent; } if (hid) return; if (o.isSprite) { v++; if (o.material.opacity < 0.01) z++; if (o.material.blending === THREE.AdditiveBlending) add++; } else if (o.isMesh && !o.isInstancedMesh) { mv++; if (o.material.transparent && o.material.opacity < 0.01) mz++; } }); return { spritesVisible: v, spritesZeroOpacity: z, additive: add, meshesVisible: mv, meshesZeroOpacity: mz }; }, stats0: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), setMode, getMode: () => mode, setPlayer: (x, z, yaw, pitch = -0.05) => { player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; wtween = null; }, getPlayer: () => ({ x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch }), nearDoor: () => nearN, houseInfo: (n) => ({ x: houses[n].position.x, z: houses[n].position.z }),
+    interactHold: (on) => { grove.hold = !!on; },
+    groveInfo: () => ({ x: grove.x, z: grove.z, a: grove.a, tool: grove.tool, hold: grove.hold, n: grove.n, nAxe: grove.nAxe, nSaw: grove.nSaw, placed: grove.placed, last: grove.last, hand: grove.hand.visible, dip: grove.dip, fading: !!grove.fade,
+      stand: { axe: { x: grove.things.axe.x, z: grove.things.axe.z, label: grove.things.axe.label, onRack: grove.rack.axe.visible }, saw: { x: grove.things.saw.x, z: grove.things.saw.z, label: grove.things.saw.label, onRack: grove.rack.saw.visible } },
+      chop: grove.chop && { i: grove.chop.sp.i, tool: grove.chop.tool, swing: grove.chop.sw, sawing: grove.chop.saw },
+      spots: grove.spots.map((sp) => ({ i: sp.i, x: sp.pos.x, z: sp.pos.z, h: sp.h, g: sp.g, hp: sp.hp, state: sp.state, fallT: sp.fall ? sp.fall.t : 0, label: sp.thing.label, thing: { x: sp.thing.x, z: sp.thing.z }, stump: sp.stump && sp.stump.visible ? { x: sp.stump.position.x, z: sp.stump.position.z } : null })),
+      slots: grove.slots.map((s) => ({ x: s.x, z: s.z, filled: !!s.tree, k: s.k ?? null, d: { ...s.d }, label: s.thing.label, r: s.thing.r, parts: s.deco ? s.deco.children.length : 0, glow: !!(s.glow && s.glow.visible) })),
+      wood: grove.wood, item: grove.item, pickle: grove.pickle, heldVisible: Object.keys(grove.held).filter((n) => grove.held[n].visible),
+      table: { x: grove.table.x, z: grove.table.z, a: grove.table.a, thing: { x: grove.things.table.x, z: grove.things.table.z, r: grove.things.table.r, label: grove.things.table.label }, sel: grove.table.sel,
+        items: Object.fromEntries(DECOR.map((D) => [D.id, { x: grove.table.items[D.id].x, z: grove.table.items[D.id].z, onTable: grove.table.items[D.id].m.visible }])) } }),
+    forceFell: (i) => { const sp = grove.spots[i]; if (!sp || sp.state !== 'tree' || sp.g < 0.5) return false; const a = Math.atan2(grove.z, grove.x); fellTree(sp, { fx: Math.cos(a), fz: Math.sin(a), tool: 'axe' }); sp.fall.t = 99; return true; },   // Abkürzung für Tests: sofort umfallen lassen
+    groveAct: (i) => groveSpotAction(grove.spots[i]),
+    decorStand: (id, d = 0.95) => { const it = grove.table.items[id], o = grove.table.out, x = it.x + o.x * d, z = it.z + o.z * d; player.x = x; player.z = z; player.yaw = Math.atan2(-(it.x - x), -(it.z - z)); player.pitch = -0.55; player.vx = player.vz = 0; wtween = null; },   // vor den Tisch, Blick aufs Teil
+    slotStand: (i, d = 1.05) => { const s = grove.slots[i], L = Math.hypot(s.x, s.z), x = s.x + s.x / L * d, z = s.z + s.z / L * d; player.x = x; player.z = z; player.yaw = Math.atan2(s.x / L, s.z / L); player.pitch = 0.1; player.vx = player.vz = 0; wtween = null; } };
 }
