@@ -89,6 +89,13 @@ function onThing(id, v) {
   else if (id === 'sled-end') ui.toast('Das war wild! 🎿 Nochmal? Der Schlitten steht oben am Hügel.', 5000);
   else if (id === 'skate-start') { $('act-flip').hidden = false; ui.toast(TOUCH ? '⛸️ Schlittschuhe an! Joystick = abstoßen, umschauen = lenken, 👼 = Pirouette, 🤸 = Rückwärtssalto. Ausziehen an der Bank.' : '⛸️ Schlittschuhe an! W = abstoßen, S = bremsen, Maus = lenken, Leertaste = Sprung, X = Pirouette, Q = Rückwärtssalto. E an der Bank oder Esc = ausziehen.', 7000); }
   else if (id === 'skate-end') { $('act-flip').hidden = true; ui.toast('Schön war\'s! ⛸️ Die Schlittschuhe liegen wieder auf der Bank.', 4000); }
+  else if (id === 'curling-start') ui.toast((TOUCH ? '🥌 Wischen = zielen · Knopf halten = Kraft, loslassen = werfen.' : '🥌 Maus oder A/D = zielen · E halten = Kraft, loslassen = werfen · Esc = beenden.') + (v.wins ? ' Deine Siege: ' + v.wins + ', bestes Spiel: ' + v.best + (v.best === 1 ? ' Punkt.' : ' Punkte.') : ''), 5000);
+  else if (id === 'curling-end') {
+    const P = v.points + (v.points === 1 ? ' Punkt' : ' Punkte'), sum = ' (Siege: ' + v.record.wins + ' von ' + v.record.games + ' Spielen)';
+    if (v.winner === 'you') { ui.chime(); ui.confetti(); ui.toast('🏆 Gewonnen mit ' + P + '! Herr Eisbein zieht den Zylinder.' + sum, 7000); }
+    else ui.toast(v.winner === 'cpu' ? '⛄ Herr Eisbein gewinnt mit ' + P + '. Revanche?' + sum : '🥌 Unentschieden – kein Stock im Spiel.' + sum, 7000);
+  }
+  else if (id === 'curling-quit') ui.toast('🥌 Spiel beendet. Die Stöcke liegen wieder im Gestell.', 3000);
   else if (id === 'backflip') { if (v === 1) { ui.chime(); ui.toast('🤸 Rückwärtssalto – gestanden! Wahnsinn!', 4000); } else if (v === 5) { ui.confetti(); ui.toast('Fünf Saltos! 🏆 Die Jury zückt überall die 10,0.', 5000); } else ui.toast(['🤸 Sauber gelandet!', '🤸 Noch einer!', '🤸 Die Zuschauer jubeln!', '🤸 Wie ein Profi!'][v % 4], 2000); }
   else if (id === 'fish-start') ui.toast(TOUCH ? '🎣 Angel ausgeworfen … warte, bis der Schwimmer zappelt, dann schnell den Knopf drücken!' : '🎣 Angel ausgeworfen … warte, bis der Schwimmer zappelt, dann schnell E! (Loslaufen = Angel weglegen)', 6000);
   else if (id === 'fish-bite') ui.toast('❗ Es zappelt! Schnell einholen!', 1700);
@@ -237,6 +244,9 @@ async function boot() {
       + '<h3 style="margin-top:14px">Schlittschuhlaufen</h3>Am Teich liegen auf einer Bank Schlittschuhe. '
       + (TOUCH ? 'An der Bank den Knopf drücken = anziehen · Joystick = abstoßen · umschauen = lenken · ⤴️ Sprung · 👼 Pirouette · an der Bank wieder ausziehen'
                : '<kbd>E</kbd> an der Bank = anziehen · <kbd>W</kbd> abstoßen · <kbd>S</kbd> bremsen · Maus = lenken · <kbd>Shift</kbd> kräftiger · <kbd>Leertaste</kbd> Sprung · <kbd>X</kbd> Pirouette · <kbd>Q</kbd> Rückwärtssalto · <kbd>E</kbd> an der Bank oder <kbd>Esc</kbd> = ausziehen')
+      + '<h3 style="margin-top:14px">Eisstockschießen</h3>🥌 Hinter der Bande am Teich liegt die Eisstockbahn, Gegner ist der Schneemann Herr Eisbein (je 4 Stöcke, abwechselnd). Am Gestell oder an der Abwurfstelle '
+      + (TOUCH ? 'den Knopf drücken · wischen = zielen · Knopf halten = Kraft aufbauen, loslassen = werfen · ✕ = beenden. ' : '<kbd>E</kbd> · Maus oder <kbd>A</kbd><kbd>D</kbd> = zielen · <kbd>E</kbd> halten = Kraft aufbauen, loslassen = werfen · <kbd>Esc</kbd> = beenden. ')
+      + 'Wer am nächsten an der Daube liegt, gewinnt; jeder eigene Stock, der näher ist als der beste gegnerische, zählt einen Punkt.'
       + '<h3 style="margin-top:14px">Eisfischen, Schlitten, Schneemobil</h3>'
       + '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · '
       + '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · '
@@ -310,6 +320,7 @@ async function boot() {
       const [fx, fz] = P(feat.fire.x, feat.fire.z); g.fillStyle = '#ff9a3a'; g.beginPath(); g.arc(fx, fz, 5, 0, 7); g.fill();
       g.font = 'bold 20px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const d of state.doors) { const h = world.houseInfo(d.n), [x, z] = P(h.x, h.z); g.fillStyle = d.opened ? '#3fae75' : d.unlocked ? '#ffd25a' : '#566083'; g.beginPath(); g.arc(x, z, 13, 0, 7); g.fill(); g.fillStyle = d.unlocked && !d.opened ? '#3a2400' : '#fff'; g.fillText(String(d.n), x, z + 1); }
+      if (feat.curling) { const [cx, cz] = P(feat.curling.house.x, feat.curling.house.z); for (const [r, col] of [[10, '#3a72d8'], [6.5, '#fff'], [3, '#d03038']]) { g.fillStyle = col; g.beginPath(); g.arc(cx, cz, r, 0, 7); g.fill(); } }   // Eisstockbahn: Zielkreise
       g.restore(); g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 3; g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 10, C + 10); g.lineTo(C, C + 5); g.lineTo(C - 10, C + 10); g.closePath(); g.stroke(); g.fill();
     };
     setInterval(draw, 130);
@@ -326,7 +337,7 @@ async function boot() {
 
   $('interact').addEventListener('click', () => world.interact());
   { const ib = $('interact'), off = () => world.interactHold(false);   // gedrückt halten (Säge im Tannenwäldchen)
-    ib.addEventListener('pointerdown', () => world.interactHold(true)); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) ib.addEventListener(ev, off); }
+    ib.addEventListener('pointerdown', () => world.interactHold(true)); ib.addEventListener('contextmenu', (e) => e.preventDefault()); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) ib.addEventListener(ev, off); }
   // pointerdown statt click: reagiert sofort und auch, während der andere Daumen den Laufknüppel hält (Mehrfingerbedienung)
   for (const [id, fn] of [['act-throw', () => world.throwBall()], ['act-jump', () => world.jump()], ['act-angel', () => world.angel()], ['act-flip', () => world.backflip()]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
   $('btn-mode').addEventListener('click', () => world.setMode(world.getMode() === 'walk' ? 'orbit' : 'walk'));

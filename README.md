@@ -84,6 +84,7 @@ Laternen aus Gusseisen mit Lichtkegel, Lichterketten von Laterne zu Laterne, Hä
 Vor Ort erscheint jeweils ein Knopf bzw. Taste `E`; die Hilfe (❓) erklärt die Steuerung.
 
 - **Schlittschuhlaufen** auf dem zugefrorenen Teich: Schlittschuhe an der Bank am Ufer anziehen, dann gleiten, springen (Leertaste), Pirouette (`X`) und Rückwärtssalto (`Q`).
+- **Eisstockschießen** auf der Bahn hinter der Bande, gegen den Schneemann Herr Eisbein: je 4 Stöcke, abwechselnd. Am Gestell am Ufer oder an der Abwurfstelle `E`, dann mit Maus bzw. `A`/`D` (Handy: wischen) zielen, `E` bzw. den Knopf halten = Kraft aufbauen (halbe Kraft reicht bis zur Daube), loslassen = werfen. Stöcke schubsen sich und auch die Daube, hinten hinaus zählt nicht. Wer am nächsten liegt, gewinnt (ein Punkt je eigenem Stock, der näher ist als der beste gegnerische); `Esc` oder ✕ beendet. Siege und bestes Spiel merkt sich der Browser.
 - **Eisfischen** am Eisloch: Bei Biss schnell `E` – an den Haken gehen allerdings nur alte Schuhe, Dosen, Töpfe, Reifen … (und ganz selten etwas Schönes).
 - **Rentierschlitten-Rundfahrt** auf fester Route ums Dorf, Haltestelle am äußeren Ringweg. Die beiden Rentiere lassen sich streicheln.
 - **Schneemobil** zum freien Fahren (`W`/`S`, `A`/`D`, `Shift` = Turbo), hinterlässt Spuren im Schnee.
@@ -171,7 +172,7 @@ npm test                                                  # startet eigenen Serv
 TARGET=http://localhost:8099 ADMIN_TOKEN=... npm test      # gegen laufenden Container
 ```
 
-Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`; zu den Winteraktivitäten `skate.mjs`, `vehicles.mjs`, `grove.mjs`, `decorate.mjs`, `sky.mjs`, `rocks.mjs` – Software-Rendering, dauern ein paar Minuten). Screenshots landen in `screenshots/` (nicht im Git).
+Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`; zu den Winteraktivitäten `skate.mjs`, `curling.mjs`, `vehicles.mjs`, `grove.mjs`, `decorate.mjs`, `sky.mjs`, `rocks.mjs` – Software-Rendering, dauern ein paar Minuten). Screenshots landen in `screenshots/` (nicht im Git).
 
 ## Lizenz & Herkunft
 
