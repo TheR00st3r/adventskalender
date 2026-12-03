@@ -1,12 +1,13 @@
 // Testet die Admin-/Einrichtungsseite (/admin) und ihre API:  node tests/admin.mjs
 import { chromium } from 'playwright';
+import { GL } from './gl.mjs';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), out = path.join(root, 'screenshots'); fs.mkdirSync(out, { recursive: true });
 const PORT = 3994, BASE = `http://localhost:${PORT}`, TOKEN = 'geheim-test-123', sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adv-admin-')), content = path.join(tmp, 'content');
-fs.cpSync(path.join(root, 'content'), content, { recursive: true });
+fs.cpSync(path.join(root, 'content.example'), content, { recursive: true });
 const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: TOKEN, CONTENT_DIR: content, DATA_DIR: path.join(tmp, 'data') }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
@@ -30,7 +31,7 @@ check('Datei lesen: Pfad-Trick gesperrt', (await api('GET', '/api/admin/file/1/.
 fs.rmSync(path.join(content, 'door07'), { recursive: true, force: true });
 
 // ---- Oberfläche
-const b = await chromium.launch();
+const b = await chromium.launch({ args: GL });
 const ctx = await b.newContext({ viewport: { width: 1100, height: 850 } }); const p = await ctx.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/401/.test(m.text()) && errs.push(m.text()));
 p.on('dialog', (d) => d.accept());
@@ -111,6 +112,8 @@ await p.click('.step:has-text("Dorfbewohner")'); await p.waitForSelector('h2:has
 await p.click('.step:has-text("Überraschung")'); await p.waitForSelector('h2:has-text("Überraschung")'); await p.locator('main textarea').nth(1).fill('Ein Kuss\nEine Umarmung');
 await p.waitForFunction(() => /Gespeichert/.test(document.querySelector('.save-state')?.textContent || ''), null, { timeout: 8000 });
 const cfg = readJ('config.json'); check('Namen + Geschenke gespeichert', cfg.names.join() === 'Anna,Ben' && cfg.special.gifts.length === 2 && !!cfg.minigames[7], JSON.stringify([cfg.names, cfg.special.gifts, !!cfg.minigames]));
+// content.example enthält keinen Beispieltext: Türchen 3 bekommt für den Test einen Platzhalter
+await api('PUT', '/api/admin/door/3', { title: 'Platzhalter', blocks: [{ type: 'text', text: 'Hier steht dein Text' }] }); await p.reload(); await p.waitForSelector('.step');
 await p.click('.step:has-text("Fertig")'); await p.waitForSelector('.todo li');
 const todo = await p.textContent('.todo');
 check('Fertig: Warnung zu simuliertem Datum', /simuliert/.test(todo));

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { players } from './players.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), shots = path.join(root, 'screenshots'); fs.mkdirSync(shots, { recursive: true });
 const PORT = 3992, BASE = `http://localhost:${PORT}`, TOKEN = 'alle-tuerchen', sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adv-all-')), content = path.join(tmp, 'content'); fs.cpSync(path.join(root, 'content'), content, { recursive: true });
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adv-all-')), content = path.join(tmp, 'content'); fs.cpSync(path.join(root, 'content.example'), content, { recursive: true });
 for (let n = 7; n <= 24; n++) { const d = path.join(content, 'door' + String(n).padStart(2, '0')); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'door.json'), JSON.stringify({ title: 'Testtürchen ' + n, icon: '🎁', blocks: [{ type: 'text', text: 'Inhalt von Türchen ' + n }] })); }
 const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: TOKEN, CONTENT_DIR: content, DATA_DIR: path.join(tmp, 'data') }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }

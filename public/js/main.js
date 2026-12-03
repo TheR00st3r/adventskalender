@@ -34,10 +34,14 @@ const unlockArg = () => ({ upTo: state.unlockedUpTo, days: state.config.freischa
 
 // Fortschritt an den Server melden (fürs Adminpanel). Ohne Warten: offline geht höchstens ein Zähler verloren.
 const report = (body) => { api.progress(body).catch(() => {}); };
-const COUNTED = { heart: 'heart', snowhit: 'snowhit', snowking: 'snowking', angel: 'angel', angels: 'angels', gift: 'gift', cocoa: 'cocoa', mailbox: 'mailbox', 'sled-start': 'sled', fireworks: 'fireworks', igloo: 'igloo', 'snowman-done': 'snowpet' };
+const COUNTED = { heart: 'heart', snowhit: 'snowhit', snowking: 'snowking', angel: 'angel', angels: 'angels', gift: 'gift', cocoa: 'cocoa', mailbox: 'mailbox', 'sled-start': 'sled', fireworks: 'fireworks', igloo: 'igloo', 'snowman-done': 'snowpet', 'curling-end': 'curling', 'bake-packed': 'bake', 'bake-gift': 'bakegift', 'train-depart': 'train', 'np-arrive': 'nordpol', 'np-bell': 'bell', fish: 'fish', 'skate-start': 'skate', 'grove-felled': 'felled' };
 function track(id, v) {
   if (id === 'star') report({ type: 'star', i: v.i });
   else if (id === 'snowman-step') report({ type: 'snowman', stage: v.stage, name: v.name });
+  else if (id === 'race-end') { report({ type: 'event', id: 'race' }); if (v?.rank === 1) report({ type: 'event', id: 'racewin' }); }
+  else if (id === 'snowfight-end') { report({ type: 'event', id: 'snowfight' }); if (v?.won) report({ type: 'event', id: 'snowfightwin' }); }
+  else if (id === 'ride-end') { if (v) report({ type: 'event', id: 'reindeer' }); }   // nur ganze Runden
+  else if (id === 'decor-add') { if (v?.done) report({ type: 'event', id: 'tree' }); }
   else if (COUNTED[id]) report({ type: 'event', id: COUNTED[id], text: id === 'gift' ? v : undefined });
 }
 
@@ -314,7 +318,7 @@ async function boot() {
   { let last = performance.now(); const act = () => { last = performance.now(); document.body.classList.remove('idle'); };
     for (const ev of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEventListener(ev, act, { passive: true });
     setInterval(() => document.body.classList.toggle('idle', performance.now() - last > 7000 && world.getMode() === 'walk' && $('modal').hidden), 1000); }
-  window.__advent = { world, audio, hints: hintsNow };
+  window.__advent = { world, audio, hints: hintsNow, onThing };
   // Tablet über Nacht offen gelassen? Wenn ein neuer Tag beginnt, schalten sich neue Türchen von selbst frei
   { let busy = false;
     const check = async () => {

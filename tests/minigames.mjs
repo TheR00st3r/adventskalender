@@ -1,15 +1,16 @@
 // Spielt jedes neue Minispiel automatisch durch (ohne die 3D-Welt) und prüft, dass es gewonnen werden kann.
 //   node tests/minigames.mjs
 import { chromium } from 'playwright';
+import { GL } from './gl.mjs';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), out = path.join(root, 'screenshots'); fs.mkdirSync(out, { recursive: true });
 const PORT = 3996, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-')) }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-')) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
-const cfg = JSON.parse(fs.readFileSync(path.join(root, 'content', 'config.json'), 'utf8')).minigames;
-const b = await chromium.launch();
+const cfg = JSON.parse(fs.readFileSync(path.join(root, 'content.example', 'config.json'), 'utf8')).minigames;
+const b = await chromium.launch({ args: GL });
 const ctx = await b.newContext({ viewport: { width: 420, height: 860 }, hasTouch: true, isMobile: true });
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 

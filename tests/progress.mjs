@@ -1,5 +1,6 @@
 // Testet den Fortschritt aus dem Dorf (API, Dorf, Adminpanel):  node tests/progress.mjs
 import { chromium } from 'playwright';
+import { GL } from './gl.mjs';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +28,7 @@ try {
   check('Reset leert alles', !Object.keys(pr.events).length && !Object.keys(pr.stars).length && pr.snowman.stage === 0);
 
   // ---- Dorf
-  b = await chromium.launch();
+  b = await chromium.launch({ args: GL });
   const ctx = await b.newContext({ viewport: { width: 900, height: 650 } }), p = await ctx.newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (d) => d.accept());
   const boot = async () => { await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 90000 }); await sleep(800); };
@@ -41,13 +42,24 @@ try {
   await sleep(1500); pr = await get();
   check('Schneeengel aus dem Dorf wird gezählt', pr.events.angel?.count === 1, JSON.stringify(pr.events));
 
+  // ---- Neue Aktivitäten: Ereignis über den echten Dorf-Weg auslösen → Zähler beim Server
+  const fire = [['race-end', { rank: 2, total: 90, pen: 0, record: { best: 80 } }], ['race-end', { rank: 1, total: 70, pen: 0, isBest: true, record: { best: 70 } }], ['snowfight-end', { won: false, hits: 1, record: { best: 0 } }], ['snowfight-end', { won: true, hits: 9, record: { best: 0 } }], ['curling-end', { winner: 'you', points: 2, record: { wins: 1, games: 1 } }], ['bake-packed', { n: 3 }], ['bake-gift', { name: 'X', given: 1 }], ['train-depart'], ['np-arrive', {}], ['np-bell', { first: true }], ['ride-end', false], ['ride-end', true], ['fish', { n: 1 }], ['skate-start'], ['grove-felled', {}], ['decor-add', { done: false }], ['decor-add', { done: true }], ['snowmobile-end'], ['race-quit']];
+  await p.evaluate((l) => { for (const [id, v] of l) window.__advent.onThing(id, v); }, fire);
+  await sleep(1500); pr = await get(); const cnt = (id) => pr.events[id]?.count || 0;
+  check('Rennen: 2 gefahren, 1 gewonnen', cnt('race') === 2 && cnt('racewin') === 1, JSON.stringify(pr.events));
+  check('Schneeballschlacht: 2 gespielt, 1 gewonnen', cnt('snowfight') === 2 && cnt('snowfightwin') === 1);
+  check('Eisstock, Backen, Verschenken, Zug, Nordpol, Glöckchen', ['curling', 'bake', 'bakegift', 'train', 'nordpol', 'bell'].every((k) => cnt(k) === 1));
+  check('Rentier nur ganze Runde, Angeln, Schlittschuh, Baum fällen, Prachtbaum', ['reindeer', 'fish', 'skate', 'felled', 'tree'].every((k) => cnt(k) === 1));
+  check('Sonstiges (Start, Abbruch, Schneemobil) zählt nicht: 15 neue + Engel', Object.keys(pr.events).length === 16, Object.keys(pr.events).join(','));
+  await send({ type: 'event', id: 'racewin' }, TOKEN); check('Admin-Besuch zählt neue Ereignisse nicht', cnt('racewin') === 1);
+
   // ---- Adminpanel
   const a = await ctx.newPage(); a.on('pageerror', (e) => errs.push(e.message));
   await a.goto(BASE + '/admin'); await a.fill('input[type=password]', TOKEN); await a.press('input[type=password]', 'Enter'); await a.waitForSelector('main h2');
   await p.goto('about:blank');
   await a.setViewportSize({ width: 1100, height: 900 }); await a.goto(BASE + '/admin#progress'); await a.waitForSelector('table.resp');
   const text = await a.textContent('main');
-  check('Panel zeigt Sterne, Schneemann, Aktionen', /3 von 7 gefunden/.test(text) && /Stufe 1 von 3/.test(text) && /Schneeengel/.test(text));
+  check('Panel zeigt Sterne, Schneemann, Aktionen', /3 von 7 gefunden/.test(text) && /Stufe 1 von 3/.test(text) && /Schneeengel/.test(text) && /Rennen gewonnen/.test(text) && /Prachtbaum/.test(text));
   await a.screenshot({ path: path.join(out, 'adm-progress.png'), fullPage: true });
   await a.setViewportSize({ width: 390, height: 844 }); await sleep(200);
   check('Handy: kein seitliches Scrollen', await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
