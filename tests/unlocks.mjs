@@ -49,13 +49,22 @@ const layout = (p) => p.evaluate(() => { const w = window.__advent.world, r = (v
 try {
   await setDate('2026-12-03');
   // Plätzchen im Beutel (Zähler 🍪 muss mit der Backstube verschwinden und wiederkommen)
-  const p = await openPage(undefined, '/?skipintro', () => { if (!localStorage.getItem('bakery')) localStorage.setItem('bakery', JSON.stringify({ stage: 'roll', bag: [{ s: 'star', g: 'golden', d: 1 }, { s: 'heart', g: 'pale', d: 0 }], given: 0, batches: 1 })); });
+  const p = await openPage(undefined, '/?skipintro', () => {
+    // Minikarte: welche Zeichen (Farbe|Radius) hat das zuletzt vollständig gemalte Bild? (Eisstock #3a72d8|10, Backstube #c8873c|11, Schneeball #eef5ff|11, Bahnhof #8e1d26|rr)
+    { const P = CanvasRenderingContext2D.prototype, mm = (c) => c.canvas?.id === 'minimap'; window.__mm = { cur: new Set(), last: new Set() };
+      const ar = P.arc; P.arc = function (x, y, r, ...a) { if (mm(this)) window.__mm.cur.add(this.fillStyle + '|' + r); return ar.call(this, x, y, r, ...a); };
+      const rr = P.roundRect; P.roundRect = function (...a) { if (mm(this)) window.__mm.cur.add(this.fillStyle + '|rr'); return rr.apply(this, a); };
+      const cl = P.clearRect; P.clearRect = function (...a) { if (mm(this)) { window.__mm.last = window.__mm.cur; window.__mm.cur = new Set(); } return cl.apply(this, a); }; }
+    if (!localStorage.getItem('bakery')) localStorage.setItem('bakery', JSON.stringify({ stage: 'roll', bag: [{ s: 'star', g: 'golden', d: 1 }, { s: 'heart', g: 'pale', d: 0 }], given: 0, batches: 1 })); });
   const W = (fn, a) => p.evaluate(fn, a), info = () => W(() => window.__advent.world.lockInfo());
   const label = async () => (await p.locator('#interact').isVisible()) ? await p.locator('#interact').innerText() : '';
   const toast = async () => (await p.locator('#toast').isVisible()) ? await p.locator('#toast').innerText() : '';
   const day = async (d) => { await setDate('2026-12-' + String(d).padStart(2, '0')); await W(() => window.__checkNewDay()); await poll(async () => (await W(() => window.__advent.world.unlocks().upTo)) === d, 10000); await sleep(250); };
   const origin = await W(() => performance.timeOrigin), layout3 = await layout(p);
   const shot = async (n) => { await sleep(500); await p.screenshot({ path: path.join(shots, 'FS-' + n + '.png') }); };
+  // Minikarte: Zeichen des letzten vollständigen Bildes (nach Umschalten kurz warten, gezeichnet wird alle 130 ms); Hinweise der Dorfbewohner (nur am Öffnungstag)
+  const minimap = async () => { await W(() => window.__advent.world.setMode('walk')); await sleep(500); return W(() => [...window.__mm.last]); };
+  const hintKeys = () => W(async () => { const { UNLOCKS } = await import('/js/unlocks.js'), h = window.__advent.hints(); return UNLOCKS.filter((u) => u.hint && h.includes(u.hint)).map((u) => u.key); });
   const sign = async (k) => (await info()).signs.find((s) => s.key === k);
   // vor das Schild stellen (bzw. dorthin, wo es bei Sperre steht), Blick darauf
   const faceSign = async (k, dist = 3.0, pitch = -0.14) => { const s = await sign(k); await W(([x, z, yaw, pi]) => { const w = window.__advent.world; w.setMode('walk'); w.setPlayer(x, z, yaw, pi); }, [s.x + s.nx * dist, s.z + s.nz * dist, Math.atan2(s.nx, s.nz), pitch]); await sleep(400); return s; };
@@ -115,6 +124,10 @@ try {
       if (i.sleigh !== e.sleigh) bad.push(d + '.sleigh:objekte');
       if (i.grove.some((v) => v !== e.grove)) bad.push(d + '.grove:objekte');
       if (i.bag !== e.bakery) bad.push(d + '.bakery:zähler');
+      { const m = await minimap(), want = { curling: '#3a72d8|10', bakery: '#c8873c|11', snowfight: '#eef5ff|11', train: '#8e1d26|rr' };
+        for (const k in want) if (m.includes(want[k]) !== e[k]) bad.push(d + '.' + k + ':karte');
+        if (m.length < 5) bad.push(d + ':karte-leer');   // Häuser (Nummern) müssen immer da sein: sonst wurde nichts gemalt
+        const hs = (await hintKeys()).sort().join(), hw = Object.keys(DAYS).filter((k) => DAYS[k] === d && k !== 'nordpol').sort().join(); if (hs !== hw) bad.push(d + ':hinweis[' + hs + '≠' + hw + ']'); }
     }
     check('Freischaltung ' + dir + ' über ' + dates.join(', ') + ': Objekte, Dinge, Schilder, Module, Zähler stimmen', !bad.length, bad.slice(0, 12).join(' '));
   }
@@ -124,6 +137,14 @@ try {
   check('Neuer Tag 4.12.: Hinweis „Neu im Dorf: Schlittschuhlaufen“', /Neu im Dorf.*Schlittschuh/.test(await toast()), await toast());
   await day(24); { await p.locator('#btn-help').click(); await sleep(300); const t = await p.locator('#modal-body').innerText();
     check('Hilfe am 24.12.: alles erklärt, kein „Bald im Dorf“', /Schlittschuhlaufen/.test(t) && /Eisstockschießen/.test(t) && /Backstube/.test(t) && /PolarXpress/.test(t) && /Nordpol/.test(t) && /Rentierschlitten/.test(t) && !/Bald im Dorf/.test(t)); await p.locator('#modal-close').click(); await sleep(200); }
+
+  // Dorfbewohner erzählen am Öffnungstag davon (Klick auf Figuren in der Übersicht, bis die Sprechblase den Hinweis enthält); am Tag danach nicht mehr
+  const villagerSays = async (re, tries) => { await W(() => window.__advent.world.setMode('orbit')); let hit = false;
+    for (let n = 0; n < tries && !hit; n++) { const i = n % 9, { x, z } = await W((i) => window.__advent.world.figureXZ(i), i); await W(([x, z]) => window.__advent.world.lookAtPoint(x, z, 5, 2.5), [x, z]); await sleep(80);
+      const fp = await W((i) => window.__advent.world.figurePos(i), i); await p.mouse.click(fp.x, fp.y); await sleep(100); hit = (await p.evaluate(() => [...document.querySelectorAll('.bubble span')].map((e) => e.textContent))).some((t) => re.test(t)); }
+    await W(() => window.__advent.world.setMode('walk')); return hit; };
+  await day(8); check('Am 8.12.: ein Dorfbewohner erzählt von der Backstube', await villagerSays(/Backstube/, 150));
+  await day(9); { const h = await W(() => window.__advent.hints()); check('Am 9.12.: kein Hinweis auf die Backstube mehr', !h.some((t) => /Backstube/.test(t)), h.join(' | ')); }
 
   // ---- offene Gegenstücke (Screenshots) ----
   for (const k of SIGNED) { await faceSign(k, k === 'bakery' ? 4.2 : 3.0, k === 'bakery' ? -0.05 : -0.14); await shot(k + '-offen'); }
@@ -168,6 +189,27 @@ try {
   await day(24); const onNp = await boardTrain(); const nextNp = (await W(() => window.__advent.world.trainInfo())).next; await W(() => window.__advent.world.trainAct('depart')); await sleep(800);
   const routeNp = (await W(() => window.__advent.world.trainInfo())).route;
   await day(23); { const t = await W(() => window.__advent.world.trainInfo()); check('Zurück auf 23.12. auf der Fahrt zum Nordpol: zurück im Dorf', onNp && nextNp === 'nordpol' && routeNp === 'nordpol' && !t.on && t.next === 'dorf', JSON.stringify({ nextNp, routeNp, on: t.on, next: t.next })); }
+  // Datum zurückstellen, während man AM Nordpol steht (nicht nur im Zug): nichts hängt, man landet im Dorf, alles bedienbar
+  { await day(24); const st = await W(() => window.__advent.world.features.train.station); await W(([x, z]) => window.__advent.world.setPlayer(x, z + 12, 0, -0.05), [st.x, st.z]);
+    const npi = () => W(() => window.__advent.world.npInfo()), tri = () => W(() => window.__advent.world.trainInfo());
+    const boarded = await boardTrain(); if ((await tri()).next !== 'nordpol') await p.locator('#tr-btns button[data-k="route:nordpol"]').click();
+    await W(() => window.__advent.world.trainAct('depart')); await poll(async () => (await tri()).state === 'ride', 20000); await W(() => window.__advent.world.trainAct('skip', 348));
+    const there = await poll(async () => (await npi()).active && (await tri()).route === 'np-hin', 60000);
+    { const i = await npi(); await poll(async () => (await npi()).fade === null, 30000); await W((n) => window.__advent.world.trainAct('skip', n), i.s.stop - i.s.start - 20); await W(() => window.__advent.world.trainSpeed(4));
+      await poll(async () => { const t = await tri(); return t.state === 'arrived' && t.stop === 'nordpol'; }, 120000); await W(() => window.__advent.world.trainSpeed(1)); }
+    await W(() => { const w = window.__advent.world; w.trainAct('stand'); w.trainAct('off'); });
+    const here = await poll(async () => (await npi()).here, 10000); await sleep(500);
+    await setDate('2026-12-23'); const t0 = Date.now(); await W(() => window.__checkNewDay());
+    const back = await poll(async () => { const n = await npi(); return !n.here && !n.active && !n.open; }, 15000), took = Date.now() - t0;
+    await sleep(1200); const t = await tri(), cls = await W(() => ['nordpol', 'train'].filter((c) => document.body.classList.contains(c))), pl = await W(() => window.__advent.world.getPlayer());
+    check('Am Nordpol angekommen (Vorbereitung)', boarded && there && here);
+    check('Zurück auf 23.12. am Nordpol: sofort im Dorf (kein Hängen, kein Nordpol-Zustand)', back && took < 10000 && !t.on && !cls.length, JSON.stringify({ back, took, on: t.on, state: t.state, cls }));
+    check('… auf dem Bahnsteig des Dorfbahnhofs, Zug weg', Math.hypot(pl.x - st.x, pl.z - st.z) < 30 && Math.abs(pl.x) < 90 && Math.abs(pl.z) < 90 && t.state === 'away', JSON.stringify(pl));
+    check('… mit Hinweis, dass es erst wieder ab dem 24. Dezember geht', /ab dem 24\. Dezember/.test(await toast()) || /Nordpol/.test(await toast()), await toast());
+    let moved = 0; for (const key of ['KeyS', 'KeyW', 'KeyA', 'KeyD']) { if (moved > 1.0) break; const x0 = await W(() => window.__advent.world.getPlayer()); await p.keyboard.down(key); await sleep(900); await p.keyboard.up(key); const x1 = await W(() => window.__advent.world.getPlayer()); moved = Math.hypot(x1.x - x0.x, x1.z - x0.z); }   // Bahnsteig: nicht jede Richtung ist frei
+    check('… man kann wieder laufen', moved > 1.0, 'bewegt ' + moved.toFixed(2) + ' m');
+    check('… Nordpol ist gesperrt, Zug fährt nur noch die Dorfrunde', !(await npi()).open && (await W(() => window.__advent.world.trainBoard())).dates.northPole === 24);
+    await day(24); const t2 = await W(() => window.__advent.world.trainBoard()); check('Wieder am 24.12.: Nordpol wieder offen', (await npi()).open && !!t2); await day(3); }
   check('Kein Neuladen der Seite (auch beim Zurückstellen)', origin === await W(() => performance.timeOrigin));
 
   // ---- eigene Tage aus config.json (live, ohne Neuladen) ----

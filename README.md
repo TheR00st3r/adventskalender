@@ -92,6 +92,7 @@ Vor Ort erscheint jeweils ein Knopf bzw. Taste `E`; die Hilfe (❓) erklärt die
 - **Eisfischen** am Eisloch: Bei Biss schnell `E` – an den Haken gehen allerdings nur alte Schuhe, Dosen, Töpfe, Reifen … (und ganz selten etwas Schönes).
 - **Rentierschlitten-Rundfahrt** auf fester Route ums Dorf, Haltestelle am äußeren Ringweg. Die beiden Rentiere lassen sich streicheln.
 - **Schneemobil** zum freien Fahren (`W`/`S`, `A`/`D`, `Shift` = Turbo), hinterlässt Spuren im Schnee.
+- **Schneemobil-Rennen „Westschleife“** am Dorfrand im Westen (auf der Karte ein Zielflaggen-Zeichen, immer offen): Auf dem Schneemobil an der Startlinie `E` (Handy: Knopf 🏁), dann zählt die Ampel herunter. Zwei Runden mit sieben Slalomtoren (rot/blau) und einer Schanze auf der Gegengerade gegen den Schneemann Frosti und Wichtel Flink; ein ausgelassenes Tor gibt +3 s Zeitstrafe, nur der Reihe nach gefahrene Strecke zählt. Rundenzeiten, Platz und Rekord stehen oben (Rekord im Browser); `Esc` oder ✕ Verlassen bricht ab, am Ende gibt es „Nochmal“. Streckenplan und Fahrlogik in [public/js/race.js](public/js/race.js).
 - **Christbaum selbst schlagen** im Tannenwäldchen am Dorfrand: Axt (Hiebe mit `E`) oder Handsäge (`E` halten), Baum mitnehmen – er steht dann am Dorfplatz (höchstens 5 Bäume; weitere werden Brennholz, im Wäldchen wächst alles nach).
 - **Bäume schmücken** am Schmucktisch daneben: Kugeln, Lichterkette, Lametta, Spitze, Zuckerstangen, Lebkuchenmännchen – und eine einzige Weihnachtsgurke zum Verstecken. Bäume und Schmuck bleiben im Browser gespeichert.
 
@@ -193,6 +194,7 @@ Kollisionen mit Häusern, Bäumen, Weihnachtsbaum, Feuer und Marktstand sind ein
 | [public/js/doors.js](public/js/doors.js) | Inhalts-Typen (text, poem, photo, gallery, audio, video, coupon, quiz, input ...) |
 | [public/js/ui.js](public/js/ui.js) | Intro, Fenster, Konfetti, Klang, Admin-Leiste |
 | [public/js/train.js](public/js/train.js), [trainpath.js](public/js/trainpath.js) | PolarXpress: Strecke (Geraden + Bögen), Bodenangleichung, Bahnhof, Viadukt, Tunnel, Zug, Fahrt, Fahrkarte, Routen/Halte für weitere Ziele |
+| [public/js/curling.js](public/js/curling.js), [snowfight.js](public/js/snowfight.js), [bakery.js](public/js/bakery.js), [race.js](public/js/race.js) | Eisstockschießen, Schneeballschlacht, Backstube (eigener Innenraum), Schneemobil-Rennen |
 | [public/js/unlocks.js](public/js/unlocks.js) | Freischaltung der Winteraktivitäten: Standard-Tage, Prüfung, Hinweisschilder (auch vom Server und `/admin` benutzt) |
 | [public/js/northpole.js](public/js/northpole.js) | Nordpol (ab 24.12.): eigene Szene und Strecke, Weihnachtsmann, Wichtel, Schlitten, silbernes Glöckchen; Modelle aus [assets/blender/nordpol.py](assets/blender/nordpol.py) |
 | [content.example/](content.example/) | Neutrale Vorlage; Kopie nach `content/` = **deine Inhalte** (nicht im Git) |
@@ -207,7 +209,7 @@ npm test                                                  # startet eigenen Serv
 TARGET=http://localhost:8099 ADMIN_TOKEN=... npm test      # gegen laufenden Container
 ```
 
-Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`; zu den Winteraktivitäten `unlocks.mjs` (Freischaltung), `skate.mjs`, `curling.mjs`, `snowfight.mjs`, `bakery.mjs`, `train.mjs`, `nordpol.mjs`, `vehicles.mjs`, `grove.mjs`, `decorate.mjs`, `sky.mjs`, `rocks.mjs` – Software-Rendering, dauern ein paar Minuten). Screenshots landen in `screenshots/` (nicht im Git).
+Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`; zu den Winteraktivitäten `unlocks.mjs` (Freischaltung: Tage, Schilder, Minikarte, Dorfbewohner-Hinweise, Zurückstellen mitten in einer Aktivität, Admin-Felder), `skate.mjs`, `curling.mjs`, `snowfight.mjs`, `bakery.mjs`, `train.mjs`, `nordpol.mjs`, `race.mjs` (Schneemobil-Rennen), `vehicles.mjs`, `grove.mjs`, `decorate.mjs`, `sky.mjs`, `rocks.mjs` – Software-Rendering, dauern ein paar Minuten). `layout.mjs` prüft in fünf Bildschirmformaten (Handy hoch/quer, kleines Handy hoch/quer, Desktop), dass sich Bedienelemente und Einblendungen nirgends überlappen oder aus dem Bild ragen; `perf-probe.mjs` misst Zeichenaufrufe, Dreiecke und Bildzeit (Vergleichswert). Screenshots landen in `screenshots/` (nicht im Git).
 
 ## Lizenz & Herkunft
 

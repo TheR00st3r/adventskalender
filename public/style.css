@@ -240,7 +240,7 @@ kbd { background: #ffffff22; border: 1px solid #ffffff44; border-bottom-width: 2
 
 #minimap { position: fixed; right: 14px; top: calc(62px + env(safe-area-inset-top)); width: 150px; height: 150px; border-radius: 50%; border: 2px solid #ffffff44; box-shadow: 0 6px 24px #0008; z-index: 4; background: #0a1230b0; cursor: pointer; }
 #minimap[hidden] { display: none; }
-@media (max-width: 640px) { #minimap { width: 104px; height: 104px; top: auto; bottom: calc(198px + env(safe-area-inset-bottom)); left: 14px; right: auto; } }
+@media (max-width: 640px) { #minimap { width: 104px; height: 104px; top: auto; bottom: calc(236px + env(safe-area-inset-bottom)); left: 14px; right: auto; } }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 40; }
 #flash.go { animation: flash .45s ease-out; }
 @keyframes flash { 0% { opacity: .85; } 100% { opacity: 0; } }
@@ -314,8 +314,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   #actions { bottom: calc(154px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); } #actions button { width: 52px; height: 52px; font-size: 22px; }
   #interact { font-size: 14.5px; padding: 11px 14px; bottom: calc(160px + env(safe-area-inset-bottom)); }
   #interact2 { bottom: calc(214px + env(safe-area-inset-bottom)); }
-  #minimap { width: 88px; height: 88px; bottom: calc(166px + env(safe-area-inset-bottom)); }
+  #minimap { width: 88px; height: 88px; bottom: calc(210px + env(safe-area-inset-bottom)); }
 }
+@media (max-width: 380px) and (orientation: portrait) { #joy, #look { bottom: calc(38px + env(safe-area-inset-bottom)); } }   /* Sterne-Zähler (unten mittig) bleibt frei von den Steuerknüppeln */
 
 
 /* ====================================================================
@@ -602,8 +603,8 @@ body.train #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom));
 #bell { position: fixed; left: calc(16px + env(safe-area-inset-left)); top: calc(130px + env(safe-area-inset-top)); z-index: 5; width: 48px; height: 48px; padding: 0; border-radius: 50%; border: 2px solid #e6ecf5aa; background: radial-gradient(circle at 35% 30%, #4a5a8c, #16244d); font-size: 23px; box-shadow: 0 4px 14px #0008; touch-action: manipulation; transform-origin: 50% 15%; }
 #bell.ring { animation: bellRing .8s ease-out; }
 @keyframes bellRing { 0% { transform: rotate(0); } 15% { transform: rotate(-22deg); } 35% { transform: rotate(18deg); } 55% { transform: rotate(-12deg); } 75% { transform: rotate(6deg); } 100% { transform: rotate(0); } }
-@media (max-width: 640px) and (orientation: portrait) { #bell { top: auto; left: calc(14px + env(safe-area-inset-left)); bottom: calc(314px + env(safe-area-inset-bottom)); } }
-@media (max-width: 380px) and (orientation: portrait) { #bell { bottom: calc(266px + env(safe-area-inset-bottom)); } }
+@media (max-width: 640px) and (orientation: portrait) { #bell { top: auto; left: calc(14px + env(safe-area-inset-left)); bottom: calc(352px + env(safe-area-inset-bottom)); } }
+@media (max-width: 380px) and (orientation: portrait) { #bell { bottom: calc(308px + env(safe-area-inset-bottom)); } }
 @media (pointer: coarse) and (max-height: 520px) { #bell { top: auto; bottom: calc(146px + env(safe-area-inset-bottom)); } }
 body.curling #bell, body.snowfight #bell, body.bakery #bell, body.train #bell { display: none; }
 body.nordpol #minimap, body.nordpol #stars, body.nordpol #goal, body.nordpol #bk-bag, body.nordpol #actions, body.nordpol #help { display: none; }
