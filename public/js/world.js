@@ -717,7 +717,8 @@ export function createWorld(canvas, opts) {
     const [i, fx] = f(x), [j, fz] = f(z), h = (a, b) => heightAt(gAxis[a], gAxis[b]), ha = h(i, j), hb = h(i + 1, j), hc = h(i, j + 1), hd = h(i + 1, j + 1);
     return fx + fz <= 1 ? ha + (hb - ha) * fx + (hc - ha) * fz : hd + (hc - hd) * (1 - fx) + (hb - hd) * (1 - fz);
   };
-  const ground = new THREE.Mesh(gg, lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
+  meshH.axis = gAxis;
+  const ground = new THREE.Mesh(gg,lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
 
   // Berge am Horizont (zwei Reihen, Silhouetten im Dunst)
   const mtn = new THREE.Group(); scene.add(mtn);
@@ -2175,6 +2176,7 @@ export function createWorld(canvas, opts) {
     if (mode !== 'walk' || uiBlocked() || e.target.closest?.('input, textarea')) return;
     if ((e.code === 'KeyE' || e.code === 'Enter') && snow.playing()) { e.preventDefault(); if (!e.repeat) throwBall(); return; }
     if (e.code === 'KeyE' || e.code === 'Enter') { grove.hold = true; if (e.repeat && (grove.chop || curl.on || bake.on || train.on)) return; interact(); return; }   // gehalten: Säge sägt weiter; Axt braucht einzelne Drücke
+    if (e.code === 'KeyB' && (curl.on || snow.on)) { (curl.on ? curl : snow).stop(); e.preventDefault(); return; }   // B = Spiel beenden: wirkt auch bei gefangener Maus (dort schluckt der Browser das erste Esc)
     if (np.key(e.code)) { e.preventDefault(); return; }      // G = Glöckchen läuten; am Nordpol Esc: Geschenkkarte zu / Ansprache überspringen
     if (train.key(e.code)) { e.preventDefault(); return; }   // im Zug: Q Pfeife, L Lied, K Fahrkarte
     if (e.code === 'KeyF') { throwBall(); return; }

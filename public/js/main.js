@@ -120,17 +120,17 @@ function onThing(id, v) {
   else if (id === 'sled-end') ui.toast('Das war wild! 🎿 Nochmal? Der Schlitten steht oben am Hügel.', 5000);
   else if (id === 'skate-start') { $('act-flip').hidden = false; ui.toast(TOUCH ? '⛸️ Schlittschuhe an! Joystick = abstoßen, umschauen = lenken, 👼 = Pirouette, 🤸 = Rückwärtssalto. Ausziehen an der Bank.' : '⛸️ Schlittschuhe an! W = abstoßen, S = bremsen, Maus = lenken, Leertaste = Sprung, X = Pirouette, Q = Rückwärtssalto. E an der Bank oder Esc = ausziehen.', 7000); }
   else if (id === 'skate-end') { $('act-flip').hidden = true; ui.toast('Schön war\'s! ⛸️ Die Schlittschuhe liegen wieder auf der Bank.', 4000); }
-  else if (id === 'curling-start') ui.toast((TOUCH ? '🥌 Wischen = zielen · Knopf halten = Kraft, loslassen = werfen.' : '🥌 Maus oder A/D = zielen · E halten = Kraft, loslassen = werfen · Esc = beenden.') + (v.wins ? ' Deine Siege: ' + v.wins + ', bestes Spiel: ' + v.best + (v.best === 1 ? ' Punkt.' : ' Punkte.') : ''), 5000);
+  else if (id === 'curling-start') ui.toast((TOUCH ? '🥌 Wischen = zielen · Knopf halten = Kraft, loslassen = werfen.' : '🥌 Maus oder A/D = zielen · E halten = Kraft, loslassen = werfen · B = beenden.') + (v.wins ? ' Deine Siege: ' + v.wins + ', bestes Spiel: ' + v.best + (v.best === 1 ? ' Punkt.' : ' Punkte.') : ''), 5000);
   else if (id === 'curling-end') {
     const P = v.points + (v.points === 1 ? ' Punkt' : ' Punkte'), sum = ' (Siege: ' + v.record.wins + ' von ' + v.record.games + ' Spielen)';
     if (v.winner === 'you') { ui.chime(); ui.confetti(); ui.toast('🏆 Gewonnen mit ' + P + '! Herr Eisbein zieht den Zylinder.' + sum, 7000); }
     else ui.toast(v.winner === 'cpu' ? '⛄ Herr Eisbein gewinnt mit ' + P + '. Revanche?' + sum : '🥌 Unentschieden – kein Stock im Spiel.' + sum, 7000);
   }
-  else if (id === 'snowfight-start') ui.toast((TOUCH ? '❄️ Kind antippen oder ❄️ drücken = werfen · Mauern geben Deckung, Bogenwürfen weichst du aus.' : '❄️ F, E oder Klick = werfen · Mauern geben Deckung, Bogenwürfen weichst du aus · Esc oder ✕ Verlassen = beenden.') + (v.best ? ' Dein Rekord: ' + v.best + ' Treffer.' : ''), 4500);
+  else if (id === 'snowfight-start') ui.toast((TOUCH ? '❄️ Kind antippen oder ❄️ drücken = werfen · Mauern geben Deckung, Bogenwürfen weichst du aus.' : '❄️ F, E oder Klick = werfen · Mauern geben Deckung, Bogenwürfen weichst du aus · B oder ✕ Verlassen = beenden.') + (v.best ? ' Dein Rekord: ' + v.best + ' Treffer.' : ''), 4500);
   else if (id === 'snowfight-end') {
     const sum = v.isBest && v.hits ? ' Neuer Rekord!' : ' (Rekord: ' + v.record.best + ')';
     if (v.won) { ui.chime(); ui.confetti(); ui.toast('🏆 Durchgehalten! ' + v.hits + ' Treffer.' + sum, 7000); }
-    else ui.toast('🥶 Durchgefroren! ' + v.hits + ' Treffer.' + sum + ' Revanche?' + (TOUCH ? '' : ' E = nochmal, Esc = verlassen.'), 7000);
+    else ui.toast('🥶 Durchgefroren! ' + v.hits + ' Treffer.' + sum + ' Revanche?' + (TOUCH ? '' : ' E = nochmal, B = verlassen.'), 7000);
   }
   else if (id === 'snowfight-quit') ui.toast('❄️ Schneeballschlacht beendet. Die Kinder trinken jetzt Kakao.', 3000);
   else if (id === 'bakery-enter') ui.toast(v.first ? '🍪 Willkommen in der Backstube! Am Arbeitstisch in der Mitte geht es los: Teig ausrollen, ausstechen, backen, verzieren, einpacken.' : '🍪 Schön warm hier drinnen!' + (v.bag ? ' Im Beutel warten noch ' + v.bag + ' Plätzchen.' : ''), v.first ? 7000 : 3000);
@@ -347,10 +347,10 @@ async function boot() {
       + (TOUCH ? 'An der Bank den Knopf drücken = anziehen · Joystick = abstoßen · umschauen = lenken · ⤴️ Sprung · 👼 Pirouette · an der Bank wieder ausziehen'
                : '<kbd>E</kbd> an der Bank = anziehen · <kbd>W</kbd> abstoßen · <kbd>S</kbd> bremsen · Maus = lenken · <kbd>Shift</kbd> kräftiger · <kbd>Leertaste</kbd> Sprung · <kbd>X</kbd> Pirouette · <kbd>Q</kbd> Rückwärtssalto · <kbd>E</kbd> an der Bank oder <kbd>Esc</kbd> = ausziehen'))
       + when('curling', '<h3 style="margin-top:14px">Eisstockschießen</h3>🥌 Hinter der Bande am Teich liegt die Eisstockbahn, Gegner ist der Schneemann Herr Eisbein (je 4 Stöcke, abwechselnd). Am Gestell oder an der Abwurfstelle '
-      + (TOUCH ? 'den Knopf drücken · wischen = zielen · Knopf halten = Kraft aufbauen, loslassen = werfen · ✕ = beenden. ' : '<kbd>E</kbd> · Maus oder <kbd>A</kbd><kbd>D</kbd> = zielen · <kbd>E</kbd> halten = Kraft aufbauen, loslassen = werfen · <kbd>Esc</kbd> oder ✕ = beenden. ')
+      + (TOUCH ? 'den Knopf drücken · wischen = zielen · Knopf halten = Kraft aufbauen, loslassen = werfen · ✕ = beenden. ' : '<kbd>E</kbd> · Maus oder <kbd>A</kbd><kbd>D</kbd> = zielen · <kbd>E</kbd> halten = Kraft aufbauen, loslassen = werfen · <kbd>B</kbd>, <kbd>Esc</kbd> oder ✕ = beenden. ')
       + 'Wer am nächsten an der Daube liegt, gewinnt; jeder eigene Stock, der näher ist als der beste gegnerische, zählt einen Punkt.')
       + when('snowfight', '<h3 style="margin-top:14px">Schneeballschlacht</h3>❄️ Am Dorfrand im Südwesten fordern dich die Kinder heraus (Schild: ' + (TOUCH ? 'Knopf drücken' : '<kbd>E</kbd>') + '). Die Kinder tauchen hinter ihren Schneemauern auf und holen aus (der Arm geht hoch). '
-      + (TOUCH ? 'Kind antippen oder ❄️ = werfen · links ziehen = laufen · rechter Knüppel = umschauen · ✕ Verlassen = beenden. ' : '<kbd>F</kbd>, <kbd>E</kbd> oder Klick = werfen · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Esc</kbd> oder ✕ Verlassen = beenden. ')
+      + (TOUCH ? 'Kind antippen oder ❄️ = werfen · links ziehen = laufen · rechter Knüppel = umschauen · ✕ Verlassen = beenden. ' : '<kbd>F</kbd>, <kbd>E</kbd> oder Klick = werfen · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>B</kbd>, <kbd>Esc</kbd> oder ✕ Verlassen = beenden. ')
       + 'Die hohen Mauern geben Deckung – aber mit der Zeit werfen die Kinder immer öfter, auch in hohem Bogen über die Mauer (roter Ring am Ziel): dann raus aus dem roten Ring! 60 Sekunden, drei Wärmepunkte ❤ – wie viele Treffer schaffst du?')
       + when('bakery', '<h3 style="margin-top:14px">Backstube</h3>🍪 Am Dorfrand steht ein Backhaus mit rauchendem Schornstein (auf der Karte ein Plätzchen). An der Tür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = hinein. Drinnen der Reihe nach: '
       + '<b>Arbeitstisch</b> – Teig ausrollen (' + (TOUCH ? 'Knopf gedrückt halten oder Nudelholz ziehen' : '<kbd>E</kbd> halten oder Nudelholz mit der Maus ziehen') + '), Form wählen und bis zu 6 Plätzchen ausstechen · '

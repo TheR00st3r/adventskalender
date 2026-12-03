@@ -4,7 +4,7 @@
 // planRace() ist reine Rechnung (ohne three.js-Objekte): die Welt braucht die Strecke schon beim Würfeln der Bäume, damit dort Bäume und Felsen weichen.
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt (nur Math.random).
 import * as THREE from 'three';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, drapeOnGrid } from './geom.js';
 import { hasModel, instance } from './models.js';
 import { buildVillager, buildSnowman } from './characters.js';
 
@@ -97,6 +97,7 @@ export function createRace({ scene, camera, player, sm, plan, things, blockers, 
   const { pts, N, ds, L, S, I } = plan, J = plan.jump, ground = meshH || heightAt;   // Auflagen (Band, Ramp, Stangen) sitzen auf der gezeichneten Bodenfläche
   const R = { on: false, phase: 'off', t: 0, raceT: 0, lap: 0, lapStart: 0, laps: [], pen: 0, cpK: 0, pi: 0, prog: 0, rank: 1, gates: [], missed: 0, passed: 0, result: null, hops: 0, air: null, ap: null, speed: 1, lampsOn: 0, auto: null, fastest: 0 };
   const grp = new THREE.Group(); scene.add(grp);
+  const drape = (g, lift) => drapeOnGrid(g, meshH.axis, meshH, lift);   // Band und Zielstreifen liegen deckungsgleich auf dem Boden
 
   // ---- Streckenband: gespurter, gewalzter Schnee mit Rillen (weiche Ränder) ----
   {
@@ -114,8 +115,8 @@ export function createRace({ scene, camera, player, sm, plan, things, blockers, 
       for (let k = 0; k <= K; k++) { const lat = (k / K * 2 - 1) * W2, x = p[0] + nx * lat, z = p[1] + nz * lat; pos.push(x, ground(x, z) + 0.04, z); uv.push(k / K, i * ds / 6); }
     }
     for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) { const a = i * (K + 1) + k, b = a + 1, c = a + K + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, emissive: 0x2a3860, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    const m = new THREE.Mesh(drape(g, 0.04), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, emissive: 0x2a3860, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     m.frustumCulled = false; grp.add(m);
   }
 
@@ -205,8 +206,8 @@ export function createRace({ scene, camera, player, sm, plan, things, blockers, 
     const pos = [], uv = [], idx = [], K = 12, W2 = HALF;
     for (let r = 0; r <= 1; r++) for (let k = 0; k <= K; k++) { const lat = (k / K * 2 - 1) * W2, al = (r - 0.5) * 0.9, x = ln.x + ln.nx * lat + Math.cos(ln.hd) * al, z = ln.z + ln.nz * lat + Math.sin(ln.hd) * al; pos.push(x, ground(x, z) + 0.06, z); uv.push(k / K, r); }
     for (let k = 0; k < K; k++) idx.push(k, k + K + 1, k + 1, k + 1, k + K + 1, k + K + 2);
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setIndex(idx); sg.computeVertexNormals();
-    const sm2 = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: ct, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })); sm2.frustumCulled = false; grp.add(sm2);
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setIndex(idx);
+    const sm2 = new THREE.Mesh(drape(sg, 0.06), new THREE.MeshBasicMaterial({ map: ct, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })); sm2.frustumCulled = false; grp.add(sm2);
     for (const a of plan.arch) blockers.push({ x: a.x, z: a.z, r: 0.3, race: true });
   }
   function setLamps(n, green) {   // n rote Lichter an; green = alle grün

@@ -449,7 +449,9 @@ button.primary { border: 1px solid #ffe9a0aa; box-shadow: 0 6px 18px #ff9f1c55, 
 #curl-hud[hidden], #curl-power[hidden] { display: none; }
 .curl-row { display: flex; align-items: center; justify-content: center; gap: 14px; white-space: nowrap; }
 .curl-row i { font-style: normal; letter-spacing: 2px; } .curl-row i.you { color: #ff6b6f; } .curl-row i.cpu { color: #6fa8ff; }
-#curl-exit { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #ffffff40; background: #ffffff18; flex: none; }
+#curl-exit { min-width: 40px; height: 40px; padding: 0 12px; border-radius: 99px; border: 1px solid #ffffff40; background: #ffffff18; flex: none; }
+.key-hint { margin-left: 8px; }
+@media (pointer: coarse) { .key-hint { display: none; } #curl-exit { padding: 0; } }   /* Tastenhinweis nur mit Tastatur */
 #curl-status { color: #ffe9b0; font-size: 14px; line-height: 1.3; padding-right: 6px; }
 #curl-power { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(260px, 60vw); height: 16px; border-radius: 99px; background: #0a1230cc; border: 2px solid #ffffff55; overflow: hidden; z-index: 6; pointer-events: none; }
 #curl-power i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6fd8ff, #ffd25a); }
