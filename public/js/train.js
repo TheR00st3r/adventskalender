@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { buildVillager } from './characters.js';
+import { TRAIN_DATES, dateLabel, reached } from './traindates.js';
 
 const deg = Math.PI / 180;
 const ss = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -28,19 +29,20 @@ const S_ST = 35;            // Bahnhofsmitte (Laufweg s)
 const SV = 179, VN = 5;     // Viadukt: Mitte, Anzahl 8-m-Bögen
 const ST = 411, TL = 30;    // Tunnel: Mitte, Länge (vorn und hinten das Portal-Modell, dazwischen ein Stück aus Code)
 const WOLF = [228, 305];    // Wolfswald
-const STOP = S_ST + 15;     // Lok beim Halt: der erste Wagen steht am Bahnsteig
+const STOP = S_ST + 16.2;   // Lok beim Halt: Personenwagen am Bahnsteig, der Kakaowagen mit der Tür wie bisher
 const RAIL = 0.2;           // Schienenoberkante über dem Gleisbett
 // Zug: Lok vorn, dahinter Tender, Personenwagen (Sänger), Kakaowagen. off = Mitte hinter der Lok (m), h = halber Abstand der zwei Führungspunkte, len = halbe Länge
-const CONSIST = [{ n: 'loco', off: 0, h: 2.4, len: 4.5 }, { n: 'tender', off: -6.7, h: 1.5, len: 2.35 }, { n: 'car', off: -14, h: 3.4, len: 5.0, car: 0 }, { n: 'chocoCar', off: -24, h: 3.4, len: 5.0, car: 1 }];
+const CAR_GAP = 10.8;       // Abstand der Wagenmitten (Bühnen berühren sich an den Kupplungen bei ±5,4)
+const CONSIST = [{ n: 'loco', off: 0, h: 2.4, len: 4.5 }, { n: 'tender', off: -6.7, h: 1.5, len: 2.35 }, { n: 'car', off: -14.4, h: 3.4, len: 5.4, car: 0 }, { n: 'chocoCar', off: -25.2, h: 3.4, len: 5.4, car: 1 }];
 const WORD = 'WUNDER';      // jede ganze Runde ein Loch = ein Buchstabe
 
 // Sehenswürdigkeiten: Ansage, wenn der erste Wagen s erreicht; slow = [von, bis, Tempo] (Mitte des Zuges)
 const SIGHTS = [
   { s: 92, id: 'sled', text: '🛷 Links am Hang oben: die Rodelbahn! Wer traut sich nachher?' },
-  { s: 145, id: 'viaduct', text: '🌉 Gleich geht es über das Viadukt – schaut mal hinunter in die Senke!', slow: [150, 210, 2.4] },
-  { s: 222, id: 'wolves', text: '🐺 Psst … der Wolfswald. Hört ihr sie heulen? Keine Sorge, die singen nur.', slow: [226, 306, 2.6] },
+  { s: 145, id: 'viaduct', text: '🌉 Gleich geht es über das Viadukt – schaut mal hinunter in die Senke!', slow: [150, 210, 2.9] },
+  { s: 222, id: 'wolves', text: '🐺 Psst … der Wolfswald. Hört ihr sie heulen? Keine Sorge, die singen nur.', slow: [226, 306, 3.1] },
   { s: 322, id: 'pond', text: '⛸️ Links unten der Teich: vorne die Schlittschuhbahn, dahinter die Eisstockbahn.' },
-  { s: 376, id: 'tunnel', text: '⛰️ Achtung, gleich wird es dunkel – wir fahren durch den Eisberg-Tunnel!', slow: [388, 436, 3.0] },
+  { s: 376, id: 'tunnel', text: '⛰️ Achtung, gleich wird es dunkel – wir fahren durch den Eisberg-Tunnel!', slow: [388, 436, 3.6] },
   { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir wieder am Bahnhof.' },
 ];
 
@@ -89,7 +91,7 @@ export function planTrainSite({ natural }) {
     free: (x, z) => !blockedAt(x, z, 5.5),                                       // Bäume, Felsen, Stümpfe
     grass: (x, z) => !blockedAt(x, z, 2.4),                                      // Grasbüschel dürfen näher heran
     feature: (() => { const pts = []; for (let s = 0; s < L; s += 3) { const p = path.at(s); pts.push([+p.x.toFixed(1), +p.z.toFixed(1)]); }
-      return { pts, len: L, station: { x: station.O.x, z: station.O.z, rot: station.rot, s: S_ST }, viaduct: { s: SV, x: via.O.x, z: via.O.z }, tunnel: { s: ST, x: tun.O.x, z: tun.O.z }, word: WORD }; })(),
+      return { pts, len: L, station: { x: station.O.x, z: station.O.z, rot: station.rot, s: S_ST, stop: STOP }, viaduct: { s: SV, x: via.O.x, z: via.O.z }, tunnel: { s: ST, x: tun.O.x, z: tun.O.z }, word: WORD }; })(),
   };
   return site;
 }
@@ -195,6 +197,7 @@ export function createTrain(opts) {
       const m = instance('station'); fixMats(m); stG.add(m);
       for (const n of ['clock_hour', 'clock_minute', 'station_door', 'smoke_station']) SN[n] = m.getObjectByName(n);
       for (let i = 1; i <= 4; i++) { const l = m.getObjectByName('lamp_' + i); if (l) { const gl = glow(0xffd090, 0.55, 1.5); gl.position.copy(l.position); stG.add(gl); lampGlows.push(gl); } }
+      for (const n of ['billboard_text_front', 'billboard_text_back']) { const a = m.getObjectByName(n); if (a) { const t = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.8), boardMat()); t.name = n + '_plane'; a.add(t); SN.boardPlanes = (SN.boardPlanes || 0) + 1; } }
     } else {   // Rückfall: Bahnsteig, Treppen, Häuschen
       const stone = lam(0x8a8f9c), wood = lam(0x8f6038), add = (w, h, d, mat, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); o.position.set(x, y, z); stG.add(o); return o; };
       add(11.2, 1.0, 3.4, stone, 0, 0.5, -1.7);
@@ -266,6 +269,39 @@ export function createTrain(opts) {
     opts.onBuilt?.();
   }
 
+  // ---------- Werbetafel am Bahnhof: große Fahrt zum Nordpol, Rundfahrten ums Dorf (Daten nur aus traindates.js); ab dem Nordpol-Tag „heute“ ----------
+  let boardDay = null, boardM = null, boardKey = '';
+  function boardMat() {
+    if (!boardM) { const c = document.createElement('canvas'); c.width = 2048; c.height = 800; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      boardM = new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(0.92, 0.92, 0.92) }); paintBoard(); }
+    return boardM;
+  }
+  function paintBoard() {
+    if (!boardM) return; const now = reached(boardDay, TRAIN_DATES.northPole), key = String(now); if (key === boardKey) return; boardKey = key;
+    const c = boardM.map.image, g = c.getContext('2d'), W = c.width, H = c.height, serif = 'Georgia, "Times New Roman", serif';
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0d1b46'); bg.addColorStop(1, '#1d2f6a'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const rnd = rand(24); g.fillStyle = '#ffffff';   // Sternenhimmel und Schneeflocken
+    for (let i = 0; i < 140; i++) { const x = rnd() * W, y = rnd() * H, r = 1.5 + rnd() * 3.5; g.globalAlpha = 0.25 + rnd() * 0.45; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+    g.globalAlpha = 1;
+    const star = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); };
+    const text = (str, y, size, col, { font = serif, weight = 'bold', stroke = '#07102a', max = W - 120 } = {}) => {
+      g.font = weight + ' ' + size + 'px ' + font; let s = size; while (g.measureText(str).width > max && s > 20) { s -= 4; g.font = weight + ' ' + s + 'px ' + font; }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = s * 0.14; g.strokeStyle = stroke; g.strokeText(str, W / 2, y); g.fillStyle = col; g.fillText(str, W / 2, y); return g.measureText(str).width;
+    };
+    const np = dateLabel(TRAIN_DATES.northPole), vil = dateLabel(TRAIN_DATES.village);
+    const w = text('PolarXpress', 84, 92, '#ffd66b'); star(W / 2 - w / 2 - 66, 80, 32, '#ffd66b'); star(W / 2 + w / 2 + 66, 80, 32, '#ffd66b');
+    text(now ? 'Heute: Große Fahrt zum Nordpol!' : 'Große Fahrt zum Nordpol', 232, 168, '#ffffff');
+    // rotes Band mit dem Datum (bzw. „Jetzt einsteigen“)
+    const by = 408, bh = 160; g.fillStyle = '#b3161f'; g.beginPath(); g.moveTo(150, by - bh / 2); g.lineTo(W - 150, by - bh / 2); g.lineTo(W - 100, by); g.lineTo(W - 150, by + bh / 2); g.lineTo(150, by + bh / 2); g.lineTo(100, by); g.closePath(); g.fill();
+    g.strokeStyle = '#ffd66b'; g.lineWidth = 8; g.stroke();
+    text(now ? 'Jetzt einsteigen – der Weihnachtsmann wartet!' : 'am ' + np + '!', by + 4, now ? 104 : 140, '#fff4d6', { stroke: '#5a0a0f', max: W - 380 });
+    text(now ? 'Rundfahrten ums Dorf: jeden Tag hier am Bahnhof' : 'Rundfahrten ums Dorf: täglich ab ' + vil, 568, 84, '#cfe0ff', { weight: '600' });
+    // unterer Streifen (vom Bahnsteig aus oft hinter den Bänken): nur Verzierung – verschneite Hügel mit Tannen
+    g.fillStyle = '#e8eefc'; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 32) g.lineTo(x, 700 + Math.sin(x * 0.006) * 26 + Math.sin(x * 0.017) * 10); g.lineTo(W, H); g.closePath(); g.fill();
+    for (let i = 0; i < 14; i++) { const x = 60 + i * 148 + (rnd() - 0.5) * 50, y = 708 + Math.sin(x * 0.006) * 26, h = 60 + rnd() * 40; g.fillStyle = '#1f5c3c'; g.beginPath(); g.moveTo(x, y - h); g.lineTo(x - h * 0.38, y); g.lineTo(x + h * 0.38, y); g.closePath(); g.fill(); }
+    boardM.map.needsUpdate = true;
+  }
+
   // ---------- Der Zug ----------
   const vehicles = [], cars = [];
   const SEATS = [[1.06, 3.16, -1], [1.06, 2.09, 1], [-1.06, 3.16, -1], [-1.06, 2.09, 1], [1.06, 1.41, -1], [1.06, 0.34, 1], [-1.06, 1.41, -1], [-1.06, 0.34, 1], [1.06, -0.34, -1], [1.06, -1.41, 1], [-1.06, -0.34, -1], [-1.06, -1.41, 1], [1.06, -2.09, -1], [1.06, -3.16, 1], [-1.06, -2.09, -1], [-1.06, -3.16, 1]];
@@ -273,7 +309,7 @@ export function createTrain(opts) {
   const steam = []; for (let i = 0; i < 16; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xe8ecf4, transparent: true, opacity: 0, depthWrite: false })); s.visible = false; s.userData = { life: 0, v: new THREE.Vector3(), sc: 1 }; scene.add(s); steam.push(s); }
   let steamI = 0;
   const puff = (p, vx, vy, vz, sc = 1, life = 1) => { const s = steam[steamI++ % steam.length]; s.position.copy(p); s.userData.v.set(vx, vy, vz); s.userData.life = life; s.userData.l0 = life; s.userData.sc = sc; s.visible = true; };
-  let headGlow = null, headPool = null, mugT = null;
+  let headGlow = null, headPool = null, mugT = null, mugBase = null;
   const conductorPos = new THREE.Vector3(), conductorFig = { name: 'Schaffner', g: { position: conductorPos }, snowman: false };
   const crew = {};
   function fallbackVehicle(c) {
@@ -317,18 +353,16 @@ export function createTrain(opts) {
       const badge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.01), gold); badge.position.set(0, 0.04, 0.2); cap.add(badge); }
     cond.scale.setScalar(1.05); crew.cond = cond; crewOnBoard();
     const server = buildVillager({ coat: 0xffffff, hat: 0xc4262e, scarf: 0x8a5a2a, hair: 0x3a2a20 }); server.position.set(1.22, 0.8, 1.7); server.rotation.y = -Math.PI / 2; cars[1].m.add(server); cars[1].inner.push(server); crew.server = server;
-    { const wood = lam(0x5a3420), brass = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe8b13a).multiplyScalar(0.9) });
-      const door = new THREE.Group(); door.position.set(0, 0.8, 4.36); cars[0].m.add(door); cars[0].inner.push(door);
-      const pane = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.2, 0.05), wood); pane.position.y = 1.1; door.add(pane);
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffcf7a).multiplyScalar(0.8) })); win.position.set(0, 1.5, -0.03); win.rotation.y = Math.PI; door.add(win);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), brass); knob.position.set(0.42, 1.0, -0.05); door.add(knob);
-      const rail = new THREE.Group(); rail.position.set(0, 0.8, -4.45); cars[1].m.add(rail); cars[1].inner.push(rail);
-      for (const y of [0.55, 1.0]) { const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.12, 8).rotateZ(Math.PI / 2), brass); bar.position.y = y; rail.add(bar); }
-      for (const x of [-0.5, 0, 0.5]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 6), brass); post.position.set(x, 0.5, 0); rail.add(post); } }
+    // Bühnen an den Wagenenden: zwischen den Wagen offen (Durchgang mit Übergangsblechen), an den Zugenden geschlossen (Geländer)
+    for (const [ci, front, back] of [[0, 'balcony_front_closed_car', 'balcony_back_open_car'], [1, 'balcony_front_open_choco', 'balcony_back_closed_choco']]) {
+      cars[ci]?.m.traverse((o) => { if (/^balcony_(front|back)_(open|closed)_/.test(o.name)) o.visible = o.name === front || o.name === back; });
+    }
     // Becher
     if (models.train) { mugT = T.getObjectByName('mug').clone(true); mugT.position.set(0, 0, 0); } else { mugT = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.11, 12).translate(0, 0.055, 0), lam(0xc4262e)); }
     fixMats(mugT); mugT.visible = false; scene.add(mugT);
-    const foam = new THREE.Mesh(new THREE.CircleGeometry(0.036, 12), lam(0x5a3018)); foam.rotation.x = -Math.PI / 2; foam.position.y = 0.095; mugT.add(foam); crew.foam = foam;
+    const foamMat = lam(0x5a3018);
+    mugBase = mugT.clone(true); { const f = new THREE.Mesh(new THREE.CircleGeometry(0.036, 12), foamMat); f.rotation.x = -Math.PI / 2; f.position.y = 0.095; mugBase.add(f); }   // Vorlage für abgestellte Becher
+    const foam = new THREE.Mesh(new THREE.CircleGeometry(0.036, 12), foamMat); foam.rotation.x = -Math.PI / 2; foam.position.y = 0.095; mugT.add(foam); crew.foam = foam;
     const mugSteam = glow(0xffffff, 0, 0.12); mugSteam.material.blending = THREE.NormalBlending; mugSteam.position.y = 0.16; mugT.add(mugSteam); crew.mugSteam = mugSteam;
     placeTrain(R.sL); showInterior(false); doors(false);
   }
@@ -359,7 +393,7 @@ export function createTrain(opts) {
   // Szene; ride() übernimmt nur die gewählte Route (siehe Bericht). Die Dorfrunde fährt einmal ganz herum und hält wieder am Bahnhof.
   const baseTrack = { at: (s, o) => path.at(s, o), railY, len: L };
   const routes = {
-    dorf: { id: 'dorf', name: 'Rund ums Dorf', emoji: '🔁', start: STOP, len: L, cruise: 5.4, sights: SIGHTS, track: baseTrack, available: () => true,
+    dorf: { id: 'dorf', name: 'Rund ums Dorf', emoji: '🔁', start: STOP, len: L, cruise: 6.5, sights: SIGHTS, track: baseTrack, available: () => true,
       speed(sMid) { let v = this.cruise; for (const g of SIGHTS) if (g.slow) { const [a, b, sp] = g.slow, d = sMid - a, e = b - sMid; if (d > -15 && e > -15) v = Math.min(v, sp + (this.cruise - sp) * Math.min(1, Math.max(0, -Math.min(d, e)) / 15)); } return v; } },
   };
   const IN = { on: false, car: 0, x: 0, z: 0, vx: 0, vz: 0, seat: null, bob: 0, stride: 0, enter: 0, from: new THREE.Vector3(), mug: 0, sips: 0, order: 0, lastYaw: 0 };
@@ -387,20 +421,21 @@ export function createTrain(opts) {
   }
   function startArrival() {
     if (!trainBuilt) return;
-    R.state = 'arriving'; R.sL = STOP - 115; R.v = 9; R.whistled = 0; R.braked = false; trainG.visible = true; placeTrain(R.sL); doors(false); crewOnBoard(); audio?.whistle?.(0.5); R.whistled = 1;
+    clearMugs(); R.state = 'arriving'; R.sL = STOP - 115; R.v = 9; R.whistled = 0; R.braked = false; trainG.visible = true; placeTrain(R.sL); doors(false); crewOnBoard(); audio?.whistle?.(0.5); R.whistled = 1;
     onThing?.('train-coming');
   }
-  function crewOnBoard() { const c = crew.cond; if (!c) return; cars[0].m.add(c); c.position.set(0.25, 0.8, 3.9); c.rotation.y = Math.PI; }
+  function crewOnBoard() { const c = crew.cond; if (!c) return; cars[0].m.add(c); c.position.set(0.62, 0.8, 3.85); c.rotation.y = Math.PI - 0.5; }   // neben der Stirntür (der Weg zur Bühne bleibt frei)
   function crewOnPlatform() { const c = crew.cond; if (!c) return; at.crew(c); }
   function arrive() {
     R.state = R.state === 'ride' ? 'arrived' : 'waiting'; R.v = 0; R.sL = STOP; placeTrain(R.sL); doors(true); audio?.hiss?.(0.8); R.idle = 0;
-    if (R.state === 'waiting') { crewOnPlatform(); setTimeout(() => { if (R.state === 'waiting' && crew.cond && at === villageStop) { say(conductorFig, 'Alle einsteigen! 🚂'); audio?.trill?.(); onThing?.('train-arrive', { holes: S.holes, word: WORD }); } }, 600); }
+    if (R.state === 'waiting') { crewOnPlatform(); setTimeout(() => { if (R.state === 'waiting' && crew.cond && at === villageStop) { say(conductorFig, 'Alle einsteigen! 🚂'); audio?.trill?.(); onThing?.('train-arrive', { holes: S.holes, word: WORD }); } }, 600);
+      if (!reached(boardDay, TRAIN_DATES.northPole)) setTimeout(() => { if (R.state === 'waiting' && crew.cond && at === villageStop) say(conductorFig, 'Und merkt euch den ' + dateLabel(TRAIN_DATES.northPole) + ': Da geht es auf große Fahrt zum Nordpol! Steht groß auf der Tafel. 🎅'); }, 3400); }
   }
   // zurück auf Anfang (Unterbrechung an einem fremden Ziel): Zug weg, Dorfstrecke, wer drin sitzt, steht auf dem Dorfbahnsteig
   function goHome() {
     if (IN.on) leaveTrain(platformSpot());
     stageTo(null); at = villageStop; R.route = null; R.state = 'away'; R.v = 0; R.u = 0; R.sL = STOP - 110; R.check = 3; R.braked = false; R.ann = null;
-    trainG.visible = false; doors(false); crewOnBoard(); setBoardThings(false); paint(true); api.onHome?.();
+    trainG.visible = false; doors(false); crewOnBoard(); setBoardThings(false); clearMugs(); paint(true); api.onHome?.();
   }
   const foreign = () => at !== villageStop || !!R.route?.foreign || !!stage;
   function board(ci) {
@@ -434,7 +469,7 @@ export function createTrain(opts) {
   }
   function platformSpot() { const p = STA.world(0.9, -1.0); return { x: p.x, z: p.z, yaw: STA.rot, fl: 1.0 }; }   // Blick vom Gleis weg
   function leaveTrain(pos) {
-    IN.on = false; IN.seat = null; IN.mug = 0; if (mugT) mugT.visible = false; endSong();
+    mugOnLeave(); IN.on = false; IN.seat = null; IN.mug = 0; IN.order = 0; IN.pour = false; IN.emptyAfter = 0; if (mugT) mugT.visible = false; endSong();
     player.x = pos.x; player.z = pos.z; player.yaw = pos.yaw; player.pitch = -0.05; player.vx = player.vz = 0; player.jy = player.vy = 0; fl = pos.fl || 0; flS = fl;
     camera.near = 0.25; camera.updateProjectionMatrix(); document.body.classList.remove('train', 'tr-sit'); setPrompt(null); prompt = null; paint(true); lightK(0);
   }
@@ -454,7 +489,7 @@ export function createTrain(opts) {
     for (let i = 0; i < smokeSt.length; i++) { const s = smokeSt[i], ph = (t * 0.15 + s.userData.ph) % 1; s.position.set(-4.4 + ph * 0.5, 5.6 + ph * 2.4, -5.35); s.scale.setScalar(0.4 + ph * 1.2); s.material.opacity = (1 - ph) * Math.min(1, ph * 6) * 0.38; }
     if ((R.clk = (R.clk || 0) - dt) < 0 && SN.clock_hour) { R.clk = 10; const d = new Date(), h = d.getHours() % 12 + d.getMinutes() / 60; SN.clock_hour.rotation.z = -h / 12 * Math.PI * 2; SN.clock_minute.rotation.z = -d.getMinutes() / 60 * Math.PI * 2; }
     // Wölfe: Augen glimmen, Heulen in der Nähe
-    for (const w of wolves) { const d = Math.hypot(camera.position.x - w.x, camera.position.z - w.z); const on = d < 60; for (const e of w.eyes) e.material.opacity = on ? 0.55 + Math.sin(t * 2 + w.x) * 0.15 : 0; if (on && w.howl) { w.t -= dt; if (w.t < 0) { w.t = 6 + Math.random() * 7; audio?.howl?.(Math.max(0.15, 1 - d / 60)); } } }
+    for (const w of wolves) { const d = Math.hypot(camera.position.x - w.x, camera.position.z - w.z); const on = d < 70; for (const e of w.eyes) e.material.opacity = on ? 0.55 + Math.sin(t * 2 + w.x) * 0.15 : 0; if (on && w.howl) { w.t -= dt; if (w.t < 0) { w.t = 7 + Math.random() * 6; howlFrom(w, Math.max(0.25, 1 - d / 70)); } } }
     // Signale: Fahrt frei, solange der Zug in der Nähe fährt
     for (const sg of signals) { const near = trainG.visible && R.v > 0.1 && Math.abs(((R.sL - sg.s + L * 1.5) % L) - L / 2) > L / 2 - 70; sg.go += ((near ? 1 : 0) - sg.go) * Math.min(1, dt * 2); if (sg.arm) sg.arm.rotation.z = sg.go * 0.8; const c = near ? 0x3aff6a : 0xff3a2a; if (sg.lamp && sg.lamp.material.userData.c !== c) { sg.lamp.material.color.set(c).multiplyScalar(1.6); sg.lamp.material.userData.c = c; sg.gl.material.color.set(c); } }
     if (ticketT > 0 && (ticketT -= dt) <= 0) hideTicket();
@@ -498,7 +533,7 @@ export function createTrain(opts) {
           const car = cars[IN.car], p = car.g.localToWorld(_v.set(3.4, 0, IN.car === 0 ? -3.9 : 3.9)); audio?.hiss?.(0.7);
           leaveTrain({ x: p.x, z: p.z, yaw: car.yaw + Math.PI / 2 + Math.PI, fl: 0 }); opts.collide?.(); R.state = 'return'; R.v = 0; R.braked = false; onThing?.('train-exit', { early: true }); return;
         }
-      } else { R.v = Math.min(9, R.v + 1.1 * dt); ds = R.v * dt; R.u += ds; if (R.u > 140) { R.state = 'away'; trainG.visible = false; R.v = 0; R.check = 3; } }
+      } else { R.v = Math.min(9, R.v + 1.1 * dt); ds = R.v * dt; R.u += ds; if (R.u > 140) { R.state = 'away'; clearMugs(); trainG.visible = false; R.v = 0; R.check = 3; } }
     }
     if (ds > 0) {
       { const tl = (R.route?.track || baseTrack).len; R.sL = ((R.sL + ds) % tl + tl) % tl; } placeTrain(R.sL); spin(ds);
@@ -511,16 +546,19 @@ export function createTrain(opts) {
     // Schaffner-Sprechblase folgt der Figur
     if (crew.cond) crew.cond.getWorldPosition(conductorPos);
     if (crew.server && IN.on) crew.server.getWorldPosition(serverPos);
+    tickMugs(dt);
     if (sing) sing.handle?.vol?.(singNear());
     if (crew.mugSteam) crew.mugSteam.material.opacity = IN.mug ? 0.25 + Math.sin(performance.now() / 300) * 0.08 : 0;
     // Singen: Fahrgäste wippen
     if (sing) tickSong(dt);
     else if (IN.on && R.state === 'ride' && (R.songT = (R.songT ?? 18) - dt) < 0) { R.songT = 45; startSong(); }
   }
+  // Heulen aus der Richtung des Wolfs (Stereo: rechts/links vom Blick)
+  function howlFrom(w, v) { const dx = w.x - camera.position.x, dz = w.z - camera.position.z, d = Math.hypot(dx, dz) || 1, yaw = camera.rotation.y; audio?.howl?.(v, { pan: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d, n: 2 + (Math.random() < 0.6 ? 1 : 0) }); }
   function idlePuff() { const lo = vehicles[0]; lo.g.localToWorld(_v.set((Math.random() - 0.5) * 2.2, 0.4, 3.2)); puff(_v, (Math.random() - 0.5) * 1.2, 0.3, 0.6, 0.6, 1.6); }
   function sights() {
     const SG = R.route?.sights || SIGHTS, tl = (R.route?.track || baseTrack).len, s = ((R.sL - 14) % tl + tl) % tl;
-    for (let i = 0; i < SG.length; i++) { const g = SG[i]; if (i > R.lastSight && s >= g.s && s < g.s + 30) { R.lastSight = i; R.ann = { text: g.text, t: 9 }; if (IN.on) onThing?.('train-sight', { id: g.id, text: g.text }); if (g.id === 'wolves') audio?.howl?.(1); } }
+    for (let i = 0; i < SG.length; i++) { const g = SG[i]; if (i > R.lastSight && s >= g.s && s < g.s + 30) { R.lastSight = i; R.ann = { text: g.text, t: 9 }; if (IN.on) onThing?.('train-sight', { id: g.id, text: g.text }); if (g.id === 'wolves') { const w = wolves.filter((x) => x.howl).sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z))[0]; if (w) { howlFrom(w, 1); w.t = Math.max(w.t, 5); } else audio?.howl?.(1); } } }
     if (R.route === routes.dorf && s > 485 && s < 500 && R.lastSight < 99) { R.lastSight = 99; R.ann = { text: '🚉 Nächster Halt: Dorfbahnhof. Bitte die Fahrkarten bereithalten!', t: 8 }; if (IN.on) onThing?.('train-sight', { id: 'station', text: R.ann.text }); }
   }
 
@@ -528,20 +566,25 @@ export function createTrain(opts) {
   const R0 = 0.3, EYE = 1.65;
   const BOX = [[[0.6, 1.5, -3.5, 3.5], [-1.5, -0.6, -3.5, 3.5]],
     [[0.6, 1.5, -3.5, 0], [-1.5, -0.6, -3.5, 0], [0.52, 1.5, 0, 3.1], [-1.5, -0.95, 1.85, 2.45], [-1.42, -0.82, 0.9, 1.5], [-1.5, -0.81, 2.52, 3.18], [-1.5, -0.9, 0.15, 0.75]]];
+  // Wagenenden: Stirnwand bei |z| 4,3..4,4 mit Türöffnung (|x| < 0,55), dahinter die Bühne (Boden bis |z| 5,4, Seitengeländer bei |x| 1,43).
+  // Offene Bühnen (Personenwagen hinten, Kakaowagen vorn): Geländer nur außen (|x| >= 0,55), dazwischen geht es über die Übergangsbleche in den Nachbarwagen.
+  // Geschlossene Bühnen (Zugenden): Endgeländer bei |z| 5,31.
+  const ENDS = [[0.55, 1.6, 4.3, 4.4], [-1.6, -0.55, 4.3, 4.4]], RAIL_OPEN = [[0.55, 1.6, 5.28, 5.8], [-1.6, -0.55, 5.28, 5.8]];
+  const openEnd = (car, sg) => (car === 0 && sg < 0) || (car === 1 && sg > 0);
+  function pushIn(x0, x1, z0, z1) {
+    const a0 = x0 - R0, a1 = x1 + R0, b0 = z0 - R0, b1 = z1 + R0; if (IN.x <= a0 || IN.x >= a1 || IN.z <= b0 || IN.z >= b1) return;
+    const m = Math.min(IN.x - a0, a1 - IN.x, IN.z - b0, b1 - IN.z); if (m === IN.x - a0) IN.x = a0; else if (m === a1 - IN.x) IN.x = a1; else if (m === IN.z - b0) IN.z = b0; else IN.z = b1;
+  }
   function collideIn() {
-    for (let it = 0; it < 2; it++) {
-      const front = IN.car === 1, back = IN.car === 0;   // offene Durchgänge: Personenwagen hinten <-> Kakaowagen vorn
-      if (Math.abs(IN.z) > 4.3 - R0) {
-        const open = IN.z > 0 ? front : back, dx = Math.abs(IN.x) - (0.55 - R0), dz = Math.abs(IN.z) - (4.3 - R0);
-        if (!open) IN.z = Math.sign(IN.z) * (4.3 - R0); else if (dx > 0) { if (dx < dz) IN.x = Math.sign(IN.x) * (0.55 - R0); else IN.z = Math.sign(IN.z) * (4.3 - R0); }
-      }
-      IN.x = clamp(IN.x, -(1.5 - R0), 1.5 - R0);
-      for (const [x0, x1, z0, z1] of BOX[IN.car]) {
-        const a0 = x0 - R0, a1 = x1 + R0, b0 = z0 - R0, b1 = z1 + R0; if (IN.x <= a0 || IN.x >= a1 || IN.z <= b0 || IN.z >= b1) continue;
-        const m = Math.min(IN.x - a0, a1 - IN.x, IN.z - b0, b1 - IN.z); if (m === IN.x - a0) IN.x = a0; else if (m === a1 - IN.x) IN.x = a1; else if (m === IN.z - b0) IN.z = b0; else IN.z = b1;
-      }
+    for (let it = 0; it < 3; it++) {
+      const sg = IN.z < 0 ? -1 : 1, az = Math.abs(IN.z), open = openEnd(IN.car, sg);
+      IN.x = clamp(IN.x, -(az > 4.4 ? 1.43 - R0 : 1.5 - R0), az > 4.4 ? 1.43 - R0 : 1.5 - R0);
+      if (!open && az > 5.31 - R0) IN.z = sg * (5.31 - R0);
+      for (const [x0, x1, z0, z1] of ENDS) pushIn(x0, x1, sg * (sg > 0 ? z0 : z1), sg * (sg > 0 ? z1 : z0));
+      if (open) for (const [x0, x1, z0, z1] of RAIL_OPEN) pushIn(x0, x1, sg * (sg > 0 ? z0 : z1), sg * (sg > 0 ? z1 : z0));
+      for (const b of BOX[IN.car]) pushIn(...b);
     }
-    if (IN.car === 0 && IN.z < -5) { IN.car = 1; IN.z += 10; } else if (IN.car === 1 && IN.z > 5) { IN.car = 0; IN.z -= 10; }
+    if (IN.car === 0 && IN.z < -5.4) { IN.car = 1; IN.z += CAR_GAP; } else if (IN.car === 1 && IN.z > 5.4) { IN.car = 0; IN.z -= CAR_GAP; }
   }
   const seatEye = (st) => _w.set(st.x - Math.sign(st.x) * 0.05, 0.8 + 1.26 - 0.8 + 0.82, st.z - st.f * 0.12);
   function sitDown(st) {
@@ -555,7 +598,7 @@ export function createTrain(opts) {
   const atDoor = () => doorsOpen && IN.x > 0.4 && ((IN.car === 0 && Math.abs(IN.z + 3.9) < 0.6) || (IN.car === 1 && Math.abs(IN.z - 3.9) < 0.6));
   const serverPos = new THREE.Vector3(), serverFig = { name: 'Kakao-Wirt', g: { position: serverPos }, snowman: false };
   function order() {
-    if (IN.order > 0) return; IN.order = 1.8; IN.mug = 0; audio?.pour?.(); crew.server.getWorldPosition(serverPos); say(serverFig, ['Bitte sehr – heiße Schokolade mit Sahne! ☕', 'Frisch gerührt, Vorsicht heiß! ☕', 'Mit einer Prise Zimt – lass es dir schmecken!'][S.chocos % 3]);
+    if (IN.order > 0) return; IN.order = 1.8; IN.pour = true; IN.mug = 0; audio?.pour?.(); crew.server.getWorldPosition(serverPos); say(serverFig, ['Bitte sehr – heiße Schokolade mit Sahne! ☕', 'Frisch gerührt, Vorsicht heiß! ☕', 'Mit einer Prise Zimt – lass es dir schmecken!'][S.chocos % 3]);
   }
   function sip() { if (!IN.mug || IN.sipT > 0) return; IN.sipT = 1.1; IN.sips++; audio?.sip?.(); if (IN.sips >= 5) { IN.emptyAfter = 1.1; } onThing?.('train-sip', { n: IN.sips }); }
   function whistle() { if (!trainG.visible) return; audio?.whistle?.(1); S.whistles++; if (S.whistles % 5 === 1) save(); const lo = vehicles[0]; lo.g.localToWorld(_v.set(0, 3.3, -1.0)); for (let i = 0; i < 3; i++) puff(_v, (Math.random() - 0.5) * 0.6, 1.4 + i * 0.3, (Math.random() - 0.5) * 0.6, 0.5, 1.4); R.whistleT = 0.6; onThing?.('train-whistle', S.whistles); }
@@ -563,18 +606,54 @@ export function createTrain(opts) {
     whistle: { label: '📣 Pfeife ziehen', action: () => whistle() },
     sit: { label: '🪑 Hinsetzen', action: () => sitDown(nearSeat()) },
     order: { label: '☕ Heiße Schokolade bestellen', action: () => order() },
-    refill: { label: '☕ Nachschenken lassen', action: () => order() },
+    giveBack: { label: '☕ Becher zurückgeben', action: () => giveBack() },
+    put: { label: '☕ Becher abstellen', action: () => putMug(placeNear()) },
+    take: { label: '☕ Becher nehmen', action: () => takeMug(mugNear()) },
     sip: { label: '☕ Schluck trinken', action: () => sip() },
     door: { label: '🚪 Aussteigen', action: () => getOff() },
   };
   let prompt = null;
   function setP(a) { if (a === prompt) return; prompt = a; setPrompt(a); }
   function chooseAct() {
-    if (IN.seat) return IN.mug ? acts.sip : acts.whistle;
+    if (IN.seat) return IN.mug ? acts.sip : mugNear() ? acts.take : acts.whistle;   // sitzend: E = Schluck; abstellen mit B bzw. 🍽️
     if (atDoor()) return acts.door;
-    if (atCounter()) return IN.mug ? acts.refill : acts.order;
+    if (atCounter()) return IN.mug ? acts.giveBack : mugNear() ? acts.take : acts.order;
+    if (IN.mug && placeNear()) return acts.put;
+    if (!IN.mug && mugNear()) return acts.take;
     if (nearSeat()) return acts.sit;
     return IN.mug ? acts.sip : acts.whistle;
+  }
+
+  // ---------- Becher abstellen und wieder nehmen: Fenstertische (je ein Platz an der Gangseite), Stehtisch im Kakaowagen; Theke = zurückgeben ----------
+  const PLACES = [[], []], TABLE_Y = 0.8 + 0.752;
+  for (const c of [2.625, 0.875, -0.875, -2.625]) for (const sx of [1, -1]) PLACES[0].push({ x: sx * 0.84, y: TABLE_Y, z: c, ry: sx > 0 ? Math.PI : 0 });
+  for (const c of [-0.875, -2.625]) for (const sx of [1, -1]) PLACES[1].push({ x: sx * 0.84, y: TABLE_Y, z: c, ry: sx > 0 ? Math.PI : 0 });
+  PLACES[1].push({ x: -0.92, y: 0.8 + 1.137, z: 1.32, ry: 0.4 });
+  const COUNTER = { x: 0.64, y: 1.85, z: 1.7, ry: Math.PI, counter: true };
+  const placed = [];   // { car, pl, obj, sips, clearT }
+  const here = () => (IN.seat ? { x: IN.seat.x, z: IN.seat.z } : { x: IN.x, z: IN.z });
+  function placeNear() { const h = here(); let best = null, bd = 0.95; for (const pl of PLACES[IN.car] || []) { if (placed.some((m) => m.pl === pl)) continue; const d = Math.hypot(pl.x - h.x, pl.z - h.z); if (d < bd) { bd = d; best = pl; } } return best; }
+  function mugNear() { const h = here(); let best = null, bd = 0.95; for (const m of placed) { if (m.car !== IN.car || m.clearT) continue; const d = Math.hypot(m.pl.x - h.x, m.pl.z - h.z); if (d < bd) { bd = d; best = m; } } return best; }
+  function setMug(car, pl) {
+    const obj = (mugBase || mugT).clone(true); obj.visible = !!interiorOn; obj.position.set(pl.x, pl.y, pl.z); obj.rotation.set(0, pl.ry, 0); cars[car].m.add(obj); cars[car].inner.push(obj);
+    const m = { car, pl, obj, sips: IN.sips, clearT: 0 }; placed.push(m); return m;
+  }
+  function dropMug(m) { m.obj.parent?.remove(m.obj); const inner = cars[m.car]?.inner, i = inner ? inner.indexOf(m.obj) : -1; if (i >= 0) inner.splice(i, 1); placed.splice(placed.indexOf(m), 1); }
+  function putMug(pl) { if (!IN.mug || !pl || IN.sipT > 0) return; setMug(IN.car, pl); IN.mug = 0; audio?.cup?.(); onThing?.('train-mug', { put: true }); paint(true); }
+  function takeMug(m) { if (IN.mug || !m || m.clearT || IN.pour) return; IN.mug = 1; IN.sips = m.sips; dropMug(m); audio?.cup?.(); onThing?.('train-mug', { take: true }); paint(true); }
+  function giveBack(quiet = false) {   // auf die Theke stellen: der Wirt räumt den Becher gleich ab
+    if (!IN.mug || !cars[1]) return; const m = setMug(1, COUNTER); m.clearT = 1.6; IN.mug = 0; audio?.cup?.();
+    if (!quiet) { crew.server?.getWorldPosition(serverPos); say(serverFig, ['Danke schön! Noch einen? ☕', 'Wie lieb – danke fürs Zurückbringen!', 'Danke! Hat es geschmeckt?'][S.chocos % 3]); onThing?.('train-mug', { back: true }); }
+    paint(true);
+  }
+  function mugKey() { if (IN.mug) { if (atCounter()) giveBack(); else putMug(placeNear()); } else takeMug(mugNear()); }
+  function tickMugs(dt) { for (const m of placed.slice()) if (m.clearT > 0 && (m.clearT -= dt) <= 0) dropMug(m); }
+  function clearMugs() { for (const m of placed.slice()) dropMug(m); }
+  function mugOnLeave() {   // aussteigen mit Becher in der Hand: er bleibt im Zug stehen (nächster freier Platz im Wagen, sonst zurück auf die Theke)
+    if (!IN.mug || !cars[IN.car]) return; const h = here(); let best = null, bd = 1e9;
+    for (const pl of PLACES[IN.car] || []) { if (placed.some((m) => m.pl === pl)) continue; const d = Math.hypot(pl.x - h.x, pl.z - h.z); if (d < bd) { bd = d; best = pl; } }
+    if (best) { setMug(IN.car, best); IN.mug = 0; } else giveBack(true);
+    onThing?.('train-mug-left', { back: !best });
   }
   function walk(dt, kf, ks, run, joy, blocked) {
     const car = cars[IN.car]; if (!car) return;
@@ -597,12 +676,12 @@ export function createTrain(opts) {
     player.x = eye.x; player.z = eye.z;
     // Becher in der Hand (rechts unten im Bild), beim Schluck zum Mund
     IN.order = Math.max(0, IN.order - dt); IN.sipT = Math.max(0, (IN.sipT || 0) - dt);
-    if (IN.order > 0 && IN.order <= 0.8 && !IN.mug) { IN.mug = 1; IN.sips = 0; S.chocos++; save(); audio?.pop?.(); onThing?.('train-choco', { n: S.chocos }); paint(true); }
+    if (IN.pour && IN.order <= 0.8 && !IN.mug) { IN.pour = false; IN.mug = 1; IN.sips = 0; S.chocos++; save(); audio?.pop?.(); onThing?.('train-choco', { n: S.chocos }); paint(true); }
     if (IN.emptyAfter > 0 && (IN.emptyAfter -= dt) <= 0) { IN.mug = 0; IN.emptyAfter = 0; onThing?.('train-empty'); paint(true); }
     if (mugT) {
-      mugT.visible = IN.mug > 0 || IN.order > 0;
+      mugT.visible = IN.mug > 0 || !!IN.pour;
       if (IN.mug) { const k = IN.sipT > 0 ? Math.sin(Math.PI * Math.min(1, (1.1 - IN.sipT) / 1.1)) : 0; _v.set(0.22 - k * 0.19, -0.24 + k * 0.15, -0.55 + k * 0.25).applyQuaternion(camera.quaternion).add(camera.position); mugT.position.copy(_v); mugT.quaternion.copy(camera.quaternion); mugT.rotateY(-0.5); mugT.rotateX(k * 0.9); crew.foam.visible = IN.sips < 5; }
-      else if (IN.order > 0) { cars[1].g.localToWorld(_v.set(0.64, 1.85 - 0.06, 1.7)); mugT.position.copy(_v); mugT.rotation.set(0, cars[1].yaw, 0); crew.foam.visible = true; }
+      else if (IN.pour) { cars[1].g.localToWorld(_v.set(0.64, 1.85 - 0.06, 1.7)); mugT.position.copy(_v); mugT.rotation.set(0, cars[1].yaw, 0); crew.foam.visible = true; }
     }
     if (IN.order > 0 && crew.server) crew.server.userData.parts.armR && (crew.server.userData.parts.armR.rotation.x = -1.2 * Math.sin(Math.PI * Math.min(1, (1.8 - IN.order) / 1.8)));
     setP(blocked || IN.enter > 0 ? null : chooseAct());
@@ -613,9 +692,9 @@ export function createTrain(opts) {
 
   // ---------- draußen: Bahnsteig (Höhe), Kollision mit Bahnhof, Tunnelberg, Pfeilern, Zug ----------
   const DECK = [-5.6, 5.6, -3.4, 0], TREADS = []; for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) { const a = 5.6 + 0.35 * i, b = a + 0.35; TREADS.push([sx > 0 ? a : -b, sx > 0 ? b : -a, -2.4, -0.3, 0.8 - 0.2 * i]); }
-  const SOLID = [[-5.2, -1.0, -6.2, -3.0], [5.55, 7.0, -0.38, -0.3], [5.55, 7.0, -2.4, -2.32], [-7.0, -5.55, -0.38, -0.3], [-7.0, -5.55, -2.4, -2.32]];   // Haus, Handläufe
-  const ONDECK = [[-0.75, -0.25, -2.5, -1.75], [4.75, 5.25, -2.5, -1.85], [0.5, 2.0, -3.2, -2.5], [3.2, 4.7, -3.2, -2.5]];   // Gepäck, Geschenke, zwei Bänke
-  const POSTS = [[-0.15, -1.35, 0.12], [2.65, -1.35, 0.12], [5.25, -1.35, 0.12], [-0.15, -3.15, 0.12], [2.65, -3.15, 0.12], [5.25, -3.15, 0.12], [-5.35, -0.65, 0.12], [-0.9, -0.65, 0.12], [5.2, -0.62, 0.15], [-0.78, -3.12, 0.45], [-5.38, -2.55, 0.45], [2.6, -2.75, 0.3]];   // Dachpfosten, Laternen, Uhr, Bäumchen, Postsack
+  const SOLID = [[-5.2, -1.0, -6.2, -3.0], [5.55, 7.0, -0.38, -0.3], [5.55, 7.0, -2.4, -2.32], [-7.0, -5.55, -0.38, -0.3], [-7.0, -5.55, -2.4, -2.32], [-0.35, 4.95, -4.6, -4.3]];   // Haus, Handläufe, Werbetafel
+  const ONDECK = [[-0.75, -0.25, -2.5, -1.75], [4.7, 5.45, -3.05, -2.45], [0.5, 2.0, -3.2, -2.5], [3.2, 4.7, -3.2, -2.5]];   // Gepäck, Geschenke, zwei Bänke
+  const POSTS = [[-0.15, -1.35, 0.12], [2.65, -1.35, 0.12], [5.25, -2.4, 0.12], [-0.15, -3.15, 0.12], [5.25, -3.15, 0.12], [-5.35, -0.65, 0.12], [-0.9, -0.65, 0.12], [-0.78, -3.12, 0.45], [-5.38, -2.55, 0.45], [2.6, -2.75, 0.3]];   // Dachpfosten (hinten ohne Mittelpfosten: freier Blick auf die Werbetafel; der am Treppenaufgang +x steht hinten in der Flucht des Handlaufs), Laternen, Bäumchen, Postsack (die Uhr hängt am Dach)
   const pushCircle = (q, cx, cz, r) => { const dx = q.x - cx, dz = q.z - cz, d = Math.hypot(dx, dz); if (d >= r || d < 1e-5) return false; q.x = cx + dx / d * r; q.z = cz + dz / d * r; return true; };
   function floorAt(lx, lz) {
     if (lx >= DECK[0] && lx <= DECK[1] && lz >= DECK[2] && lz <= DECK[3]) return 1.0;
@@ -686,7 +765,7 @@ export function createTrain(opts) {
   const $ = (id) => document.getElementById(id);
   const hud = $('tr-hud'), elStatus = $('tr-status'), btnBox = $('tr-btns'), tkEl = $('tr-ticket'), tkWord = $('tk-word'), tkNote = $('tk-note');
   btnBox?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; b.blur?.(); const k = b.dataset.k;
-    if (k === 'stand') standUp(); else if (k === 'whistle') whistle(); else if (k === 'sing') joinSong(); else if (k === 'sip') sip(); else if (k === 'ticket') showTicket(-1, 0); else if (k === 'off') getOff(); else if (k.startsWith('route:')) { R.next = k.slice(6); } else if (k === 'again') { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; onThing?.('train-again'); } } paint(true); });
+    if (k === 'stand') standUp(); else if (k === 'whistle') whistle(); else if (k === 'sing') joinSong(); else if (k === 'sip') sip(); else if (k === 'put' || k === 'take') mugKey(); else if (k === 'ticket') showTicket(-1, 0); else if (k === 'off') getOff(); else if (k.startsWith('route:')) { R.next = k.slice(6); } else if (k === 'again') { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; onThing?.('train-again'); } } paint(true); });
   tkEl?.addEventListener('click', () => hideTicket());
   let shownKey = '', shownStatus = '', stamp = '';
   function paint(force) {
@@ -706,6 +785,8 @@ export function createTrain(opts) {
     B.push(['whistle', '📣', 'Pfeifen' + (touch ? '' : ' (Q)')]);
     B.push(['sing', '🎵', sing ? (sing.joined ? 'Singe mit …' : 'Mitsingen') : 'Lied anstimmen']);
     if (IN.mug) B.push(['sip', '☕', 'Schluck']);
+    if (IN.mug && (placeNear() || atCounter())) B.push(['put', '🍽️', atCounter() ? 'Zurückgeben' + (touch ? '' : ' (B)') : 'Abstellen' + (touch ? '' : ' (B)')]);
+    else if (!IN.mug && mugNear()) B.push(['take', '☕', 'Becher nehmen' + (touch ? '' : ' (B)')]);
     B.push(['ticket', '🎫', 'Fahrkarte']);
     if (R.state === 'arrived' && at === villageStop) B.push(['again', '🔁', 'Noch eine Runde']);
     { const av = Object.values(routes).filter((r) => !r.hidden && r.available()); if (av.length > 1 && at === villageStop && (R.state === 'boarding' || R.state === 'arrived')) for (const r of av) B.push(['route:' + r.id, r.emoji || '🚂', r.name + (R.next === r.id ? ' ✓' : '')]); }
@@ -724,7 +805,7 @@ export function createTrain(opts) {
   function escape() { if (tkEl && !tkEl.hidden) { hideTicket(); return true; } if (IN.seat) { standUp(); return true; } return getOff(); }
   function key(code) {
     if (!IN.on) return false;
-    if (code === 'KeyQ') { whistle(); return true; } if (code === 'KeyL') { joinSong(); return true; } if (code === 'KeyK') { if (tkEl.hidden) showTicket(-1, 0); else hideTicket(); return true; }
+    if (code === 'KeyQ') { whistle(); return true; } if (code === 'KeyL') { joinSong(); return true; } if (code === 'KeyB') { mugKey(); return true; } if (code === 'KeyK') { if (tkEl.hidden) showTicket(-1, 0); else hideTicket(); return true; }
     return false;
   }
 
@@ -742,17 +823,27 @@ export function createTrain(opts) {
     boardSpots: () => cars.map((c, ci) => { const p = doorWorld(ci); return { x: p.x, z: p.z }; }), board: (ci) => board(ci),
     ride: () => ({ state: R.state, u: R.u, sL: R.sL, v: R.v, route: R.route?.id || null, stop: at.id, on: IN.on, built: trainBuilt, doors: !!doorsOpen }),
     ticketStamp: (t) => { stamp = t; },
+    setDay: (iso) => { boardDay = iso; paintBoard(); },   // Kalendertag: Werbetafel (ab dem Nordpol-Tag „heute“)
+    boardInfo: () => ({ day: boardDay, now: reached(boardDay, TRAIN_DATES.northPole), key: boardKey, planes: SN.boardPlanes || 0 }),
     pos: () => (trainG.visible ? { x: vehicles[0].g.position.x, z: vehicles[0].g.position.z } : null),
     // Hilfen für automatische Tests
-    info: () => ({ route: R.route?.id || null, next: R.next, stop: at.id, staged: !!stage, state: R.state, sL: R.sL, u: R.u, v: R.v, len: L, on: IN.on, car: IN.car, x: IN.x, z: IN.z, seat: IN.seat ? { x: IN.seat.x, z: IN.seat.z } : null, mug: IN.mug, sips: IN.sips, holes: S.holes, rides: S.rides, word: WORD, chocos: S.chocos, whistles: S.whistles, songs: S.songs,
+    info: () => ({ route: R.route?.id || null, next: R.next, stop: at.id, staged: !!stage, state: R.state, sL: R.sL, u: R.u, v: R.v, len: L, on: IN.on, car: IN.car, x: IN.x, z: IN.z, seat: IN.seat ? { x: IN.seat.x, z: IN.seat.z } : null, mug: IN.mug, sips: IN.sips, mugs: placed.map((m) => ({ car: m.car, x: m.pl.x, z: m.pl.z, counter: !!m.pl.counter, sips: m.sips })), holes: S.holes, rides: S.rides, word: WORD, chocos: S.chocos, whistles: S.whistles, songs: S.songs,
       singing: sing ? { title: sing.song.title, line: sing.line, joined: sing.joined } : null, doors: !!doorsOpen, visible: trainG.visible, built: trainBuilt, models: { ...models }, prompt: prompt?.label || null, tunnel: tunnelK, fl, interior: interiorOn,
       board: boardThings.map((t) => ({ x: t.x, z: t.z })), ann: R.ann?.t > 0 ? R.ann.text : null, ticket: tkEl ? !tkEl.hidden : false, cam: camera.position.toArray() }),
     act: (k, v) => ({ arrive: () => { if (R.state === 'away' || R.state === 'leaving') startArrival(); }, now: () => { if (R.state === 'arriving' || R.state === 'return') { R.sL = STOP - 0.001; } }, board: () => board(v || 0),
       depart: () => { if (R.state === 'boarding') R.t = 99; }, skip: () => { if (R.state === 'ride') { const rt = R.route, tl = rt.track.len; R.u = Math.min(rt.len - 0.5, v); R.sL = ((rt.start + R.u) % tl + tl) % tl; placeTrain(R.sL); const cs = ((R.sL - 14) % tl + tl) % tl; R.lastSight = (rt.sights || []).reduce((k, g, i) => (g.s + 30 <= cs ? i : k), -1); } },
-      at: () => { IN.x = v.x; IN.z = v.z; IN.car = v.car ?? IN.car; IN.seat = null; collideIn(); return { x: IN.x, z: IN.z, car: IN.car }; }, look: () => { const o = typeof v === 'object' ? v : { yaw: v }; player.yaw = cars[IN.car].yaw + o.yaw; player.pitch = o.pitch ?? -0.05; }, sit: () => sitDown(v != null ? cars[IN.car].seats[v] : nearSeat()), stand: () => standUp(), order: () => order(), sip: () => sip(), whistle: () => whistle(),
+      at: () => { IN.x = v.x; IN.z = v.z; IN.vx = IN.vz = 0; IN.car = v.car ?? IN.car; IN.seat = null; document.body.classList.remove('tr-sit'); collideIn(); if (cars[IN.car]) IN.lastYaw = cars[IN.car].yaw; return { x: IN.x, z: IN.z, car: IN.car }; }, look: () => { const o = typeof v === 'object' ? v : { yaw: v }; player.yaw = cars[IN.car].yaw + o.yaw; player.pitch = o.pitch ?? -0.05; }, sit: () => sitDown(v != null ? cars[IN.car].seats[v] : nearSeat()), stand: () => standUp(), order: () => order(), sip: () => sip(), mug: () => mugKey(), whistle: () => whistle(),
       sing: () => joinSong(), song: () => startSong(v), off: () => getOff(), again: () => { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; } }, ticket: () => showTicket(-1, 0), hideTicket: () => hideTicket(), near: () => chooseAct()?.label || null, reset: () => { for (const k of Object.keys(S)) S[k] = 0; save(); },
-      setHoles: () => { S.holes = clamp(v | 0, 0, WORD.length); save(); }, floor: () => fl, vehicles: () => vehicles.map((x) => ({ n: x.n, x: x.g.position.x, y: x.g.position.y, z: x.g.position.z, yaw: x.yaw })) })[k]?.(),
+      setHoles: () => { S.holes = clamp(v | 0, 0, WORD.length); save(); }, floor: () => fl, setFloor: () => { fl = flS = +v || 0; }, sweep: () => api.sweep(), vehicles: () => vehicles.map((x) => ({ n: x.n, x: x.g.position.x, y: x.g.position.y, z: x.g.position.z, yaw: x.yaw })) })[k]?.(),
     screen: (wx, wy, wz) => { const p = new THREE.Vector3(wx, wy, wz).project(camera); return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, on: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 }; },
+    sweep: (cx = 1.48, cz = 5.43) => {   // äußerste Ecken der Wagenbühnen über die ganze Runde: größter seitlicher Abstand zur Gleismitte (für Prüfungen)
+      const out = { all: 0, viaduct: 0, tunnel: 0, sAll: 0 };
+      for (let sL = 0; sL < L; sL += 0.5) for (const c of CONSIST.filter((x) => x.car !== undefined)) {
+        const s = sL + c.off; path.at(s + c.h, _p); path.at(s - c.h, _q); const mx = (_p.x + _q.x) / 2, mz = (_p.z + _q.z) / 2, yaw = Math.atan2(_p.x - _q.x, _p.z - _q.z), co = Math.cos(yaw), si = Math.sin(yaw);
+        for (const lx of [-cx, cx]) for (const lz of [-cz, cz]) { const x = mx + lx * co + lz * si, z = mz - lx * si + lz * co, n = path.nearest(x, z), d = Math.abs(n.q), w = ((n.s % L) + L) % L;
+          if (d > out.all) { out.all = d; out.sAll = w; } if (Math.abs(w - SV) < VN * 4) out.viaduct = Math.max(out.viaduct, d); if (Math.abs(w - ST) < TL / 2) out.tunnel = Math.max(out.tunnel, d); }
+      }
+      return out; },
     envelope: (half = 1.8) => {   // Lichtraum entlang der ganzen Runde: Abtastpunkte links/rechts (für Prüfungen)
       const out = []; for (let s = 0; s < L; s += 1) { path.at(s, _p); for (const q of [-half, 0, half]) out.push({ s, x: _p.x + _p.hz * q, z: _p.z - _p.hx * q, y: railY(s) }); } return out; },
   });

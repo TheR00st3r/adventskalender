@@ -77,6 +77,11 @@ try {
   { const i = await np(); check('Nordpol-Szene aufgebaut (Modell geladen)', i.ready && i.models, JSON.stringify({ ready: i.ready, models: i.models })); }
   await poll(async () => (await np()).fade === null, 30000);
   await act('sit', 9); await act('look', { yaw: 1.2, pitch: 0.12 }); await wait(0.6); await shot('NP3-fahrt-nordlicht');
+  // auf der Nordpolstrecke über die offenen Bühnen in den Kakaowagen und zurück
+  { await act('stand'); await act('at', { car: 0, x: 0, z: -3.5 }); await act('look', 0); await p.keyboard.down('KeyW'); const there = await poll(async () => (await info()).car === 1, 30000); await p.keyboard.up('KeyW');
+    await act('at', { car: 1, x: 0, z: 5.0 }); await act('look', { yaw: 1.4, pitch: 0.1 }); await wait(0.4); await shot('PY13-nordpol-buehne');
+    await act('look', Math.PI); await p.keyboard.down('KeyW'); const back = await poll(async () => (await info()).car === 0, 30000); await p.keyboard.up('KeyW');
+    check('Nordpolstrecke: über die Bühnen in den Kakaowagen und zurück', there && back, JSON.stringify(await info().then((i) => [i.car, i.z]))); await act('at', { car: 0, x: 0, z: 0.6 }); await act('sit', 9); }
   { const i = await np(); await act('skip', i.s.st - i.s.start - 60); await act('look', { yaw: 1.45, pitch: -0.02 }); await wait(0.8); await shot('NP4-ankunft-blick'); }
   check('Ankunft am Bahnhof „Nordpol“', await arrivePole());
   check('Ansage/Anzeige am Nordpol', /Nordpol/.test(await p.locator('#tr-status').innerText()), await p.locator('#tr-status').innerText());
@@ -122,7 +127,7 @@ try {
   await npAct('at', { x: -6, z: 14 }); await npAct('look', { x: -17, z: -2, pitch: 0.28 }); await wait(0.5); await shot('NP13-baum-und-platz');
   // ---- Heimfahrt ----
   { const r = await info(); check('Zug wartet am Nordpol (fährt nicht leer davon)', r.state === 'waiting' && r.stop === 'nordpol', r.state + ' ' + r.stop); }
-  { const d = (await info()).board[0]; await npAct('at', { x: -2.9, z: 43.2, yaw: Math.PI }); await wait(0.3); check('An der Zugtür: „Einsteigen – Heimfahrt“', /Heimfahrt/.test(await label()), await label()); }
+  { const d = (await info()).board[0]; await npAct('at', { x: -2.1, z: 43.2, yaw: Math.PI }); await wait(0.3); check('An der Zugtür: „Einsteigen – Heimfahrt“', /Heimfahrt/.test(await label()), await label()); }
   await p.keyboard.press('KeyE'); check('Eingestiegen', await poll(async () => (await info()).on, 6000));
   await act('depart'); check('Abfahrt Richtung Dorf', await poll(async () => (await info()).route === 'np-heim', 20000));
   await act('off'); await wait(0.3); check('Unterwegs kein Ausstieg (fremde Strecke)', (await info()).on && (await info()).state === 'ride');

@@ -88,9 +88,31 @@ try {
   await wait(4); await shot('PX3-einfahrt');
   await speed(4); check('Zug hält am Bahnsteig, Türen offen', await state('waiting', 180000) && (await info()).doors); await speed(1);
   check('Schaffner ruft „Alle einsteigen!“', await poll(async () => /Alle einsteigen/.test(await W(() => document.getElementById('bubbles').innerText)), 8000));
+  check('Schaffner weist auf die Nordpolfahrt am 24. hin', await poll(async () => /24\. Dezember.*Nordpol/.test(await W(() => document.getElementById('bubbles').innerText)), 12000), await W(() => document.getElementById('bubbles').innerText));
   { const vs = await act('vehicles'), sx = vs.map((v) => { const dx = v.x - st.x, dz = v.z - st.z; return { n: v.n, lx: dx * Math.cos(st.rot) - dz * Math.sin(st.rot), lz: dx * Math.sin(st.rot) + dz * Math.cos(st.rot) }; });
     check('Personenwagen stehen gerade am Bahnsteig (Gleismitte 1,8 m vor der Kante)', sx.filter((v) => /car|choco/i.test(v.n)).every((v) => Math.abs(v.lz - 1.8) < 0.05), JSON.stringify(sx.map((v) => v.n + ':' + v.lx.toFixed(1) + '/' + v.lz.toFixed(2)))); }
   await shot('PX4-schaffner');
+  // beide Treppen frei: von jedem Treppenfuß in mehreren Spuren hinauf, bis weit auf den Bahnsteig (an Dachpfosten, Uhr, Geschenken, Laterne, Bäumchen vorbei)
+  const lzOf = (q) => (q.x - st.x) * Math.sin(st.rot) + (q.z - st.z) * Math.cos(st.rot), lxOf = (q) => (q.x - st.x) * Math.cos(st.rot) - (q.z - st.z) * Math.sin(st.rot);
+  for (const [side, lanes] of [[1, [-0.75, -1.35, -1.9]], [-1, [-1.35, -1.55]]]) for (const lane of lanes) {
+    await act('setFloor', 0); const a = S(side * 8.6, lane), t = S(side * 2.5, lane); await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.1), [a.x, a.z, yawTo(t.x - a.x, t.z - a.z)]); await wait(0.2);
+    await p.keyboard.down('KeyW'); const ok = await poll(async () => side * lxOf(await W(() => window.__advent.world.getPlayer())) < 3.4, 4000); await p.keyboard.up('KeyW'); await wait(0.2);
+    const q = await W(() => window.__advent.world.getPlayer()), fl = await act('floor');
+    check('Treppe ' + (side > 0 ? '+x (links vom Dorf aus)' : '-x (rechts vom Dorf aus)') + ', Spur ' + lane + ': frei hinauf bis auf den Bahnsteig', ok && fl === 1, 'lokal x ' + lxOf(q).toFixed(2) + ' z ' + lzOf(q).toFixed(2) + ' Boden ' + fl);
+    if (side > 0 && lane === -1.35) { await W(([x, z]) => { const w = window.__advent.world, q = w.getPlayer(); w.setPlayer(q.x, q.z, Math.atan2(-(x - q.x), -(z - q.z)), -0.1); }, [S(9, -1.35).x, S(9, -1.35).z]); await wait(0.4); await shot('PY1-treppe-links-frei'); }
+  }
+  // Werbetafel: beidseitig beschriftet, vom Bahnsteig, von der Dorfseite und von weitem lesbar
+  { const bi = await W(() => window.__advent.world.trainBoard()); check('Werbetafel: Schrift auf beiden Seiten', bi.planes === 2 && bi.now === false, JSON.stringify(bi)); }
+  const view = async (name, lx, lz, tx, tz, pitch = 0, fl = 0) => { await act('setFloor', fl); const a = S(lx, lz), t = S(tx, tz); await W(([x, z, y, pi]) => window.__advent.world.setPlayer(x, z, y, pi), [a.x, a.z, yawTo(t.x - a.x, t.z - a.z), pitch]); await wait(0.6); await shot(name); };
+  await view('PY2-tafel-vom-bahnsteig', 2.3, -1.8, 2.3, -4.45, 0, 1);
+  await view('PY3-tafel-bahnsteig-schraeg', 0.2, -1.6, 2.3, -4.45, 0, 1);
+  await view('PY4-tafel-dorfseite', 2.3, -11, 2.3, -4.45, 0.1);
+  await view('PY5-tafel-von-weitem', -6, -30, 2.3, -4.45, 0.06);
+  await W(() => window.__advent.world.setDay('2026-12-24')); await wait(0.3);
+  check('Ab dem 24.: Tafel sagt „heute“ (ohne Neuladen)', (await W(() => window.__advent.world.trainBoard())).now === true);
+  await view('PY6-tafel-am-24', 2.3, -1.8, 2.3, -4.45, 0, 1);
+  await W(() => window.__advent.world.setDay('2026-12-06')); await wait(0.3); check('Zurück auf den 6.: Ankündigung', (await W(() => window.__advent.world.trainBoard())).now === false);
+  await act('setFloor', 0);
   // ---- Einsteigen ----
   { const bt = (await info()).board[0]; await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.05), [bt.x, bt.z, st.rot + Math.PI]); }
   check('Knopf „Einsteigen“ an der offenen Tür', await poll(async () => /Einsteigen/.test(await label()), 8000));
@@ -113,14 +135,45 @@ try {
   await p.keyboard.down('KeyW'); const walked = await poll(async () => (await info()).car === 1, 60000); await p.keyboard.up('KeyW');
   { const j = await info(); check('Durch den Gang in den Kakaowagen gehen (Übergang zwischen den Wagen)', walked && j.car === 1, 'Wagen ' + j.car + ' z ' + j.z.toFixed(2)); }
   { await act('at', { car: 0, x: 1.0, z: 0 }); const i = await info(); check('Kollision im Wagen: Bänke nicht betretbar (Gang)', Math.abs(i.x) <= 0.31, 'x ' + i.x.toFixed(2)); }
-  { await act('at', { car: 0, x: 0, z: 4.9 }); const i = await info(); check('Vorderer Durchgang des ersten Wagens gesperrt', i.car === 0 && i.z <= 4.01, 'z ' + i.z.toFixed(2)); }
-  { await act('at', { car: 1, x: 0, z: -4.9 }); const i = await info(); check('Hinterer Durchgang des Kakaowagens gesperrt', i.car === 1 && i.z >= -4.01, 'z ' + i.z.toFixed(2)); }
+  // Bühnen: an den Zugenden geschlossen (begehbar bis zum Geländer), zwischen den Wagen offen
+  { await act('at', { car: 0, x: 0, z: 4.9 }); const a = await info(); await act('at', { car: 0, x: 0, z: 5.35 }); const b2 = await info();
+    check('Vordere Bühne des ersten Wagens begehbar, Geländer hält auf', a.car === 0 && Math.abs(a.z - 4.9) < 0.01 && b2.car === 0 && b2.z <= 5.02, 'z ' + a.z.toFixed(2) + ' / ' + b2.z.toFixed(2)); }
+  { await act('at', { car: 1, x: 0, z: -5.35 }); const i = await info(); check('Hintere Bühne des Kakaowagens: Endgeländer hält auf', i.car === 1 && i.z >= -5.02, 'z ' + i.z.toFixed(2)); }
+  { await act('at', { car: 0, x: 1.3, z: -4.9 }); const i = await info(); check('Bühne: Seitengeländer hält auf', Math.abs(i.x) <= 1.14, 'x ' + i.x.toFixed(2)); }
+  { await act('at', { car: 0, x: 0.9, z: 4.35 }); const i = await info(); check('Stirnwand neben der Tür nicht begehbar', Math.abs(i.x) <= 0.26 || Math.abs(i.z) <= 4.01 || Math.abs(i.z) >= 4.69, JSON.stringify([i.x, i.z])); }
+  { await act('at', { car: 0, x: 0.8, z: -5.2 }); const i = await info(); check('Offene Bühne: außen Geländer, Durchgang nur in der Mitte', i.car === 0 && (Math.abs(i.x) <= 0.26 || Math.abs(i.z) <= 4.99), JSON.stringify([i.x, i.z])); }
+  // vom Kakaowagen zurück über beide Bühnen nach vorn in den Personenwagen
+  await act('at', { car: 1, x: 0, z: 2.2 }); await act('look', Math.PI); await p.keyboard.down('KeyW'); const back = await poll(async () => (await info()).car === 0, 60000); await p.keyboard.up('KeyW');
+  check('Zurück über die offenen Bühnen in den Personenwagen', back, JSON.stringify(await info().then((i) => [i.car, i.x, i.z])));
+  { const sw = await act('sweep'); check('Bühnen-Ecken bleiben im Lichtraum (Viadukt-Brüstung 1,89 m, Tunnelwand 2,25 m)', sw.viaduct < 1.85 && sw.tunnel < 2.2 && sw.all < 2.0, JSON.stringify(sw)); }
   await shot('PX7-gang');
   // ---- Kakao ----
   await act('at', { car: 1, x: 0.2, z: 1.7 }); await wait(0.3);
   check('An der Theke: „Heiße Schokolade bestellen“', /Schokolade/.test(await label()), await label());
   await p.keyboard.press('KeyE'); check('Becher in der Hand', await poll(async () => (await info()).mug === 1, 10000)); await wait(0.6);
   await shot('PX8-kakao');
+  // Becher abstellen (Tisch, Stehtisch), wieder nehmen (E und B), an der Theke zurückgeben (die Fahrt dafür an den Anfang zurücksetzen, sonst ist der Zug vor den Sehenswürdigkeiten schon am Bahnhof)
+  await act('skip', 10);
+  await act('at', { car: 1, x: 0, z: -0.875 }); await wait(0.3);
+  check('Am Tisch: „Becher abstellen“', /abstellen/.test(await label()), await label());
+  await p.keyboard.press('KeyE'); await wait(0.3);
+  { const i = await info(); check('E: Becher steht auf dem Tisch', i.mug === 0 && i.mugs.length === 1 && Math.abs(Math.abs(i.mugs[0].x) - 0.84) < 0.01, JSON.stringify(i.mugs)); }
+  await act('look', { yaw: -Math.PI / 2 + 0.25, pitch: -0.55 }); await wait(0.4); await shot('PY10-becher-auf-dem-tisch'); await act('look', 0);
+  check('Daneben: „Becher nehmen“', /nehmen/.test(await label()), await label());
+  await p.keyboard.press('KeyB'); await wait(0.3); { const i = await info(); check('B: Becher wieder in der Hand', i.mug === 1 && i.mugs.length === 0, JSON.stringify({ mug: i.mug, mugs: i.mugs })); }
+  await act('at', { car: 1, x: -0.4, z: 1.35 }); await wait(0.3); await p.keyboard.press('KeyB'); await wait(0.3);
+  { const i = await info(); check('B: auf den Stehtisch gestellt', i.mug === 0 && i.mugs.length === 1 && i.mugs[0].x < -0.8, JSON.stringify(i.mugs)); }
+  await p.keyboard.press('KeyE'); await wait(0.3); check('E: vom Stehtisch genommen', (await info()).mug === 1);
+  await act('at', { car: 1, x: 0.2, z: 1.7 }); await wait(0.3); check('An der Theke mit Becher: „Becher zurückgeben“', /zurückgeben/.test(await label()), await label());
+  await p.keyboard.press('KeyE'); await wait(0.3);
+  { const i = await info(); check('Zurückgegeben: Becher auf der Theke, Wirt bedankt sich', i.mug === 0 && i.mugs.some((m) => m.counter) && /[Dd]anke/.test(await W(() => document.getElementById('bubbles').innerText)), JSON.stringify(i.mugs)); }
+  await act('look', { yaw: -Math.PI / 2, pitch: -0.35 }); await wait(0.3); await shot('PY11-becher-zurueck-auf-der-theke'); await act('look', 0);
+  check('Wirt räumt den Becher ab', await poll(async () => (await info()).mugs.length === 0, 6000));
+  // sitzend: T stellt ab, E nimmt
+  await act('order'); await poll(async () => (await info()).mug === 1, 10000); await act('at', { car: 1, x: 0, z: -2.0 }); await act('sit', 4); await wait(0.3);
+  { await p.keyboard.press('KeyB'); await wait(0.3); const i = await info(); check('Sitzend: B stellt den Becher auf den Fenstertisch', !!i.seat && i.mug === 0 && i.mugs.length === 1, JSON.stringify({ seat: i.seat, mugs: i.mugs })); }
+  check('Sitzend ohne Becher: E = „Becher nehmen“', /nehmen/.test(await label()), await label()); await p.keyboard.press('KeyE'); await wait(0.3); check('Sitzend: Becher genommen', (await info()).mug === 1);
+  await act('stand'); await act('skip', 10);
   for (let i = 0; i < 5; i++) { await act('sip'); await wait(1.25); }
   check('Fünf Schlucke, Becher leer', await poll(async () => (await info()).mug === 0 && (await info()).sips >= 5, 8000), JSON.stringify({ mug: (await info()).mug, sips: (await info()).sips }));
   // ---- Sehenswürdigkeiten: Viadukt, Wolfswald, Tunnel ----
@@ -129,10 +182,17 @@ try {
   check('Ansage am Viadukt', /Viadukt/.test(await p.locator('#tr-status').innerText()), await p.locator('#tr-status').innerText());
   { const y = (await act('vehicles'))[2].y; check('Zug fährt hoch über der Senke (Viadukt)', y > 4, 'Wagen-y ' + y.toFixed(2)); }
   await act('skip', 143); await act('look', { yaw: -1.35, pitch: -0.42 }); await wait(0.4); await shot('PX9-viadukt');
+  // auf der offenen Bühne zwischen den Wagen über das Viadukt
+  await act('stand'); await act('at', { car: 0, x: 0, z: -5.0 }); await act('skip', 150); await act('look', { yaw: -1.2, pitch: -0.35 }); await wait(0.5);
+  { const i = await info(); check('Auf der offenen Bühne stehen (Viadukt)', i.car === 0 && i.z < -4.7, JSON.stringify([i.car, i.x, i.z])); } await shot('PY7-buehne-viadukt');
+  await act('at', { car: 0, x: 0, z: 4.95 }); await act('look', { yaw: 0.35, pitch: -0.12 }); await wait(0.4); await shot('PY8-buehne-vorn-zum-tender');
+  await act('at', { car: 0, x: 0, z: 0.6 }); await act('sit', 9);
   await act('skip', 200); await wait(0.5); check('Ansage im Wolfswald', /Wolf/.test(await p.locator('#tr-status').innerText()));
   await act('skip', 208); await act('look', { yaw: -2.25, pitch: -0.08 }); await wait(0.4); await shot('PX10-woelfe');
   await act('stand'); await act('at', { car: 0, x: 0, z: 0 }); await act('skip', 370); await wait(1.0);
   check('Im Tunnel ist es dunkel', await poll(async () => (await info()).tunnel > 0.6, 20000), 'k ' + (await info()).tunnel.toFixed(2)); await shot('PX11-tunnel');
+  await act('at', { car: 1, x: 0.2, z: 5.1 }); await act('look', { yaw: -Math.PI / 2 + 0.2, pitch: 0.05 }); await wait(0.5); await shot('PY9-buehne-im-tunnel');
+  await act('at', { car: 0, x: 0, z: 0 });
   // ---- während der Fahrt: Hilfe, Türchen-Übersicht ----
   await p.locator('#btn-help').click(); check('Hilfe während der Fahrt (mit PolarXpress-Abschnitt)', await p.locator('#modal').isVisible() && /PolarXpress/.test(await p.locator('#modal-body').innerText()));
   await p.locator('#modal-close').click(); check('Nach der Hilfe weiter im Zug', (await info()).on);
@@ -154,8 +214,10 @@ try {
   { const pos = await W(() => window.__advent.world.getPlayer()); check('Nach dem Neuladen auf dem Bahnsteig', Math.hypot(pos.x - st.x, pos.z - st.z) < 8, JSON.stringify(pos)); }
   // ---- vorzeitig aussteigen (freie Strecke) ----
   await arriveNow(); check('Wieder einsteigen', await boardNow(0)); await act('depart'); await state('ride', 20000);
-  await act('skip', 60); await wait(0.5); await act('off'); check('Aussteigen unterwegs: Zug bremst', (await info()).state === 'stopping');
+  await act('skip', 60); await act('at', { car: 1, x: 0.2, z: 1.7 }); await act('order'); await poll(async () => (await info()).mug === 1, 10000); await act('at', { car: 1, x: 0, z: 0.5 });
+  await wait(0.5); await act('off'); check('Aussteigen unterwegs: Zug bremst', (await info()).state === 'stopping');
   await speed(3); check('Zug hält, man steht neben dem Gleis', await poll(async () => !(await info()).on, 60000)); await speed(1);
+  { const i = await info(); check('Mit Becher ausgestiegen: Becher bleibt im Zug auf einem Tisch, Hinweis', i.mug === 0 && i.mugs.length === 1 && await poll(async () => /Kakao/.test(await p.locator('#toast').innerText().catch(() => '')), 12000), JSON.stringify(i.mugs)); }
   { const q = await W(() => window.__advent.world.getPlayer()), e = await W(() => window.__advent.world.trainEnvelope(0)); let d = 99; for (const x of e) d = Math.min(d, Math.hypot(x.x - q.x, x.z - q.z)); check('Ausstiegsstelle neben dem Gleis, frei vom Zug', d > 2.2 && d < 5, d.toFixed(2) + ' m'); }
   await speed(6); check('Leerer Zug fährt zum Bahnhof zurück', await poll(async () => ['waiting', 'leaving', 'away'].includes((await info()).state), 180000), (await info()).state); await speed(1);
   // ---- vorzeitig aussteigen am Viadukt: hält erst dahinter ----
@@ -192,6 +254,12 @@ try {
     await h.act('depart'); await h.state('ride', 20000); await q.locator('#tr-btns button[data-k="sing"]').tap(); await h.wait(0.3);
     check(name + ': 🎵 antippen = Lied anstimmen', !!(await h.info()).singing);
     await h.wait(2); await h.shot('PX16-handy-' + name);
+    // Becher per Antippen abstellen und wieder nehmen
+    await h.act('stand'); await h.act('at', { car: 1, x: 0.2, z: 1.7 }); await h.act('order'); await poll(async () => (await h.info()).mug === 1, 10000);
+    await h.act('at', { car: 1, x: 0, z: -0.875 }); await h.wait(0.3);
+    await q.locator('#tr-btns button[data-k="put"]').tap(); await h.wait(0.2); check(name + ': 🍽️ antippen = Becher abstellen', (await h.info()).mug === 0 && (await h.info()).mugs.length === 1);
+    if (name === 'hoch') { await h.act('look', { yaw: -Math.PI / 2 + 0.3, pitch: -0.5 }); await h.wait(0.3); await h.shot('PY12-handy-becher-abgestellt'); }
+    await q.locator('#tr-btns button[data-k="take"]').tap(); await h.wait(0.2); check(name + ': ☕ antippen = Becher nehmen', (await h.info()).mug === 1 && (await h.info()).mugs.length === 0);
     await q.locator('#tr-btns button[data-k="ticket"]').tap(); check(name + ': 🎫 zeigt die Fahrkarte', await q.locator('#tr-ticket').isVisible()); await h.shot('PX17-handy-' + name + '-fahrkarte');
     await q.locator('#tr-ticket').tap(); check(name + ': Fahrkarte schließt per Antippen', !(await q.locator('#tr-ticket').isVisible()));
     await q.locator('#tr-btns button[data-k="off"]').tap(); check(name + ': 🛑 Aussteigen', await poll(async () => !(await h.info()).on, 60000));

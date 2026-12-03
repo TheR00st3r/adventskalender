@@ -11,6 +11,7 @@ import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { buildVillager, buildReindeer } from './characters.js';
 import { mergeStatic } from './geom.js';
+import { TRAIN_DATES, reached } from './traindates.js';
 
 const OX = 3000;   // Ursprung des Nordpols (lokal: +z = Süden zum Bahnhof, Platz bei 0/0)
 const ss = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -56,32 +57,32 @@ export function createNorthPole(opts) {
   // ---------- Strecke ----------
   const path = buildPath(VERTS.map(([x, z, R]) => ({ x: x + OX, z, R })));
   const NL = path.len, sAt = (x, z) => path.nearest(x + OX, z).s;
-  const S_ST = sAt(0, 46), NP_STOP = S_ST + 15, S_EXIT = sAt(PORTAL_X, 46), S_ENTRY = sAt(PORTAL_X, -50), NP_START = S_EXIT + 36;
+  const F = train.feature, T0 = F.tunnel.s, LV = F.len, STOPV = F.station.stop, STOP_OFF = STOPV - F.station.s;   // Dorf: Tunnelmitte, Rundenlänge, Halt (Lok-Position)
+  const S_ST = sAt(0, 46), NP_STOP = S_ST + STOP_OFF, S_EXIT = sAt(PORTAL_X, 46), S_ENTRY = sAt(PORTAL_X, -50), NP_START = S_EXIT + 36;   // Halt wie im Dorf: Personenwagen am Bahnsteig
   const npTrack = { at: (s, o) => path.at(s, o), railY: () => 0.2, len: NL };
-  const F = train.feature, T0 = F.tunnel.s, LV = F.len, STOPV = F.station.s + 15;   // Dorf: Tunnelmitte, Rundenlänge, Halt
 
   // ---------- Routen (das Dorf kennt nur 'nordpol'; die übrigen sind intern) ----------
   const dorfSpeed = (s) => train.routes.dorf.speed(s);
   const OUT_SIGHTS = train.routes.dorf.sights.filter((g) => g.id !== 'bakery').map((g) => g.id === 'tunnel' ? { ...g, text: '⛰️ Festhalten! Heute nehmen wir im Eisberg-Tunnel die geheime Abzweigung – zum Nordpol! ✨' } : g);
-  train.addRoute({ id: 'nordpol', name: 'Zum Nordpol', emoji: '🎅', available: () => open, start: STOPV, len: LV, cruise: 5.4, speed: dorfSpeed, sights: OUT_SIGHTS,
+  train.addRoute({ id: 'nordpol', name: 'Zum Nordpol', emoji: '🎅', available: () => open, start: STOPV, len: LV, cruise: train.routes.dorf.cruise, speed: dorfSpeed, sights: OUT_SIGHTS,
     boardText: '🎅 Heute geht es zum Nordpol! Such dir einen Fensterplatz – die Fahrt geht durch den Eisberg-Tunnel.', departText: 'Abfahrt zum Nordpol! 🎅🚂',
     onDepart: () => { ensure(); onThing?.('np-depart'); },
     tick: (api) => { const r = api.ride(); if (!fade && r.on && r.sL - 14 >= T0 - 17) startFade('to'); } });
-  train.addRoute({ id: 'np-hin', name: 'Nordpol', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_START, len: NP_STOP - NP_START, cruise: 5.2, speed: () => 5.2,
+  train.addRoute({ id: 'np-hin', name: 'Nordpol', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_START, len: NP_STOP - NP_START, cruise: 6.25, speed: () => 6.25,
     sights: [{ s: S_EXIT + 23, id: 'aurora', text: '🌌 Schaut nach oben – Nordlichter! So weit im Norden waren wir noch nie.' }, { s: S_ST - 78, id: 'lights', text: '🎄 Links leuchtet es: der Nordpol! Seht ihr die Werkstatt und den großen Baum?' },
       { s: S_ST - 32, id: 'np-station', text: '🎅 Nächster Halt: Nordpol! Bitte alle aussteigen – der Weihnachtsmann wartet schon.' }],
     onArrive: (api) => arriveNP(api) });
-  train.addRoute({ id: 'np-heim', name: 'Heimfahrt', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_STOP, len: NL, cruise: 5.4, speed: () => 5.4, departText: 'Abfahrt ins Dorf! 🏠🚂',
+  train.addRoute({ id: 'np-heim', name: 'Heimfahrt', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_STOP, len: NL, cruise: 6.5, speed: () => 6.5, departText: 'Abfahrt ins Dorf! 🏠🚂',
     sights: [{ s: NP_STOP - 2, id: 'bye', text: '👋 Tschüss, Nordpol! Winkt den Wichteln zu!' }, { s: S_ST + 120, id: 'deer', text: '🦌 Da drüben an der Futterkrippe stehen Rentiere – eins hat eine leuchtend rote Nase.' },
       { s: S_ENTRY - 155, id: 'workshop', text: '🏭 Hinter der Werkstatt raucht der Schornstein – dort entstehen die Geschenke.' }, { s: S_ENTRY - 45, id: 'mountain', text: '⛰️ Gleich geht es in den Berg – auf der anderen Seite ist unser Dorf!' }],
     tick: (api) => { const r = api.ride(); if (!fade && r.on && r.sL - 14 >= S_ENTRY - 2) startFade('home'); } });
-  train.addRoute({ id: 'heim', name: 'Heim', hidden: true, available: () => false, start: T0 + 15, len: LV - (T0 + 15) + STOPV, cruise: 5.4, speed: dorfSpeed,
+  train.addRoute({ id: 'heim', name: 'Heim', hidden: true, available: () => false, start: T0 + 15, len: LV - (T0 + 15) + STOPV, cruise: train.routes.dorf.cruise, speed: dorfSpeed,
     sights: [{ s: T0 + 1, id: 'back', text: '🏠 Wieder im Eisberg-Tunnel – gleich sind wir zu Hause!' }, { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir am Bahnhof.' },
       { s: 486, id: 'station', text: '🚉 Nächster Halt: Dorfbahnhof. Willkommen zurück!' }],
     onArrive: (api) => { api.arriveHome(false); api.say('Dorfbahnhof! Willkommen zu Hause! 🏠'); onThing?.('np-home', { bell: hasBell() }); } });
   const npStop = { id: 'nordpol', hold: true, route: 'np-heim', fl: PLAT.y,
-    spot: () => ({ x: OX - 2.9, z: 43.2, yaw: 0, fl: PLAT.y }), board: (p) => p,
-    crew: (c) => { scene.add(c); c.position.set(OX - 1.4, PLAT.y, 43.3); c.rotation.y = -0.6; },
+    spot: () => ({ x: OX - 2.1, z: 43.2, yaw: 0, fl: PLAT.y }), board: (p) => p,
+    crew: (c) => { scene.add(c); c.position.set(OX - 0.9, PLAT.y, 43.3); c.rotation.y = -0.6; },
     boardText: '🏠 Heimfahrt ins Dorf – such dir einen Fensterplatz!', arrivedText: '🎅 Nordpol! Aussteigen an der Tür – der Weihnachtsmann wartet am Pfahl.' };
   function arriveNP(api) {
     api.halt(npStop); api.say('Nordpol! Alle aussteigen, bitte! 🎅'); V.visits = (V.visits | 0) + 1; wr('nordpol', V);
@@ -573,9 +574,9 @@ export function createNorthPole(opts) {
     if (id === 'train-board' && train.ride().stop === 'dorf' && open) ensure();
     if (id === 'train-arrive' && open) setTimeout(() => { const r = train.ride(); if (r.state === 'waiting' && r.stop === 'dorf') train.say('Heiligabend! Heute fahren wir sogar zum Nordpol! 🎅'); }, 3000);
   }
-  // Datum (einziger Einstieg): ab dem 24.12. bis Jahresende fährt der Zug auch zum Nordpol
+  // Datum (einziger Einstieg): ab TRAIN_DATES.northPole (24.12.) bis Jahresende fährt der Zug auch zum Nordpol
   function setDay(iso) {
-    const [, m, d] = String(iso || '').split('-').map(Number), was = open; open = m === 12 && d >= 24;
+    const was = open; open = reached(iso, TRAIN_DATES.northPole);
     if (open === was) return;
     if (!open && train.ride().route !== 'nordpol') train.chooseRoute('dorf');
     if (open && !hasBell() && train.ride().state === 'boarding' && train.ride().stop === 'dorf') train.chooseRoute('nordpol');

@@ -163,7 +163,7 @@ function onThing(id, v) {
   // PolarXpress
   else if (id === 'train-coming') ui.toast('🚂 Tuuut! Der PolarXpress fährt in den Bahnhof ein …', 3500);
   else if (id === 'train-arrive') ui.toast('🚂 Der PolarXpress ist da! Über die Treppe auf den Bahnsteig, dann an der offenen Tür ' + (TOUCH ? 'den Knopf drücken' : 'E drücken') + ' = einsteigen.' + (v.holes ? ' (Fahrkarte: ' + v.holes + ' von ' + v.word.length + ' Buchstaben)' : ''), 6500);
-  else if (id === 'train-board') ui.toast(TOUCH ? '🎫 Willkommen an Bord! Joystick = durch die Wagen gehen, wischen = umschauen. Am Platz 🪑 hinsetzen, im Kakaowagen ☕ bestellen, 📣 pfeifen.' : '🎫 Willkommen an Bord! W A S D = gehen, Maus = umschauen, E = hinsetzen/bestellen, Q = Pfeife, L = mitsingen, K = Fahrkarte, Esc = aussteigen.', v.first ? 9000 : 5000);
+  else if (id === 'train-board') ui.toast(TOUCH ? '🎫 Willkommen an Bord! Joystick = durch die Wagen gehen, wischen = umschauen. Am Platz 🪑 hinsetzen, im Kakaowagen ☕ bestellen, 📣 pfeifen.' : '🎫 Willkommen an Bord! W A S D = gehen, Maus = umschauen, E = hinsetzen/bestellen, B = Becher abstellen/nehmen, Q = Pfeife, L = mitsingen, K = Fahrkarte, Esc = aussteigen.', v.first ? 9000 : 5000);
   else if (id === 'train-punch') {
     if (v.justDone) { ui.chime(); ui.confetti(); ui.toast('✂️ Knips! „' + v.word + '“ – alle Buchstaben gelocht! Du bist Ehrenfahrgast des PolarXpress. 🚂✨', 9000); }
     else if (v.letter) { ui.chime(); ui.toast('✂️ Knips! Der Schaffner locht ein „' + v.letter + '“ in deine Fahrkarte (' + v.n + ' von ' + v.word.length + ').', 5500); }
@@ -175,6 +175,7 @@ function onThing(id, v) {
   else if (id === 'train-exit') ui.toast(v.early ? 'Ausgestiegen. 🚂 Der Zug fährt leer zurück zum Bahnhof.' : 'Danke fürs Mitfahren! 🚂 Der Zug wartet noch ein bisschen am Bahnsteig.', 4500);
   else if (id === 'train-choco') { if (v.n === 1) ui.chime(); ui.toast(v.n === 1 ? '☕ Heiße Schokolade! ' + (TOUCH ? 'Mit ☕ einen Schluck trinken.' : 'E = einen Schluck trinken.') : '☕ Mmmh, noch eine!', 4000); }
   else if (id === 'train-empty') ui.toast('☕ Becher leer! An der Theke gibt es Nachschub.', 3000);
+  else if (id === 'train-mug-left') setTimeout(() => ui.toast(v?.back ? '☕ Deinen Becher hat der Kakao-Wirt zurückgenommen.' : '☕ Deinen Kakao hast du im Zug auf einen Tisch gestellt – steig wieder ein, solange der Zug wartet, dann steht er noch da.', 4500), 4700);
   else if (id === 'train-song') ui.toast('🎵 Die Fahrgäste stimmen „' + v.title + '“ an – ' + (TOUCH ? '🎵 drücken und mitsingen!' : 'mit L (oder 🎵) mitsingen!'), 5000);
   else if (id === 'train-sing') { if (v.n === 1) ui.chime(); ui.toast('🎶 Alle singen mit dir! „' + v.title + '“ klingt gleich doppelt so schön.', 4000); }
   // Nordpol und Glöckchen
@@ -301,8 +302,8 @@ async function boot() {
       + (TOUCH ? '✕' : '<kbd>Esc</kbd> oder ✕') + ' verlässt eine Station; hinaus geht es durch die Tür. Mit Plätzchen im Beutel kannst du draußen Dorfbewohnern und Schneemännern eins schenken. Der Stand bleibt gespeichert.'
       + '<h3 style="margin-top:14px">PolarXpress</h3>🚂 Am Dorfrand im Nordwesten liegt der Bahnhof (auf der Karte rot). Kommst du hin, fährt der Zug ein. Über die Treppe auf den Bahnsteig, an der offenen Tür '
       + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = einsteigen. Einmal rund ums Dorf: über das Viadukt, durch den Wolfswald, am Teich vorbei und durch den Tunnel. '
-      + (TOUCH ? 'Drinnen: Joystick = gehen (auch in den Kakaowagen), wischen = umschauen, an einem freien Platz 🪑 hinsetzen, an der Theke ☕ bestellen, 📣 pfeifen, 🎵 mitsingen, 🎫 Fahrkarte, 🛑 aussteigen. '
-               : 'Drinnen: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> gehen, Maus = umschauen, <kbd>E</kbd> = hinsetzen / Kakao bestellen / Schluck trinken / pfeifen, <kbd>Q</kbd> Pfeife, <kbd>L</kbd> mitsingen, <kbd>K</kbd> Fahrkarte, <kbd>Esc</kbd> aufstehen bzw. aussteigen. ')
+      + (TOUCH ? 'Drinnen: Joystick = gehen (auch in den Kakaowagen), wischen = umschauen, an einem freien Platz 🪑 hinsetzen, an der Theke ☕ bestellen, am Tisch 🍽️ abstellen und ☕ wieder nehmen, über die Bühnen zwischen den Wagen gehen, 📣 pfeifen, 🎵 mitsingen, 🎫 Fahrkarte, 🛑 aussteigen. '
+               : 'Drinnen: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> gehen, Maus = umschauen, <kbd>E</kbd> = hinsetzen / Kakao bestellen / Schluck trinken / pfeifen, <kbd>B</kbd> Becher abstellen / nehmen, <kbd>Q</kbd> Pfeife, <kbd>L</kbd> mitsingen, <kbd>K</kbd> Fahrkarte, <kbd>Esc</kbd> aufstehen bzw. aussteigen. ')
       + 'Nach jeder ganzen Runde locht der Schaffner einen Buchstaben in deine Fahrkarte – welches Wort kommt heraus?'
       + '<h3 style="margin-top:14px">Zum Nordpol 🎅</h3>Ab Heiligabend (24. Dezember) kannst du im Zug ein zweites Ziel wählen: 🎅 <b>Zum Nordpol</b>. Im Eisberg-Tunnel biegt der Zug ab; am Nordpol steigst du aus und gehst herum: Werkstatt mit Wichteln, Rentiere, großer Baum – und am rot-weißen Pfahl wartet der Weihnachtsmann. '
       + 'Zum Heimfahren an der Zugtür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + '. Das silberne Glöckchen läutest du danach überall mit 🔔' + (TOUCH ? '.' : ' oder <kbd>G</kbd>.')

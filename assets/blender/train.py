@@ -2,7 +2,9 @@
 
 Maße in three.js (Y oben, vorne +Z, links +X). Jedes Fahrzeug: Ursprung Längsmitte, Gleismitte, y = 0 auf Schienenoberkante.
 Spurweite 1,5 m (Schienenmitten bei x = ±0,75), Wagenboden y = 0,8, Wagen innen 3,0 m breit.
-Kupplungsebenen: Lok ±4,4, Tender ±2,3, Wagen ±5,0 (Knoten coupler_*), Mittenabstand = Summe der beiden halben Längen.
+Kupplungsebenen: Lok ±4,4, Tender ±2,3, Wagen ±5,4 (Knoten coupler_*), Mittenabstand = Summe der beiden halben Längen.
+Wagenenden: offene Plattform (Balkon) von |z| 4,4 bis 5,4; je Ende zwei Geländer-Knoten, das Spiel zeigt genau einen:
+'balcony_{front|back}_open_{car|choco}' (Durchgang 1,1 m mit Übergangsblech) oder 'balcony_{front|back}_closed_{car|choco}' (Zugende).
 
 Wurzelknoten: 'loco', 'tender', 'car', 'chocoCar', 'mug'. Namen sind im ganzen GLB eindeutig.
 Räder: je Achse ein Knoten 'wheel_*' mit Ursprung auf der Achse; Vorwärtsfahrt: rotation.x += Weg / Radius.
@@ -281,10 +283,11 @@ lb.obj('body_loco', parent=loco)
 DR = 0.62
 CRANK = 0.27
 pins = ((0.0, -CRANK), (CRANK, 0.0))      # links (+X): Zapfen unten; rechts (-X): 90° versetzt (nach hinten)
-for i, f in enumerate((1.55, 0.2, -1.15)):
-    wheel_axle(f'wheel_loco_drive{i + 1}', loco, -f, DR, spokes=10, seg=18, pins=pins)
-wheel_axle('wheel_loco_pilot', loco, -2.95, 0.34, spokes=6, seg=12)
-wheel_axle('wheel_loco_trail', loco, 3.15, 0.34, spokes=6, seg=12)
+drive = wheel_axle('wheel_loco_drive1', loco, -1.55, DR, spokes=10, seg=18, pins=pins)
+for i, f in ((2, 0.2), (3, -1.15)):
+    linked(drive, f'wheel_loco_drive{i}', loco).location = (0, -f, DR)
+pilot = wheel_axle('wheel_loco_pilot', loco, -2.95, 0.34, spokes=6, seg=12)
+linked(pilot, 'wheel_loco_trail', loco).location = (0, 3.15, 0.34)
 for s, name, off in ((1, 'rod_left', pins[0]), (-1, 'rod_right', pins[1])):
     rb = B()
     ya, yb = -1.55 + off[0], 1.15 + off[0]
@@ -346,17 +349,20 @@ for x, y in ((-0.4, 0.9), (0.5, -0.3), (-0.2, -1.1)):
 coupler(tb, 2.3, 1, 0.8)
 coupler(tb, -2.3, -1, 0.8)
 tb.obj('body_tender', parent=tender)
-for i, f in enumerate((1.95, 1.05, -1.05, -1.95)):
-    wheel_axle(f'wheel_tender_{i + 1}', tender, -f, 0.32, spokes=0, seg=12)
+tw = wheel_axle('wheel_tender_1', tender, -1.95, 0.32, spokes=0, seg=12)
+for i, f in ((2, 1.05), (3, -1.05), (4, -1.95)):
+    linked(tw, f'wheel_tender_{i}', tender).location = (0, -f, 0.32)
 empty('coupler_front_tender', (0, -2.3, 0.62), parent=tender)
 empty('coupler_back_tender', (0, 2.3, 0.62), parent=tender)
 
 # =====================================================================================================================
-#  Wagen  (Aufbau y = -4.4 .. 4.4, Übergänge bis ±5.0; Boden z = 0.8)
+#  Wagen  (Aufbau y = -4.4 .. 4.4, offene Plattformen bis ±5.4; Boden z = 0.8)
 # =====================================================================================================================
 FL = 0.8                    # Boden-Oberkante
 XI, XM, XO = 1.5, 1.55, 1.62    # innen, Schichtgrenze, außen
 YE, YEI = 4.4, 4.3          # Stirnwand außen/innen
+CPL = 5.4                   # Kupplungsebene = Ende der Plattform
+RAILY, RAILX, RAILH = 5.31, 1.43, 1.0   # Stirngeländer (y), Seitengeländer (x), Handlaufhöhe über dem Boden
 DOOR_W, DOOR_H = 1.1, 2.2   # Übergangstür
 WZ0, WZ1 = FL + 0.8, FL + 1.95
 BAYS = (-2.625, -0.875, 0.875, 2.625)     # Fenstermitten (Blender y; negativ = vorne)
@@ -399,7 +405,7 @@ for s in (-1, 1):
         star = [(math.cos(math.radians(90 + i * 36)) * (0.14 if i % 2 == 0 else 0.062), math.sin(math.radians(90 + i * 36)) * (0.14 if i % 2 == 0 else 0.062)) for i in range(10)]
         sh.prism(star, 0, 0.014, GOLD, M=T(s * XO, c, 1.18) @ R(90 * s, 'Z') @ XZ, bottom=False)
 
-# Stirnwände (Außenschicht), Eckpfosten, Übergänge
+# Stirnwände (Außenschicht), Eckpfosten, offene Plattformen (Balkone) über der Kupplung
 for s in (-1, 1):       # s = Richtung Blender-Y
     for fa, fb, za, zb in wall_cells(-XO, XO, 0.62, 3.3, [(-DOOR_W / 2, DOOR_W / 2, FL, FL + DOOR_H)]):
         span_box(sh, fa, fb, s * (YE - 0.05), s * YE, za, zb, RED)
@@ -407,25 +413,79 @@ for s in (-1, 1):       # s = Richtung Blender-Y
         sh.box((x, s * (YE - 0.02), 1.96), (0.09, 0.09, 2.68), BLACK, ch=0.02)
     for x in (-1, 1):
         span_box(sh, x * (DOOR_W / 2), x * (DOOR_W / 2 + 0.05), s * YE, s * (YE + 0.03), FL, FL + DOOR_H, GOLD)
-        # Faltenbalg
-        span_box(sh, x * 0.62, x * 0.72, s * YE, s * 4.98, FL, 3.08, GRAPHITE)
-        for k in range(4):
-            y = s * (4.48 + k * 0.145)
-            span_box(sh, x * 0.72, x * 0.76, y - 0.03, y + 0.03, FL, 3.14, BLACK)
-        sh.tube([(x * 1.4, s * 4.56, FL - 0.05), (x * 1.4, s * 4.56, 1.85), (x * 0.76, s * 4.56, 1.85)], 0.022, BRASS, seg=5)
-        sh.tube([(x * 1.1, s * 4.56, FL - 0.05), (x * 1.1, s * 4.56, 1.85)], 0.018, BRASS, seg=5)
         sh.ell((x * 1.2, s * (YE + 0.04), 2.55), (0.08, 0.05, 0.1), (1, 0.55, 0.3) if s > 0 else (1, 1, 1), 'shine', seg=8, rings=5)
         sh.box((x * 1.2, s * (YE + 0.03), 2.68), (0.2, 0.08, 0.05), BLACK)
-    span_box(sh, -0.72, 0.72, s * YE, s * 4.98, 3.08, 3.18, GRAPHITE)
-    sh.box((0, s * 4.7, 3.21), (1.3, 0.5, 0.07), SNOW, ch=0.032)
+    # Boden: Schwelle in der Tür, Bohlen, Übergangszunge in der Mitte bis zur Kupplungsebene
+    span_box(sh, -0.62, 0.62, s * (YE - 0.1), s * YE, FL - 0.07, FL - 0.002, STEEL)
+    span_box(sh, -1.46, 1.46, s * YE, s * 5.33, FL - 0.16, FL - 0.06, BLACK)
     for k in range(4):
-        y = s * (4.48 + k * 0.145)
-        span_box(sh, -0.76, 0.76, y - 0.03, y + 0.03, 3.14, 3.22, BLACK)
-    # Übergangsblech und Plattform
-    span_box(sh, -0.62, 0.62, s * (YE - 0.1), s * 5.0, FL - 0.07, FL - 0.002, STEEL)
-    span_box(sh, -1.5, 1.5, s * YE, s * 4.62, FL - 0.14, FL - 0.06, BLACK)
-    coupler(sh, s * 5.0, s)
-    span_box(sh, -0.12, 0.12, s * 4.2, s * 4.9, 0.56, 0.68, IRON)
+        y = YE + k * 0.235
+        span_box(sh, -1.47, 1.47, s * (y + 0.004), s * (y + 0.231), FL - 0.06, FL - 0.002, ['#8f5e32', '#9a6736'][k % 2])
+    span_box(sh, -0.55, 0.55, s * 5.34, s * CPL, FL - 0.07, FL - 0.002, STEEL)
+    for x in (-1, 1):
+        span_box(sh, x * 1.46, x * 1.5, s * YE, s * 5.34, FL - 0.13, FL - 0.02, GOLD)
+        # Seitengeländer (in beiden Varianten)
+        sh.tube([(x * RAILX, s * (YE + 0.02), FL + RAILH), (x * RAILX, s * RAILY, FL + RAILH)], 0.028, BRASS, seg=5)
+        sh.tube([(x * RAILX, s * (YE + 0.02), FL + 0.52), (x * RAILX, s * RAILY, FL + 0.52)], 0.016, IRON, seg=4, caps=False)
+        for k in range(1, 4):
+            span_box(sh, x * RAILX - 0.014, x * RAILX + 0.014, s * (YE + k * 0.23 - 0.014), s * (YE + k * 0.23 + 0.014), FL, FL + RAILH, IRON)
+        # Dachstütze mit Strebe
+        sh.tube([(x * RAILX, s * 5.12, FL), (x * RAILX, s * 5.12, 3.24)], 0.026, BRASS, seg=5, caps=False)
+        sh.tube([(x * RAILX, s * 5.12, 2.88), (x * RAILX, s * 4.84, 3.2)], 0.015, IRON, seg=4, caps=False)
+        sh.ell((x * 1.27, s * 5.2, FL - 0.004), (0.17, 0.11, 0.04), SNOW, seg=7, rings=4)    # Schnee in den Ecken
+    icicles(sh, -1.3, s * 5.34, s * 5.33, FL - 0.16, 1)
+    for k in range(7):
+        x = -1.35 + k * 0.45
+        sh.cyl((x, s * 5.31, FL - 0.2), 0.002, 0.08 + 0.05 * (k % 3), '#d6ecff', seg=4, r2=0.017, caps=False)
+    # Vordach über der Plattform
+    cy0, cy1 = sorted((s * YE, s * 5.2))
+    sh.prism(arch_ring(1.52, 3.12, 0.34, 0.06, n=8), -cy1, -cy0, '#2b2d38', M=XZ)
+    roof_snow(sh, 1.52, cy0 + (0.03 if s < 0 else 0.1), cy1 - (0.1 if s < 0 else 0.03), 3.12, 0.34, ny=2, nx=6, thick=0.07)
+    sh.tube([(1.52 * math.cos(math.pi * i / 8), s * 5.2, 3.115 + 0.34 * math.sin(math.pi * i / 8) ** 0.7) for i in range(9)], 0.026, GOLD, seg=4)
+    coupler(sh, s * CPL, s)
+    span_box(sh, -0.12, 0.12, s * 4.2, s * 5.3, 0.56, 0.68, IRON)
+
+
+def end_rail(b, x0, x1):
+    """Stück Stirngeländer (hinteres Wagenende, y = +RAILY) von x0 bis x1."""
+    b.tube([(x0, RAILY, FL + RAILH), (x1, RAILY, FL + RAILH)], 0.028, BRASS, seg=6)
+    for z in (FL + 0.12, FL + 0.52):
+        b.tube([(x0, RAILY, z), (x1, RAILY, z)], 0.016, IRON, seg=4, caps=False)
+    n = max(1, int(round((x1 - x0) / 0.2)))
+    for i in range(1, n):
+        x = x0 + (x1 - x0) * i / n
+        span_box(b, x - 0.012, x + 0.012, RAILY - 0.012, RAILY + 0.012, FL, FL + RAILH, IRON)
+
+
+def rail_post(b, x):
+    span_box(b, x - 0.03, x + 0.03, RAILY - 0.03, RAILY + 0.03, FL - 0.02, FL + RAILH + 0.03, IRON)
+    b.ell((x, RAILY, FL + RAILH + 0.08), (0.05, 0.05, 0.055), GOLD, seg=8, rings=5)
+
+
+def balcony_variant(closed):
+    b = B()
+    for x in (-1, 1):
+        end_rail(b, *sorted((x * 0.58, x * RAILX)))
+        for px in (0.58, RAILX):
+            rail_post(b, x * px)
+    if closed:   # durchgehendes Geländer mit Kranz und Schleife
+        end_rail(b, -0.58, 0.58)
+        zc = FL + 0.66
+        b.tube([(x, RAILY + 0.045, z) for x, z in circle(14, 0.19, 0, zc)], 0.045, '#2d7a4a', seg=5, cyclic=True)
+        for i in range(6):
+            a = i * 1.047 + 0.5
+            b.ell((math.cos(a) * 0.19, RAILY + 0.095, zc + math.sin(a) * 0.19), (0.028, 0.028, 0.028), '#d8303a', seg=6, rings=4)
+        for x in (-1, 1):
+            b.tube([(0, RAILY + 0.1, zc - 0.18), (x * 0.11, RAILY + 0.09, zc - 0.14), (x * 0.09, RAILY + 0.09, zc - 0.25), (0, RAILY + 0.1, zc - 0.18)], 0.02, GOLD, seg=4)
+        b.ell((0, RAILY + 0.04, FL + RAILH + 0.05), (0.05, 0.05, 0.06), (1, 0.35, 0.25), 'shine', seg=8, rings=5)
+    else:        # Übergang: Blech über die Kupplung (überlappt das Gegenstück) und kurze Handläufe
+        span_box(b, -0.54, 0.54, 5.28, CPL + 0.12, FL - 0.008, FL + 0.004, '#7d8596')
+        for k in range(3):
+            span_box(b, -0.5, 0.5, 5.33 + k * 0.06, 5.355 + k * 0.06, FL + 0.004, FL + 0.008, STEEL)
+        for x in (-0.58, 0.58):
+            b.tube([(x, RAILY, FL + RAILH), (x, CPL, FL + RAILH)], 0.022, BRASS, seg=5)
+    return b
+
 
 # Untergestell, Drehgestelle
 span_box(sh, -1.57, 1.57, -YE, YE, 0.66, 0.74, BLACK)
@@ -776,12 +836,24 @@ gls = glass.obj('glass_car', parent=car)
 pc.obj('interior_car', parent=car)
 dl = doors['left'].obj('sidedoor_left_car', parent=car)
 dr = doors['right'].obj('sidedoor_right_car', parent=car)
-wheels = [wheel_axle(f'wheel_car_{i + 1}', car, -f, 0.3, spokes=0, seg=12) for i, f in enumerate((3.9, 2.9, -2.9, -3.9))]
+wheels = [wheel_axle('wheel_car_1', car, -3.9, 0.3, spokes=0, seg=12)]
+for i, f in ((2, 2.9), (3, -2.9), (4, -3.9)):
+    wheels.append(linked(wheels[0], f'wheel_car_{i}', car))
+    wheels[-1].location = (0, -f, 0.3)
 for src, name in ((body, 'body_choco'), (fixed, 'fitting_choco'), (roof, 'roof_choco'), (gls, 'glass_choco'), (dl, 'sidedoor_left_choco'), (dr, 'sidedoor_right_choco')):
     linked(src, name, choco)
 for i, w in enumerate(wheels):
     o = linked(w, f'wheel_choco_{i + 1}', choco); o.location = w.location
 cc.obj('interior_choco', parent=choco)
+
+# Balkon-Varianten: ein Netz je Variante, vorne um 180° gedreht (vorne 4 mm tiefer, damit sich die Übergangsbleche nicht überlagern)
+rails = {kind: balcony_variant(kind == 'closed').obj(f'balcony_back_{kind}_car', parent=car) for kind in ('open', 'closed')}
+for kind, src in rails.items():
+    for end, tag, parent in (('front', 'car', car), ('back', 'choco', choco), ('front', 'choco', choco)):
+        o = linked(src, f'balcony_{end}_{kind}_{tag}', parent)
+        if end == 'front':
+            o.rotation_euler = (0, 0, math.pi)
+            o.location = (0, 0, -0.004)
 
 # Schild außen am Kakaowagen (über den Fenstern)
 sg = B()
@@ -803,8 +875,10 @@ sg.obj('sign_choco', parent=choco)
 def car_anchors(tag, parent, seat_bays):
     empty(f'door_front_{tag}', (0, -YE, FL), parent=parent)
     empty(f'door_back_{tag}', (0, YE, FL), parent=parent)
-    empty(f'coupler_front_{tag}', (0, -5.0, 0.62), parent=parent)
-    empty(f'coupler_back_{tag}', (0, 5.0, 0.62), parent=parent)
+    empty(f'coupler_front_{tag}', (0, -CPL, 0.62), parent=parent)
+    empty(f'coupler_back_{tag}', (0, CPL, 0.62), parent=parent)
+    empty(f'balcony_spot_front_{tag}', (0, -4.85, FL), parent=parent)    # Mitte der Plattform
+    empty(f'balcony_spot_back_{tag}', (0, 4.85, FL), parent=parent)
     for s, side in ((1, 'left'), (-1, 'right')):
         for y, end in ((-3.91, 'front'), (3.91, 'back')):
             empty(f'board_{side}_{end}_{tag}', (s * 1.7, y, FL), parent=parent)

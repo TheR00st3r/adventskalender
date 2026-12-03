@@ -3,6 +3,8 @@ Signal, Streckenlaterne). Maße in three.js: Y oben, +Z vorne, +X bleibt +X (Ble
 
 station.glb: Ursprung am Boden in der Mitte der Bahnsteigkante. Bahnsteig längs X, Gleis auf der +Z-Seite (Gleismitte bei z = +1,8,
 Schienenoberkante 0,2 über Boden), Bahnsteigoberkante y = 1,0. Grundfläche x = ±7, z = -7 .. 0.
+Eigener Knoten 'billboard' (Werbetafel hinter dem Bahnsteig, Mitte x 2,3 / z -4,45) mit leeren Tafelflächen 4,8 x 2,0 m (y 1,5 .. 3,5);
+'billboard_text_front' (Blick +Z, Bahnsteig) und 'billboard_text_back' (Blick -Z, Dorf) sind die Mitten für die Textebenen des Spiels.
 trackside.glb: Wurzelknoten 'viaduct', 'tunnel' (Ursprung Gleismitte, y = 0 Schienenoberkante), 'wolf', 'wolfHowl', 'signal',
 'lantern' (Ursprung am Boden).
 Aufruf: blender --background --python trainscenery.py"""
@@ -196,15 +198,18 @@ def station():
 
     # ---------- Bahnsteigdach auf Pfosten ----------
     CX0, CX1, CYF, CYB, CZE, CZR, CYM = -0.5, 5.55, 0.35, 3.65, 3.72, 4.45, 2.0
+    # Der vordere Pfosten am +X-Ende steht nach hinten versetzt (y 2,4 statt 1,35: in der Flucht des Handlaufs), damit der Treppenaufgang frei bleibt.
+    # Hinten fehlt der mittlere Pfosten: dort steht dahinter die Werbetafel (der Längsbalken trägt über 5,4 m, die äußeren Pfosten fluchten mit der Tafel).
+    for x, y in ((-0.15, 1.35), (2.65, 1.35), (5.25, 2.4), (-0.15, 3.15), (5.25, 3.15)):
+        b.box((x, y, PH + 0.1), (0.24, 0.24, 0.2), STONE_D, ch=0.03)
+        b.box((x, y, (PH + 3.65) / 2), (0.14, 0.14, 3.65 - PH), WOOD, ch=0.02)
+        for s in (-1, 1):
+            b.tube([(x, y, 3.0), (x + s * 0.45, y, 3.62)], 0.04, WOOD_D, seg=4, smooth=False)
+        for k in range(3):    # rot-weiße Schleifenbänder
+            b.cyl((x, y, 1.75 + k * 0.5), 0.108, 0.07, '#c8242c', seg=4, rot=R(45, 'Z'), smooth=False, caps=False)
     for x in (-0.15, 2.65, 5.25):
-        for y in (1.35, 3.15):
-            b.box((x, y, PH + 0.1), (0.24, 0.24, 0.2), STONE_D, ch=0.03)
-            b.box((x, y, (PH + 3.65) / 2), (0.14, 0.14, 3.65 - PH), WOOD, ch=0.02)
-            for s in (-1, 1):
-                b.tube([(x, y, 3.0), (x + s * 0.45, y, 3.62)], 0.04, WOOD_D, seg=4, smooth=False)
-            for k in range(3):    # rot-weiße Schleifenbänder
-                b.cyl((x, y, 1.75 + k * 0.5), 0.108, 0.07, '#c8242c', seg=4, rot=R(45, 'Z'), smooth=False, caps=False)
         b.box((x, (1.35 + 3.15) / 2, 3.58), (0.1, 1.8 + 0.2, 0.12), WOOD_D)
+    b.tube([(5.25, 2.4, 2.6), (5.25, 1.4, 3.55)], 0.045, WOOD_D, seg=4, smooth=False)    # Strebe zur vorderen Dachecke
     for y in (1.35, 3.15):
         span_box(b, CX0 + 0.1, CX1 - 0.1, y - 0.07, y + 0.07, 3.6, 3.76, WOOD_D)
     for y_e, s in ((CYF, -1), (CYB, 1)):
@@ -296,9 +301,9 @@ def station():
         empty(f'lamp_{i + 1}', p)
 
     # ---------- Bahnhofsuhr ----------
-    UX, UY, UZ = 5.2, 0.62, 3.05
-    b.cyl((UX, UY, PH + 0.1), 0.14, 0.2, IRON, seg=8, r2=0.08)
-    b.cyl((UX, UY, (PH + UZ - 0.38) / 2), 0.05, UZ - 0.38 - PH, IRON, seg=6)
+    UX, UY, UZ = 5.0, 0.62, 3.15     # hängt am Dach (kein Mast im Treppenaufgang)
+    for s in (-1, 1):
+        b.tube([(UX + s * 0.2, UY, UZ + 0.3), (UX + s * 0.2, UY, 3.78)], 0.018, IRON, seg=5)
     b.cyl((UX, UY, UZ), 0.38, 0.2, GREEN_D, rot=R(90, 'X'), seg=20)
     for s in (-1, 1):
         y = UY + s * 0.101
@@ -342,7 +347,7 @@ def station():
     case(-0.55, 2.35, PH, 0.7, 0.4, 0.45, '#8a5a32', 12)
     case(-0.55, 2.35, PH + 0.45, 0.55, 0.34, 0.3, '#2f5e9a', -8)
     case(-0.45, 1.9, PH, 0.45, 0.28, 0.34, '#9a2a30', 40)
-    for x, y, s, col, rib in ((5.05, 2.35, 0.42, '#c8242c', GOLD), (4.98, 2.0, 0.28, '#2d6e4a', '#c8242c'), (5.06, 2.37, 0.25, '#f0e2c2', '#c8242c')):
+    for x, y, s, col, rib in ((5.2, 2.78, 0.42, '#c8242c', GOLD), (4.86, 2.62, 0.28, '#2d6e4a', '#c8242c'), (5.21, 2.8, 0.25, '#f0e2c2', '#c8242c')):
         z = PH + (0.42 if col == '#f0e2c2' else 0)
         b.box((x, y, z + s / 2), (s, s, s), col, ch=0.02)
         b.box((x, y, z + s / 2), (s + 0.008, 0.05, s + 0.008), rib)
@@ -354,7 +359,7 @@ def station():
         for i in range(10):
             a = i * 2.4; k = i / 10; r = h * (0.27 - 0.2 * k)
             lt.ell((x + math.cos(a) * r, y + math.sin(a) * r, PH + 0.22 + h * (0.24 + 0.55 * k)), (0.028, 0.028, 0.028), C(LIGHTS[i % 5]), 'fairy', seg=6, rings=3)
-    for x, y, h in ((6.3, 5.4, 2.6), (5.2, 6.1, 2.0), (-6.25, 6.1, 2.3), (0.3, 6.0, 1.7)):
+    for x, y, h in ((6.3, 5.4, 2.6), (6.0, 6.7, 2.0), (-6.25, 6.1, 2.3), (-0.8, 7.0, 1.7)):
         fir(b, x, y, 0.0, h)
 
     for i, (x, y) in enumerate(((-4.2, 1.2), (-2.4, 1.0), (0.9, 0.95), (3.4, 1.05))):
@@ -367,8 +372,70 @@ def station():
     b.obj('station')
     win.obj('station_windows')
     lt.obj('station_lights')
+    billboard()
     report('station')
     export_q('station')
+
+
+def billboard():
+    """Große Werbetafel hinter dem Bahnsteig, beidseitig. Die Schrift zeichnet das Spiel auf die leeren Flächen."""
+    BX, BY = 2.3, 4.45             # Mitte (Blender: y = -three.z)
+    W, H, Z0 = 4.8, 2.0, 1.5       # sichtbare Fläche und ihre Unterkante
+    ZC, ZT, FR = Z0 + H / 2, Z0 + H, 0.18
+    root_ = empty('billboard', (BX, BY, 0))
+    b, lt = B(), B()
+    b.box((BX, BY, ZC), (W + 0.02, 0.1, H + 0.02), '#16244e')
+    for z in (Z0 - FR / 2, ZT + FR / 2):
+        b.box((BX, BY, z), (W + 2 * FR, 0.2, FR), RED, ch=0.03)
+    for s in (-1, 1):
+        b.box((BX + s * (W / 2 + FR / 2), BY, ZC), (FR, 0.2, H), RED, ch=0.03)
+    for side in (-1, 1):           # goldene Innenkante
+        y = BY + side * 0.075
+        for z in (Z0 + 0.015, ZT - 0.015):
+            b.box((BX, y, z), (W, 0.05, 0.03), GOLD)
+        for s in (-1, 1):
+            b.box((BX + s * (W / 2 - 0.015), y, ZC), (0.03, 0.05, H - 0.06), GOLD)
+        for sx in (-1, 1):
+            for z in (Z0 - FR / 2, ZT + FR / 2):
+                b.prism(star(0.15, 0.065), 0, 0.03, GOLD, M=T(BX + sx * (W / 2 + FR / 2), BY + side * 0.1, z) @ R(0 if side < 0 else 180, 'Z') @ XZ, bottom=False)
+        # Lichterkette rundum
+        bulbs = [(BX - W / 2 + W * (i + 0.5) / 18, z) for i in range(18) for z in (Z0 - FR / 2, ZT + FR / 2)]
+        bulbs += [(BX + s * (W / 2 + FR / 2), Z0 + H * (i + 0.5) / 7) for i in range(7) for s in (-1, 1)]
+        for i, (x, z) in enumerate(bulbs):
+            lt.ell((x, BY + side * 0.115, z), (0.045, 0.035, 0.045), C(['#ffd27a', '#ff4a3a', '#ffd27a', '#5ae07a'][i % 4]), 'fairy', seg=6, rings=4)
+    # Pfosten mit rot-weißen Ringen auf Steinsockeln
+    for s in (-1, 1):
+        x = BX + s * (W / 2 - 0.1)
+        b.box((x, BY, 0.12), (0.38, 0.38, 0.24), STONE_D, ch=0.04)
+        n = 8
+        h = (Z0 - FR - 0.2) / n
+        for k in range(n):
+            b.cyl((x, BY, 0.2 + h * (k + 0.5)), 0.08, h, '#c8242c' if k % 2 == 0 else '#f2ede0', seg=8, caps=False)
+        b.box((x + s * 0.12, BY, 0.26), (0.36, 0.34, 0.1), SNOW, ch=0.045)
+    # Bogen mit Stern obenauf, Schnee und Tannengirlande
+    TOP = ZT + FR
+    arc = [(BX - 1.2 * math.cos(math.pi * i / 16), TOP + 0.5 * math.sin(math.pi * i / 16)) for i in range(17)]
+    b.prism(arc, -(BY + 0.05), -(BY - 0.05), GREEN_D, M=XZ)
+    b.tube([(x, BY, z) for x, z in arc], 0.06, GOLD, seg=6)
+    for side in (-1, 1):
+        b.prism(star(0.2, 0.09), 0, 0.04, GOLD, M=T(BX, BY + side * 0.052, TOP + 0.2) @ R(0 if side < 0 else 180, 'Z') @ XZ, bottom=False)
+    b.prism(star(0.27, 0.12), -0.04, 0.04, GOLD, M=T(BX, BY, TOP + 0.76) @ XZ)
+    for s in (-1, 1):
+        x0, x1 = sorted((BX + s * 1.2, BX + s * (W / 2 + FR)))
+        pts = [(x0 + (x1 - x0) * i / 12, BY, TOP + 0.03 + 0.05 * abs(math.sin(math.pi * i / 4))) for i in range(13)]
+        b.tube(pts, 0.07, '#1c4a30', seg=5)
+        for i in range(2, 12, 4):
+            b.ell((pts[i][0], BY, pts[i][2] + 0.07), (0.07, 0.07, 0.07), '#c8242c', seg=7, rings=5)
+        b.box(((x0 + x1) / 2, BY, TOP + 0.005), (x1 - x0, 0.24, 0.05), SNOW, ch=0.022)
+    for i in range(20):    # Eiszapfen
+        x = BX - W / 2 + W * (i + 0.5) / 20
+        ln = 0.08 + 0.05 * (i % 3)
+        b.cyl((x, BY, Z0 - FR - ln / 2), 0.002, ln, '#d6ecff', seg=4, r2=0.022, caps=False)
+    b.obj('billboard_mesh', pivot=(BX, BY, 0), parent=root_)
+    lt.obj('billboard_lights', pivot=(BX, BY, 0), parent=root_)
+    empty('billboard_text_front', (BX, BY - 0.062, ZC), parent=root_)
+    e = empty('billboard_text_back', (BX, BY + 0.062, ZC), parent=root_)
+    e.rotation_euler = (0, 0, math.pi)
 
 
 # =====================================================================================================================
