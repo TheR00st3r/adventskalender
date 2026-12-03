@@ -76,12 +76,12 @@ export function createAudio() {
       vol = Math.max(0, Math.min(1, v)); try { localStorage.setItem('volume', String(vol)); } catch { /* egal */ }
       if (master && !muted) master.gain.setTargetAtTime(0.9 * vol, ctx.currentTime, 0.05);
     },
-    // jeden Frame: Windstärke (0..1), Abstand zum Feuer, Abstand zum Schlitten (null = nicht da)
-    update({ gust = 0.5, fireDist = 99, sleighDist = null }) {
+    // jeden Frame: Windstärke (0..1), Abstand zum Feuer, Abstand zum Schlitten (null = nicht da); indoor = drinnen (Backstube): Wind nur ganz leise
+    update({ gust = 0.5, fireDist = 99, sleighDist = null, indoor = false }) {
       if (!ctx) return;
       const nowMs = performance.now(); if (nowMs - lastUpdate < 90) return; lastUpdate = nowMs;   // Reglerwerte ~11x pro Sekunde reichen (Zeitkonstanten 0,2-0,4 s); jeden Frame würde die Automations-Zeitleiste fluten
       const t = ctx.currentTime;
-      windGain.gain.setTargetAtTime(0.045 + gust * 0.12, t, 0.4); windFilt.frequency.setTargetAtTime(220 + gust * 650, t, 0.4);
+      windGain.gain.setTargetAtTime(indoor ? 0.008 : 0.045 + gust * 0.12, t, 0.4); windFilt.frequency.setTargetAtTime(indoor ? 160 : 220 + gust * 650, t, 0.4);
       fireVol = Math.max(0, 1 - fireDist / 22) ** 1.6; fireGain.gain.setTargetAtTime(fireVol * 0.07, t, 0.2);
       if (sleighDist !== null && performance.now() - lastJingle > 130) {
         lastJingle = performance.now(); const v = Math.max(0, 1 - sleighDist / 160) ** 1.4;
@@ -139,6 +139,13 @@ export function createAudio() {
       if (!ctx || muted) return;
       burst({ freq: 300, q: 0.7, dur: 0.22, gain: 0.3, attack: 0.002 }); burst({ freq: 4200, q: 0.5, dur: 0.35, gain: 0.07, type: 'highpass', when: 0.02 });
     },
+    // Backstube
+    woodStep(v = 0.5) { if (!ctx || muted) return; burst({ freq: rnd(170, 240), q: 1.4, dur: 0.07, gain: 0.07 + v * 0.06, attack: 0.003 }); burst({ freq: rnd(900, 1300), q: 2, dur: 0.03, gain: 0.02, when: 0.005 }); },   // Schritt auf Holzdielen
+    roll() { if (!ctx || muted) return; burst({ freq: rnd(200, 280), q: 0.6, dur: 0.32, gain: 0.07, attack: 0.06 }); },   // Nudelholz rollt über den Teig
+    cut() { if (!ctx || muted) return; burst({ freq: 2200, q: 5, dur: 0.04, gain: 0.1 }); tone(rnd(480, 560), { dur: 0.09, gain: 0.03, type: 'triangle', when: 0.02 }); },   // Ausstecher: kurzes, metallisches Klacken
+    ding() { if (!ctx || muted) return; tone(1568, { dur: 1.8, gain: 0.07 }); tone(1568 * 2.76, { dur: 0.9, gain: 0.014 }); tone(1568, { dur: 1.4, gain: 0.04, when: 0.3 }); },   // Küchenwecker: goldbraun!
+    burn() { if (!ctx || muted) return; for (let i = 0; i < 3; i++) tone(880, { dur: 0.12, gain: 0.035, type: 'square', when: i * 0.22 }); burst({ freq: 5200, q: 0.4, dur: 0.7, gain: 0.03, type: 'highpass' }); },   // es riecht angebrannt: Warnpiepen und Zischen
+    rustle() { if (!ctx || muted) return; for (let i = 0; i < 4; i++) burst({ freq: rnd(2500, 5200), q: 0.8, dur: rnd(0.05, 0.12), gain: 0.05, when: i * 0.07 }); },   // Papiertüte raschelt
     splat() { if (!ctx || muted) return; burst({ freq: 420, q: 0.7, dur: 0.14, gain: 0.22 }); burst({ freq: 3000, q: 0.5, dur: 0.06, gain: 0.06, type: 'highpass', when: 0.01 }); },
     hoot(v = 0.6) { if (!ctx || muted) return; tone(392, { dur: 0.45, gain: 0.05 * v, glide: 0.82 }); tone(392, { dur: 0.5, gain: 0.05 * v, glide: 0.8, when: 0.55 }); },
     chirp() { if (!ctx || muted) return; for (let i = 0; i < 3; i++) tone(2800 + Math.random() * 900, { dur: 0.09, gain: 0.025, when: i * 0.11, glide: 1.25, type: 'triangle' }); },

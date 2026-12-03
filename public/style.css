@@ -485,3 +485,41 @@ body.snowfight #actions #act-throw { width: 72px; height: 72px; font-size: 32px;
   body.snowfight #actions #act-throw { width: 64px; height: 64px; }
 }
 @media (max-width: 380px) { .sf-row { gap: 10px; font-size: 15px; } #sf-status { font-size: 13px; } }
+
+/* Backstube: Schritt und Hinweis oben, Auswahlknöpfe an den Stationen, Bräunungsbalken mit goldenem Bereich; draußen der Geschenkbeutel-Zähler */
+#bk-hud { position: fixed; left: 50%; top: calc(60px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 7; background: #3a2414ec; border: 1px solid #ffd9a050; border-radius: 16px; padding: 6px 10px 8px 14px; width: max-content; max-width: calc(100vw - 16px); font-size: 15px; text-align: center; box-shadow: 0 6px 20px #0007; }
+#bk-hud[hidden], #bk-bar[hidden], #bk-choices[hidden], #bk-exit[hidden], #bk-bag[hidden], #bk-fade[hidden], #bk-fade span[hidden] { display: none; }
+.bk-row { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 30px; }
+#bk-title { font-weight: 600; color: #ffe2a8; white-space: nowrap; }
+#bk-exit { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #ffffff40; background: #ffffff18; flex: none; }
+#bk-status { color: #fff3dc; font-size: 14px; line-height: 1.3; max-width: 520px; margin: 2px auto 0; }
+#bk-bar { position: relative; height: 14px; margin: 7px 4px 2px; border-radius: 99px; background: #0007; min-width: 240px; overflow: hidden; }
+#bk-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #ffd25a; border-radius: 99px; }
+#bk-bar b { display: none; position: absolute; top: 0; bottom: 0; left: 53.1%; width: 21.9%; border: 2px solid #ffd25a; border-radius: 5px; box-shadow: 0 0 10px #ffd25a inset; }
+#bk-bar.oven b { display: block; }
+#bk-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 7px; }
+#bk-choices div { display: flex; gap: 5px; justify-content: center; align-items: center; }
+#bk-choices b { font-size: 12px; font-weight: 600; color: #ffe2a8; margin-right: 2px; }
+#bk-choices button { min-width: 42px; min-height: 40px; border-radius: 12px; border: 1px solid #ffffff40; background: #ffffff1c; font-size: 17px; padding: 4px 9px; white-space: nowrap; touch-action: manipulation; }
+#bk-choices button.on { background: #ffd25a; color: #3a2400; border-color: #fff; }
+#bk-choices .l { font-size: 14px; }
+#bk-bag { position: fixed; left: 16px; top: calc(92px + env(safe-area-inset-top)); z-index: 4; background: #3a2414e8; border: 1px solid #ffd9a066; color: #ffe2a8; border-radius: 999px; padding: 4px 12px; font-size: 14px; pointer-events: none; }
+#bk-fade { position: fixed; inset: 0; z-index: 9; background: radial-gradient(circle at 50% 55%, #3a2414, #0b0604 75%); display: grid; place-items: center; pointer-events: none; opacity: 0; }
+#bk-fade span { color: #ffe2a8; font-size: 18px; }
+body.bakery #minimap, body.bakery #stars, body.bakery #goal, body.bakery #help, body.bakery #actions, body.bakery #bubbles, body.bakery #bk-bag, body.curling #bk-bag, body.snowfight #bk-bag { display: none; }
+body.bk-station #joy, body.bk-station #look, body.bk-station #cross { display: none; }
+body.bakery #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
+@media (max-width: 640px) and (orientation: portrait) { #bk-bag { top: auto; bottom: calc(40px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); } }
+@media (pointer: coarse) {   /* an der Station sind die Steuerknüppel weg: Aktionsknopf ganz unten, Meldungen direkt darüber */
+  body.bakery #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } body.bk-station #msgs { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  body.bk-station #interact { bottom: calc(22px + env(safe-area-inset-bottom)); }
+}
+@media (pointer: coarse) and (max-height: 520px) {   /* Handy quer: Schritt und Hinweis in einer Zeile, Knöpfe kompakt */
+  #bk-hud { top: calc(54px + env(safe-area-inset-top)); padding: 3px 8px 5px 12px; }
+  #bk-hud .bk-row { display: inline-flex; vertical-align: middle; } #bk-status { display: inline; margin-left: 10px; font-size: 13px; }
+  #bk-choices { margin-top: 4px; } #bk-choices button { min-height: 40px; min-width: 40px; font-size: 16px; padding: 2px 7px; } #bk-choices .l { display: none; }
+  #bk-bag { top: calc(86px + env(safe-area-inset-top)); }
+  body.bakery #msgs { bottom: calc(128px + env(safe-area-inset-bottom)); max-width: calc(100vw - 300px); } body.bk-station #msgs { bottom: calc(78px + env(safe-area-inset-bottom)); max-width: calc(100vw - 40px); }
+  body.bk-station #bk-hud:has(#bk-choices:not([hidden])) #bk-status { display: none; }   /* mit Auswahlknöpfen bleibt nur die Schrittzeile, damit unten Platz bleibt */
+}
+@media (max-width: 420px) { #bk-choices .l { display: none; } #bk-status { font-size: 13px; } #bk-bar { min-width: 200px; } }

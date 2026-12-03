@@ -102,6 +102,14 @@ function onThing(id, v) {
     else ui.toast('🥶 Durchgefroren! ' + v.hits + ' Treffer.' + sum + ' Revanche?', 7000);
   }
   else if (id === 'snowfight-quit') ui.toast('❄️ Schneeballschlacht beendet. Die Kinder trinken jetzt Kakao.', 3000);
+  else if (id === 'bakery-enter') ui.toast(v.first ? '🍪 Willkommen in der Backstube! Am Arbeitstisch in der Mitte geht es los: Teig ausrollen, ausstechen, backen, verzieren, einpacken.' : '🍪 Schön warm hier drinnen!' + (v.bag ? ' Im Beutel warten noch ' + v.bag + ' Plätzchen.' : ''), v.first ? 7000 : 3000);
+  else if (id === 'bake-hint') ui.toast(v, 3500);
+  else if (id === 'bake-step') { if (v === 'cut') ui.toast('🪵 Schön glatt ausgerollt! Jetzt Formen wählen und ausstechen.', 3500); else if (v === 'tray') ui.toast('🍪 Alles auf dem Blech – ab damit in den Ofen (links hinten)!', 4000); else if (v === 'bake') ui.toast('🔥 Ofen zu! Behalte die Farbe im Blick – im goldenen Bereich herausnehmen.', 4500); else if (v === 'pack') ui.toast('🎨 Alle verziert! Jetzt einpacken.', 3000); }
+  else if (id === 'bake-golden') ui.toast('✨ Ding! Die Plätzchen sind goldbraun – jetzt herausnehmen!', 3500);
+  else if (id === 'bake-burning') ui.toast('💨 Oje, es riecht angebrannt!', 3000);
+  else if (id === 'bake-out') ui.toast(v.grade === 'golden' ? '✨ Goldbraun und knusprig – perfekt gebacken! Ab zum Verziertisch.' : v.grade === 'burnt' ? '🔥 Hoppla, die sind ziemlich dunkel geworden … Mit Guss sieht man das kaum! 😅' : '🍪 Noch etwas blass – aber essbar! Ab zum Verziertisch.', 5000);
+  else if (id === 'bake-packed') { ui.chime(); if (v.batches === 1) ui.confetti(); ui.toast('🎁 ' + v.n + ' Plätzchen im Geschenkbeutel (insgesamt ' + v.bag + '). Verschenk sie draußen an die Dorfbewohner – einfach hingehen!', 6500); }
+  else if (id === 'bake-gift') { if (v.given === 1 || v.given % 10 === 0) { ui.chime(); ui.confetti(); } ui.toast('🍪 ' + v.name + ' freut sich! ' + (v.left ? 'Noch ' + v.left + ' im Beutel' : 'Der Beutel ist leer – ab in die Backstube!') + ' · ' + v.given + ' verschenkt', 4000); }
   else if (id === 'curling-quit') ui.toast('🥌 Spiel beendet. Die Stöcke liegen wieder im Gestell.', 3000);
   else if (id === 'backflip') { if (v === 1) { ui.chime(); ui.toast('🤸 Rückwärtssalto – gestanden! Wahnsinn!', 4000); } else if (v === 5) { ui.confetti(); ui.toast('Fünf Saltos! 🏆 Die Jury zückt überall die 10,0.', 5000); } else ui.toast(['🤸 Sauber gelandet!', '🤸 Noch einer!', '🤸 Die Zuschauer jubeln!', '🤸 Wie ein Profi!'][v % 4], 2000); }
   else if (id === 'fish-start') ui.toast(TOUCH ? '🎣 Angel ausgeworfen … warte, bis der Schwimmer zappelt, dann schnell den Knopf drücken!' : '🎣 Angel ausgeworfen … warte, bis der Schwimmer zappelt, dann schnell E! (Loslaufen = Angel weglegen)', 6000);
@@ -172,7 +180,7 @@ async function boot() {
     : ['W A S D zum Laufen, Maus zum Umschauen (Klick aktiviert die Maus, Esc gibt sie frei).', 'Mit T siehst du alle Türchen auf einen Blick.', 'Es gibt sieben goldene Sterne im Dorf zu finden.', 'Manchmal fliegt der Weihnachtsmann über das Dorf.'];
   if (tipEl) tipEl.textContent = '💡 ' + TIPS[Math.floor(Math.random() * TIPS.length)];
   progress(0.05);
-  await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof', 'snowmobile', 'ridesleigh', 'catch', 'tools', 'decor', 'skates'], (d, n) => progress(0.05 + 0.55 * d / n));
+  await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof', 'snowmobile', 'ridesleigh', 'catch', 'tools', 'decor', 'skates', 'bakery'], (d, n) => progress(0.05 + 0.55 * d / n));
   progress(0.62); await frame(); await frame();
   try {
     world = createWorld($('scene'), {
@@ -257,6 +265,10 @@ async function boot() {
       + '<h3 style="margin-top:14px">Schneeballschlacht</h3>❄️ Am Dorfrand im Südwesten fordern dich die Kinder heraus (Schild: ' + (TOUCH ? 'Knopf drücken' : '<kbd>E</kbd>') + '). Die Kinder tauchen hinter ihren Schneemauern auf und holen aus (❗). '
       + (TOUCH ? 'Kind antippen oder ❄️ = werfen · links ziehen = laufen · rechter Knüppel = umschauen · ✕ = beenden. ' : '<kbd>F</kbd>, <kbd>E</kbd> oder Klick = werfen · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Esc</kbd> = beenden. ')
       + 'Die hohen Mauern geben Deckung. 60 Sekunden, drei Wärmepunkte ❤ – wie viele Treffer schaffst du?'
+      + '<h3 style="margin-top:14px">Backstube</h3>🍪 Am Dorfrand steht ein Backhaus mit rauchendem Schornstein (auf der Karte ein Plätzchen). An der Tür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = hinein. Drinnen der Reihe nach: '
+      + '<b>Arbeitstisch</b> – Teig ausrollen (' + (TOUCH ? 'Knopf gedrückt halten oder Nudelholz ziehen' : '<kbd>E</kbd> halten oder Nudelholz mit der Maus ziehen') + '), Form wählen und bis zu 6 Plätzchen ausstechen · '
+      + '<b>Ofen</b> – Blech hinein, die Farbe beobachten und im goldenen Moment herausnehmen (es klingelt; zu lange = verkohlt) · <b>Verziertisch</b> – Guss und Streusel, Perlen oder Nüsse wählen, verzieren, dann einpacken. '
+      + (TOUCH ? '✕' : '<kbd>Esc</kbd> oder ✕') + ' verlässt eine Station; hinaus geht es durch die Tür. Mit Plätzchen im Beutel kannst du draußen Dorfbewohnern und Schneemännern eins schenken. Der Stand bleibt gespeichert.'
       + '<h3 style="margin-top:14px">Eisfischen, Schlitten, Schneemobil</h3>'
       + '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · '
       + '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · '
@@ -331,6 +343,7 @@ async function boot() {
       g.font = 'bold 20px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const d of state.doors) { const h = world.houseInfo(d.n), [x, z] = P(h.x, h.z); g.fillStyle = d.opened ? '#3fae75' : d.unlocked ? '#ffd25a' : '#566083'; g.beginPath(); g.arc(x, z, 13, 0, 7); g.fill(); g.fillStyle = d.unlocked && !d.opened ? '#3a2400' : '#fff'; g.fillText(String(d.n), x, z + 1); }
       if (feat.curling) { const [cx, cz] = P(feat.curling.house.x, feat.curling.house.z); for (const [r, col] of [[10, '#3a72d8'], [6.5, '#fff'], [3, '#d03038']]) { g.fillStyle = col; g.beginPath(); g.arc(cx, cz, r, 0, 7); g.fill(); } }   // Eisstockbahn: Zielkreise
+      if (feat.bakery) { const [bx, bz] = P(feat.bakery.x, feat.bakery.z); g.fillStyle = '#c8873c'; g.strokeStyle = '#5a3418'; g.lineWidth = 2; g.beginPath(); g.arc(bx, bz, 11, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#5a3418'; for (const [dx, dy] of [[-4, -3], [3, -4], [0, 3], [5, 3], [-4, 5]]) { g.beginPath(); g.arc(bx + dx, bz + dy, 1.8, 0, 7); g.fill(); } }   // Backstube: Plätzchen
       if (feat.snowfight) { const [ax, az] = P(feat.snowfight.x, feat.snowfight.z); g.fillStyle = '#eef5ff'; g.beginPath(); g.arc(ax, az, 11, 0, 7); g.fill(); g.strokeStyle = '#3a72d8'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(ax - Math.cos(a) * 8, az - Math.sin(a) * 8); g.lineTo(ax + Math.cos(a) * 8, az + Math.sin(a) * 8); } g.stroke(); }   // Schneeballschlacht: Schneeflocke
       g.restore(); g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 3; g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 10, C + 10); g.lineTo(C, C + 5); g.lineTo(C - 10, C + 10); g.closePath(); g.stroke(); g.fill();
     };
