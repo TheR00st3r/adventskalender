@@ -262,14 +262,16 @@ def floorc(p):
 
 
 ys = [OF, OF + 0.25, OF + 0.5, CY1]
+# Seitenwände und Decke 5 mm nach innen: bei CX0/CX1/CZ1 liegen die Flächen der Mauerblöcke und der Deckplatte (sonst Flimmern)
+IX0, IX1, IZ1 = CX0 + 0.005, CX1 - 0.005, CZ1 - 0.005
 for a, b_ in zip(ys, ys[1:]):
     ov.quad((CX0, a, CZ0), (CX1, a, CZ0), (CX1, b_, CZ0), (CX0, b_, CZ0), floorc)
-    ov.quad((CX0, a, CZ1), (CX0, b_, CZ1), (CX1, b_, CZ1), (CX1, a, CZ1), soot)
-    ov.quad((CX0, a, CZ0), (CX0, b_, CZ0), (CX0, b_, CZ1), (CX0, a, CZ1), soot)
-    ov.quad((CX1, a, CZ0), (CX1, a, CZ1), (CX1, b_, CZ1), (CX1, b_, CZ0), soot)
+    ov.quad((CX0, a, IZ1), (CX0, b_, IZ1), (CX1, b_, IZ1), (CX1, a, IZ1), soot)
+    ov.quad((IX0, a, CZ0), (IX0, b_, CZ0), (IX0, b_, CZ1), (IX0, a, CZ1), soot)
+    ov.quad((IX1, a, CZ0), (IX1, a, CZ1), (IX1, b_, CZ1), (IX1, b_, CZ0), soot)
 ov.box((OX, (CY1 + OB) / 2, 1.2), (0.8, OB - CY1, 0.72), '#1c110d')
 ov.box((OX, (OF + CY1) / 2, 0.862), (0.8, CY1 - OF, 0.07), STONE_D)
-ov.box((OX, OF - 0.04, 0.862), (1.02, 0.14, 0.074), STONE, ch=0.015)     # Sims vor dem Backraum
+ov.box((OX, OF - 0.04, 0.859), (1.02, 0.14, 0.074), STONE, ch=0.015)     # Sims vor dem Backraum (Oberkante knapp unter dem Boden)
 # Rundbogen
 arc = [(OX + 0.4 * math.cos(math.pi - math.pi * i / 14), 1.28 + 0.17 * math.sin(math.pi * i / 14)) for i in range(15)]
 fill = [(OX - 0.4, 1.55)] + arc + [(OX + 0.4, 1.55)]

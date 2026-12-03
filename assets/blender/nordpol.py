@@ -37,12 +37,19 @@ def star(r, ri, n=5):
     return [(math.cos(math.radians(90 + i * 180 / n)) * (r if i % 2 == 0 else ri), math.sin(math.radians(90 + i * 180 / n)) * (r if i % 2 == 0 else ri)) for i in range(2 * n)]
 
 
+def seam_depth(d):
+    """(Versatz, Dicke) des Fugenbretts in einer d dicken Bretterwand. Es darf mit keiner Brettfläche in einer Ebene liegen, sonst flimmert
+    die Wand: bei dünner Verkleidung liegt es mittig (beide Seiten zurückgesetzt), bei dicken Wänden 3 cm hinter der Vorderfläche."""
+    return (d / 2, d / 3) if d < 0.05 else (d / 2 + 0.01, d - 0.04)
+
+
 def boards_x(b, x0, x1, z0, z1, y, d, cols, w=0.32, seam='#3a1610'):
     """Senkrechte Bretter einer Wand längs X (Vorderfläche bei y, Dicke d nach +Y)."""
     n = max(1, int(round((x1 - x0) / w))); ww = (x1 - x0) / n
     for i in range(n):
         b.box((x0 + ww * (i + 0.5), y + d / 2, (z0 + z1) / 2), (ww - 0.025, d, z1 - z0), random.choice(cols), noise=0.05)
-    b.box(((x0 + x1) / 2, y + d / 2 + 0.01, (z0 + z1) / 2), (x1 - x0, max(0.01, d - 0.04), z1 - z0), seam)   # Fugen dahinter
+    off, t = seam_depth(d)
+    b.box(((x0 + x1) / 2, y + off, (z0 + z1) / 2), (x1 - x0 - 0.004, t, z1 - z0 - 0.004), seam)   # Fugen dahinter
 
 
 def boards_y(b, y0, y1, z0, z1, x, d, cols, w=0.32, seam='#3a1610'):
@@ -50,7 +57,8 @@ def boards_y(b, y0, y1, z0, z1, x, d, cols, w=0.32, seam='#3a1610'):
     n = max(1, int(round((y1 - y0) / w))); ww = (y1 - y0) / n; s = -1 if x > 0 else 1
     for i in range(n):
         b.box((x + s * d / 2, y0 + ww * (i + 0.5), (z0 + z1) / 2), (d, ww - 0.025, z1 - z0), random.choice(cols), noise=0.05)
-    b.box((x + s * (d / 2 + 0.01), (y0 + y1) / 2, (z0 + z1) / 2), (max(0.01, d - 0.04), y1 - y0, z1 - z0), seam)
+    off, t = seam_depth(d)
+    b.box((x + s * off, (y0 + y1) / 2, (z0 + z1) / 2), (t, y1 - y0 - 0.004, z1 - z0 - 0.004), seam)
 
 
 def gable(b, x0, x1, half, z0, z1, col):
@@ -194,11 +202,8 @@ def workshop():
         boards_x(b, f0, f1, z0, z1, -Y, TH, reds)
     # Torbogen (halbrund über dem Tor) als Füllung, Torrahmen weiß
     arc = [(-GX, GZ)] + [(-GX * math.cos(math.pi * i / 12), GZ + 0.9 * math.sin(math.pi * i / 12)) for i in range(1, 12)] + [(GX, GZ)]
-    for i in range(len(arc) - 1):
-        (xa, za), (xb, zb) = arc[i], arc[i + 1]
-        b.add([(xa, -Y, za), (xb, -Y, zb), (xb, -Y, EAV), (xa, -Y, EAV)], [(0, 1, 2, 3)], CREAM_W)
-        b.add([(xa, -Y + TH, za), (xa, -Y + TH, EAV), (xb, -Y + TH, EAV), (xb, -Y + TH, zb)], [(0, 1, 2, 3)], CREAM_W)
-        b.add([(xa, -Y, za), (xa, -Y + TH, za), (xb, -Y + TH, zb), (xb, -Y, zb)], [(0, 1, 2, 3)], '#e8d9b4')
+    for (xa, za), (xb, zb) in zip(arc, arc[1:]):
+        b.add([(xa, -Y - 0.02, za), (xb, -Y - 0.02, zb), (xb, -Y - 0.02, EAV), (xa, -Y - 0.02, EAV)], [(0, 1, 2, 3)], CREAM_W)
     for s in (-1, 1):
         span_box(b, s * GX - 0.2, s * GX + 0.2, -Y - 0.08, -Y + TH + 0.05, 0.3, GZ, CREAM_W, noise=0.02)
     b.tube([(-GX - 0.1, -Y - 0.06, GZ)] + [(-(GX + 0.1) * math.cos(math.pi * i / 16), -Y - 0.06, GZ + 1.0 * math.sin(math.pi * i / 16)) for i in range(1, 16)] + [(GX + 0.1, -Y - 0.06, GZ)], 0.13, CREAM_W, seg=6)
@@ -266,7 +271,7 @@ def workshop():
     LIN = ['#c89a64', '#bf9058', '#d0a46e']
     for f0, f1, z0, z1 in wall_cells(-X + TH, X - TH, 0.34, EAV, [(-7, -4, 2.2, 4.0), (4, 7, 2.2, 4.0)]):
         boards_x(ib, f0, f1, z0, z1, Y - TH - 0.03, 0.03, LIN, w=0.7, seam='#7a5230')
-    for f0, f1, z0, z1 in wall_cells(-X + TH, X - TH, 0.34, EAV, [(-GX - 0.2, GX + 0.2, 0.3, EAV), (-9.2, -6.2, 1.9, 3.7), (6.2, 9.2, 1.9, 3.7)]):
+    for f0, f1, z0, z1 in wall_cells(-X + TH, X - TH, 0.34, EAV, [(-GX - 0.2, GX + 0.2, 0.3, GZ), (-9.2, -6.2, 1.9, 3.7), (6.2, 9.2, 1.9, 3.7)]):
         boards_x(ib, f0, f1, z0, z1, -Y + TH, 0.03, LIN, w=0.7, seam='#7a5230')
     for s in (-1, 1):
         for f0, f1, z0, z1 in wall_cells(-Y + TH, Y - TH, 0.34, EAV, [(-2.0, 2.0, 2.0, 3.8)]):
@@ -334,7 +339,7 @@ def workshop():
             x += w + 0.08
     for k in range(18):
         x = random.uniform(-3.5, 3.5); z = random.uniform(2.4, 4.6)
-        ib.box((x, Y - TH - 0.04, z), (0.32, 0.01, 0.42), random.choice(['#fffdf4', '#f6efdc', '#eef4ff']), rot=R(random.uniform(-12, 12), 'Y'))
+        ib.box((x, Y - TH - 0.04 - k * 0.0006, z), (0.32, 0.01, 0.42), random.choice(['#fffdf4', '#f6efdc', '#eef4ff']), rot=R(random.uniform(-12, 12), 'Y'))
     ib.box((0, Y - TH - 0.045, 5.0), (2.6, 0.02, 0.36), '#1d4f36')   # Band „Wunschzettel“
     text(ib, 'Wunschzettel', 0.24, (0, Y - TH - 0.056, 5.0), col='#ffd25a', face='-y', maxw=2.4)
     # Hängelampen
