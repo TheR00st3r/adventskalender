@@ -279,6 +279,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true });
       }
       if (p === '/api/admin/responses' && method === 'GET') return send(res, 200, state.responses);
+      if (p === '/api/admin/opened' && method === 'GET') return send(res, 200, state.opened);
 
       // --- Editor ---
       if (p === '/api/admin/content' && method === 'GET') {

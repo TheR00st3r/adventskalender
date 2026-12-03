@@ -221,15 +221,23 @@ const gameLabel = (g) => (GAMES[g?.type] ? GAMES[g.type].i + ' ' + GAMES[g.type]
 const defaultGame = (n) => S.config.minigames?.[n];
 const exists = (n) => !!S.doors[n] && !S.fresh.has(n);
 
-function pageDoors(main) {
+const shortTime = (iso) => new Date(iso).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+async function pageDoors(main) {
+  let opened = null;   // bei jedem Aufruf frisch: während die Seite offen ist, können Türchen geöffnet werden
+  try { opened = await call('GET', '/api/admin/opened'); } catch (e) { if (e instanceof AuthError) return logout(); }
   const filled = [...Array(24)].filter((_, i) => exists(i + 1)).length;
-  main.append(h('h2', {}, 'Türchen 🚪'), h('p', { class: 'lead' }, `${filled} von 24 Türchen sind befüllt. Tippe auf ein Türchen, um es zu bearbeiten. Leere Türchen zeigen ihr „wird noch vom Weihnachtsmann gefüllt“.`),
+  const count = opened ? Object.keys(opened).length : 0;
+  const openedInfo = !opened ? 'Der Öffnungsstand konnte nicht geladen werden.' : `${count} von 24 Türchen ${count === 1 ? 'wurde' : 'wurden'} schon geöffnet.`;
+  main.append(h('h2', {}, 'Türchen 🚪'), h('p', { class: 'lead' }, `${filled} von 24 Türchen sind befüllt. ${openedInfo} Tippe auf ein Türchen, um es zu bearbeiten. Leere Türchen zeigen ihr „wird noch vom Weihnachtsmann gefüllt“.`),
     h('div', { class: 'doors' }, [...Array(24)].map((_, i) => {
       const n = i + 1, d = S.doors[n], ex = exists(n), pr = ex ? problems(n).filter((p) => p.lvl === 'err').length : 0;
       const g = !ex ? null : d.minigame === null ? null : (d.minigame || defaultGame(n));
-      return h('button', { class: 'dcard' + (ex ? '' : ' empty'), onclick: () => go('door/' + n) }, h('span', { class: 'num' }, n), h('span', { class: 'ico' }, ex ? (d.icon || '🎁') : '＋'),
+      const at = opened?.[n];
+      return h('button', { class: 'dcard' + (ex ? '' : ' empty') + (at ? ' opened' : ''), onclick: () => go('door/' + n) }, h('span', { class: 'num' }, n), h('span', { class: 'ico' }, ex ? (d.icon || '🎁') : '＋'),
         h('span', { class: 'tt' }, ex ? (d.title || 'Türchen ' + n) : 'leer – befüllen'),
-        h('span', { class: 'chips' }, ex ? [pr ? h('span', { class: 'chip warn' }, pr + ' Problem' + (pr > 1 ? 'e' : '')) : h('span', { class: 'chip ok' }, '✓ fertig'), g ? h('span', { class: 'chip game' }, GAMES[g.type]?.i || '🎮') : null] : [defaultGame(n) ? h('span', { class: 'chip game' }, (GAMES[defaultGame(n).type]?.i || '🎮') + ' Spiel vorbereitet') : null]));
+        h('span', { class: 'chips' }, at ? h('span', { class: 'chip opened' }, '📬 geöffnet', h('br'), shortTime(at)) : null,
+          ex ? [pr ? h('span', { class: 'chip warn' }, pr + ' Problem' + (pr > 1 ? 'e' : '')) : h('span', { class: 'chip ok' }, '✓ fertig'), g ? h('span', { class: 'chip game' }, GAMES[g.type]?.i || '🎮') : null] : [defaultGame(n) ? h('span', { class: 'chip game' }, (GAMES[defaultGame(n).type]?.i || '🎮') + ' Spiel vorbereitet') : null]));
     })), bottomNav('start', 'village', 'Weiter zu den Dorfbewohnern ▶'));
 }
 

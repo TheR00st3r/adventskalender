@@ -53,6 +53,18 @@ await p.click('.step:has-text("Türchen")'); await p.waitForSelector('.dcard');
 check('24 Türchen-Karten', (await p.locator('.dcard').count()) === 24);
 await p.screenshot({ path: path.join(out, 'adm-3-tuerchen.png') });
 
+// Geöffnete Türchen in der Übersicht
+check('Öffnungsstand ohne Token → 401', (await api('GET', '/api/admin/opened', undefined, 'falsch')).status === 401);
+const reshow = async () => { await p.click('.step:has-text("Start")'); await p.waitForSelector('h2:has-text("Willkommen")'); await p.click('.step:has-text("Türchen")'); await p.waitForSelector('.dcard'); };
+await api('POST', '/api/admin/date', { date: '2026-12-24' }); await api('POST', '/api/door/1/open'); await reshow();
+check('Geöffnetes Türchen 1 ist markiert', /geöffnet\s*\d/.test(await p.locator('.dcard').nth(0).textContent()));
+check('Türchen 2 ist nicht markiert', (await p.locator('.dcard').nth(1).locator('.chip.opened').count()) === 0);
+check('Übersicht zählt geöffnete Türchen', /1 von 24 Türchen wurde schon geöffnet/.test(await p.textContent('main .lead')));
+await p.screenshot({ path: path.join(out, 'adm-3b-geoeffnet.png') });
+await api('POST', '/api/admin/reset'); await reshow();
+check('Nach Zurücksetzen keine Markierung', (await p.locator('.chip.opened').count()) === 0);
+await api('POST', '/api/admin/date', { date: '' });
+
 // Türchen 7 neu befüllen
 await p.locator('.dcard').nth(6).click(); await p.waitForSelector('h2:has-text("Türchen 7")');
 await p.locator('.card input[type=text]').first().fill('Unser erster Winter');
