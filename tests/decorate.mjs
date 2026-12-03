@@ -2,6 +2,7 @@
 // Schmuck vom Tisch nehmen und anbringen/abnehmen, Weihnachtsgurke (nur eine), Werkzeug/Schmuck tauschen, Neuladen, alter Speicherstand
 //   node tests/decorate.mjs        (Screenshots landen in ../screenshots)
 // Wartezeiten laufen über die Spieluhr (simTime): im Software-Rendering schafft der Browser nur wenige Bilder/s.
+import { GL } from './gl.mjs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
@@ -13,7 +14,7 @@ for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) bre
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const poll = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(150); } return false; };
 
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ args: GL });
 try {
   const p = await (await b.newContext({ viewport: { width: 1100, height: 760 } })).newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
   const W = (fn, a) => p.evaluate(fn, a), G = () => W(() => window.__advent.world.groveInfo());

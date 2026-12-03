@@ -1,6 +1,7 @@
 // Türen wackeln (gesperrtes Haus, E): alle 24 Häuser werden geschüttelt, danach müssen alle aufrecht und unverändert orientiert sein
 //   node tests/shake.mjs
 // Wartezeiten laufen über die Spieluhr (simTime): im Software-Rendering schafft der Browser nur wenige Bilder/s.
+import { GL } from './gl.mjs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
@@ -12,7 +13,7 @@ for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) bre
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const poll = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(150); } return false; };
 
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ args: GL });
 try {
   const p = await (await b.newContext({ viewport: { width: 1100, height: 760 } })).newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(1500);

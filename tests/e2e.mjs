@@ -1,5 +1,6 @@
 // End-to-End-Test mit Playwright: startet den Server, spielt den Kalender durch, macht Screenshots.
 // Aufruf: cd tests && node e2e.mjs        (Screenshots landen in ../screenshots)
+import { GL } from './gl.mjs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -29,7 +30,7 @@ const admin = (p, body) => fetch(BASE + p, { method: 'POST', headers: { 'x-admin
 let browser;
 try {
   await waitServer();
-  browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  browser = await chromium.launch({ args: GL });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   const errors = [];

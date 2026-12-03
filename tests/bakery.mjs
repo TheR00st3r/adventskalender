@@ -1,6 +1,7 @@
 // Backstube: Lage im Dorf (frei, Schneemobil unverändert), Betreten/Verlassen, Kollision drinnen, ganzer Backablauf (goldbraun und verkohlt), Speichern und Neuladen,
 // gemerkte Position bleibt draußen, Plätzchen verschenken, Ansicht wechseln / Türchen / Hilfe von drinnen, Handy hoch und quer
 //   node tests/bakery.mjs        (Screenshots landen in ../screenshots)
+import { GL } from './gl.mjs';
 import { chromium, devices } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
@@ -13,7 +14,7 @@ await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-toke
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const poll = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(100); } return false; };
 
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ args: GL });
 const open = async (opts, ctx0) => {
   const ctx = ctx0 || await b.newContext(opts), p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   const load = async () => { await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 180000 }); await sleep(1200); await p.evaluate(() => document.getElementById('admin')?.remove()); };

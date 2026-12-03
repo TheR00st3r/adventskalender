@@ -1,5 +1,6 @@
 // Feinschliff: Server-Header/Throttle, Fokus im Dialog, Übersicht, Foto-Vergrößerung, Quiz-Rückmeldung, Tab-Titel
 //   node tests/polish.mjs
+import { GL } from './gl.mjs';
 import { chromium, devices } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
@@ -25,7 +26,7 @@ for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) bre
 check('Datum setzen nach Neustart klappt', (await adm('2026-12-05')).ok);
 
 // --- Browser
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await chromium.launch({ args: GL });
 const ctx = await b.newContext({ viewport: { width: 1100, height: 760 } }), p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(1500);
 await p.evaluate(() => document.getElementById('admin')?.remove());

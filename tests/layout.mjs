@@ -1,5 +1,6 @@
 // Layout-Audit: überlappen sich Bedienelemente und Einblendungen (Handy hoch/quer, kleines Handy, Desktop)?
 //   node tests/layout.mjs
+import { GL } from './gl.mjs';
 import { chromium, devices } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
@@ -10,12 +11,12 @@ const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
 await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-token': 't', 'Content-Type': 'application/json' }, body: '{"date":"2026-12-12"}' });
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ args: GL });
 const SCREENS = [['hoch', { ...devices['Pixel 7'] }, true], ['klein', { ...devices['iPhone SE'] }, true], ['quer', { ...devices['Pixel 7 landscape'] }, true], ['klein-quer', { ...devices['iPhone SE landscape'] }, true], ['desktop', { viewport: { width: 1280, height: 800 } }, false]];
-const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#minimap', '#goal', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#sf-warn-l', '#sf-warn-r', '#bk-hud', '#bk-bag', '#tr-hud'];
+const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#minimap', '#goal', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#sf-warn-l', '#sf-warn-r', '#bk-hud', '#bk-bag', '#tr-hud', '#bell'];
 const BAKE = JSON.stringify({ stage: 'deco', roll: 1, shape: 'star', cuts: [0, 1, 2, 3, 4, 5].map((i) => ({ s: ['star', 'tree', 'heart', 'moon', 'ginger', 'star'][i], i })), p: 1, grade: 'golden', deco: [0, 1, 2, 3, 4, 5].map(() => ({ c: -1, t: -1, done: false })), bag: [0, 1, 2, 3, 4, 5].map(() => ({ s: 'star', g: 'golden', d: 1 })), given: 0, batches: 1 });   // Backstube: Verziertisch, 6 im Beutel
 for (const [name, opts, touch] of SCREENS) {
-  const ctx = await b.newContext(opts); await ctx.addInitScript((s) => localStorage.setItem('bakery', s), BAKE); const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  const ctx = await b.newContext(opts); await ctx.addInitScript((s) => { localStorage.setItem('bakery', s); localStorage.setItem('bell', JSON.stringify({ got: '2026-12-24', rings: 0 })); }, BAKE);   /* mit Glöckchen-Knopf */ const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(800);
   await p.evaluate(() => { document.getElementById('admin')?.remove(); const w = window.__advent.world; w.setMode('walk'); w.focusDoor(5, 0.05); });
   await sleep(1200);
@@ -34,9 +35,10 @@ for (const [name, opts, touch] of SCREENS) {
   check(`${name} (${info.vw}×${info.vh}): keine Überlappungen`, !bad.length, bad.join('; '));
   const off = names.filter((s) => { const e = info.els[s]; return e.l < -1 || e.t < -1 || e.r > info.vw + 1 || e.b > info.vh + 1; });
   check(`${name}: alles im sichtbaren Bereich`, !off.length, off.join(', '));
-  const small = await p.evaluate(() => [...document.querySelectorAll('.hud-buttons button, #actions button, #interact')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) < 40; }).map((e) => e.id || e.className));
+  const small = await p.evaluate(() => [...document.querySelectorAll('.hud-buttons button, #actions button, #interact, #bell')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) < 40; }).map((e) => e.id || e.className));
   if (touch) check(`${name}: Touch-Ziele mindestens 40 px`, !small.length, small.join(', '));
   check(`${name}: Plätzchen-Zähler sichtbar`, !!info.els['#bk-bag']);
+  check(`${name}: Glöckchen-Knopf sichtbar`, !!info.els['#bell']);
   await p.screenshot({ path: path.join(out, `layout-${name}.png`) });
   // Zweiter Zustand: laufendes Eisstockschießen (Spielstand, Kraftbalken, Wurfknopf, Meldung)
   await p.evaluate(() => window.__advent.world.curlingStart()); await sleep(1500);
