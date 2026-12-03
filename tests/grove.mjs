@@ -91,10 +91,16 @@ try {
   { const pl = await getP(), s = g.slots.find((x) => x.filled);
     check('Baum steht (noch ungeschmückt) am Sammelplatz, Spieler davor', g.slots.filter((x) => x.filled).length === 1 && !!s && s.parts === 0 && Math.hypot(pl.x - s.x, pl.z - s.z) < 4.5, 'Abstand ' + (s ? Math.hypot(pl.x - s.x, pl.z - s.z).toFixed(1) : '-') + ' m'); }
   check('Toast „steht jetzt auf dem Dorfplatz“', (await toasts()).some((t) => /Dorfplatz/.test(t)));
+  check('Axt liegt nach dem Mitnehmen von selbst wieder im Hackklotz', g.tool === null && !g.hand && g.stand.axe.onRack && g.stand.saw.onRack && /Axt nehmen/.test(g.stand.axe.label), g.tool + ', ' + g.stand.axe.label);
+  check('Toast nennt das zurückgelegte Werkzeug', (await toasts()).some((t) => /Axt steckt wieder im Hackklotz/.test(t)));
   await game(0.3); await shot('G6-sammelplatz');
+  { await face(g.stand.axe.x, g.stand.axe.z, g.x, g.z, -0.5); await game(0.3); await shot('NB4-werkzeug-zurueck'); }
   check('Am gefällten Platz wächst ein Bäumchen nach (noch zu klein)', g.spots[t1.i].state === 'tree' && g.spots[t1.i].g < 0.5 && /zu klein/.test(g.spots[t1.i].label) && !!g.spots[t1.i].stump);
 
-  // --- zweiter Baum mit der Säge (Werkzeug tauschen)
+  // --- zweiter Baum mit der Säge (erst wieder die Axt nehmen, dann tauschen)
+  await W(([x, z]) => { window.__advent.world.setPlayer(x, z, 0, -0.3); }, [g.stand.axe.x, g.stand.axe.z]);
+  check('Axt erneut nehmbar', await poll(async () => /Axt nehmen/.test(await btn()), 15000), await btn());
+  await p.keyboard.press('KeyE'); await game(0.4);
   await W(([x, z]) => { window.__advent.world.setPlayer(x, z, 0, -0.3); }, [g.stand.saw.x, g.stand.saw.z]);
   check('Knopf „Säge statt Axt nehmen“', await poll(async () => /Säge statt Axt/.test(await btn()), 15000), await btn());
   await p.keyboard.press('KeyE'); await game(0.4); g = await G();
@@ -122,10 +128,12 @@ try {
   await W(() => window.__advent.world.interact());
   check('Zweiter Baum am Sammelplatz', await poll(async () => { const q = await G(); return q.placed === 2 && !q.fading && q.slots.filter((x) => x.filled).length === 2; }, 120000));
   g = await G();
+  check('Säge hängt nach dem Mitnehmen wieder am Gestell', g.tool === null && !g.hand && g.stand.saw.onRack && g.stand.axe.onRack);
   check('Zähler: 2 geschlagen (1× Axt, 1× Säge)', g.n === 2 && g.nAxe === 1 && g.nSaw === 1);
   { const s = g.slots.filter((x) => x.filled), cx = (s[0].x + s[1].x) / 2, cz = (s[0].z + s[1].z) / 2, L = Math.hypot(cx, cz); await face(cx / L * 9.3, cz / L * 9.3, cx * 0.6, cz * 0.6, -0.02); await game(0.3); await shot('G8-zwei-baeume'); }
 
   // --- Werkzeug während anderer Aktivitäten ausgeblendet, Übersicht
+  await W(([x, z]) => { window.__advent.world.setPlayer(x, z, 0, -0.3); }, [g.stand.saw.x, g.stand.saw.z]); await game(0.2); await W(() => window.__advent.world.interact()); await game(0.4);
   await W(() => window.__advent.world.setMode('orbit')); await game(0.2);
   check('Übersicht: Werkzeug ausgeblendet', !(await G()).hand);
   await W(() => window.__advent.world.setMode('walk')); await game(0.2);

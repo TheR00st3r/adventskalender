@@ -120,6 +120,53 @@ try {
     check('Kinder werfen über die ganze Runde', i.throws >= 6); }
   await W(() => window.__advent.world.snowfightStop());
 
+  // Bogenwurf: blaues Zeichen, roter Zielring, kommt auch hinter die Mauer
+  await W(() => window.__advent.world.snowfightStart()); await phase('play', 30000); await W(() => window.__advent.world.snowfightAI(false));
+  await put(-4.0, 0, 4.0, 0, 0.02); await wait(0.2);
+  await W(() => window.__advent.world.snowfightForce(2, 'wind', true)); await wait(0.1); await shot('NB1-bogenwurf-zeichen');
+  check('Bogenwurf wird angekündigt', (await info()).kids[2].lob && (await info()).kids[2].state === 'wind');
+  await W(() => { window.__advent.world.snowfightForce(2, 'after', true); window.__advent.world.snowfightEnemyThrow(2); });
+  { const inc = (await info()).incoming[0]; check('Bogenwurf: lange Flugzeit und roter Zielring', inc?.lob && inc.ring && inc.T >= 1.7, JSON.stringify(inc)); }
+  await wait(0.9); await shot('NB2-bogenwurf-warnung');
+  check('Warnung „Von oben“, solange man im Zielring steht', await p.locator('#sf-lob').isVisible());
+  await put(-5.8, 0, 4.0, 0, -0.62); await wait(0.15); await shot('NB3-bogenwurf-ring');
+  check('Zur Seite getreten: Warnung weg', !(await p.locator('#sf-lob').isVisible()));
+  await put(-4.0, 0, 4.0, 0, 0.02);
+  check('Bogenwurf trifft auch hinter der Mauer', await poll(async () => (await info()).hearts === 2, 30000), JSON.stringify({ hearts: (await info()).hearts, wallStops: (await info()).wallStops }));
+  await W(() => window.__advent.world.snowfightStop());
+
+  // Messung (ohne Bilder vorgespult): Würfe je 10 s und Trefferquoten für stehend, versteckt und ausweichend
+  const measure = (mode, rounds) => W(([mode, rounds]) => {
+    const w = window.__advent.world, A = w.features.snowfight, DT = 1 / 30;
+    const at = (u, v) => ({ x: A.x + A.ux * u - A.uz * v, z: A.z + A.uz * u + A.ux * v });
+    const loc = (x, z) => ({ u: (x - A.x) * A.ux + (z - A.z) * A.uz, v: (z - A.z) * A.ux - (x - A.x) * A.uz });
+    const bins = [0, 0, 0, 0, 0, 0], hits = [0, 0, 0, 0, 0, 0]; let throws = 0, hurt = 0;
+    for (let n = 0; n < rounds; n++) {
+      w.snowfightStart(); w.snowfightGod(true);   // Treffer zählen, ohne dass die Runde vorzeitig endet
+      const pos = mode === 'stehend' ? { u: -4.6, v: 2.0 } : { u: -4.0, v: 0 }, q = at(pos.u, pos.v), look = at(5, 0), yaw = Math.atan2(q.x - look.x, q.z - look.z);
+      let last = 0, lastHurt = 0;
+      for (let s = 0; s < 3000; s++) {
+        if (mode === 'ausweichend') {   // reagiert 0,35 s nach dem Abwurf und geht (3 m/s) aus der Flugbahn
+          let av = 0;
+          for (const bl of w.snowfightInfo().incoming) { if (bl.age < 0.35) continue; const L = loc(bl.x, bl.z), dv = pos.v - L.v; if (Math.hypot(pos.u - L.u, dv) < 0.65) av += Math.abs(dv) > 0.04 ? Math.sign(dv) : (pos.v > 0 ? -1 : 1); }
+          if (av) pos.v = Math.max(-5.5, Math.min(5.5, pos.v + Math.sign(av) * 3.0 * DT));
+        }
+        const c = at(pos.u, pos.v); w.setPlayer(c.x, c.z, yaw, -0.07);
+        const go = w.snowfightStep(DT), i = w.snowfightInfo(), bin = Math.min(5, Math.floor((60 - i.left) / 10));
+        if (i.throws > last) { bins[bin] += i.throws - last; last = i.throws; }
+        if (i.hurt > lastHurt) { hits[bin] += i.hurt - lastHurt; lastHurt = i.hurt; }
+        if (!go) break;
+      }
+      throws += w.snowfightInfo().throws; hurt += w.snowfightInfo().hurt; w.snowfightGod(false); w.snowfightStop();
+    }
+    return { per10: bins.map((x) => +(x / rounds).toFixed(1)), hits10: hits.map((x) => +(x / rounds).toFixed(2)), rate: hurt / throws, early: (hits[0] + hits[1]) / rounds, lateRate: (hits[4] + hits[5]) / (bins[4] + bins[5]) };
+  }, [mode, rounds]);
+  const M = {};
+  for (const mode of ['stehend', 'versteckt', 'ausweichend']) { M[mode] = await measure(mode, 15); console.log('Messung ' + mode.padEnd(12) + ' Würfe je 10 s ' + M[mode].per10.join(' / ') + ' · Treffer je 10 s ' + M[mode].hits10.join(' / ') + ' · Quote ' + (M[mode].rate * 100).toFixed(1) + ' % (letzte 20 s: ' + (M[mode].lateRate * 100).toFixed(1) + ' %)'); }
+  { const p10 = M.stehend.per10; check('Wurffrequenz steigt deutlich', p10[0] <= 3.6 && p10[5] >= 9.5 && p10.every((v, i) => !i || v > p10[i - 1] - 0.3), p10.join(' / ')); }
+  check('Versteckt: in den ersten 20 s fast sicher, am Ende muss man ausweichen', M.versteckt.early < 0.7 && M.versteckt.lateRate > 0.15 && M.versteckt.rate < 0.4, 'früh ' + M.versteckt.early.toFixed(2) + ' Treffer, spät ' + (M.versteckt.lateRate * 100).toFixed(0) + ' %');
+  check('Ausweichen bleibt möglich', M.ausweichend.rate < 0.09 && M.ausweichend.lateRate < 0.14, (M.ausweichend.rate * 100).toFixed(1) + ' %');
+
   // Ansicht wechseln und „Zum Haus gehen“ beenden das Spiel
   await W(() => window.__advent.world.snowfightStart()); await W(() => window.__advent.world.setMode('orbit')); check('Übersicht beendet das Spiel', !(await info()).on);
   await W(() => window.__advent.world.setMode('walk')); await W(() => window.__advent.world.snowfightStart()); await W(() => window.__advent.world.focusDoor(3, 0.2)); check('Hingehen zu einem Türchen beendet das Spiel', !(await info()).on);

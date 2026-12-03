@@ -96,7 +96,7 @@ function onThing(id, v) {
     if (v.winner === 'you') { ui.chime(); ui.confetti(); ui.toast('🏆 Gewonnen mit ' + P + '! Herr Eisbein zieht den Zylinder.' + sum, 7000); }
     else ui.toast(v.winner === 'cpu' ? '⛄ Herr Eisbein gewinnt mit ' + P + '. Revanche?' + sum : '🥌 Unentschieden – kein Stock im Spiel.' + sum, 7000);
   }
-  else if (id === 'snowfight-start') ui.toast((TOUCH ? '❄️ Kind antippen oder ❄️ drücken = werfen · hinter den Mauern bist du sicher.' : '❄️ F, E oder Klick = werfen · hinter den Mauern bist du sicher · Esc = beenden.') + (v.best ? ' Dein Rekord: ' + v.best + ' Treffer.' : ''), 4500);
+  else if (id === 'snowfight-start') ui.toast((TOUCH ? '❄️ Kind antippen oder ❄️ drücken = werfen · Mauern geben Deckung, Bogenwürfen weichst du aus.' : '❄️ F, E oder Klick = werfen · Mauern geben Deckung, Bogenwürfen weichst du aus · Esc = beenden.') + (v.best ? ' Dein Rekord: ' + v.best + ' Treffer.' : ''), 4500);
   else if (id === 'snowfight-end') {
     const sum = v.isBest && v.hits ? ' Neuer Rekord!' : ' (Rekord: ' + v.record.best + ')';
     if (v.won) { ui.chime(); ui.confetti(); ui.toast('🏆 Durchgehalten! ' + v.hits + ' Treffer.' + sum, 7000); }
@@ -142,7 +142,7 @@ function onThing(id, v) {
   else if (id === 'grove-taken') {
     if (v.n === 1 || v.placed === 5) ui.confetti();
     ui.toast(v.placed === 5 ? '🎄🎄🎄🎄🎄 Fünf Bäume – jetzt ist der Dorfplatz voll! Weitere Bäume kannst du fällen, sie werden zu Brennholz. Jetzt aber: schmücken!'
-      : '🎄 Dein Baum steht jetzt auf dem Dorfplatz – noch ganz nackig! Am Tisch daneben liegt Christbaumschmuck: nimm dir etwas und häng es an. ' + (v.n === 1 ? 'Dein allererster selbst geschlagener Weihnachtsbaum!' : '(' + v.placed + ' von 5 Plätzen belegt)'), 8000);
+      : '🎄 Dein Baum steht jetzt auf dem Dorfplatz – noch ganz nackig! Am Tisch daneben liegt Christbaumschmuck: nimm dir etwas und häng es an. ' + (v.n === 1 ? 'Dein allererster selbst geschlagener Weihnachtsbaum!' : '(' + v.placed + ' von 5 Plätzen belegt)') + (v.back === 'axe' ? ' Die Axt steckt wieder im Hackklotz. 🪓' : v.back === 'saw' ? ' Die Säge hängt wieder am Gestell. 🪚' : ''), 8000);
   }
   else if (id === 'grove-wood') ui.toast('🪵 Der Dorfplatz ist voll – fünf Bäume sind genug! Dieser Baum wird Brennholz fürs Lagerfeuer (schau mal auf den Holzstapel). Im Wäldchen wächst alles nach.', 6500);
   else if (id === 'decor-take') ui.toast(v.em + ' ' + v.name + ' in der Hand – jetzt an einem Baum ' + (TOUCH ? 'den Knopf drücken' : 'E drücken') + '.' + (v.tool ? (v.tool === 'axe' ? ' (Die Axt' : ' (Die Säge') + ' bringt ein Wichtel zum Hackklotz zurück.)' : ''), 4000);
@@ -294,7 +294,7 @@ async function boot() {
       + 'Wer am nächsten an der Daube liegt, gewinnt; jeder eigene Stock, der näher ist als der beste gegnerische, zählt einen Punkt.'
       + '<h3 style="margin-top:14px">Schneeballschlacht</h3>❄️ Am Dorfrand im Südwesten fordern dich die Kinder heraus (Schild: ' + (TOUCH ? 'Knopf drücken' : '<kbd>E</kbd>') + '). Die Kinder tauchen hinter ihren Schneemauern auf und holen aus (❗). '
       + (TOUCH ? 'Kind antippen oder ❄️ = werfen · links ziehen = laufen · rechter Knüppel = umschauen · ✕ = beenden. ' : '<kbd>F</kbd>, <kbd>E</kbd> oder Klick = werfen · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Esc</kbd> = beenden. ')
-      + 'Die hohen Mauern geben Deckung. 60 Sekunden, drei Wärmepunkte ❤ – wie viele Treffer schaffst du?'
+      + 'Die hohen Mauern geben Deckung – aber mit der Zeit werfen die Kinder immer öfter, auch in hohem Bogen über die Mauer (blaues Zeichen): dann raus aus dem roten Ring! 60 Sekunden, drei Wärmepunkte ❤ – wie viele Treffer schaffst du?'
       + '<h3 style="margin-top:14px">Backstube</h3>🍪 Am Dorfrand steht ein Backhaus mit rauchendem Schornstein (auf der Karte ein Plätzchen). An der Tür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = hinein. Drinnen der Reihe nach: '
       + '<b>Arbeitstisch</b> – Teig ausrollen (' + (TOUCH ? 'Knopf gedrückt halten oder Nudelholz ziehen' : '<kbd>E</kbd> halten oder Nudelholz mit der Maus ziehen') + '), Form wählen und bis zu 6 Plätzchen ausstechen · '
       + '<b>Ofen</b> – Blech hinein, die Farbe beobachten und im goldenen Moment herausnehmen (es klingelt; zu lange = verkohlt) · <b>Verziertisch</b> – Guss und Streusel, Perlen oder Nüsse wählen, verzieren, dann einpacken. '

@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic } from './geom.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
 import { createSnowfight } from './snowfight.js';
 import { createBakery } from './bakery.js';
@@ -1221,10 +1222,39 @@ export function createWorld(canvas, opts) {
     const brick = canvasTex(256, (g, w) => { g.fillStyle = '#e8f1ff'; g.fillRect(0, 0, w, w); g.strokeStyle = 'rgba(120,150,200,.55)'; g.lineWidth = 3; for (let r = 0; r < 8; r++) { const y = r * 32; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let c = 0; c < 8; c++) { const x = c * 32 + (r % 2 ? 16 : 0); g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); } } });
     brick.wrapS = brick.wrapT = THREE.RepeatWrapping; brick.repeat.set(3, 1);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(2.3, 24, 14, 0, 6.283, 0, Math.PI / 2), lambert(0xffffff, { map: brick })); igl.add(dome);
-    const tun = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 1.7, 14, 1, true, Math.PI / 2, Math.PI), lambert(0xffffff, { map: brick, side: THREE.DoubleSide })); tun.rotation.set(0, 0, Math.PI / 2); tun.rotation.order = 'YXZ'; tun.position.set(0, 0, 2.2); tun.rotation.set(Math.PI / 2, 0, 0); igl.add(tun);
-    const tcap = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 8, 0, 6.283, 0, Math.PI / 2), lambert(0xffffff, { map: brick })); tcap.position.set(0, 0, 2.2); tcap.scale.set(1, 1, 1.0); igl.add(tcap);
-    const door = new THREE.Mesh(new THREE.CircleGeometry(0.62, 16, 0, Math.PI), new THREE.MeshBasicMaterial({ color: hot(0xffb86a, 0.8) })); door.position.set(0, 0.02, 3.05); igl.add(door);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff9a50, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(4.2, 3.0, 1); glow.position.set(0, 0.6, 3.3); igl.add(glow);
+    // ---- Eingang: geschlossener Tunnel mit Stirnbogen aus Schneeblöcken, dahinter ein kurzer, warm erleuchteter Gang (beginnt außerhalb der Innenwand, ragt also nicht in den Raum) ----
+    {
+      const R0 = 0.62, R1 = 0.9, Z0 = 2.05, ZB = 2.36, ZF = 2.9, ZE = 3.12;   // lichte Weite, Außenradius, Beginn im Kuppelrand, Rückwand des Gangs, Stirnbogen von … bis
+      const E = new THREE.Group(); igl.add(E);
+      const half = (r, z0, z1, mat, seg = 28) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, z1 - z0, seg, 6, true, Math.PI / 2, Math.PI), mat); m.rotation.x = Math.PI / 2; m.position.z = (z0 + z1) / 2; E.add(m); return m; };
+      const outerTex = brick.clone(); outerTex.repeat.set(1, 0.5); outerTex.needsUpdate = true;
+      half(R1, Z0, ZF + 0.02, lambert(0xffffff, { map: outerTex }));
+      // Gang: innen vom Licht angestrahlt, nach vorn dunkler
+      const inTex = brick.clone(); inTex.repeat.set(1, 0.5); inTex.needsUpdate = true;
+      const way = half(R0, ZB - 0.02, ZE - 0.06, new THREE.MeshBasicMaterial({ map: inTex, vertexColors: true, side: THREE.BackSide }));
+      { const P = way.geometry.attributes.position, col = new Float32Array(P.count * 3), len = ZE - 0.06 - (ZB - 0.02);
+        for (let i = 0; i < P.count; i++) { const q = P.getY(i) / len + 0.5, b = 1 - 0.62 * q; col[i * 3] = 1.05 * b; col[i * 3 + 1] = 0.66 * b; col[i * 3 + 2] = 0.34 * b + 0.12 * q; }   // lokale y-Achse des Zylinders = nach vorn
+        way.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3)); way.userData.dyn = true; }   // behält seine Farbverläufe (nicht verschmelzen)
+      const floorTex = canvasTex(128, (g, w) => { const r = g.createLinearGradient(0, 0, 0, w); r.addColorStop(0, '#ffd08a'); r.addColorStop(0.5, '#c4804c'); r.addColorStop(1, '#6d5a72'); g.fillStyle = r; g.fillRect(0, 0, w, w); g.strokeStyle = 'rgba(80,40,30,.45)'; g.lineWidth = 3; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(0, k * 32); g.lineTo(w, k * 32); g.stroke(); for (let x = (k % 2) * 24 + 20; x < w; x += 48) { g.beginPath(); g.moveTo(x, k * 32); g.lineTo(x, k * 32 + 32); g.stroke(); } } });   // hinten hell vom Ofenschein, nach draußen kühler
+      const floorW = new THREE.Mesh(new THREE.PlaneGeometry(R0 * 2, ZE - ZB), new THREE.MeshBasicMaterial({ map: floorTex })); floorW.userData.dyn = true; floorW.rotation.x = -Math.PI / 2; floorW.position.set(0, 0.03, (ZB + ZE) / 2); E.add(floorW);
+      const lightTex = canvasTex(256, (g, w) => { const r = g.createRadialGradient(w / 2, w * 0.47, 4, w / 2, w * 0.47, w * 0.52); r.addColorStop(0, '#fff2c4'); r.addColorStop(0.35, '#ffbe5e'); r.addColorStop(0.75, '#d8742c'); r.addColorStop(1, '#7a3a18'); g.fillStyle = r; g.fillRect(0, 0, w, w); });
+      const door = new THREE.Mesh(new THREE.CircleGeometry(R0 + 0.02, 28, 0, Math.PI), new THREE.MeshBasicMaterial({ map: lightTex, color: hot(0xffffff, 1.05) })); door.position.z = ZB; door.userData.dyn = true; E.add(door);
+      // Stirnbogen: sieben leicht gefaste Schneeblöcke, der Schlussstein steht etwas vor; dahinter eine Scheibe, damit durch die Fugen nichts zu sehen ist
+      const snowTex = canvasTex(128, (g, w) => { g.fillStyle = '#eef5ff'; g.fillRect(0, 0, w, w); let sd = 11; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 700; i++) { g.fillStyle = rn() > 0.5 ? 'rgba(255,255,255,.85)' : 'rgba(140,170,215,.28)'; g.beginPath(); g.arc(rn() * w, rn() * w, 0.6 + rn() * 2.2, 0, 7); g.fill(); } });
+      snowTex.wrapS = snowTex.wrapT = THREE.RepeatWrapping; snowTex.repeat.set(1.6, 1.6);
+      const blockA = lambert(0xffffff, { map: snowTex }), blockB = lambert(0xdce8fb, { map: snowTex });
+      const back = new THREE.Mesh(new THREE.RingGeometry(R0 + 0.005, R1, 28, 1, 0, Math.PI), lambert(0x9fb4d8, { map: snowTex })); back.position.z = ZF + 0.01; E.add(back);
+      const N = 7, BV = 0.022;
+      for (let i = 0; i < N; i++) {
+        const key = i === (N - 1) / 2, a0 = i / N * Math.PI + (i ? 0.006 : -0.03), a1 = (i + 1) / N * Math.PI - (i < N - 1 ? 0.006 : -0.03), r1 = key ? 1.06 : 0.99;
+        const sh = new THREE.Shape(); sh.absarc(0, 0, r1, a0, a1, false); sh.absarc(0, 0, R0, a1, a0, true);
+        const z1 = ZE + (key ? 0.04 : 0), geom = new THREE.ExtrudeGeometry(sh, { depth: z1 - ZF - 2 * BV, bevelThickness: BV, bevelSize: BV, bevelOffset: -BV, bevelSegments: 2, curveSegments: 6 });
+        const m = new THREE.Mesh(geom, i % 2 ? blockB : blockA); m.position.z = ZF + BV; E.add(m);
+      }
+      const sill = new THREE.Mesh(new RoundedBoxGeometry(R0 * 2 + 0.1, 0.09, 0.3, 2, 0.03), blockB); sill.position.set(0, 0.015, ZE - 0.05); E.add(sill);   // Schwelle
+      mergeStatic(E);
+    }
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff9a50, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(2.4, 1.7, 1); glow.position.set(0, 0.4, 3.35); igl.add(glow);
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffa050, 0.7), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.05, 4.2); igl.add(pool);
     // ---- Innenraum: gemütliches Iglu (wird nur beim Hineinschauen sichtbar) ----
     {
@@ -2987,7 +3017,8 @@ export function createWorld(canvas, opts) {
     regrow(sp);
     const s = grove.slots[i], L = Math.hypot(s.x, s.z), ox = s.x / L, oz = s.z / L;   // vor den Baum stellen, Blick auf den Baum (Dorfmitte dahinter)
     player.x = ox * 9.2; player.z = oz * 9.2; player.yaw = Math.atan2(ox, oz); player.pitch = 0.02; player.vx = player.vz = 0; wtween = null; collidePlayer();
-    grove.saveState(); grove.last = 'taken'; opts.onThing?.('grove-taken', { n: grove.n, placed: grove.placed, tool: sp.fellTool });
+    const back = grove.tool; if (back) { grove.tool = null; showHeld(); }   // das Werkzeug wandert von selbst zurück an den Ständer (im Dunkel der Überblendung)
+    grove.saveState(); grove.last = 'taken'; opts.onThing?.('grove-taken', { n: grove.n, placed: grove.placed, tool: sp.fellTool, back });
   }
   function regrow(sp) { sp.g = 0; sp.side ^= 1; sp.h = 1.5 + ((sp.h * 7.31) % 1) * 1.1; grove.newTree(sp); sp.thing.x = sp.pos.x; sp.thing.z = sp.pos.z; }   // an der anderen Stelle wächst ein Bäumchen nach
   function toWood(sp) {   // Dorfplatz voll (5 Bäume): der gefällte Baum wird Brennholz – Späne, Schneewolke, Scheite auf dem Holzstapel; das Wäldchen verstopft nicht
@@ -3475,7 +3506,7 @@ export function createWorld(canvas, opts) {
     npInfo: () => np.info(), npAct: (k, v) => np.act(k, v), npSpeed: (k) => { np.speed = Math.max(1, Math.round(k)); }, ringBell: () => np.ring(),
     trainInfo: () => train.info(), trainAct: (k, v) => train.act(k, v), trainSpeed: (k) => { train.speed = Math.max(1, Math.round(k)); }, trainEnvelope: (h) => train.envelope(h), trainScreen: (x, y, z) => train.screen(x, y, z), trainPos: () => train.pos(), trainEnsure: () => train.ensure(),
     bakeryInfo: () => bake.info(), bakeryEnter: () => bake.enter(), bakeryExit: (q) => bake.exit(q), bakeryAct: (k, v) => bake.act(k, v), bakeryAt: (x, z, yaw) => bake.at(x, z, yaw), bakeryScreen: (w, i) => bake.screen(w, i), bakerySpeed: (k) => { bake.speed = Math.max(1, Math.round(k)); }, bakeryReset: () => bake.reset(),
-    snowfightInfo: () => snow.info(), snowfightStart: () => snow.start(), snowfightStop: () => snow.stop(), snowfightAI: (v) => snow.setAI(v), snowfightForce: (i, s) => snow.force(i, s), snowfightEnemyThrow: (i) => snow.enemyThrow(i), snowfightSpeed: (k) => snow.setSpeed(k), snowfightLeft: (s) => snow.setLeft(s), snowfightAt: (u, v) => snow.at(u, v),
+    snowfightInfo: () => snow.info(), snowfightStart: () => snow.start(), snowfightStop: () => snow.stop(), snowfightAI: (v) => snow.setAI(v), snowfightForce: (i, s, lob) => snow.force(i, s, lob), snowfightEnemyThrow: (i) => snow.enemyThrow(i), snowfightSpeed: (k) => snow.setSpeed(k), snowfightStep: (dt) => snow.step(dt), snowfightGod: (v) => snow.setGod(v), snowfightLeft: (s) => snow.setLeft(s), snowfightAt: (u, v) => snow.at(u, v),
     treeSpots: () => treeObs.filter((t) => t.r > 0).map((t) => ({ ...t })),
     curlingInfo: () => curl.info(), curlingStart: () => curl.start(), curlingStop: () => curl.stop(), curlingThrow: (p, a) => curl.throwNow(p, a), curlingPlace: (t, i, s, q) => curl.place(t, i, s, q), curlingSpeed: (k) => curl.setSpeed(k),
     simTime: () => simT, skyInfo: () => { const pr = shootHead.visible ? shootHead.position.clone().project(camera) : null; return { catalog: CONSTELLATIONS.map((c) => c[0]), constellations: [...sky.names], stars: sky.stars, lines: sky.lines, polaris: sky.polaris, minY: sky.minY, centers: sky.centers, alpha: sky.alpha, north: sky.north.toArray(), shooting: shoot.t >= 0, shots: shoot.n, head: shootHead.visible ? shootHead.position.toArray() : null, headOnScreen: !!pr && Math.abs(pr.x) < 1 && Math.abs(pr.y) < 1 && pr.z < 1, headOpacity: shootHead.material.opacity }; }, forceShootingStar: () => { if (shoot.t < 0) launchShoot(); }, rideSkipTo: (m) => { ride.s = m; }, startRide, hopOffRide, petInfo: () => ({ count: ride.petN, nodding: ride.pet.some((p) => p.nod), heads: ride.pet.map((p) => p.head.rotation.x), pos: ride.pet.map((p) => p.head.getWorldPosition(new THREE.Vector3()).toArray()), things: ride.pet.map((p) => ({ x: p.thing.x, z: p.thing.z, label: p.thing.label })) }), rideInfo: () => ({ on: ride.on, active: ride.active, s: ride.s, len: ride.len, v: ride.v, x: ride.g.position.x, z: ride.g.position.z, h: ride.h }),

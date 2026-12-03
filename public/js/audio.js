@@ -1,10 +1,68 @@
 // Klangkulisse komplett per WebAudio erzeugt (keine Dateien nötig):
-// Wind (böig), knirschende Schritte im Schnee, knisterndes Lagerfeuer (nach Entfernung), ferne Glocken,
+// Wind (böig), knirschende Schritte im Schnee, knisterndes Feuer (nach Entfernung), ferne Glocken,
 // Schlittenglöckchen, Tür-Knarren. Startet erst nach der ersten Berührung/Taste (Browser-Vorgabe).
 const rnd = (a, b) => a + Math.random() * (b - a);
 
+// ---- Feuer (Lagerfeuer und Backofen): tiefes, atmendes Fauchen mit leisem Zischen, darüber unregelmäßiges weiches Knistern in Grüppchen und ab und zu ein dumpfes Plopp.
+// Nichts läuft im Takt: Grüppchen, Abstände, Tonhöhe und Lautstärke sind zufällig; jeder Knister hat einen weichen Anschwung (kein hartes Klicken).
+// Eigene Funktion, damit sich der Klang auch ohne Lautsprecher (OfflineAudioContext, tests/fire.mjs) prüfen lässt.
+export function createFire(ctx, out) {
+  const sr = ctx.sampleRate, exp = (mean) => -Math.log(1 - Math.random()) * mean;
+  const buffer = (seconds, fill) => { const b = ctx.createBuffer(1, Math.floor(sr * seconds), sr); fill(b.getChannelData(0)); return b; };
+  // Rauschschleife ohne Sprung an der Nahtstelle (Ende wird in den Anfang übergeblendet)
+  const loop = (seconds, next) => buffer(seconds, (d) => {
+    const n = d.length, f = Math.floor(sr * 0.25), raw = new Float32Array(n + f);
+    for (let i = 0; i < n + f; i++) raw[i] = next();
+    d.set(raw.subarray(0, n)); for (let i = 0; i < f; i++) { const q = i / f; d[i] = raw[i] * Math.sqrt(q) + raw[n + i] * Math.sqrt(1 - q); }
+  });
+  const play = (buf) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(); return s; };
+  const filter = (type, freq, q = 0.7) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; return f; };
+  const gain = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  let brown = 0;
+  const roar = gain(0.085), hiss = gain(0.011);
+  play(loop(6.1, () => (brown = (brown + 0.02 * (Math.random() * 2 - 1)) / 1.02) * 3.5)).connect(filter('highpass', 70)).connect(filter('lowpass', 420)).connect(roar).connect(out);
+  play(loop(4.7, () => Math.random() * 2 - 1)).connect(filter('bandpass', 2600, 0.6)).connect(hiss).connect(out);
+  // Flackern: sehr langsame Zufallskurve, die Fauchen und Zischen an- und abschwellen lässt
+  const flicker = play(buffer(11.3, (d) => {
+    const pts = [0]; let i = 0, a = 0;
+    while (i < d.length) { const len = Math.floor(sr * (0.09 + Math.random() * 0.28)), last = i + len >= d.length, b = last ? pts[0] : Math.random() * 2 - 1; for (let k = 0; k < len && i < d.length; k++, i++) d[i] = a + (b - a) * (0.5 - 0.5 * Math.cos(Math.PI * k / (last ? d.length - i + k : len))); a = b; }
+  }));
+  const fr = gain(0.035), fh = gain(0.006); flicker.connect(fr).connect(roar.gain); flicker.connect(fh).connect(hiss.gain);
+  // vorbereitete Körnchen: kurzes Rauschen mit weichem Anschwung und schnellem Ausklang
+  const grain = (len, attack, tau) => buffer(len, (d) => {
+    for (let i = 0; i < d.length; i++) { const t = i / sr, env = t < attack ? 0.5 - 0.5 * Math.cos(Math.PI * t / attack) : Math.exp(-(t - attack) / tau); d[i] = (Math.random() * 2 - 1) * env * Math.min(1, (d.length - i) / (sr * 0.004)); }
+  });
+  const ticks = Array.from({ length: 24 }, () => grain(0.05, rnd(0.0015, 0.0035), rnd(0.0015, 0.007)));
+  const pops = Array.from({ length: 6 }, () => grain(0.14, rnd(0.003, 0.006), rnd(0.012, 0.028)));
+  const any = (a) => a[Math.floor(Math.random() * a.length)];
+  function spark(buf, t, type, freq, q, level) {
+    const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = rnd(0.8, 1.25);
+    s.connect(filter(type, freq, q)).connect(gain(level)).connect(out); s.start(t);
+  }
+  let nextGroup = 0, nextPop = 1;
+  return {
+    // alle Knister bis zum Zeitpunkt until einplanen; log (nur für Messungen) bekommt [Zeit, Art, Stärke]
+    schedule(until, log) {
+      while (nextGroup < until) {
+        const strength = Math.random(), n = 1 + Math.min(9, Math.floor(exp(1.8)));   // manche Grüppchen kaum hörbar, andere deutlich
+        for (let i = 0, t = nextGroup; i < n; i++, t += 0.008 + exp(0.032)) {
+          const level = 0.05 + 0.24 * strength * strength * (0.25 + 0.75 * Math.random());
+          spark(any(ticks), Math.max(t, ctx.currentTime), 'bandpass', 900 * Math.pow(4.5, Math.random()), rnd(0.8, 1.8), level); log?.push([t, 'tick', level]);
+        }
+        nextGroup += 0.04 + exp(0.26);
+      }
+      while (nextPop < until) {
+        const level = rnd(0.12, 0.3);
+        spark(any(pops), Math.max(nextPop, ctx.currentTime), 'lowpass', rnd(420, 950), 1.6, level); log?.push([nextPop, 'pop', level]);
+        nextPop += 0.9 + exp(3.2);
+      }
+    },
+    skip(now) { nextGroup = Math.max(nextGroup, now); nextPop = Math.max(nextPop, now); },   // Feuer außer Hörweite: nichts nachholen
+  };
+}
+
 export function createAudio() {
-  let ctx = null, master = null, windGain = null, windFilt = null, fireGain = null, started = false;
+  let ctx = null, master = null, windGain = null, windFilt = null, fireGain = null, fire = null, started = false;
   let vol = 1; try { const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) vol = v; } catch { /* egal */ }
   let muted = false; try { muted = localStorage.getItem('sound') === 'off'; } catch { /* egal */ }
   let noiseBuf = null, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null;
@@ -27,19 +85,19 @@ export function createAudio() {
     // Wind
     const ws = loopNoise(); windFilt = ctx.createBiquadFilter(); windFilt.type = 'lowpass'; windFilt.frequency.value = 400; windFilt.Q.value = 0.7;
     windGain = ctx.createGain(); windGain.gain.value = 0.08; ws.connect(windFilt).connect(windGain).connect(master);
-    // Lagerfeuer-Grundrauschen
-    const fs = loopNoise(); const fh = ctx.createBiquadFilter(); fh.type = 'bandpass'; fh.frequency.value = 900; fh.Q.value = 0.5;
-    fireGain = ctx.createGain(); fireGain.gain.value = 0; fs.connect(fh).connect(fireGain).connect(master);
+    // Feuer: alles läuft über einen Regler (Entfernung)
+    fireGain = ctx.createGain(); fireGain.gain.value = 0; fireGain.connect(master); fire = createFire(ctx, fireGain);
     crackleLoop(); bellLoop(); ctx.resume?.();
     listeners.forEach((fn) => fn());
   }
 
   let fireVol = 0;
-  function crackleLoop() {
+  function crackleLoop() {   // plant das Knistern jeweils ein Stück im Voraus ein (die Abstände selbst sind zufällig)
     setInterval(() => {
-      if (!ctx || fireVol < 0.02 || muted) return;
-      if (Math.random() < 0.55) burst({ freq: rnd(1500, 4200), q: 1.2, dur: rnd(0.008, 0.03), gain: fireVol * rnd(0.15, 0.5), type: 'highpass' });
-    }, 90);
+      if (!ctx || !fire) return;
+      fire.skip(ctx.currentTime);
+      if (fireVol >= 0.02 && !muted && ctx.state === 'running') fire.schedule(ctx.currentTime + 0.3);
+    }, 100);
   }
   function burst({ freq = 1500, q = 1, dur = 0.08, gain = 0.2, type = 'bandpass', attack = 0.004, when = 0 }) {
     if (!ctx) return;
@@ -82,7 +140,7 @@ export function createAudio() {
       const nowMs = performance.now(); if (nowMs - lastUpdate < 90) return; lastUpdate = nowMs;   // Reglerwerte ~11x pro Sekunde reichen (Zeitkonstanten 0,2-0,4 s); jeden Frame würde die Automations-Zeitleiste fluten
       const t = ctx.currentTime;
       windGain.gain.setTargetAtTime(indoor ? 0.008 : 0.045 + gust * 0.12, t, 0.4); windFilt.frequency.setTargetAtTime(indoor ? 160 : 220 + gust * 650, t, 0.4);
-      fireVol = Math.max(0, 1 - fireDist / 22) ** 1.6; fireGain.gain.setTargetAtTime(fireVol * 0.07, t, 0.2);
+      fireVol = Math.max(0, 1 - fireDist / 22) ** 1.6; fireGain.gain.setTargetAtTime(fireVol, t, 0.2);
       if (sleighDist !== null && performance.now() - lastJingle > 130) {
         lastJingle = performance.now(); const v = Math.max(0, 1 - sleighDist / 160) ** 1.4;
         if (v > 0.02 && Math.random() < 0.8) tone(rnd(2400, 5200), { dur: 0.35, gain: 0.05 * v, type: 'triangle' });
