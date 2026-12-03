@@ -248,7 +248,7 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
   }
 
   function start() {
-    if (C.on || !canStart()) return;
+    if (C.on || locked || !canStart()) return;
     C.saved = { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch };
     cam.x = camera.position.x; cam.y = camera.position.y; cam.z = camera.position.z; cam.yaw = camera.rotation.y; cam.pitch = camera.rotation.x;
     onStart(); C.on = true; api.on = true; ice.specular.copy(matte);
@@ -266,8 +266,12 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
     setPrompt(null); if (!quiet && !done) onThing?.('curling-quit');
   }
 
+  // Freischaltung: gesperrt = Gestell mit Stöcken und Herr Eisbein sind weg (die Bahn bleibt), ein laufendes Spiel endet still
+  let locked = false;
+  function setLocked(on) { locked = !!on; rack.visible = man.visible = !locked; if (locked) stop(true); }
   const api = {
-    on: false, start, stop, update,
+    on: false, start, stop, update, setLocked, get locked() { return locked; },
+    rackPose: { x: rack.position.x, z: rack.position.z, out: { ...out } },   // Platz des Gestells (Hinweisschild), out = vom Eis weg
     cancelCharge: () => { C.charging = false; C.power = C.charge = 0; C.armed = false; },
     // Hilfen für automatische Tests
     info: () => ({ on: C.on, phase: C.phase, n: C.n, team: C.n % 2, power: C.power, charging: C.charging, aim: C.aim, result: C.result, clacks: C.clacks, record: readRecord(),

@@ -14,6 +14,7 @@ import { createSnowfight } from './snowfight.js';
 import { createBakery } from './bakery.js';
 import { planTrainSite, createTrain } from './train.js';
 import { createNorthPole } from './northpole.js';
+import { unlockDays, openMap, upToFromIso, makeSign, shortDate } from './unlocks.js';
 import { hasModel, instance } from './models.js';
 import { buildVillager, buildSnowman, buildRabbit, buildBird, buildOwl, buildReindeer } from './characters.js';
 const _bc = new THREE.Color();
@@ -985,18 +986,19 @@ export function createWorld(canvas, opts) {
     for (const sx of [-0.75, 0.75]) { bench.add(box(0.1, 0.42, 0.4, wood, sx, 0.21, 0)); }
     bench.add(box(1.8, 0.08, 0.46, wood, 0, 0.46, 0)); bench.add(box(1.8, 0.3, 0.06, wood, 0, 0.75, -0.22)); bench.add(box(0.7, 0.05, 0.46, snowW, 0.52, 0.525, 0)); bench.add(box(1.84, 0.05, 0.1, snowW, 0, 0.92, -0.22));   // Schneereste auf Sitz und Lehne
     const bootM = lambert(0xf4efe6), bladeM = new THREE.MeshPhongMaterial({ color: 0xd8e2ee, specular: 0xffffff, shininess: 120 }), laceM = lambert(0xc4262e);
+    const kit = new THREE.Group(); bench.add(kit); skateBench.kit = kit; skateBench.g = bench;   // Schlittschuhe samt Schein: fehlen, solange 'skate' gesperrt ist (Freischaltung)
     if (hasModel('skates')) {   // in Blender modelliert (assets/blender/skates.py): einer steht, einer liegt auf der Seite
       const tpl = instance('skates').getObjectByName('skate');
-      const a = tpl.clone(true); a.position.set(-0.36, 0.5, 0.02); a.rotation.y = 0.3; a.scale.setScalar(1.2); bench.add(a);
-      const b = tpl.clone(true); b.position.set(0.1, 0.5 + 0.044, -0.02); b.rotation.set(0, -0.2, Math.PI / 2); b.scale.setScalar(1.2); bench.add(b);
+      const a = tpl.clone(true); a.position.set(-0.36, 0.5, 0.02); a.rotation.y = 0.3; a.scale.setScalar(1.2); kit.add(a);
+      const b = tpl.clone(true); b.position.set(0.1, 0.5 + 0.044, -0.02); b.rotation.set(0, -0.2, Math.PI / 2); b.scale.setScalar(1.2); kit.add(b);
     } else for (const sx of [-0.32, -0.08]) {
-      const sk = new THREE.Group(); sk.position.set(sx, 0.5, 0.04); sk.rotation.y = 0.25; bench.add(sk);
+      const sk = new THREE.Group(); sk.position.set(sx, 0.5, 0.04); sk.rotation.y = 0.25; kit.add(sk);
       sk.add(box(0.12, 0.2, 0.28, bootM, 0, 0.14, 0)); sk.add(box(0.12, 0.12, 0.14, bootM, 0, 0.3, -0.06)); sk.add(box(0.125, 0.02, 0.2, laceM, 0, 0.25, 0.02));
       sk.add(box(0.02, 0.05, 0.36, bladeM, 0, 0.02, 0.01));
     }
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9fd8ff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(1.3, 1.3, 1); glow.position.set(-0.2, 0.7, 0.05); bench.add(glow);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9fd8ff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(1.3, 1.3, 1); glow.position.set(-0.2, 0.7, 0.05); kit.add(glow);
     extraBlockers.push({ x: skateBench.x, z: skateBench.z, r: 1.0 });
-    things.push(skateBench.thing = { x: skateBench.x + Math.cos(benchA) * 0.2, z: skateBench.z + Math.sin(benchA) * 0.2, r: 3.0, label: '⛸️ Schlittschuh laufen', action: () => (skate.on ? stopSkate() : startSkate()) });
+    things.push(skateBench.thing = { x: skateBench.x + Math.cos(benchA) * 0.2, z: skateBench.z + Math.sin(benchA) * 0.2, r: 3.0, lock: 'skate', label: '⛸️ Schlittschuh laufen', action: () => (skate.on ? stopSkate() : startSkate()) });
   }
 
   // Lagerfeuer mit Baumstamm-Bänken
@@ -1452,14 +1454,14 @@ export function createWorld(canvas, opts) {
       const s = saved?.s?.[sp.i];   // [Wuchs, Seite, Stumpf]: beim Neuladen sind geschlagene Bäume ein halbes Stück nachgewachsen, Stümpfe bleiben
       if (s) { sp.g = Math.min(1, (+s[0] || 0) + 0.5); if (sp.g < 1) sp.cutAt = 1; sp.side = s[1] ? 1 : 0; if (s[2]) { const q = sp.side ? sp.base : sp.alt; sp.stump = grove.makeStump(); sp.stump.position.set(q.x, heightAt(q.x, q.z), q.z); sp.stump.scale.setScalar(s[2]); sp.stump.visible = true; sp.stumpK = s[2]; } }
       grove.newTree(sp);
-      sp.thing = { x: sp.pos.x, z: sp.pos.z, r: 1.75, label: '🌲 Baum fällen', action: () => groveSpotAction(sp) }; things.push(sp.thing);
+      sp.thing = { x: sp.pos.x, z: sp.pos.z, r: 1.75, lock: 'grove', label: '🌲 Baum fällen', action: () => groveSpotAction(sp) }; things.push(sp.thing);
     }
     // Schneehügel zwischen den Bäumchen
     { const N = 22, mound = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), lambert(0xf4f8ff), N), o = new THREE.Object3D(); let k = 0;
       for (let t = 0; t < 120 && k < N; t++) { const u = -3 + grnd() * 9.5, v = (grnd() - 0.5) * 13, p = at(u, v); if ((u / 7) ** 2 + (v / 7.4) ** 2 > 1 || grove.spots.some((sp) => Math.hypot(sp.base.x - p.x, sp.base.z - p.z) < 0.9)) continue; const s = 0.35 + grnd() * 0.5; o.position.set(p.x, -s * 0.12, p.z); o.rotation.y = grnd() * 6; o.scale.set(s * 1.5, s * 0.45, s); o.updateMatrix(); mound.setMatrixAt(k++, o.matrix); }
       mound.count = k; scene.add(mound); }
     // Holzschild "Weihnachtsbäume – selbst schlagen" an der Lichtung, zum Dorf gewandt
-    { const sp = at(-5.2, -2.3), sg = new THREE.Group(); sg.position.set(sp.x, 0, sp.z); sg.lookAt(0, 0, 0); scene.add(sg);
+    { const sp = at(-5.2, -2.3), sg = new THREE.Group(); sg.position.set(sp.x, 0, sp.z); sg.lookAt(0, 0, 0); scene.add(sg); grove.signG = sg; grove.signP = { x: sp.x, z: sp.z };
       const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const g = cv.getContext('2d'); paintWood(g, 1024, 512);
       const txt = (s, y, size, col, font = 'bold') => { g.textAlign = 'center'; g.font = `${font} ${size}px Georgia, serif`; g.fillStyle = 'rgba(30,14,4,0.7)'; g.fillText(s, 516, y + 4); g.fillStyle = col; g.fillText(s, 512, y); };
       const fir = (x, y, s) => { g.fillStyle = '#2f8a5a'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x, y - s * (1 - i * 0.28)); g.lineTo(x + s * (0.55 - i * 0.1), y - s * (0.35 - i * 0.28) + s * 0.25); g.lineTo(x - s * (0.55 - i * 0.1), y - s * (0.35 - i * 0.28) + s * 0.25); g.fill(); } g.fillStyle = '#6a4326'; g.fillRect(x - s * 0.07, y + s * 0.22, s * 0.14, s * 0.18); };
@@ -1470,7 +1472,7 @@ export function createWorld(canvas, opts) {
       const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 0.06), [dark, dark, dark, dark, face, face]); board.position.y = 1.45; sg.add(board);
       for (const k of [-1, 1]) { sg.add(box(0.12, 1.95, 0.12, dark, k * 0.72, 0.97, -0.07)); sg.add(box(0.16, 0.06, 0.16, SNOWM, k * 0.72, 1.97, -0.07)); }
       sg.add(box(1.72, 0.07, 0.18, SNOWM, 0, 1.88, 0));
-      extraBlockers.push({ x: sp.x, z: sp.z, r: 0.75 }); }
+      extraBlockers.push({ x: sp.x, z: sp.z, r: 0.75, lock: 'grove' }); }
     // Werkzeugständer: Hackklotz mit eingeschlagener Axt, daneben ein Holzgestell mit der Handsäge und einer kleinen Laterne
     const blockP = at(-4.7, 1.7), rackP = at(-4.4, 3.5), wood = lambert(0x6a4326), dark = lambert(0x4a2c14);
     const tools = hasModel('tools') ? instance('tools') : null;
@@ -1481,13 +1483,13 @@ export function createWorld(canvas, opts) {
       else { g.add(box(0.004, 0.1, 0.52, steel, 0, -0.01, 0.32)); g.add(box(0.05, 0.15, 0.12, hw, 0, 0, 0)); }
       return g;
     };
-    { const bg = new THREE.Group(); bg.position.set(blockP.x, 0, blockP.z); bg.lookAt(0, 0, 0); scene.add(bg);
+    { const bg = new THREE.Group(); bg.position.set(blockP.x, 0, blockP.z); bg.lookAt(0, 0, 0); scene.add(bg); grove.blockG = bg;
       const blk = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.55, 14), lambert(0x6e4a2a)); blk.position.y = 0.275; bg.add(blk);
       const top = new THREE.Mesh(new THREE.CircleGeometry(0.335, 20), lambert(0xffffff, { map: ringTex })); top.rotation.x = -Math.PI / 2; top.position.y = 0.552; bg.add(top);
       for (let i = 0; i < 3; i++) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 8), i % 2 ? wood : dark); lg.rotation.z = Math.PI / 2; lg.position.set(-0.05 + i * 0.02, 0.09 + (i === 2 ? 0.16 : 0), -0.55 + (i === 2 ? -0.09 : i * -0.19)); lg.rotation.y = 0.2; bg.add(lg); }   // ein paar Scheite daneben
       const ax = grove.toolMesh('axe'); ax.rotation.set(2.094, Math.PI, 0, 'YXZ'); ax.position.set(0, 1.011, 0.508); bg.add(ax); grove.rack.axe = ax;   // Schneide steckt schräg im Klotz, der Stiel ragt 30° ansteigend zum Dorf hin heraus
-      extraBlockers.push({ x: blockP.x, z: blockP.z, r: 0.5 }); }
-    { const rg = new THREE.Group(); rg.position.set(rackP.x, 0, rackP.z); rg.lookAt(0, 0, 0); scene.add(rg);   // Gestell quer zur Blickrichtung aus dem Dorf
+      extraBlockers.push({ x: blockP.x, z: blockP.z, r: 0.5, lock: 'grove' }); }
+    { const rg = new THREE.Group(); rg.position.set(rackP.x, 0, rackP.z); rg.lookAt(0, 0, 0); scene.add(rg); grove.rackG = rg;   // Gestell quer zur Blickrichtung aus dem Dorf
       for (const k of [-1, 1]) { rg.add(box(0.09, 1.35, 0.09, dark, k * 0.55, 0.67, 0)); rg.add(box(0.12, 0.05, 0.12, SNOWM, k * 0.55, 1.37, 0)); const ft = box(0.09, 0.08, 0.5, dark, k * 0.55, 0.04, 0); rg.add(ft); }
       rg.add(box(1.3, 0.08, 0.08, wood, 0, 1.25, 0)); rg.add(box(1.32, 0.05, 0.12, SNOWM, 0, 1.31, 0));
       rg.add(box(0.025, 0.12, 0.025, dark, -0.15, 1.17, 0.05));
@@ -1496,11 +1498,11 @@ export function createWorld(canvas, opts) {
       lan.add(box(0.13, 0.17, 0.13, new THREE.MeshBasicMaterial({ color: hot(0xffc870, 1.5) }), 0, 0, 0)); lan.add(box(0.17, 0.03, 0.17, dark, 0, 0.1, 0)); lan.add(box(0.15, 0.02, 0.15, dark, 0, -0.095, 0));
       const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb25a, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(1.8, 1.8, 1); lan.add(gl);
       const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffa050, 0.7), transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(-0.4, 0.05, 0.6); rg.add(pool);
-      extraBlockers.push({ x: rackP.x, z: rackP.z, r: 0.6 }); }
+      extraBlockers.push({ x: rackP.x, z: rackP.z, r: 0.6, lock: 'grove' }); }
     // Knöpfe am Ständer: je Werkzeug einer (Abstand groß genug, dass immer der nähere gilt), zum Dorf hin versetzt
     const tb = at(-5.4, 1.5), ts = at(-5.3, 3.7);
-    grove.things.axe = { x: tb.x, z: tb.z, r: 1.35, label: '🪓 Axt nehmen', action: () => takeTool('axe') };
-    grove.things.saw = { x: ts.x, z: ts.z, r: 1.35, label: '🪚 Handsäge nehmen', action: () => takeTool('saw') };
+    grove.things.axe = { x: tb.x, z: tb.z, r: 1.35, lock: 'grove', label: '🪓 Axt nehmen', action: () => takeTool('axe') };
+    grove.things.saw = { x: ts.x, z: ts.z, r: 1.35, lock: 'grove', label: '🪚 Handsäge nehmen', action: () => takeTool('saw') };
     things.push(grove.things.axe, grove.things.saw);
     grove.stand = { axe: blockP, saw: rackP };
     // Werkzeug in der Hand: hängt an der Kamera (unten rechts im Bild)
@@ -1529,7 +1531,7 @@ export function createWorld(canvas, opts) {
       const a = bb.a + (i - 2) * DA, x = Math.cos(a) * SR, z = Math.sin(a) * SR, sg = new THREE.Group(); sg.position.set(x, 0, z); sg.rotation.y = -a; scene.add(sg);
       const blk = { x, z, r: 0 }; extraBlockers.push(blk); blockers.push({ x, z, r: 0.7 });
       const s = { i, x, z, a, g: sg, blk, tree: null, d: {}, deco: null, glow: null };
-      s.thing = { x, z, r: 0, prio: true, label: '🎄 Baum schmücken', action: () => slotAction(s) }; things.push(s.thing);   // erst mit Baum erreichbar (r > 0)
+      s.thing = { x, z, r: 0, prio: true, lock: 'grove', label: '🎄 Baum schmücken', action: () => slotAction(s) }; things.push(s.thing);   // erst mit Baum erreichbar (r > 0)
       grove.slots.push(s);
     }
     // ---- Schmucktisch: am Ende des Baumbogens wie ein sechster Platz, Vorderseite nach außen; nicht auf Wegen, nicht an anderen Zielen ----
@@ -1578,9 +1580,9 @@ export function createWorld(canvas, opts) {
       const w = tg.localToWorld(new THREE.Vector3(x + (lie === 1 ? 0.15 : lie === 2 ? -0.056 : 0), 0.85, z));
       grove.table.items[D.id] = { m, x: w.x, y: w.y, z: w.z };
     }
-    mergeStatic(tg); extraBlockers.push({ x: tbl.x, z: tbl.z, r: 0.85 }); blockers.push({ x: tbl.x, z: tbl.z, r: 1.0 });
+    mergeStatic(tg); extraBlockers.push({ x: tbl.x, z: tbl.z, r: 0.85, lock: 'grove' }); blockers.push({ x: tbl.x, z: tbl.z, r: 1.0 });
     { const ox = Math.cos(tbl.a), oz = Math.sin(tbl.a); grove.table.out = { x: ox, z: oz };
-      grove.things.table = { x: tbl.x + ox * 0.9, z: tbl.z + oz * 0.9, r: 1.6, prio: true, label: '🎄 Christbaumschmuck', action: () => tableAction() }; things.push(grove.things.table); }
+      grove.things.table = { x: tbl.x + ox * 0.9, z: tbl.z + oz * 0.9, r: 1.6, prio: true, lock: 'grove', label: '🎄 Christbaumschmuck', action: () => tableAction() }; things.push(grove.things.table); }
     // Schmuck in der Hand: dieselben Teile wie auf dem Tisch, je eigene Haltung
     const HAND = { balls: [0.6, 0, 0, 0.7], lights: [0.9, 0, 0, 0.85], tinsel: [1.2, 0, 0, 0.8], top: [0.1, 0, -0.5, 0.85], canes: [0.2, 0, 0, 0.9], ginger: [0.85, 0, 0, 0.65], pickle: [0.3, 0, 0.5, 1.4] };
     for (const D of DECOR) { const m = grove.decorMesh(LAY[D.id][0]), g = new THREE.Group(), [rx, ry, rz, k] = HAND[D.id]; m.rotation.set(rx, ry, rz); m.scale.setScalar(k); if (D.id === 'top' || D.id === 'pickle') m.position.y = D.id === 'pickle' ? 0.08 : -0.12; mergeStatic(m); g.add(m); g.visible = false; hand.add(g); grove.held[D.id] = g; m.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.renderOrder = 5; } }); }
@@ -1989,6 +1991,10 @@ export function createWorld(canvas, opts) {
   Object.values(houses).forEach((h) => { h.updateMatrixWorld(true); h.userData.q = h.quaternion.clone(); h.userData.invQ = h.quaternion.clone().invert(); });
   const _v = new THREE.Vector3();
   let wtween = null, nearN = null, nearT = null, nearLabel = null, peek = null;
+  // Freischaltung (unlocks.js, world.setDay): LK.open[key] = false -> gesperrt. Dinge/Hindernisse mit lock: key fehlen dann, solche mit onlyLocked: key (Hinweisschilder) gibt es nur dann.
+  const LK = { open: {}, days: null, upTo: 24, iso: date, ready: false };
+  const shut = (k) => !!k && LK.open[k] === false;
+  const thingOff = (t) => shut(t.lock) || (!!t.onlyLocked && !shut(t.onlyLocked));
   let curl = null;   // Eisstockschießen (curling.js), wird weiter unten angelegt
   let snow = null;   // Schneeballschlacht (snowfight.js), dito
   let bake = null;   // Backstube (bakery.js), dito
@@ -2010,8 +2016,8 @@ export function createWorld(canvas, opts) {
   }
   function findNearThing() {
     if (grove.chop) { const t = grove.chop.sp.thing; if (Math.hypot(player.x - t.x, player.z - t.z) < t.r) return t; }   // beim Fällen bleibt der Knopf beim angefangenen Baum
-    let best = null, bd = 1e9; for (const t of things) { const d = Math.hypot(player.x - t.x, player.z - t.z); if (d < t.r && d < bd) { bd = d; best = t; } } return best; }
-  function interact() { if (nearN) onDoorClick(nearN); else if (nearT) nearT.action(); }
+    let best = null, bd = 1e9; for (const t of things) { if (thingOff(t)) continue; const d = Math.hypot(player.x - t.x, player.z - t.z); if (d < t.r && d < bd) { bd = d; best = t; } } return best; }
+  function interact() { if (nearN) onDoorClick(nearN); else if (nearT && !thingOff(nearT)) nearT.action(); }
   // Fußspuren im Schnee (die letzten 160 bleiben liegen)
   const FP = 160, prints = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.26, 0.46), new THREE.MeshBasicMaterial({ color: 0x4b5788, map: canvasTex(64, (g, w) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(w * 0.5, w * 0.34, w * 0.22, w * 0.3, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(w * 0.5, w * 0.82, w * 0.15, w * 0.14, 0, 0, 7); g.fill(); }), transparent: true, opacity: 0.6, depthWrite: false }), FP);
   prints.count = 0; prints.frustumCulled = false; scene.add(prints);
@@ -2039,6 +2045,7 @@ export function createWorld(canvas, opts) {
       bake.collide();   // Backstube: Kasten statt Kreis
       train?.collide();  // Bahnhof (Bahnsteig nur über die Treppen), Tunnelberg, Viadukt-Pfeiler, stehender Zug
       for (const c of (colliders ||= treeObs.concat(playerBlockers))) {
+        if (thingOff(c)) continue;   // Freischaltung: gesperrte Dinge sind weg, Hinweisschilder nur solange gesperrt
         const ox = player.x - c.x, oz = player.z - c.z, d = Math.hypot(ox, oz);
         if (d < c.r && d > 0.001) { player.x = c.x + (ox / d) * c.r; player.z = c.z + (oz / d) * c.r; }
       }
@@ -2423,7 +2430,7 @@ export function createWorld(canvas, opts) {
   // Leertaste = Sprung, X / 👼 = Pirouette, E an der Bank oder Esc = Schlittschuhe ausziehen. Am Ufer prallt man sanft ab.
   const skate = { on: false, gt: 0, flip: 0, flips: 0, enter: null, spin: 0, spins: 0, lean: 0, prevYaw: 0, snd: 0, trail: null };
   function startSkate() {
-    if (mode !== 'walk' || uiBlocked() || skate.on || curl.on || snow.on || bake.on || train.on) return;
+    if (mode !== 'walk' || uiBlocked() || skate.on || curl.on || snow.on || bake.on || train.on || shut('skate')) return;
     const ex = pond.x0 + Math.cos(benchA) * (pond.r - 1.2), ez = pond.z0 + Math.sin(benchA) * (pond.r - 1.2);
     skate.on = true; skate.spin = 0; skate.lean = 0; skate.trail = null; wtween = null; player.vx = player.vz = 0; player.lay = 0;
     skate.enter = { t: 0, x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1: ex, z1: ez, yaw1: Math.atan2(-(skateArea.x - ex), -(skateArea.z - ez)) };
@@ -2524,24 +2531,25 @@ export function createWorld(canvas, opts) {
   const pickCatch = () => { let r = Math.random() * CATCH.reduce((a, c) => a + (c.weight ?? 1), 0); for (const c of CATCH) { r -= c.weight ?? 1; if (r <= 0) return c; } return CATCH[0]; };   // bewusst Math.random: pro Sitzung abwechslungsreich
   let catchTpl = null;
   {
+    const fg = new THREE.Group(); scene.add(fg); fish.g = fg;   // Eisloch, Eimer, Angel und Fänge: fehlen, solange 'skate' gesperrt ist
     const ux = skateArea.x - hole.x, uz = skateArea.z - hole.z, L = Math.hypot(ux, uz);
     fish.stand = { x: hole.x + ux / L * 1.15, z: hole.z + uz / L * 1.15 };
     const side = { x: -uz / L, z: ux / L }; fish.bucket = { x: fish.stand.x + side.x * 1.0, z: fish.stand.z + side.z * 1.0 };
     const water = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), new THREE.MeshPhongMaterial({ color: 0x0a1626, specular: 0x5f7fa8, shininess: 80, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
-    water.rotation.x = -Math.PI / 2; water.position.set(hole.x, 0.085, hole.z); scene.add(water);
-    const rim = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.66, 30), lambert(0xf4f8ff, { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); rim.rotation.x = -Math.PI / 2; rim.position.set(hole.x, 0.088, hole.z); scene.add(rim);
+    water.rotation.x = -Math.PI / 2; water.position.set(hole.x, 0.085, hole.z); fg.add(water);
+    const rim = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.66, 30), lambert(0xf4f8ff, { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); rim.rotation.x = -Math.PI / 2; rim.position.set(hole.x, 0.088, hole.z); fg.add(rim);
     const chunkM = new THREE.MeshPhongMaterial({ color: 0xd6ecfb, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.9 });
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283 + rng() * 0.5, c = box(0.14 + rng() * 0.12, 0.06 + rng() * 0.04, 0.1 + rng() * 0.08, chunkM, hole.x + Math.cos(a) * (0.75 + rng() * 0.2), 0.11, hole.z + Math.sin(a) * (0.75 + rng() * 0.2)); c.rotation.set(rng() * 0.4, rng() * 3, rng() * 0.4); scene.add(c); }
-    const bucket = new THREE.Group(); bucket.position.set(fish.bucket.x, 0.08, fish.bucket.z); scene.add(bucket);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283 + rng() * 0.5, c = box(0.14 + rng() * 0.12, 0.06 + rng() * 0.04, 0.1 + rng() * 0.08, chunkM, hole.x + Math.cos(a) * (0.75 + rng() * 0.2), 0.11, hole.z + Math.sin(a) * (0.75 + rng() * 0.2)); c.rotation.set(rng() * 0.4, rng() * 3, rng() * 0.4); fg.add(c); }
+    const bucket = new THREE.Group(); bucket.position.set(fish.bucket.x, 0.08, fish.bucket.z); fg.add(bucket);
     bucket.add(new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.16, 0.36, 16, 1, true), new THREE.MeshPhongMaterial({ color: 0x8b97a8, specular: 0xffffff, shininess: 60, side: THREE.DoubleSide })).translateY(0.18));
     bucket.add(new THREE.Mesh(new THREE.CircleGeometry(0.16, 16), lambert(0x4a5363)).rotateX(-Math.PI / 2).translateZ(0.01));
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.008, 4, 16, Math.PI), lambert(0x5a6270)); handle.position.y = 0.36; handle.rotation.y = 0.6; bucket.add(handle);
     const rodM = lambert(0x6a4326), lineM = new THREE.MeshBasicMaterial({ color: 0xe8eef8, transparent: true, opacity: 0.8 });
     fish.rod = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.02, 1, 6), rodM); fish.line = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 4), lineM);
     fish.bob = new THREE.Group(); fish.bob.add(new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), lambert(0xe23a3a))); fish.bob.add(new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 8, 0, 6.283, 0, 1.3), lambert(0xffffff)));
-    for (const m of [fish.rod, fish.line, fish.bob]) { m.visible = false; m.frustumCulled = false; scene.add(m); }
-    fish.rest = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.02, 1.5, 6), rodM); fish.rest.rotation.z = Math.PI / 2 - 0.05; fish.rest.rotation.y = Math.atan2(uz, -ux); fish.rest.position.set(fish.bucket.x + side.x * 0.45, 0.1, fish.bucket.z + side.z * 0.45); scene.add(fish.rest);
-    things.push(fish.thing = { x: fish.stand.x, z: fish.stand.z, r: 2.4, label: '🎣 Eisfischen', action: () => fishAction() });
+    for (const m of [fish.rod, fish.line, fish.bob]) { m.visible = false; m.frustumCulled = false; fg.add(m); }
+    fish.rest = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.02, 1.5, 6), rodM); fish.rest.rotation.z = Math.PI / 2 - 0.05; fish.rest.rotation.y = Math.atan2(uz, -ux); fish.rest.position.set(fish.bucket.x + side.x * 0.45, 0.1, fish.bucket.z + side.z * 0.45); fg.add(fish.rest);
+    things.push(fish.thing = { x: fish.stand.x, z: fish.stand.z, r: 2.4, lock: 'skate', label: '🎣 Eisfischen', action: () => fishAction() });
   }
   function catchMesh(id, kind) {
     if (catchTpl === null) catchTpl = hasModel('catch') ? instance('catch') : false;
@@ -2584,7 +2592,7 @@ export function createWorld(canvas, opts) {
     stopFishing(); opts.onThing?.('fish-nothing');
   }
   function startFishing() {
-    if (mode !== 'walk' || uiBlocked() || fish.on || curl.on || snow.on || bake.on || train.on) return;
+    if (mode !== 'walk' || uiBlocked() || fish.on || curl.on || snow.on || bake.on || train.on || shut('skate')) return;
     if (skate.on) { opts.onThing?.('fish-skates'); return; }
     const s = fish.stand; fish.on = true; fish.phase = 'wait'; fish.t = 2.5 + rng() * 3.5; player.vx = player.vz = 0;
     wtween = { t: 0, dur: 0.8, x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1: s.x, z1: s.z, yaw1: Math.atan2(-(hole.x - s.x), -(hole.z - s.z)), pitch1: -0.62 };
@@ -2596,10 +2604,10 @@ export function createWorld(canvas, opts) {
     fish.rod.visible = fish.line.visible = fish.bob.visible = false; fish.rest.visible = true; fish.thing.label = '🎣 Eisfischen';
   }
   function reelIn() {
-    const c = (fish.force && CATCH.find((x) => x.id === fish.force)) || pickCatch(), m = catchMesh(c.id, c.kind); fish.force = null; fish.lastId = c.id; m.userData.catchId = c.id; m.position.set(hole.x, 0.1, hole.z); scene.add(m);
+    const c = (fish.force && CATCH.find((x) => x.id === fish.force)) || pickCatch(), m = catchMesh(c.id, c.kind); fish.force = null; fish.lastId = c.id; m.userData.catchId = c.id; m.position.set(hole.x, 0.1, hole.z); fish.g.add(m);
     const a = rng() * 6.283, to = new THREE.Vector3(fish.bucket.x + Math.cos(a) * (0.45 + rng() * 0.35), 0.09, fish.bucket.z + Math.sin(a) * (0.45 + rng() * 0.35));
     fish.fly = { m, t: 0, from: m.position.clone(), to, spin: (rng() - 0.5) * 12 };
-    fish.pile.push(m); if (fish.pile.length > 8) scene.remove(fish.pile.shift());
+    fish.pile.push(m); if (fish.pile.length > 8) fish.g.remove(fish.pile.shift());
     puff(new THREE.Vector3(hole.x, 0.3, hole.z), 10); audio?.splat?.(); fish.catches++;
     fish.phase = 'wait'; fish.t = 3 + rng() * 4; fish.thing.label = '🎣 Angel einholen';
     opts.onThing?.('fish', { id: c.id, kind: c.kind, emoji: c.emoji, text: c.text, n: fish.catches });
@@ -2649,10 +2657,10 @@ export function createWorld(canvas, opts) {
       bellAt(new THREE.Vector3(s * DX, 1.38, CZ + 0.02));
     }
     const lampGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc870, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); lampGlow.scale.set(0.9, 0.9, 1); lampGlow.position.set(0.52, 1.24, 0.82); g.add(lampGlow);
-    ride.blk = [{ x: 0, z: 0, r: 1.35 }, { x: 0, z: 0, r: 1.1 }]; playerBlockers.push(...ride.blk);
-    things.push(ride.thing = { x: 0, z: 0, r: 3.2, label: '🦌 Rundfahrt mit dem Rentierschlitten', action: () => startRide() });
+    ride.blk = [{ x: 0, z: 0, r: 1.35, lock: 'sleigh' }, { x: 0, z: 0, r: 1.1, lock: 'sleigh' }]; playerBlockers.push(...ride.blk);
+    things.push(ride.thing = { x: 0, z: 0, r: 3.2, lock: 'sleigh', label: '🦌 Rundfahrt mit dem Rentierschlitten', action: () => startRide() });
     ride.petN = 0; ride.pet = [];   // Rentiere streicheln: je ein Ding außen neben dem Kopf (lx/lz = Lage im Schlitten-System)
-    for (const [i, name] of [[0, 'Komet'], [1, 'Tänzer']]) { const sx = i === 0 ? -1 : 1, p = { name, head: ride.deer[i].userData.parts.head, nod: false, t: 0, lx: sx * (DX + 0.9), lz: DZ + 0.9, thing: null }; p.thing = { x: 0, z: 0, r: 1.2, label: '🦌 ' + name + ' streicheln', action: () => petDeer(p) }; things.push(p.thing); ride.pet.push(p); }
+    for (const [i, name] of [[0, 'Komet'], [1, 'Tänzer']]) { const sx = i === 0 ? -1 : 1, p = { name, head: ride.deer[i].userData.parts.head, nod: false, t: 0, lx: sx * (DX + 0.9), lz: DZ + 0.9, thing: null }; p.thing = { x: 0, z: 0, r: 1.2, lock: 'sleigh', label: '🦌 ' + name + ' streicheln', action: () => petDeer(p) }; things.push(p.thing); ride.pet.push(p); }
     placeRide(0);
   }
   function placeRide(s) {   // Schlitten an Wegstrecke s (m) setzen
@@ -2665,7 +2673,7 @@ export function createWorld(canvas, opts) {
   }
   const rideExit = { label: '🛑 Aussteigen', action: () => hopOffRide() };
   function startRide() {
-    if (mode !== 'walk' || uiBlocked() || ride.active || sm.on || train.on) return;
+    if (mode !== 'walk' || uiBlocked() || ride.active || sm.on || train.on || shut('sleigh')) return;
     curl.stop(true); snow.stop(true); bake.exit(true); stopSkate(true); stopFishing(); ride.on = ride.active = true; ride.s = 0; ride.v = 0; ride.thing.x = ride.thing.z = 1e5;
     for (const b of ride.blk) b.r = 0;   // während der Fahrt kein Hindernis (man sitzt ja drin)
     wtween = null; player.vx = player.vz = 0; player.jy = player.vy = 0; player.lay = 0; player.yaw = ride.h + Math.PI; player.pitch = -0.08;
@@ -2701,7 +2709,7 @@ export function createWorld(canvas, opts) {
   const heartFx = []; for (let i = 0; i < 6; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex, transparent: true, depthWrite: false })); sp.scale.set(0.32, 0.32, 1); sp.visible = false; sp.userData.life = 0; scene.add(sp); heartFx.push(sp); }
   let heartI = 0;
   function petDeer(p) {   // Streicheln: Kopf nickt (updatePet), Grunzen, Herzchen; während des Nickens ignorieren
-    if (mode !== 'walk' || uiBlocked() || ride.active || sm.on || p.nod) return;
+    if (mode !== 'walk' || uiBlocked() || ride.active || sm.on || p.nod || shut('sleigh')) return;
     p.nod = true; p.t = 0; ride.petN++; audio?.grunt(1);
     spawnHearts(p.head.getWorldPosition(new THREE.Vector3()), 3);
     opts.onThing?.('pet', { name: p.name, total: ride.petN });
@@ -2850,6 +2858,9 @@ export function createWorld(canvas, opts) {
   }
   const vehicleBusy = () => sm.on || ride.on || !!train?.on;
 
+  // Freischaltung: alles, was ein Modul beim Anlegen an Dingen bzw. Spieler-Hindernissen einträgt, gehört zu seinem Schlüssel
+  const tagNew = (key, tT0, tB0) => { for (let i = tT0; i < things.length; i++) things[i].lock = key; for (let i = tB0; i < playerBlockers.length; i++) playerBlockers[i].lock = key; };
+  let tT0 = things.length, tB0 = playerBlockers.length;
   // ---- Eisstockschießen auf der Bahn hinter der Bande (eigenes Modul) ----
   {
     const C = curling, xz = (p) => ({ x: p.x, z: p.z });
@@ -2862,6 +2873,7 @@ export function createWorld(canvas, opts) {
       onStart: () => { stopChop(); wtween = null; keys.clear(); },
     });
   }
+  tagNew('curling', tT0, tB0); tT0 = things.length; tB0 = playerBlockers.length;
 
   // ---- Schneeballschlacht gegen die Kinder in der Arena (eigenes Modul) ----
   snow = createSnowfight({
@@ -2871,6 +2883,7 @@ export function createWorld(canvas, opts) {
     canStart: () => mode === 'walk' && !uiBlocked() && !groveBusy(),
     onStart: () => { stopChop(); wtween = null; keys.clear(); },
   });
+  tagNew('snowfight', tT0, tB0); tT0 = things.length; tB0 = playerBlockers.length;
 
   // ---- Backstube: Haus im Dorf, drinnen backen, draußen Plätzchen verschenken (eigenes Modul) ----
   bake = createBakery({
@@ -2881,16 +2894,18 @@ export function createWorld(canvas, opts) {
     canStart: () => mode === 'walk' && !uiBlocked() && !groveBusy(),
     onStart: () => { stopChop(); wtween = null; keys.clear(); player.vx = player.vz = 0; player.jy = player.vy = 0; player.lay = 0; },
   });
+  tagNew('bakery', tT0, playerBlockers.length); tT0 = things.length;   // das Backhaus selbst bleibt stehen (eigene Kollision)
 
   // ---- PolarXpress: Bahnhof, Strecke, Zug, Fahrt rund ums Dorf (eigenes Modul) ----
   train = createTrain({
     scene, camera, canvas, player, things, blockers: playerBlockers, figBlockers: blockers, audio, say, heightAt, site: trainSite, glowTex, softTex, touch: touchCapable,
-    hearts: (p, n) => spawnHearts(p, n), mode: () => mode, collide: () => collidePlayer(),
+    hearts: (p, n) => spawnHearts(p, n), mode: () => mode, collide: () => collidePlayer(), isOpen: (k) => !shut(k),
     onThing: (id, v) => { np?.trainEvent(id, v); opts.onThing?.(id, v); },
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
     canStart: () => mode === 'walk' && !uiBlocked() && !groveBusy() && !sled.on,
     onStart: () => { stopChop(); wtween = null; keys.clear(); player.vx = player.vz = 0; player.jy = player.vy = 0; player.lay = 0; },
   });
+  tagNew('train', tT0, playerBlockers.length);   // Bahnhof, Strecke und Tunnel bleiben; gesperrt fährt nur kein Zug
   // ---- Nordpol: Ziel des PolarXpress ab Heiligabend, eigene Szene; Glöckchen (eigenes Modul) ----
   np = createNorthPole({
     camera, player, train, audio, say, glowTex, softTex, touch: touchCapable, figures, hearts: (p, n) => spawnHearts(p, n), callSleigh: () => { nextSleigh = clock.elapsedTime; },
@@ -2898,13 +2913,12 @@ export function createWorld(canvas, opts) {
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
     canStart: () => mode === 'walk' && !uiBlocked(), onStart: () => { wtween = null; keys.clear(); },
   });
-  train.setDay(date); np.setDay(date);
 
   // ---- Tannenbaum-Wäldchen: Werkzeug am Ständer nehmen, Baum fällen (Axt: jeder Druck ein Hieb; Säge: E halten oder mehrmals drücken), mitnehmen ----
   const AXE_HITS = 5, SAW_T = 4.5, SWING_T = 0.55;
   const groveBusy = () => vehicleBusy() || skate.on || fish.on || sled.on || curl.on || snow.on || bake.on || !!peek;
   function takeTool(t) {
-    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade) return;
+    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade || shut('grove')) return;
     const prev = grove.tool, item = grove.item; stopChop(); dropItem();
     grove.tool = prev === t ? null : t; grove.swap = 1;   // neues Werkzeug hebt sich von unten ins Bild
     showHeld(); audio?.whoosh?.(); grove.last = 'tool'; opts.onThing?.('grove-tool', { tool: grove.tool, prev, item: item && DEC[item].name });
@@ -2922,7 +2936,7 @@ export function createWorld(canvas, opts) {
     return best;
   }
   function tableAction() {
-    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade) return;
+    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade || shut('grove')) return;
     const id = tableSel(), D = DEC[id], tool = grove.tool; grove.table.sel = id;
     if (id === 'pickle' && grove.pickle >= 0 && grove.item !== 'pickle') {   // Gurke aus ihrem Versteck zurückholen
       const s = grove.slots[grove.pickle]; delete s.d.pickle; grove.dress(s); grove.pickle = -1; grove.tool = null; grove.item = 'pickle'; grove.swap = 1; showHeld(); grove.saveState();
@@ -2934,7 +2948,7 @@ export function createWorld(canvas, opts) {
   }
   const decorDone = (s) => DECOR.every((D) => D.id === 'pickle' || (s.d[D.id] | 0) >= D.max);
   function slotAction(s) {
-    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade || !s.tree) return;
+    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade || !s.tree || shut('grove')) return;
     const id = grove.item; if (!id) { grove.last = 'hint'; opts.onThing?.('decor-hint', { tool: grove.tool }); return; }
     const D = DEC[id], c = s.d[id] | 0, top = new THREE.Vector3(s.x, 0.16 + s.h * 0.55, s.z);
     if (id === 'pickle') {   // die eine Gurke wandert aus der Hand in den Baum
@@ -2947,7 +2961,7 @@ export function createWorld(canvas, opts) {
     opts.onThing?.(c < D.max ? 'decor-add' : 'decor-remove', { id, name: D.name, em: D.em, n: c < D.max ? c + 1 : 0, max: D.max, done: c < D.max && decorDone(s), slot: s.i });
   }
   function groveSpotAction(sp) {
-    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade) return;
+    if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade || shut('grove')) return;
     if (sp.state === 'down') return grove.slots.some((s) => !s.tree) ? takeTree(sp) : toWood(sp);   // Dorfplatz voll: Brennholz statt mitnehmen
     if (sp.state !== 'tree') return;
     if (sp.g < 0.5) { grove.last = 'small'; opts.onThing?.('grove-small'); return; }
@@ -3498,11 +3512,79 @@ export function createWorld(canvas, opts) {
     const inward = new THREE.Vector3(-x, 0, -z).normalize();   // Blick von der Dorfmitte aus auf den Ort
     controls.target.set(x, 1, z); camera.position.set(x + inward.x * dist, height, z + inward.z * dist); controls.autoRotate = false; tween = null; controls.update();
   }
+  // ---- Freischaltung der Winteraktivitäten (unlocks.js): Dinge ein-/ausblenden, laufende Aktivitäten sauber beenden, schlichte Hinweisschilder ----
+  // Einziger Einstieg ist setDay(iso, { upTo, days }) (main.js refresh(): Admin-Datum, Mitternachtsprüfung). Alles schaltet sofort und in beide Richtungen;
+  // gespeicherter Fortschritt (localStorage) bleibt. Verdientes bleibt sichtbar: Bäume auf dem Dorfplatz, Holzstapel, Glöckchen. Kein Aufruf von rng(): nichts verrutscht.
+  const lockSigns = [];
+  function addLockSign(key, { parent = scene, x, z, y = 0, rotY = 0, post = true, thingAt = null, r = 2.3 }) {
+    const holder = new THREE.Group(); holder.position.set(x, y, z); holder.rotation.y = rotY; holder.visible = false; parent.add(holder);
+    holder.updateMatrixWorld(true); const w = thingAt || holder.getWorldPosition(new THREE.Vector3());
+    const sg = { key, holder, mesh: null, day: -1, thing: { x: w.x, z: w.z, r, onlyLocked: key, label: '🔒', action: () => opts.onThing?.('locked-sign', { key, day: LK.days[key] }) }, blk: post ? { x: w.x, z: w.z, r: 0.3, onlyLocked: key } : null };
+    things.push(sg.thing); if (sg.blk) { playerBlockers.push(sg.blk); colliders?.push(sg.blk); }
+    lockSigns.push(sg); return sg;
+  }
+  { const b = skateBench.g; b.updateMatrixWorld(true); const p = b.localToWorld(new THREE.Vector3(-1.35, 0, -0.15));
+    addLockSign('skate', { parent: b, x: -1.35, z: -0.15, rotY: Math.PI, thingAt: p }); }                                  // neben der Bank am Teich (die Bank bleibt)
+  { const rp = curl.rackPose; addLockSign('curling', { x: rp.x, z: rp.z, rotY: Math.atan2(rp.out.x, rp.out.z) }); }          // wo sonst das Gestell steht
+  { const sp = snow.signPose; addLockSign('snowfight', { x: sp.x, z: sp.z, rotY: sp.rotY }); }                                  // am Eingang der Arena
+  { const d = bake.place.door; addLockSign('bakery', { parent: bake.house, x: 1.15, y: 1.8, z: 1.86, post: false, thingAt: new THREE.Vector3(d.x, 0, d.z), r: 1.9 }); }   // an der Tür
+  { const p = grove.signP; addLockSign('grove', { x: p.x, z: p.z, rotY: Math.atan2(-p.x, -p.z) }); }                          // statt der Werbetafel des Wäldchens
+  { const p = ride.g.position, L = Math.hypot(p.x, p.z) || 1, ox = p.x / L, oz = p.z / L; addLockSign('sleigh', { x: p.x - ox * 0.5, z: p.z - oz * 0.5, rotY: Math.atan2(-ox, -oz) }); }   // an der Haltestelle, wo sonst der Schlitten steht, zum Dorf hin
+  function paintLockSigns() {
+    for (const sg of lockSigns) {
+      const on = shut(sg.key), day = LK.days[sg.key];
+      if (on && sg.day !== day) {   // Tag geändert (Konfiguration): Brett neu beschriften
+        if (sg.mesh) { sg.holder.remove(sg.mesh); sg.mesh.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose(); } } }); }
+        sg.mesh = makeSign(THREE, day, { post: !!sg.blk }); sg.holder.add(sg.mesh); sg.day = day;
+      }
+      sg.holder.visible = on; sg.thing.label = '🔒 Ab dem ' + shortDate(day);
+    }
+  }
+  const ended = [];   // Aktivitäten, die durch das Zurückstellen gerade beendet wurden (für den Hinweis)
+  const APPLY = {
+    skate: (open) => { skateBench.kit.visible = open; fish.g.visible = open; if (!open) { if (skate.on) { stopSkate(true); ended.push('skate'); } if (fish.on) { stopFishing(); ended.push('skate'); } } },
+    bakery: (open) => { if (!open && bake.on) ended.push('bakery'); bake.setLocked(!open); },
+    curling: (open) => { if (!open && curl.on) ended.push('curling'); curl.setLocked(!open); },
+    snowfight: (open) => { if (!open && snow.on) ended.push('snowfight'); snow.setLocked(!open); },
+    grove: (open) => {
+      for (const g of [grove.signG, grove.blockG, grove.rackG, grove.table.g]) g.visible = open;
+      if (!open && (grove.tool || grove.item || grove.chop)) { stopChop(); grove.tool = null; grove.item = null; grove.swap = 0; showHeld(); ended.push('grove'); }   // Werkzeug zurück an den Ständer, Schmuck zurück auf den Tisch
+    },
+    sleigh: (open) => {
+      ride.g.visible = open;
+      if (!open && ride.active) { if (ride.on) { hopOffRide(true); ended.push('sleigh'); } ride.active = false; ride.v = 0; ride.s = 0; ride.blk[0].r = 1.35; ride.blk[1].r = 1.1; placeRide(0); }
+    },
+  };
+  function setDay(iso, info = {}) {
+    if ('days' in info || !LK.days) LK.days = unlockDays(info.days);
+    const upTo = Number.isFinite(info.upTo) ? info.upTo : upToFromIso(iso), before = LK.open;
+    const riding = train.on || np.active;
+    LK.iso = iso; LK.upTo = upTo; LK.open = openMap(LK.days, upTo); ended.length = 0;
+    if (!LK.open.nordpol) np.setOpen(false);   // erst den Nordpol schließen (holt zurück ins Dorf), dann den Zug
+    train.setUnlock({ iso, village: LK.days.train, northPole: LK.days.nordpol, villageOpen: LK.open.train, npOpen: LK.open.nordpol });
+    if (LK.open.nordpol) np.setOpen(true, /-12-24$/.test(iso));
+    if (!LK.open.nordpol && riding && !train.on && !np.active) ended.push(LK.open.train ? 'nordpol' : 'train');
+    for (const k in APPLY) APPLY[k](LK.open[k]);
+    paintLockSigns();
+    if (nearT && thingOff(nearT)) { nearT = null; nearLabel = null; onNearDoor?.(null); }
+    if (LK.ready) {
+      const now = Object.keys(LK.open).filter((k) => LK.open[k] && before[k] === false && k !== 'nordpol');   // Nordpol hat seine eigene Meldung (np-open)
+      if (now.length) opts.onThing?.('unlocked', { keys: now });
+      for (const k of new Set(ended)) opts.onThing?.('locked-end', { key: k, day: LK.days[k] });
+    }
+    LK.ready = true;
+  }
+  setDay(date, opts.unlock || {});
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
   return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, callSleigh, sleighPos: () => sleigh.position.clone(),
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
-    setDay: (iso) => { train.setDay(iso); np.setDay(iso); },   // Kalendertag (einziger Einstieg für datumsabhängige Dinge der Welt)
+    setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })
+    isOpen: (k) => !shut(k), unlocks: () => ({ iso: LK.iso, upTo: LK.upTo, days: { ...LK.days }, open: { ...LK.open } }),
+    lockInfo: () => ({ open: { ...LK.open }, signs: lockSigns.map((sg) => { const p = sg.holder.getWorldPosition(new THREE.Vector3()), n = sg.holder.getWorldDirection(new THREE.Vector3()); return { key: sg.key, visible: sg.holder.visible, day: sg.day, x: p.x, y: p.y, z: p.z, nx: n.x, nz: n.z, thing: { x: sg.thing.x, z: sg.thing.z, r: sg.thing.r, label: sg.thing.label } }; }),
+      mods: { curling: curl.locked, snowfight: snow.locked, bakery: bake.locked, train: train.locked, nordpol: !np.open }, bag: !document.getElementById('bk-bag').hidden,
+      skates: skateBench.kit.visible, fishing: fish.g.visible, sleigh: ride.g.visible, grove: [grove.signG, grove.blockG, grove.rackG, grove.table.g].map((g) => g.visible), near: nearT ? nearT.label : null,
+      things: things.filter((t) => t.lock && t.r > 0 && t.x < 1e4).map((t) => ({ lock: t.lock, label: t.label, off: thingOff(t) })) }),
     npInfo: () => np.info(), npAct: (k, v) => np.act(k, v), npSpeed: (k) => { np.speed = Math.max(1, Math.round(k)); }, ringBell: () => np.ring(),
     trainInfo: () => train.info(), trainAct: (k, v) => train.act(k, v), trainSpeed: (k) => { train.speed = Math.max(1, Math.round(k)); }, trainEnvelope: (h) => train.envelope(h), trainScreen: (x, y, z) => train.screen(x, y, z), trainPos: () => train.pos(), trainEnsure: () => train.ensure(), trainBoard: () => train.boardInfo(),
     bakeryInfo: () => bake.info(), bakeryEnter: () => bake.enter(), bakeryExit: (q) => bake.exit(q), bakeryAct: (k, v) => bake.act(k, v), bakeryAt: (x, z, yaw) => bake.at(x, z, yaw), bakeryScreen: (w, i) => bake.screen(w, i), bakerySpeed: (k) => { bake.speed = Math.max(1, Math.round(k)); }, bakeryReset: () => bake.reset(),

@@ -11,7 +11,6 @@ import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { buildVillager, buildReindeer } from './characters.js';
 import { mergeStatic } from './geom.js';
-import { TRAIN_DATES, reached } from './traindates.js';
 
 const OX = 3000;   // Ursprung des Nordpols (lokal: +z = Süden zum Bahnhof, Platz bei 0/0)
 const ss = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -77,7 +76,7 @@ export function createNorthPole(opts) {
       { s: S_ENTRY - 155, id: 'workshop', text: '🏭 Hinter der Werkstatt raucht der Schornstein – dort entstehen die Geschenke.' }, { s: S_ENTRY - 45, id: 'mountain', text: '⛰️ Gleich geht es in den Berg – auf der anderen Seite ist unser Dorf!' }],
     tick: (api) => { const r = api.ride(); if (!fade && r.on && r.sL - 14 >= S_ENTRY - 2) startFade('home'); } });
   train.addRoute({ id: 'heim', name: 'Heim', hidden: true, available: () => false, start: T0 + 15, len: LV - (T0 + 15) + STOPV, cruise: train.routes.dorf.cruise, speed: dorfSpeed,
-    sights: [{ s: T0 + 1, id: 'back', text: '🏠 Wieder im Eisberg-Tunnel – gleich sind wir zu Hause!' }, { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir am Bahnhof.' },
+    sights: [{ s: T0 + 1, id: 'back', text: '🏠 Wieder im Eisberg-Tunnel – gleich sind wir zu Hause!' }, { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir am Bahnhof.', need: 'bakery', alt: '🏡 Links liegt das Dorf. Gleich sind wir am Bahnhof.' },
       { s: 486, id: 'station', text: '🚉 Nächster Halt: Dorfbahnhof. Willkommen zurück!' }],
     onArrive: (api) => { api.arriveHome(false); api.say('Dorfbahnhof! Willkommen zu Hause! 🏠'); onThing?.('np-home', { bell: hasBell() }); } });
   const npStop = { id: 'nordpol', hold: true, route: 'np-heim', fl: PLAT.y,
@@ -572,20 +571,23 @@ export function createNorthPole(opts) {
   function trainEvent(id, v) {
     if (id === 'train-board' && open && !hasBell() && train.ride().stop === 'dorf') train.chooseRoute('nordpol');
     if (id === 'train-board' && train.ride().stop === 'dorf' && open) ensure();
-    if (id === 'train-arrive' && open) setTimeout(() => { const r = train.ride(); if (r.state === 'waiting' && r.stop === 'dorf') train.say('Heiligabend! Heute fahren wir sogar zum Nordpol! 🎅'); }, 3000);
+    if (id === 'train-arrive' && open) setTimeout(() => { const r = train.ride(); if (r.state === 'waiting' && r.stop === 'dorf') train.say((xmas ? 'Heiligabend! ' : '') + 'Heute fahren wir sogar zum Nordpol! 🎅'); }, 3000);
   }
-  // Datum (einziger Einstieg): ab TRAIN_DATES.northPole (24.12.) bis Jahresende fährt der Zug auch zum Nordpol
-  function setDay(iso) {
-    const was = open; open = reached(iso, TRAIN_DATES.northPole);
+  // Freischaltung (einziger Einstieg, aus world.setDay): ab dem Nordpol-Tag (Standard 24.12., config.json → freischaltung.nordpol) bis Jahresende fährt der Zug auch zum Nordpol.
+  // Wird das Datum zurückgestellt, während man unterwegs zum oder am Nordpol ist, geht es sofort zurück auf den Dorfbahnhof.
+  let xmas = true;   // Heiligabend (sonst sagt der Schaffner es ohne „Heiligabend!“, z. B. bei eigenem Nordpol-Tag oder nach dem 24.)
+  function setOpen(o, isXmas = true) {
+    xmas = isXmas; const was = open; open = !!o;
     if (open === was) return;
-    if (!open && train.ride().route !== 'nordpol') train.chooseRoute('dorf');
+    if (!open && (active || fade || train.ride().route === 'nordpol' || train.ride().stop === 'nordpol')) { exit(); if (train.on || train.ride().route) train.home(); }
+    if (!open) train.chooseRoute('dorf');
     if (open && !hasBell() && train.ride().state === 'boarding' && train.ride().stop === 'dorf') train.chooseRoute('nordpol');
     onThing?.(open ? 'np-open' : 'np-closed', { bell: hasBell() });
   }
   paintBell();
 
   const api = {
-    scene, speed: 1, update, walk, exit, setDay, ring, trainEvent, ensure,
+    scene, speed: 1, update, walk, exit, setOpen, ring, trainEvent, ensure,
     get active() { return active; }, get here() { return active && !train.on; }, get open() { return open; },
     key: (code) => { if (code === 'KeyG') return ring(); if (code === 'Escape' && cardOpen) { closeCard(); return true; } if (code === 'Escape' && cer) { while (cer && cer.gift === 0) { cer.next = 0; cer.i = Math.max(cer.i, GIFT_LINE); tickCeremony(0); } return true; } return false; },
     escape: () => { if (cardOpen) { closeCard(); return true; } return false; },

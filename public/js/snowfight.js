@@ -321,7 +321,7 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
   }
 
   function start() {
-    if (S.on || !canStart()) return;
+    if (S.on || locked || !canStart()) return;
     S.saved = { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch };
     onStart(); S.on = true; api.on = true; S.ai = true;
     const p = wx(-4.6, 0); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.jy = player.vy = player.lay = 0; player.yaw = YAW0; player.pitch = -0.07;
@@ -337,8 +337,12 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
     setPrompt(null); if (!quiet && !done) onThing?.('snowfight-quit');
   }
 
+  // Freischaltung: gesperrt = Arena (Mauern, Wimpel, Schild) ist weg, ein laufendes Spiel endet still. Die Hindernisse schaltet die Welt (Schlüssel an den Kreisen).
+  let locked = false;
+  function setLocked(on) { locked = !!on; arena.visible = !locked; if (locked) stop(true); }
   const api = {
-    on: false, start, stop, update, constrain, ready, aim, playerBall,
+    on: false, start, stop, update, constrain, ready, aim, playerBall, setLocked, get locked() { return locked; },
+    signPose: { ...SIGN, rotY: Math.atan2(-ux, -uz) },   // Eingangsschild (Hinweisschild bei Sperre), Vorderseite zum Dorf
     playing: () => S.on && S.phase !== 'done',
     place: { x: CX, z: CZ, ux, uz, sign: SIGN, walls: walls.map((w) => ({ ...wx(w.u, w.v), u: w.u, v: w.v, w: w.w, h: w.h, mine: w.mine })) },
     at: wx,

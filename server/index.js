@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { unlockProblem } from '../public/js/unlocks.js';   // Freischaltung der Winteraktivitäten: dieselbe Liste wie im Dorf
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -195,7 +196,7 @@ function doorProblem(d) {
 function configProblem(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return 'Konfiguration muss ein Objekt sein';
   for (const k of ['names', 'quotes']) if (c[k] !== undefined && (!Array.isArray(c[k]) || c[k].some((x) => typeof x !== 'string'))) return k + ' muss eine Liste aus Texten sein';
-  return null;
+  return unlockProblem(c.freischaltung);
 }
 
 // ---------- Routen ----------

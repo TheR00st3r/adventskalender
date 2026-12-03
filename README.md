@@ -88,12 +88,40 @@ Vor Ort erscheint jeweils ein Knopf bzw. Taste `E`; die Hilfe (❓) erklärt die
 - **Schneeballschlacht** gegen die Dorfkinder in der Arena am Dorfrand (Südwesten): am Schild `E`. Die Kinder tauchen hinter Schneemauern auf, holen sichtbar aus (❗, Warnpfeil am Rand, wenn sie nicht im Bild sind) und werfen. Zurückwerfen mit `F`, `E` oder Klick (Handy: Kind antippen oder ❄️), mit leichter Wurfhilfe; die hohen Mauern geben Deckung. 60 Sekunden, drei Wärmepunkte ❤; mit der Zeit wird deutlich öfter geworfen, und es kommen hohe Bogenwürfe über die Mauer dazu (blaues Zeichen, roter Ring am Zielpunkt); `Esc` oder ✕ beendet. Den Trefferrekord merkt sich der Browser.
 - **Backstube**: Am Dorfrand (auf der Karte ein Plätzchen) steht ein Backhaus mit rauchendem Schornstein und warm leuchtendem Schaufenster. An der Tür `E`, dann geht es hinein (eigener Raum, kein Schneefall). Der Reihe nach, jeweils an der Station `E`: am **Arbeitstisch** den Teig ausrollen (`E` halten oder das Nudelholz ziehen), Form wählen (Stern, Baum, Herz, Mond, Männchen) und bis zu sechs Plätzchen ausstechen (`E` oder auf den Teig tippen), aufs Blech; am **Ofen** das Blech hineinschieben und im goldenen Moment herausnehmen (Farbe, Balken und Küchenwecker zeigen ihn – zu lange wird es verkohlt); am **Verziertisch** Guss (weiß, rot, grün) und Streusel, Perlen oder Nüsse wählen, verzieren und in den Geschenkbeutel packen. `Esc` oder ✕ verlässt eine Station, hinaus geht es durch die Tür. Mit Plätzchen im Beutel (Zähler 🍪) zeigen Dorfbewohner und Schneemänner draußen „Plätzchen schenken“ – sie bedanken sich, je nachdem wie die Plätzchen geraten sind. Den Stand merkt sich der Browser; die Modelle für drinnen werden erst beim ersten Betreten geladen.
 - **PolarXpress**: Eine Dampfbahn fährt auf einer geschlossenen Runde um das ganze Dorf – über ein Viadukt, durch den Wolfswald (mit Geheul), hinter dem Teich vorbei und durch den Tunnel im Eisberg. Der Bahnhof liegt am Dorfrand im Nordwesten (auf der Karte rot, Trampelpfad vom äußeren Ringweg). Kommt man hin, fährt der Zug mit Pfiff, Dampf und Spitzenlicht ein und der Schaffner ruft „Alle einsteigen!“. Über die Treppe auf den Bahnsteig, an der offenen Tür `E`. Drinnen frei umschauen, an einem freien Platz `E` = Fensterplatz, durch den Gang in den Kakaowagen gehen und an der Theke heiße Schokolade bestellen (dann `E` = Schluck), mit den Fahrgästen singen (`L` oder 🎵, gemeinfreie Lieder: „Stille Nacht“, „O Tannenbaum“), Pfeife ziehen (`Q`, 📣 oder `E` am Platz), Fahrkarte ansehen (`K`, 🎫). Eine Runde dauert gut zwei Minuten; unterwegs gibt es Ansagen, an Viadukt, Wolfswald und Tunnel fährt der Zug langsamer. Nach jeder ganzen Runde locht der Schaffner einen Buchstaben in die Fahrkarte, bis das Wort komplett ist (danach darf man natürlich weiterfahren). Vorzeitig aussteigen mit 🛑 oder `Esc`: der Zug hält an der nächsten sicheren Stelle (nicht auf dem Viadukt oder im Tunnel) und fährt leer zurück. Fortschritt im Browser; die Modelle (`station.glb`, `trackside.glb`, `train.glb`) werden nach dem Start im Hintergrund geladen. Ohne Fahrgast fährt der Zug nicht herum (kein Rechenaufwand).
-- **Zum Nordpol** (ab Heiligabend, 24.12. bis Jahresende): Im PolarXpress lässt sich dann ein zweites Ziel wählen, 🎅 „Zum Nordpol“. Der Zug fährt durchs Dorf, biegt im Eisberg-Tunnel ab (Überblendung) und kommt unter dem Nordlicht am Bahnhof „Nordpol“ an – einer eigenen, abgelegenen Welt: Platz mit dem rot-weißen Pfahl und Wegweisern, großer Weihnachtsbaum, begehbare Werkstatt des Weihnachtsmanns (Förderband mit Spielzeug, hämmernde Wichtel), Wichtelhäuser, Schlitten mit Rentieren. Am Pfahl wartet der Weihnachtsmann und schenkt das erste Geschenk von Weihnachten: ein **silbernes Glöckchen**; danach startet sein Schlitten und dreht eine Runde über dem Platz. Heim geht es an der Zugtür (`E`) – durch den Berg zurück zum Dorfbahnhof. Das Glöckchen bleibt gespeichert und lässt sich überall läuten (Knopf 🔔 oder `G`); Dorfbewohner und Rentiere in der Nähe reagieren, und manchmal kommt der Schlitten vorbei. Das Datum lässt sich in der Admin-Leiste simulieren; der Nordpol erscheint bzw. verschwindet dann sofort.
+- **Zum Nordpol** (ab Heiligabend, 24.12. bis Jahresende; Tag einstellbar, siehe [Freischaltung](#freischaltung-im-lauf-des-dezembers)): Im PolarXpress lässt sich dann ein zweites Ziel wählen, 🎅 „Zum Nordpol“. Der Zug fährt durchs Dorf, biegt im Eisberg-Tunnel ab (Überblendung) und kommt unter dem Nordlicht am Bahnhof „Nordpol“ an – einer eigenen, abgelegenen Welt: Platz mit dem rot-weißen Pfahl und Wegweisern, großer Weihnachtsbaum, begehbare Werkstatt des Weihnachtsmanns (Förderband mit Spielzeug, hämmernde Wichtel), Wichtelhäuser, Schlitten mit Rentieren. Am Pfahl wartet der Weihnachtsmann und schenkt das erste Geschenk von Weihnachten: ein **silbernes Glöckchen**; danach startet sein Schlitten und dreht eine Runde über dem Platz. Heim geht es an der Zugtür (`E`) – durch den Berg zurück zum Dorfbahnhof. Das Glöckchen bleibt gespeichert und lässt sich überall läuten (Knopf 🔔 oder `G`); Dorfbewohner und Rentiere in der Nähe reagieren, und manchmal kommt der Schlitten vorbei. Das Datum lässt sich in der Admin-Leiste simulieren; der Nordpol erscheint bzw. verschwindet dann sofort.
 - **Eisfischen** am Eisloch: Bei Biss schnell `E` – an den Haken gehen allerdings nur alte Schuhe, Dosen, Töpfe, Reifen … (und ganz selten etwas Schönes).
 - **Rentierschlitten-Rundfahrt** auf fester Route ums Dorf, Haltestelle am äußeren Ringweg. Die beiden Rentiere lassen sich streicheln.
 - **Schneemobil** zum freien Fahren (`W`/`S`, `A`/`D`, `Shift` = Turbo), hinterlässt Spuren im Schnee.
 - **Christbaum selbst schlagen** im Tannenwäldchen am Dorfrand: Axt (Hiebe mit `E`) oder Handsäge (`E` halten), Baum mitnehmen – er steht dann am Dorfplatz (höchstens 5 Bäume; weitere werden Brennholz, im Wäldchen wächst alles nach).
 - **Bäume schmücken** am Schmucktisch daneben: Kugeln, Lichterkette, Lametta, Spitze, Zuckerstangen, Lebkuchenmännchen – und eine einzige Weihnachtsgurke zum Verstecken. Bäume und Schmuck bleiben im Browser gespeichert.
+
+### Freischaltung im Lauf des Dezembers
+
+Nicht alles ist vom 1. Dezember an da – manche Aktivitäten kommen nach und nach dazu (wie die Türchen, maßgeblich ist der Kalendertag des Servers):
+
+| ab | Aktivität (Schlüssel) | solange gesperrt |
+|---|---|---|
+| immer | Schneemobil, Rodelbahn, Schneebälle, Iglu, Schneemann bauen, heiße Schokolade, goldene Sterne, Disco und alles Übrige | – |
+| 4.12. | Schlittschuhlaufen und Eisfischen (`skate`) | keine Schlittschuhe auf der Bank, kein Eisloch, keine Angel (die Läufer auf dem Eis drehen trotzdem ihre Runden) |
+| 6.12. | PolarXpress-Rundfahrten (`train`) | Bahnhof und Strecke stehen, aber es kommt kein Zug |
+| 8.12. | Backstube und Plätzchen verschenken (`bakery`) | das Haus steht, die Tür ist zu; kein Verschenken, der 🍪-Zähler ist ausgeblendet |
+| 10.12. | Eisstockschießen (`curling`) | die Bahn ist da, Gestell mit Stöcken und Herr Eisbein fehlen |
+| 12.12. | Schneeballschlacht (`snowfight`) | Arena (Mauern, Wimpel, Schild) und Kinder fehlen |
+| 13.12. | Christbaum schlagen und schmücken (`grove`) | die Tannen stehen, Schild, Werkzeugständer und Schmucktisch fehlen; Bäume auf dem Dorfplatz bleiben |
+| 16.12. | Rentierschlitten-Rundfahrt (`sleigh`) | Schlitten samt Rentieren fehlt |
+| 24.12. | Zum Nordpol (`nordpol`, bis Jahresende) | nur die Dorfrunde |
+
+Wo etwas fehlt, steht ein kleines, schlichtes Holzschild ohne Thema: „Ab dem 8.12. – schau wieder vorbei!“ (an der Backstube hängt es an der Tür; in der Nähe erscheint ein Knopf 🔒 mit demselben Hinweis). Nur die große Werbetafel am Bahnhof nennt die Rundfahrten und die Nordpol-Fahrt ausdrücklich, mit den eingestellten Tagen. Gesperrtes fehlt auch in der Hilfe und auf der Karte. Am Tag der Freischaltung erscheint „✨ Neu im Dorf: …“, und die Dorfbewohner erzählen davon. Vor dem Dezember des eingestellten Jahres ist alles Gelistete zu, nach dem Jahr alles offen.
+
+Das Datum in der Admin-Leiste schaltet alles sofort um, in beide Richtungen und ohne Neuladen. Wer gerade mittendrin ist (Backstube, Schlittschuhe, im Zug, im Spiel, mit der Axt in der Hand), wird sauber herausgeholt; gespeicherter Fortschritt (Beutel, Rekorde, Fahrkarte, Bäume) bleibt.
+
+**Eigene Tage:** In `/admin` unter „Start“ → „Winteraktivitäten freischalten“ (ein Feld je Aktivität; leer = Standard, 0 = von Anfang an offen, sonst 1 bis 24). Gespeichert wird in `content/config.json`:
+
+```json
+"freischaltung": { "skate": 4, "train": 6, "bakery": 8, "curling": 10, "snowfight": 12, "grove": 13, "sleigh": 16, "nordpol": 24 }
+```
+
+Fehlende Einträge gelten als Standard. Die Nordpol-Fahrt braucht den Zug: liegt ihr Tag vor dem der Rundfahrten, beginnt sie mit den Rundfahrten. Standard-Tage und Prüfung stehen in [public/js/unlocks.js](public/js/unlocks.js).
 
 ## Zusätze, Easter Eggs & Spielereien
 
@@ -165,6 +193,7 @@ Kollisionen mit Häusern, Bäumen, Weihnachtsbaum, Feuer und Marktstand sind ein
 | [public/js/doors.js](public/js/doors.js) | Inhalts-Typen (text, poem, photo, gallery, audio, video, coupon, quiz, input ...) |
 | [public/js/ui.js](public/js/ui.js) | Intro, Fenster, Konfetti, Klang, Admin-Leiste |
 | [public/js/train.js](public/js/train.js), [trainpath.js](public/js/trainpath.js) | PolarXpress: Strecke (Geraden + Bögen), Bodenangleichung, Bahnhof, Viadukt, Tunnel, Zug, Fahrt, Fahrkarte, Routen/Halte für weitere Ziele |
+| [public/js/unlocks.js](public/js/unlocks.js) | Freischaltung der Winteraktivitäten: Standard-Tage, Prüfung, Hinweisschilder (auch vom Server und `/admin` benutzt) |
 | [public/js/northpole.js](public/js/northpole.js) | Nordpol (ab 24.12.): eigene Szene und Strecke, Weihnachtsmann, Wichtel, Schlitten, silbernes Glöckchen; Modelle aus [assets/blender/nordpol.py](assets/blender/nordpol.py) |
 | [content.example/](content.example/) | Neutrale Vorlage; Kopie nach `content/` = **deine Inhalte** (nicht im Git) |
 
@@ -178,7 +207,7 @@ npm test                                                  # startet eigenen Serv
 TARGET=http://localhost:8099 ADMIN_TOKEN=... npm test      # gegen laufenden Container
 ```
 
-Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`; zu den Winteraktivitäten `skate.mjs`, `curling.mjs`, `snowfight.mjs`, `bakery.mjs`, `train.mjs`, `nordpol.mjs`, `vehicles.mjs`, `grove.mjs`, `decorate.mjs`, `sky.mjs`, `rocks.mjs` – Software-Rendering, dauern ein paar Minuten). Screenshots landen in `screenshots/` (nicht im Git).
+Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`; zu den Winteraktivitäten `unlocks.mjs` (Freischaltung), `skate.mjs`, `curling.mjs`, `snowfight.mjs`, `bakery.mjs`, `train.mjs`, `nordpol.mjs`, `vehicles.mjs`, `grove.mjs`, `decorate.mjs`, `sky.mjs`, `rocks.mjs` – Software-Rendering, dauern ein paar Minuten). Screenshots landen in `screenshots/` (nicht im Git).
 
 ## Lizenz & Herkunft
 

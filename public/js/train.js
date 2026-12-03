@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { buildVillager } from './characters.js';
-import { TRAIN_DATES, dateLabel, reached } from './traindates.js';
+import { longDate } from './unlocks.js';   // Fahrplan: Tage aus der Freischaltung (config.json → freischaltung.train / .nordpol)
 
 const deg = Math.PI / 180;
 const ss = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -37,14 +37,17 @@ const CONSIST = [{ n: 'loco', off: 0, h: 2.4, len: 4.5 }, { n: 'tender', off: -6
 const WORD = 'WUNDER';      // jede ganze Runde ein Loch = ein Buchstabe
 
 // Sehenswürdigkeiten: Ansage, wenn der erste Wagen s erreicht; slow = [von, bis, Tempo] (Mitte des Zuges)
-const SIGHTS = [
+export const SIGHTS = [
   { s: 92, id: 'sled', text: '🛷 Links am Hang oben: die Rodelbahn! Wer traut sich nachher?' },
   { s: 145, id: 'viaduct', text: '🌉 Gleich geht es über das Viadukt – schaut mal hinunter in die Senke!', slow: [150, 210, 2.9] },
   { s: 222, id: 'wolves', text: '🐺 Psst … der Wolfswald. Hört ihr sie heulen? Keine Sorge, die singen nur.', slow: [226, 306, 3.1] },
-  { s: 322, id: 'pond', text: '⛸️ Links unten der Teich: vorne die Schlittschuhbahn, dahinter die Eisstockbahn.' },
+  { s: 322, id: 'pond', text: '⛸️ Links unten der Teich: vorne die Schlittschuhbahn, dahinter die Eisstockbahn.', textFor: pondText },
   { s: 376, id: 'tunnel', text: '⛰️ Achtung, gleich wird es dunkel – wir fahren durch den Eisberg-Tunnel!', slow: [388, 436, 3.6] },
-  { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir wieder am Bahnhof.' },
+  { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir wieder am Bahnhof.', need: 'bakery', alt: '🏡 Links liegt das Dorf. Gleich sind wir wieder am Bahnhof.' },
 ];
+// Ansagen nennen nur, was schon freigeschaltet ist (sonst eine neutrale Fassung)
+function pondText(open) { const sk = open('skate'), cu = open('curling'); return sk && cu ? null : sk ? '⛸️ Links unten der Teich mit der Schlittschuhbahn.' : cu ? '🥌 Links unten der Teich, dahinter die Eisstockbahn.' : '❄️ Links unten der zugefrorene Teich.'; }
+export function sightText(g, open) { if (g.need && !open(g.need)) return g.alt; return (g.textFor && g.textFor(open)) || g.text; }
 
 // ---------- Planung (früh im Weltaufbau, nur Mathematik) ----------
 export function planTrainSite({ natural }) {
@@ -99,6 +102,7 @@ export function planTrainSite({ natural }) {
 // ---------- Laufzeit ----------
 export function createTrain(opts) {
   const { scene, camera, canvas, player, things, blockers, figBlockers, audio, say, onThing, setPrompt, canStart, onStart, site, glowTex, softTex, touch, heightAt, hearts } = opts;
+  const isOpen = opts.isOpen || (() => true);   // Freischaltung anderer Aktivitäten (für die Ansagen)
   const { path, L, railY, station: STA, via: VIA, tun: TUN } = site;
   const glow = (c, o, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(s, s, 1); return sp; };
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
@@ -269,15 +273,17 @@ export function createTrain(opts) {
     opts.onBuilt?.();
   }
 
-  // ---------- Werbetafel am Bahnhof: große Fahrt zum Nordpol, Rundfahrten ums Dorf (Daten nur aus traindates.js); ab dem Nordpol-Tag „heute“ ----------
+  // ---------- Werbetafel am Bahnhof: große Fahrt zum Nordpol, Rundfahrten ums Dorf (Tage aus der Freischaltung, setUnlock); ab dem Nordpol-Tag „heute“ ----------
+  // Sie ist der einzige Hinweis am Bahnhof, der die Fahrten ausdrücklich nennt (sonst gibt es nur schlichte Schilder ohne Thema).
   let boardDay = null, boardM = null, boardKey = '';
+  const U = { village: 6, northPole: 24, villageOpen: true, npOpen: false, locked: false };   // Stand der Freischaltung (setUnlock)
   function boardMat() {
     if (!boardM) { const c = document.createElement('canvas'); c.width = 2048; c.height = 800; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
       boardM = new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(0.92, 0.92, 0.92) }); paintBoard(); }
     return boardM;
   }
   function paintBoard() {
-    if (!boardM) return; const now = reached(boardDay, TRAIN_DATES.northPole), key = String(now); if (key === boardKey) return; boardKey = key;
+    if (!boardM) return; const now = U.npOpen, key = [now, U.villageOpen, U.village, U.northPole].join(); if (key === boardKey) return; boardKey = key;
     const c = boardM.map.image, g = c.getContext('2d'), W = c.width, H = c.height, serif = 'Georgia, "Times New Roman", serif';
     const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0d1b46'); bg.addColorStop(1, '#1d2f6a'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
     const rnd = rand(24); g.fillStyle = '#ffffff';   // Sternenhimmel und Schneeflocken
@@ -288,14 +294,14 @@ export function createTrain(opts) {
       g.font = weight + ' ' + size + 'px ' + font; let s = size; while (g.measureText(str).width > max && s > 20) { s -= 4; g.font = weight + ' ' + s + 'px ' + font; }
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = s * 0.14; g.strokeStyle = stroke; g.strokeText(str, W / 2, y); g.fillStyle = col; g.fillText(str, W / 2, y); return g.measureText(str).width;
     };
-    const np = dateLabel(TRAIN_DATES.northPole), vil = dateLabel(TRAIN_DATES.village);
+    const np = longDate(U.northPole), vil = longDate(U.village);
     const w = text('PolarXpress', 84, 92, '#ffd66b'); star(W / 2 - w / 2 - 66, 80, 32, '#ffd66b'); star(W / 2 + w / 2 + 66, 80, 32, '#ffd66b');
     text(now ? 'Heute: Große Fahrt zum Nordpol!' : 'Große Fahrt zum Nordpol', 232, 168, '#ffffff');
     // rotes Band mit dem Datum (bzw. „Jetzt einsteigen“)
     const by = 408, bh = 160; g.fillStyle = '#b3161f'; g.beginPath(); g.moveTo(150, by - bh / 2); g.lineTo(W - 150, by - bh / 2); g.lineTo(W - 100, by); g.lineTo(W - 150, by + bh / 2); g.lineTo(150, by + bh / 2); g.lineTo(100, by); g.closePath(); g.fill();
     g.strokeStyle = '#ffd66b'; g.lineWidth = 8; g.stroke();
     text(now ? 'Jetzt einsteigen – der Weihnachtsmann wartet!' : 'am ' + np + '!', by + 4, now ? 104 : 140, '#fff4d6', { stroke: '#5a0a0f', max: W - 380 });
-    text(now ? 'Rundfahrten ums Dorf: jeden Tag hier am Bahnhof' : 'Rundfahrten ums Dorf: täglich ab ' + vil, 568, 84, '#cfe0ff', { weight: '600' });
+    text(now || U.villageOpen ? 'Rundfahrten ums Dorf: jeden Tag hier am Bahnhof' : 'Rundfahrten ums Dorf: täglich ab ' + vil, 568, 84, '#cfe0ff', { weight: '600' });
     // unterer Streifen (vom Bahnsteig aus oft hinter den Bänken): nur Verzierung – verschneite Hügel mit Tannen
     g.fillStyle = '#e8eefc'; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 32) g.lineTo(x, 700 + Math.sin(x * 0.006) * 26 + Math.sin(x * 0.017) * 10); g.lineTo(W, H); g.closePath(); g.fill();
     for (let i = 0; i < 14; i++) { const x = 60 + i * 148 + (rnd() - 0.5) * 50, y = 708 + Math.sin(x * 0.006) * 26, h = 60 + rnd() * 40; g.fillStyle = '#1f5c3c'; g.beginPath(); g.moveTo(x, y - h); g.lineTo(x - h * 0.38, y); g.lineTo(x + h * 0.38, y); g.closePath(); g.fill(); }
@@ -420,7 +426,7 @@ export function createTrain(opts) {
     t.add(trainG); for (const s of steam) t.add(s); if (mugT) t.add(mugT);
   }
   function startArrival() {
-    if (!trainBuilt) return;
+    if (!trainBuilt || U.locked) return;   // noch nicht freigeschaltet: es kommt kein Zug
     clearMugs(); R.state = 'arriving'; R.sL = STOP - 115; R.v = 9; R.whistled = 0; R.braked = false; trainG.visible = true; placeTrain(R.sL); doors(false); crewOnBoard(); audio?.whistle?.(0.5); R.whistled = 1;
     onThing?.('train-coming');
   }
@@ -429,7 +435,7 @@ export function createTrain(opts) {
   function arrive() {
     R.state = R.state === 'ride' ? 'arrived' : 'waiting'; R.v = 0; R.sL = STOP; placeTrain(R.sL); doors(true); audio?.hiss?.(0.8); R.idle = 0;
     if (R.state === 'waiting') { crewOnPlatform(); setTimeout(() => { if (R.state === 'waiting' && crew.cond && at === villageStop) { say(conductorFig, 'Alle einsteigen! 🚂'); audio?.trill?.(); onThing?.('train-arrive', { holes: S.holes, word: WORD }); } }, 600);
-      if (!reached(boardDay, TRAIN_DATES.northPole)) setTimeout(() => { if (R.state === 'waiting' && crew.cond && at === villageStop) say(conductorFig, 'Und merkt euch den ' + dateLabel(TRAIN_DATES.northPole) + ': Da geht es auf große Fahrt zum Nordpol! Steht groß auf der Tafel. 🎅'); }, 3400); }
+      if (!U.npOpen) setTimeout(() => { if (R.state === 'waiting' && crew.cond && at === villageStop && !U.npOpen) say(conductorFig, 'Und merkt euch den ' + longDate(U.northPole) + ': Da geht es auf große Fahrt zum Nordpol! Steht groß auf der Tafel. 🎅'); }, 3400); }
   }
   // zurück auf Anfang (Unterbrechung an einem fremden Ziel): Zug weg, Dorfstrecke, wer drin sitzt, steht auf dem Dorfbahnsteig
   function goHome() {
@@ -439,7 +445,7 @@ export function createTrain(opts) {
   }
   const foreign = () => at !== villageStop || !!R.route?.foreign || !!stage;
   function board(ci) {
-    if (IN.on || !cars[ci] || !(R.state === 'waiting' || R.state === 'arrived') || !canStart()) return;
+    if (U.locked || IN.on || !cars[ci] || !(R.state === 'waiting' || R.state === 'arrived') || !canStart()) return;
     onStart(); setPrompt(null); IN.on = true; IN.car = ci; IN.x = 1.0; IN.z = ci === 0 ? -3.85 : 3.85; IN.vx = IN.vz = 0; IN.seat = null; IN.enter = 0.7; IN.from.copy(camera.position);
     player.yaw = cars[ci].yaw + Math.PI / 2 + (ci === 0 ? 0.6 : -0.6); player.pitch = -0.05; IN.lastYaw = cars[ci].yaw;
     camera.near = 0.06; camera.updateProjectionMatrix(); document.body.classList.add('train'); setBoardThings(false); crewOnBoard();
@@ -500,7 +506,7 @@ export function createTrain(opts) {
     const st = R.state;
     if (st === 'away') {
       R.check -= dt; if (R.check > 0) return; R.check = 0.4;
-      if (!blocked && opts.mode() === 'walk' && !busyOther() && distStation() < 40) startArrival();
+      if (!U.locked && !blocked && opts.mode() === 'walk' && !busyOther() && distStation() < 40) startArrival();   // noch nicht freigeschaltet: kein Zug
       return;
     }
     let ds = 0;
@@ -558,7 +564,7 @@ export function createTrain(opts) {
   function idlePuff() { const lo = vehicles[0]; lo.g.localToWorld(_v.set((Math.random() - 0.5) * 2.2, 0.4, 3.2)); puff(_v, (Math.random() - 0.5) * 1.2, 0.3, 0.6, 0.6, 1.6); }
   function sights() {
     const SG = R.route?.sights || SIGHTS, tl = (R.route?.track || baseTrack).len, s = ((R.sL - 14) % tl + tl) % tl;
-    for (let i = 0; i < SG.length; i++) { const g = SG[i]; if (i > R.lastSight && s >= g.s && s < g.s + 30) { R.lastSight = i; R.ann = { text: g.text, t: 9 }; if (IN.on) onThing?.('train-sight', { id: g.id, text: g.text }); if (g.id === 'wolves') { const w = wolves.filter((x) => x.howl).sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z))[0]; if (w) { howlFrom(w, 1); w.t = Math.max(w.t, 5); } else audio?.howl?.(1); } } }
+    for (let i = 0; i < SG.length; i++) { const g = SG[i]; if (i > R.lastSight && s >= g.s && s < g.s + 30) { const text = sightText(g, isOpen); R.lastSight = i; R.ann = { text, t: 9 }; if (IN.on) onThing?.('train-sight', { id: g.id, text }); if (g.id === 'wolves') { const w = wolves.filter((x) => x.howl).sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z))[0]; if (w) { howlFrom(w, 1); w.t = Math.max(w.t, 5); } else audio?.howl?.(1); } } }
     if (R.route === routes.dorf && s > 485 && s < 500 && R.lastSight < 99) { R.lastSight = 99; R.ann = { text: '🚉 Nächster Halt: Dorfbahnhof. Bitte die Fahrkarten bereithalten!', t: 8 }; if (IN.on) onThing?.('train-sight', { id: 'station', text: R.ann.text }); }
   }
 
@@ -823,8 +829,12 @@ export function createTrain(opts) {
     boardSpots: () => cars.map((c, ci) => { const p = doorWorld(ci); return { x: p.x, z: p.z }; }), board: (ci) => board(ci),
     ride: () => ({ state: R.state, u: R.u, sL: R.sL, v: R.v, route: R.route?.id || null, stop: at.id, on: IN.on, built: trainBuilt, doors: !!doorsOpen }),
     ticketStamp: (t) => { stamp = t; },
-    setDay: (iso) => { boardDay = iso; paintBoard(); },   // Kalendertag: Werbetafel (ab dem Nordpol-Tag „heute“)
-    boardInfo: () => ({ day: boardDay, now: reached(boardDay, TRAIN_DATES.northPole), key: boardKey, planes: SN.boardPlanes || 0 }),
+    // Freischaltung (aus world.setDay): Tage für Tafel und Schaffner; gesperrt = kein Zug kommt (wer drin ist, steht danach auf dem Bahnsteig)
+    setUnlock: ({ iso, village, northPole, villageOpen, npOpen }) => {
+      boardDay = iso; Object.assign(U, { village, northPole, villageOpen, npOpen, locked: !villageOpen }); paintBoard();
+      if (U.locked && (R.state !== 'away' || IN.on || stage || at !== villageStop)) goHome();
+    },
+    boardInfo: () => ({ day: boardDay, now: U.npOpen, villageOpen: U.villageOpen, dates: { village: U.village, northPole: U.northPole }, key: boardKey, planes: SN.boardPlanes || 0 }),
     pos: () => (trainG.visible ? { x: vehicles[0].g.position.x, z: vehicles[0].g.position.z } : null),
     // Hilfen für automatische Tests
     info: () => ({ route: R.route?.id || null, next: R.next, stop: at.id, staged: !!stage, state: R.state, sL: R.sL, u: R.u, v: R.v, len: L, on: IN.on, car: IN.car, x: IN.x, z: IN.z, seat: IN.seat ? { x: IN.seat.x, z: IN.seat.z } : null, mug: IN.mug, sips: IN.sips, mugs: placed.map((m) => ({ car: m.car, x: m.pl.x, z: m.pl.z, counter: !!m.pl.counter, sips: m.sips })), holes: S.holes, rides: S.rides, word: WORD, chocos: S.chocos, whistles: S.whistles, songs: S.songs,
@@ -847,7 +857,7 @@ export function createTrain(opts) {
     envelope: (half = 1.8) => {   // Lichtraum entlang der ganzen Runde: Abtastpunkte links/rechts (für Prüfungen)
       const out = []; for (let s = 0; s < L; s += 1) { path.at(s, _p); for (const q of [-half, 0, half]) out.push({ s, x: _p.x + _p.hz * q, z: _p.z - _p.hx * q, y: railY(s) }); } return out; },
   });
-  Object.defineProperties(api, { on: { get: () => IN.on }, riding: { get: () => IN.on }, visible: { get: () => trainG.visible } });
+  Object.defineProperties(api, { locked: { get: () => U.locked }, on: { get: () => IN.on }, riding: { get: () => IN.on }, visible: { get: () => trainG.visible } });
   // Zug-Hindernis für Dorfbewohner: Bahnhof
   figBlockers?.push({ x: stationXZ.x, z: stationXZ.z, r: 8 });
   return api;

@@ -3,6 +3,7 @@ import { createWorld } from './world.js';
 import * as ui from './ui.js';
 import { createAudio } from './audio.js';
 import { loadModels } from './models.js';
+import { UNLOCK, signToast, longDate } from './unlocks.js';
 const audio = createAudio();
 
 const $ = (id) => document.getElementById(id);
@@ -27,9 +28,12 @@ function paintTitle() {
   document.title = waiting ? `🎁 ${waiting} · ${base}` : base;
 }
 
+// Freischaltung: Kalendertag vom Server (unlockedUpTo) und die Tage aus config.json → freischaltung (fehlt = Standard)
+const unlockArg = () => ({ upTo: state.unlockedUpTo, days: state.config.freischaltung });
+
 async function refresh() {
   state = await api.state(); paintTitle();
-  world.setDay(state.today);   // datumsabhängige Dinge der Welt (z. B. Nordpol ab Heiligabend) sofort, ohne Neuladen
+  world.setDay(state.today, unlockArg());   // datumsabhängige Dinge der Welt (Freischaltung der Aktivitäten, Nordpol) sofort, ohne Neuladen
   world.setDoorStates(state.doors);
   { const ai = adventInfo(); world.setAdvent(ai.candles); world.setCountdown(ai.days); }
   if (state.admin) ui.showAdmin(state, { reload: refresh });
@@ -65,6 +69,7 @@ function adventInfo() {
   return { candles: sundays.filter((t) => t <= today).length, days: Math.round((xmas.getTime() - today) / 86400000) };
 }
 function paintStars(v) { const el = document.getElementById('stars'); el.hidden = v.found === 0; el.textContent = '⭐ ' + v.found + ' / ' + v.total + ' gefunden'; }
+let news = '';   // zuletzt gemeldete Freischaltung (die Mitternachtsprüfung hängt sie an „neues Türchen“ an)
 function onThing(id, v) {
   if (id === 'advent') ui.toast(v ? 'Der Adventskranz brennt mit ' + v + ' Kerze' + (v > 1 ? 'n' : '') + ' 🕯️ – jeden Advents-Sonntag kommt eine dazu.' : 'Noch brennt keine Kerze – am 1. Advent geht es los. 🕯️', 6000);
   else if (id === 'sign') ui.toast(v > 0 ? 'Noch ' + v + ' Tag' + (v === 1 ? '' : 'e') + ' bis Heiligabend. 🎄' : 'Heute ist Heiligabend! 🎅', 5000);
@@ -160,6 +165,10 @@ function onThing(id, v) {
   }
   else if (id === 'decor-pickle-back') ui.toast('🥒 Gurke zurückgeholt – such ihr ein neues Versteck!', 3500);
   else if (id === 'mailbox') { ui.chime(); ui.toast('Dein Brief ist unterwegs zum Nordpol. ✉️ Der Weihnachtsmann liest ihn ganz bestimmt.', 6000); }
+  // Freischaltung der Aktivitäten
+  else if (id === 'locked-sign') ui.toast(signToast(v.day), 4500);
+  else if (id === 'unlocked') { ui.chime(); news = '✨ Neu im Dorf: ' + v.keys.map((k) => UNLOCK[k].emoji + ' ' + UNLOCK[k].name).join(' · ') + '!'; ui.toast(news, 7000); }
+  else if (id === 'locked-end') { $('act-flip').hidden = true; ui.toast('⏪ Das gibt es erst wieder ab dem ' + longDate(v.day) + ' – schau dann wieder vorbei!', 5000); }
   // PolarXpress
   else if (id === 'train-coming') ui.toast('🚂 Tuuut! Der PolarXpress fährt in den Bahnhof ein …', 3500);
   else if (id === 'train-arrive') ui.toast('🚂 Der PolarXpress ist da! Über die Treppe auf den Bahnsteig, dann an der offenen Tür ' + (TOUCH ? 'den Knopf drücken' : 'E drücken') + ' = einsteigen.' + (v.holes ? ' (Fahrkarte: ' + v.holes + ' von ' + v.word.length + ' Buchstaben)' : ''), 6500);
@@ -179,7 +188,7 @@ function onThing(id, v) {
   else if (id === 'train-song') ui.toast('🎵 Die Fahrgäste stimmen „' + v.title + '“ an – ' + (TOUCH ? '🎵 drücken und mitsingen!' : 'mit L (oder 🎵) mitsingen!'), 5000);
   else if (id === 'train-sing') { if (v.n === 1) ui.chime(); ui.toast('🎶 Alle singen mit dir! „' + v.title + '“ klingt gleich doppelt so schön.', 4000); }
   // Nordpol und Glöckchen
-  else if (id === 'np-open') setTimeout(() => ui.toast('🎅 Heiligabend! Heute fährt der PolarXpress zum Nordpol – ab zum Bahnhof im Nordwesten!', 7000), 1200);
+  else if (id === 'np-open') setTimeout(() => ui.toast(/-12-24$/.test(state.today) ? '🎅 Heiligabend! Heute fährt der PolarXpress zum Nordpol – ab zum Bahnhof im Nordwesten!' : '🎅 Der PolarXpress fährt jetzt auch zum Nordpol – ab zum Bahnhof im Nordwesten!', 7000), 1200);
   else if (id === 'np-depart') ui.toast('✨ Nächster Halt: Nordpol! Erst geht es durchs Dorf – im Eisberg-Tunnel nimmt der Zug die geheime Abzweigung.', 6000);
   else if (id === 'np-arrive') { ui.chime(); ui.toast(v.bell ? '🎅 Wieder am Nordpol! Schau dich um – der Zug wartet am Bahnsteig.' : '🎅 Willkommen am Nordpol! Steig aus – der Weihnachtsmann wartet am rot-weißen Pfahl auf dem Platz.', 7000); }
   else if (id === 'np-santa') ui.toast(TOUCH ? '🎅 Hör gut zu! ▶ = weiter.' : '🎅 Hör gut zu! E = weiter, Esc = vorspulen.', 4000);
@@ -215,7 +224,7 @@ async function boot() {
   progress(0.62); await frame(); await frame();
   try {
     world = createWorld($('scene'), {
-      audio, special: state.config.special || {}, date: state.today,
+      audio, special: state.config.special || {}, date: state.today, unlock: unlockArg(),
       quotes: state.config.quotes || [], names: state.config.names || [],
       onDoorClick,
       onNearDoor: (o) => {
@@ -231,8 +240,9 @@ async function boot() {
         if (m !== 'walk') $('interact').hidden = true;
       },
       getHints: () => {
-        const t = todayDoor(); const d = t && state.doors.find((x) => x.n === t);
-        return d && !d.opened ? [`Psst … hinter Türchen ${t} wartet heute etwas auf dich!`] : [];
+        const t = todayDoor(); const d = t && state.doors.find((x) => x.n === t), out = d && !d.opened ? [`Psst … hinter Türchen ${t} wartet heute etwas auf dich!`] : [];
+        const u = world?.unlocks?.(), [, mo, dd] = state.today.split('-').map(Number); if (u && mo === 12 && dd === u.upTo) for (const k in u.days) if (u.days[k] === u.upTo && UNLOCK[k].hint) out.push(UNLOCK[k].hint);   // was heute neu aufgemacht hat
+        return out;
       },
     });
   } catch (e) {
@@ -268,8 +278,8 @@ async function boot() {
   { let busy = false;
     const check = async () => {
       if (busy || state.admin || document.hidden || !$('modal').hidden) return; busy = true;
-      try { const before = state.doors.filter((d) => d.unlocked).length; await refresh(); const now = state.doors.filter((d) => d.unlocked).length;
-        if (now > before) { ui.chime(); ui.toast('🎁 Ein neues Türchen ist da – schau mal nach!', 6000); } } catch { /* offline: später wieder */ }
+      try { const before = state.doors.filter((d) => d.unlocked).length; news = ''; await refresh(); const now = state.doors.filter((d) => d.unlocked).length;
+        if (now > before) { ui.chime(); ui.toast('🎁 Ein neues Türchen ist da – schau mal nach!' + (news ? ' ' + news : ''), news ? 9000 : 6000); } } catch { /* offline: später wieder */ }
       busy = false;
     };
     setInterval(check, 120000); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
@@ -282,41 +292,43 @@ async function boot() {
   requestAnimationFrame(() => { $('loading').classList.add('done'); setTimeout(() => $('loading').remove(), 1000); });
   // Hilfe: Steuerung + vage Hinweise auf die Geheimnisse
   $('btn-help').addEventListener('click', () => {
+    const on = (k) => world.isOpen(k), when = (k, html) => (on(k) ? html : '');   // Freischaltung: gesperrte Aktivitäten erscheinen (noch) nicht in der Hilfe
     $('modal-icon').textContent = '❓'; $('modal-day').textContent = 'Hilfe'; $('modal-title').textContent = 'Steuerung & Geheimnisse';
     $('modal-body').innerHTML = '<div class="text-block" style="font-size:16px;line-height:1.6">'
       + '<h3>So bewegst du dich</h3>'
       + (TOUCH ? '<b>Links</b> den Daumen auflegen und ziehen = laufen · <b>rechter Steuerknüppel</b> (oder wischen) = umschauen · <b>zwei Finger</b> = Ansicht weiter/näher · <b>Boden antippen</b> = dorthin gehen · ❄️ Schneeball · ⤴️ hüpfen · 👼 Schneeengel · Haus/Figur <b>antippen</b> · ⛶ Vollbild'
                : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus = umschauen (Klick ins Leere fängt sie, <kbd>Esc</kbd> gibt sie frei) · <kbd>E</kbd> benutzen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>T</kbd> Türchen · <kbd>H</kbd> Hilfe · <kbd>P</kbd> Foto')
-      + '<h3 style="margin-top:14px">Schlittschuhlaufen</h3>Am Teich liegen auf einer Bank Schlittschuhe. '
+      + when('skate', '<h3 style="margin-top:14px">Schlittschuhlaufen</h3>Am Teich liegen auf einer Bank Schlittschuhe. '
       + (TOUCH ? 'An der Bank den Knopf drücken = anziehen · Joystick = abstoßen · umschauen = lenken · ⤴️ Sprung · 👼 Pirouette · an der Bank wieder ausziehen'
-               : '<kbd>E</kbd> an der Bank = anziehen · <kbd>W</kbd> abstoßen · <kbd>S</kbd> bremsen · Maus = lenken · <kbd>Shift</kbd> kräftiger · <kbd>Leertaste</kbd> Sprung · <kbd>X</kbd> Pirouette · <kbd>Q</kbd> Rückwärtssalto · <kbd>E</kbd> an der Bank oder <kbd>Esc</kbd> = ausziehen')
-      + '<h3 style="margin-top:14px">Eisstockschießen</h3>🥌 Hinter der Bande am Teich liegt die Eisstockbahn, Gegner ist der Schneemann Herr Eisbein (je 4 Stöcke, abwechselnd). Am Gestell oder an der Abwurfstelle '
+               : '<kbd>E</kbd> an der Bank = anziehen · <kbd>W</kbd> abstoßen · <kbd>S</kbd> bremsen · Maus = lenken · <kbd>Shift</kbd> kräftiger · <kbd>Leertaste</kbd> Sprung · <kbd>X</kbd> Pirouette · <kbd>Q</kbd> Rückwärtssalto · <kbd>E</kbd> an der Bank oder <kbd>Esc</kbd> = ausziehen'))
+      + when('curling', '<h3 style="margin-top:14px">Eisstockschießen</h3>🥌 Hinter der Bande am Teich liegt die Eisstockbahn, Gegner ist der Schneemann Herr Eisbein (je 4 Stöcke, abwechselnd). Am Gestell oder an der Abwurfstelle '
       + (TOUCH ? 'den Knopf drücken · wischen = zielen · Knopf halten = Kraft aufbauen, loslassen = werfen · ✕ = beenden. ' : '<kbd>E</kbd> · Maus oder <kbd>A</kbd><kbd>D</kbd> = zielen · <kbd>E</kbd> halten = Kraft aufbauen, loslassen = werfen · <kbd>Esc</kbd> = beenden. ')
-      + 'Wer am nächsten an der Daube liegt, gewinnt; jeder eigene Stock, der näher ist als der beste gegnerische, zählt einen Punkt.'
-      + '<h3 style="margin-top:14px">Schneeballschlacht</h3>❄️ Am Dorfrand im Südwesten fordern dich die Kinder heraus (Schild: ' + (TOUCH ? 'Knopf drücken' : '<kbd>E</kbd>') + '). Die Kinder tauchen hinter ihren Schneemauern auf und holen aus (❗). '
+      + 'Wer am nächsten an der Daube liegt, gewinnt; jeder eigene Stock, der näher ist als der beste gegnerische, zählt einen Punkt.')
+      + when('snowfight', '<h3 style="margin-top:14px">Schneeballschlacht</h3>❄️ Am Dorfrand im Südwesten fordern dich die Kinder heraus (Schild: ' + (TOUCH ? 'Knopf drücken' : '<kbd>E</kbd>') + '). Die Kinder tauchen hinter ihren Schneemauern auf und holen aus (❗). '
       + (TOUCH ? 'Kind antippen oder ❄️ = werfen · links ziehen = laufen · rechter Knüppel = umschauen · ✕ = beenden. ' : '<kbd>F</kbd>, <kbd>E</kbd> oder Klick = werfen · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Esc</kbd> = beenden. ')
-      + 'Die hohen Mauern geben Deckung – aber mit der Zeit werfen die Kinder immer öfter, auch in hohem Bogen über die Mauer (blaues Zeichen): dann raus aus dem roten Ring! 60 Sekunden, drei Wärmepunkte ❤ – wie viele Treffer schaffst du?'
-      + '<h3 style="margin-top:14px">Backstube</h3>🍪 Am Dorfrand steht ein Backhaus mit rauchendem Schornstein (auf der Karte ein Plätzchen). An der Tür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = hinein. Drinnen der Reihe nach: '
+      + 'Die hohen Mauern geben Deckung – aber mit der Zeit werfen die Kinder immer öfter, auch in hohem Bogen über die Mauer (blaues Zeichen): dann raus aus dem roten Ring! 60 Sekunden, drei Wärmepunkte ❤ – wie viele Treffer schaffst du?')
+      + when('bakery', '<h3 style="margin-top:14px">Backstube</h3>🍪 Am Dorfrand steht ein Backhaus mit rauchendem Schornstein (auf der Karte ein Plätzchen). An der Tür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = hinein. Drinnen der Reihe nach: '
       + '<b>Arbeitstisch</b> – Teig ausrollen (' + (TOUCH ? 'Knopf gedrückt halten oder Nudelholz ziehen' : '<kbd>E</kbd> halten oder Nudelholz mit der Maus ziehen') + '), Form wählen und bis zu 6 Plätzchen ausstechen · '
       + '<b>Ofen</b> – Blech hinein, die Farbe beobachten und im goldenen Moment herausnehmen (es klingelt; zu lange = verkohlt) · <b>Verziertisch</b> – Guss und Streusel, Perlen oder Nüsse wählen, verzieren, dann einpacken. '
-      + (TOUCH ? '✕' : '<kbd>Esc</kbd> oder ✕') + ' verlässt eine Station; hinaus geht es durch die Tür. Mit Plätzchen im Beutel kannst du draußen Dorfbewohnern und Schneemännern eins schenken. Der Stand bleibt gespeichert.'
-      + '<h3 style="margin-top:14px">PolarXpress</h3>🚂 Am Dorfrand im Nordwesten liegt der Bahnhof (auf der Karte rot). Kommst du hin, fährt der Zug ein. Über die Treppe auf den Bahnsteig, an der offenen Tür '
+      + (TOUCH ? '✕' : '<kbd>Esc</kbd> oder ✕') + ' verlässt eine Station; hinaus geht es durch die Tür. Mit Plätzchen im Beutel kannst du draußen Dorfbewohnern und Schneemännern eins schenken. Der Stand bleibt gespeichert.')
+      + when('train', '<h3 style="margin-top:14px">PolarXpress</h3>🚂 Am Dorfrand im Nordwesten liegt der Bahnhof (auf der Karte rot). Kommst du hin, fährt der Zug ein. Über die Treppe auf den Bahnsteig, an der offenen Tür '
       + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = einsteigen. Einmal rund ums Dorf: über das Viadukt, durch den Wolfswald, am Teich vorbei und durch den Tunnel. '
       + (TOUCH ? 'Drinnen: Joystick = gehen (auch in den Kakaowagen), wischen = umschauen, an einem freien Platz 🪑 hinsetzen, an der Theke ☕ bestellen, am Tisch 🍽️ abstellen und ☕ wieder nehmen, über die Bühnen zwischen den Wagen gehen, 📣 pfeifen, 🎵 mitsingen, 🎫 Fahrkarte, 🛑 aussteigen. '
                : 'Drinnen: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> gehen, Maus = umschauen, <kbd>E</kbd> = hinsetzen / Kakao bestellen / Schluck trinken / pfeifen, <kbd>B</kbd> Becher abstellen / nehmen, <kbd>Q</kbd> Pfeife, <kbd>L</kbd> mitsingen, <kbd>K</kbd> Fahrkarte, <kbd>Esc</kbd> aufstehen bzw. aussteigen. ')
-      + 'Nach jeder ganzen Runde locht der Schaffner einen Buchstaben in deine Fahrkarte – welches Wort kommt heraus?'
-      + '<h3 style="margin-top:14px">Zum Nordpol 🎅</h3>Ab Heiligabend (24. Dezember) kannst du im Zug ein zweites Ziel wählen: 🎅 <b>Zum Nordpol</b>. Im Eisberg-Tunnel biegt der Zug ab; am Nordpol steigst du aus und gehst herum: Werkstatt mit Wichteln, Rentiere, großer Baum – und am rot-weißen Pfahl wartet der Weihnachtsmann. '
-      + 'Zum Heimfahren an der Zugtür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + '. Das silberne Glöckchen läutest du danach überall mit 🔔' + (TOUCH ? '.' : ' oder <kbd>G</kbd>.')
-      + '<h3 style="margin-top:14px">Eisfischen, Schlitten, Schneemobil</h3>'
-      + '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · '
-      + '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · '
+      + 'Nach jeder ganzen Runde locht der Schaffner einen Buchstaben in deine Fahrkarte – welches Wort kommt heraus?')
+      + when('nordpol', '<h3 style="margin-top:14px">Zum Nordpol 🎅</h3>Jetzt (bis Jahresende) kannst du im Zug ein zweites Ziel wählen: 🎅 <b>Zum Nordpol</b>. Im Eisberg-Tunnel biegt der Zug ab; am Nordpol steigst du aus und gehst herum: Werkstatt mit Wichteln, Rentiere, großer Baum – und am rot-weißen Pfahl wartet der Weihnachtsmann. '
+      + 'Zum Heimfahren an der Zugtür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + '. Das silberne Glöckchen läutest du danach überall mit 🔔' + (TOUCH ? '.' : ' oder <kbd>G</kbd>.'))
+      + '<h3 style="margin-top:14px">' + [on('skate') && 'Eisfischen', on('sleigh') && 'Rentierschlitten', 'Schneemobil'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/, ' und ') + '</h3>'
+      + when('skate', '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · ')
+      + when('sleigh', '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · ')
       + '🏍️ Am Dorfrand parkt ein Schneemobil: ' + (TOUCH ? 'Joystick = Gas und Lenken' : '<kbd>W</kbd> Gas · <kbd>S</kbd> Bremse · <kbd>A</kbd><kbd>D</kbd> lenken · <kbd>Shift</kbd> Turbo · <kbd>E</kbd>/<kbd>Esc</kbd> absteigen')
-      + '<h3 style="margin-top:14px">Weihnachtsbaum selbst schlagen</h3>🌲 Im Tannenwäldchen am Dorfrand (Trampelpfad vom äußeren Ringweg) liegen am Hackklotz eine 🪓 Axt und eine 🪚 Handsäge. '
+      + when('grove', '<h3 style="margin-top:14px">Weihnachtsbaum selbst schlagen</h3>🌲 Im Tannenwäldchen am Dorfrand (Trampelpfad vom äußeren Ringweg) liegen am Hackklotz eine 🪓 Axt und eine 🪚 Handsäge. '
       + (TOUCH ? 'Werkzeug nehmen, an einer Tanne den Knopf drücken: mit der Axt ist jeder Druck ein Hieb, die Säge sägt, solange du den Knopf hältst. ' : 'Werkzeug nehmen, an einer Tanne <kbd>E</kbd>: mit der Axt ist jeder Druck ein Hieb, die Säge sägt, solange du <kbd>E</kbd> hältst. ')
       + 'Loslaufen macht eine Pause. Den gefällten Baum mitnehmen – er steht dann auf dem Dorfplatz (Platz für fünf Bäume; danach wird jeder weitere Baum Brennholz).'
       + '<h3 style="margin-top:14px">Christbaum schmücken</h3>🎄 Neben den Bäumen steht ein Tisch mit Schmuck. Schau auf ein Teil und ' + (TOUCH ? 'drück den Knopf' : 'drück <kbd>E</kbd>') + ' = nehmen, dann an einem Baum anbringen. '
       + 'Kugeln (3×), Zuckerstangen und Lebkuchen (je 2×) kommen rundenweise dazu; Lichterkette, Lametta und Spitze je einmal. Dasselbe Teil an einem vollen Baum nimmt es wieder ab. '
-      + '🥒 Die Weihnachtsgurke gibt es nur ein einziges Mal – versteck sie gut!'
+      + '🥒 Die Weihnachtsgurke gibt es nur ein einziges Mal – versteck sie gut!')
+      + (Object.entries(world.unlocks().open).some(([k, o]) => !o && k !== 'nordpol') ? '<h3 style="margin-top:14px">Bald im Dorf</h3>⏳ Manches öffnet erst im Lauf des Dezembers. Wo ein kleines Schild hängt, schau später wieder vorbei! ❄️' : '')
       + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d">'
       + '<h3 style="margin-top:14px">Türchen</h3>Nur das heutige und die vergangenen Türchen lassen sich öffnen. Auf der Karte leuchten sie gelb.'
       + '<h3 style="margin-top:14px">Geheimnisse</h3><ul style="margin:6px 0 0 18px;padding:0">'
@@ -380,13 +392,14 @@ async function boot() {
       const [fx, fz] = P(feat.fire.x, feat.fire.z); g.fillStyle = '#ff9a3a'; g.beginPath(); g.arc(fx, fz, 5, 0, 7); g.fill();
       g.font = 'bold 20px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const d of state.doors) { const h = world.houseInfo(d.n), [x, z] = P(h.x, h.z); g.fillStyle = d.opened ? '#3fae75' : d.unlocked ? '#ffd25a' : '#566083'; g.beginPath(); g.arc(x, z, 13, 0, 7); g.fill(); g.fillStyle = d.unlocked && !d.opened ? '#3a2400' : '#fff'; g.fillText(String(d.n), x, z + 1); }
-      if (feat.curling) { const [cx, cz] = P(feat.curling.house.x, feat.curling.house.z); for (const [r, col] of [[10, '#3a72d8'], [6.5, '#fff'], [3, '#d03038']]) { g.fillStyle = col; g.beginPath(); g.arc(cx, cz, r, 0, 7); g.fill(); } }   // Eisstockbahn: Zielkreise
-      if (feat.bakery) { const [bx, bz] = P(feat.bakery.x, feat.bakery.z); g.fillStyle = '#c8873c'; g.strokeStyle = '#5a3418'; g.lineWidth = 2; g.beginPath(); g.arc(bx, bz, 11, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#5a3418'; for (const [dx, dy] of [[-4, -3], [3, -4], [0, 3], [5, 3], [-4, 5]]) { g.beginPath(); g.arc(bx + dx, bz + dy, 1.8, 0, 7); g.fill(); } }   // Backstube: Plätzchen
+      const op = world.isOpen;   // Freischaltung: Zeichen gesperrter Aktivitäten fehlen (Bahnstrecke und Teich bleiben, die gibt es ja)
+      if (feat.curling && op('curling')) { const [cx, cz] = P(feat.curling.house.x, feat.curling.house.z); for (const [r, col] of [[10, '#3a72d8'], [6.5, '#fff'], [3, '#d03038']]) { g.fillStyle = col; g.beginPath(); g.arc(cx, cz, r, 0, 7); g.fill(); } }   // Eisstockbahn: Zielkreise
+      if (feat.bakery && op('bakery')) { const [bx, bz] = P(feat.bakery.x, feat.bakery.z); g.fillStyle = '#c8873c'; g.strokeStyle = '#5a3418'; g.lineWidth = 2; g.beginPath(); g.arc(bx, bz, 11, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#5a3418'; for (const [dx, dy] of [[-4, -3], [3, -4], [0, 3], [5, 3], [-4, 5]]) { g.beginPath(); g.arc(bx + dx, bz + dy, 1.8, 0, 7); g.fill(); } }   // Backstube: Plätzchen
       if (feat.train) { const t = feat.train; g.strokeStyle = 'rgba(40,28,20,.85)'; g.lineWidth = 4; g.beginPath(); t.pts.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.closePath(); g.stroke();   // Bahnstrecke mit Schwellen-Strichen
         g.strokeStyle = '#d8c7a8'; g.lineWidth = 1.5; g.setLineDash([3, 4]); g.stroke(); g.setLineDash([]);
-        const [sx, sz] = P(t.station.x, t.station.z); g.fillStyle = '#8e1d26'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.roundRect(sx - 11, sz - 9, 22, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.fillText('🚂', sx, sz + 1); g.font = 'bold 20px system-ui, sans-serif';   // Bahnhof
+        if (op('train')) { const [sx, sz] = P(t.station.x, t.station.z); g.fillStyle = '#8e1d26'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.roundRect(sx - 11, sz - 9, 22, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.fillText('🚂', sx, sz + 1); g.font = 'bold 20px system-ui, sans-serif'; }   // Bahnhof
         const tp = world.trainPos?.(); if (tp) { const [tx, tz] = P(tp.x, tp.z); g.fillStyle = '#ff5a4a'; g.beginPath(); g.arc(tx, tz, 6, 0, 7); g.fill(); } }
-      if (feat.snowfight) { const [ax, az] = P(feat.snowfight.x, feat.snowfight.z); g.fillStyle = '#eef5ff'; g.beginPath(); g.arc(ax, az, 11, 0, 7); g.fill(); g.strokeStyle = '#3a72d8'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(ax - Math.cos(a) * 8, az - Math.sin(a) * 8); g.lineTo(ax + Math.cos(a) * 8, az + Math.sin(a) * 8); } g.stroke(); }   // Schneeballschlacht: Schneeflocke
+      if (feat.snowfight && op('snowfight')) { const [ax, az] = P(feat.snowfight.x, feat.snowfight.z); g.fillStyle = '#eef5ff'; g.beginPath(); g.arc(ax, az, 11, 0, 7); g.fill(); g.strokeStyle = '#3a72d8'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(ax - Math.cos(a) * 8, az - Math.sin(a) * 8); g.lineTo(ax + Math.cos(a) * 8, az + Math.sin(a) * 8); } g.stroke(); }   // Schneeballschlacht: Schneeflocke
       g.restore(); g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 3; g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 10, C + 10); g.lineTo(C, C + 5); g.lineTo(C - 10, C + 10); g.closePath(); g.stroke(); g.fill();
     };
     setInterval(draw, 130);

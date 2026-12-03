@@ -1,6 +1,8 @@
 // Einrichtungs-Assistent / Editor für den Adventskalender (läuft unter /admin).
 // Alles wird über /api/admin/* gespeichert (Token im Kopf "x-admin-token"); der Server legt vorher Sicherungen in content/.backup/ ab.
 
+import { UNLOCKS, DEFAULT_DAYS, unlockDays, validDay } from '/js/unlocks.js';   // Freischaltung der Winteraktivitäten (dieselbe Liste wie im Dorf)
+
 // ---------- Hilfen ----------
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, props = {}, ...kids) => {
@@ -197,7 +199,33 @@ function pageStart(main) {
     h('div', { class: 'card' }, h('h3', {}, 'Hintergrundmusik (optional)'),
       field('Lied', musicSel, 'Läuft leise im Dorf, sie kann es mit dem Lautsprecher-Knopf ausschalten.'),
       h('div', { class: 'row' }, h('button', { class: 'btn sm', type: 'button', onclick: () => mfile.click() }, '⬆ Neue Musik hochladen (mp3/m4a)'), mfile), mbar),
+    unlockCard(c, t),
     bottomNav(null, 'doors', 'Weiter zu den Türchen ▶'));
+}
+
+// Freischaltung: ab welchem Dezembertag gibt es welche Aktivität (config.json → freischaltung: { skate: 4, … }); leer = Standard, 0 = immer offen
+function unlockCard(c, t) {
+  const note = h('p', { class: 'hint', style: 'margin:8px 0 0' }), card = h('div', { class: 'card', id: 'unlock-card' });
+  const paintNote = () => { const d = unlockDays(c.freischaltung), raw = c.freischaltung || {}, tr = raw.train ?? DEFAULT_DAYS.train, np = raw.nordpol ?? DEFAULT_DAYS.nordpol;
+    note.textContent = tr > 0 && (np === 0 || np < tr) ? `⚠️ Die Fahrt zum Nordpol braucht den Zug – sie beginnt deshalb erst mit den Rundfahrten, also am ${d.nordpol}. Dezember.` : ''; };
+  const inputs = UNLOCKS.map((u) => {
+    const e = h('input', { type: 'number', min: 0, max: 24, step: 1, placeholder: String(u.day), 'data-key': u.key, 'aria-label': u.name + ': ab Dezembertag' });
+    e.value = c.freischaltung?.[u.key] ?? '';
+    e.addEventListener('input', () => {
+      const v = e.value.trim() === '' ? null : Number(e.value), f = { ...(c.freischaltung || {}) };
+      if (v !== null && !validDay(v)) { e.classList.add('bad'); e.setCustomValidity('Tag 1 bis 24 oder 0'); note.textContent = '⚠️ ' + u.name + ': bitte einen Tag von 1 bis 24 eintragen (oder 0 = immer offen). Bis dahin bleibt der alte Wert.'; return; }
+      e.classList.remove('bad'); e.setCustomValidity('');
+      if (v === null) delete f[u.key]; else f[u.key] = v;
+      if (Object.keys(f).length) c.freischaltung = f; else delete c.freischaltung;
+      paintNote(); t();
+    });
+    return field(u.emoji + ' ' + u.name, e, 'Standard: ' + (u.day ? 'ab dem ' + u.day + '. Dezember' : 'immer'));
+  });
+  const reset = h('button', { class: 'btn sm', type: 'button', onclick: () => { delete c.freischaltung; for (const f of card.querySelectorAll('input')) { f.value = ''; f.classList.remove('bad'); f.setCustomValidity(''); } paintNote(); t(); } }, '↺ Standard-Tage');
+  card.append(h('h3', {}, 'Winteraktivitäten freischalten'),
+    h('p', { class: 'hint', style: 'margin:2px 0 12px' }, 'Ab welchem Dezembertag gibt es was im Dorf? Vorher fehlt es, und an der Stelle steht nur ein kleines Schild „Ab dem … – schau wieder vorbei!“. Leer = Standard, 0 = von Anfang an offen. Alles andere (Rodeln, Schneemobil, Iglu, Sterne …) ist immer offen.'),
+    h('div', { class: 'grid2' }, inputs), note, h('div', { class: 'row', style: 'margin-top:8px' }, reset));
+  paintNote(); return card;
 }
 
 // ---------- Seite: Türchen-Übersicht ----------

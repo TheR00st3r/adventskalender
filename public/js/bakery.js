@@ -91,14 +91,15 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
   // ---------- Geschenke verteilen: Dorfbewohner und Schneemänner in der Nähe ----------
   const giftThings = figures.filter((f) => !f.deer && !f.orbit).map((f) => { const t = { x: 1e5, z: 1e5, r: 1.7, label: '🍪 Plätzchen schenken', f, action: () => give(f) }; things.push(t); return t; });
   function give(f) {
-    if (!S.bag.length || api.on || !canStart()) return;
+    if (!S.bag.length || api.on || locked || !canStart()) return;
     const c = S.bag.pop(); S.given++; save();
     say(f, lineFor(f, c)); hearts(new THREE.Vector3(f.g.position.x, f.g.position.y + (f.snowman ? 2.0 : 1.9), f.g.position.z), c.g === 'burnt' ? 2 : 4);
     audio?.rustle?.(); audio?.pop?.(); paintBag();
     onThing?.('bake-gift', { name: f.name, grade: c.g, decorated: !!c.d, left: S.bag.length, given: S.given, snowman: !!f.snowman });
   }
   const bagEl = document.getElementById('bk-bag');
-  function paintBag() { if (!bagEl) return; const n = S.bag.length; bagEl.hidden = !n; bagEl.textContent = '🍪 ' + n; bagEl.title = n + (n === 1 ? ' Plätzchen' : ' Plätzchen') + ' im Geschenkbeutel – Dorfbewohnern schenken!'; }
+  let locked = false;   // Freischaltung: gesperrt = Tür zu, kein Verschenken, Beutel-Zähler ausgeblendet (der Inhalt bleibt gespeichert)
+  function paintBag() { if (!bagEl) return; const n = S.bag.length; bagEl.hidden = !n || locked; bagEl.textContent = '🍪 ' + n; bagEl.title = n + (n === 1 ? ' Plätzchen' : ' Plätzchen') + ' im Geschenkbeutel – Dorfbewohnern schenken!'; }
   paintBag();
 
   // ---------- Innen: Szene, Licht, Möbel (lazy) ----------
@@ -364,7 +365,7 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
   // ---------- Betreten / Verlassen mit kurzer Überblendung ----------
   let fade = null;   // { dir: 1 = abdunkeln, -1 = aufhellen, k, then, wait }
   function enter() {
-    if (api.on || !canStart()) return;
+    if (api.on || locked || !canStart()) return;
     onStart(); api.on = true; setPrompt(null); prompt = null; audio?.door?.();
     fade = { dir: 1, k: 0, then: 'in', wait: 0 }; ensureInterior();
     if (extDoor) extDoor.userData.open = 1;
@@ -491,7 +492,8 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
   }
 
   const api = {
-    on: false, speed: 1, interior: I, enter, exit, walk, update, collide, tap, place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW },
+    on: false, speed: 1, interior: I, enter, exit, walk, update, collide, tap, place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW }, house,
+    setLocked: (on) => { locked = !!on; if (locked && api.on) { exit(true); if (extDoor) extDoor.userData.open = 0; } paintBag(); }, get locked() { return locked; },
     get inside() { return !!S.inside; }, station: () => st, escape: () => leaveStation(),
     outsidePose: () => ({ x: DOOR.x, z: DOOR.z, yaw: OUT_YAW, pitch: -0.05 }),
     // Hilfen für automatische Tests
