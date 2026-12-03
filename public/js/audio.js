@@ -399,15 +399,16 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     punch() { if (!ctx || muted) return; burst({ freq: 3200, q: 3, dur: 0.03, gain: 0.25, attack: 0.001 }); tone(820, { dur: 0.06, gain: 0.03, type: 'square', when: 0.01 }); },   // Fahrkartenzange: Knips!
     pour() { if (!ctx || muted) return; for (let i = 0; i < 10; i++) burst({ freq: rnd(500, 900), q: 3, dur: 0.12, gain: 0.05, attack: 0.02, when: i * 0.1 }); },   // Kakao gluckert in den Becher
     sip() { if (!ctx || muted) return; burst({ freq: 1200, q: 1.2, dur: 0.35, gain: 0.08, attack: 0.08 }); tone(240, { dur: 0.12, gain: 0.02, when: 0.4, glide: 0.8 }); },   // Schlürfen, dann ein zufriedenes „mmh“
-    // Chor der Fahrgäste: notes = [[Frequenz (0 = Pause), Dauer s], ...], zwei Stimmen (Melodie und Terz darunter), „Aah“-Formanten; Rückgabe: { stop, vol }
+    // Chor der Fahrgäste: notes = [[Frequenz Melodie (0 = Pause), Dauer s, Frequenz zweite Stimme], ...] (songs.js), zwei Stimmen, „Aah“-Formanten; Rückgabe: { stop, vol }
     choir(notes, { delay = 0, vol = 1 } = {}) {
       if (!ctx) return null;
       const bus = ctx.createGain(); bus.gain.value = muted ? 0 : vol; bus.connect(master);
       const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(); f1.type = f2.type = 'bandpass'; f1.frequency.value = 760; f2.frequency.value = 1180; f1.Q.value = f2.Q.value = 2.2; f1.connect(bus); f2.connect(bus);
       let t = ctx.currentTime + delay; const nodes = [];
-      for (const [f, d] of notes) {
-        if (f > 0) for (const [m, gain] of [[1, 0.11], [0.8, 0.06]]) for (const det of [-7, 6]) {
-          const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = f * m; o.detune.value = det;
+      for (const [f, d, low] of notes) {
+        if (f > 0) for (const [fq, gain] of [[f, 0.11], [low, 0.06]]) for (const det of [-7, 6]) {
+          if (!fq) continue;
+          const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = fq; o.detune.value = det;
           g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.07); g.gain.setValueAtTime(gain, t + Math.max(0.08, d - 0.08)); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05);
           o.connect(g); g.connect(f1); g.connect(f2); o.start(t); o.stop(t + d + 0.1); nodes.push(o);
         }

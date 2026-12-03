@@ -140,6 +140,12 @@ try {
   await act('song', 0); await wait(0.5); check('Fahrgäste singen „Stille Nacht“', (await info()).singing?.title === 'Stille Nacht');
   await p.keyboard.press('KeyL'); await wait(0.3); check('L: mitsingen', (await info()).singing?.joined === true && (await info()).songs >= 1);
   check('Liedzeile in der Anzeige', await poll(async () => /„/.test(await p.locator('#tr-status').innerText()), 15000), await p.locator('#tr-status').innerText());
+  // ---- Lieder abschalten ----
+  await p.locator('#tr-btns button[data-k="songs"]').click(); await wait(0.3);
+  { const i = await info(); check('Lieder aus: das laufende Lied verstummt, Wahl gemerkt', i.autoSongs === false && !i.singing && (await W(() => localStorage.getItem('trainSongs'))) === 'off', JSON.stringify(i.singing)); }
+  await act('songT', 0); await wait(1); check('Lieder aus: die Fahrgäste fangen nicht von selbst an', !(await info()).singing);
+  await act('song', 0); await wait(0.3); check('Lieder aus: von Hand anstimmen geht weiter', !!(await info()).singing);
+  await p.locator('#tr-btns button[data-k="songs"]').click(); await wait(0.3); check('Lieder wieder an', (await info()).autoSongs === true);
   // ---- Aufstehen, durch die Wagen gehen ----
   await p.keyboard.down('KeyW'); await wait(0.4); await p.keyboard.up('KeyW'); check('Loslaufen = aufstehen', !(await info()).seat);
   await act('at', { car: 0, x: 0, z: 2.5 }); await act('look', 0);   // Blick nach hinten (lokal -z) zum Kakaowagen

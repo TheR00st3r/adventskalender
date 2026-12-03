@@ -82,6 +82,19 @@ try {
     { const ctx = new OfflineAudioContext(1, sr * 8, sr), end = wolfHowl(ctx, ctx.destination, { n: 1, far: 0.8 }), m = (await ctx.startRendering()).getChannelData(0), rms = (t0, t1) => { let s2 = 0; const a = Math.round(t0 * sr), b2 = Math.round(t1 * sr); for (let i = a; i < b2; i++) s2 += m[i] ** 2; return Math.sqrt(s2 / (b2 - a)); };
       let mx = 0; for (let t = 0; t < end; t += 0.05) mx = Math.max(mx, rms(t, t + 0.05)); out.howlFar.tail = db(rms(end + 0.15, end + 0.5) / mx); }
     out.wavHowl = wav(hw);
+    // Lieder: Töne in der Tonart, zweite Stimme nicht über der Melodie, Dreiertakt ohne eingeschobene Pausen; als WAV zum Anhören
+    const { SONGS, songLines, midi } = await import('/js/songs.js');
+    out.songs = [];
+    for (const song of SONGS) {
+      const scale = (song.key === 'G' ? [7, 9, 11, 0, 2, 4, 6] : [0, 2, 4, 5, 7, 9, 11]), odd = [], gaps = [];
+      for (const [text, melody, second] of song.lines) { const m = melody.split(' ').filter((_, i) => !(i % 2)).map(midi), s2 = second.split(' ').map(midi);
+        if (m.length !== s2.length) odd.push(text + ': Anzahl ' + m.length + '/' + s2.length);
+        m.forEach((x, i) => { if (!scale.includes(x % 12) || !scale.includes(s2[i] % 12) || s2[i] > x || x - s2[i] > 9) odd.push(text + ' #' + i); }); }
+      const { lines, total } = songLines(song), notes = lines.flatMap((l) => l.notes);
+      lines.slice(1).forEach((l, i) => gaps.push(Math.abs(l.at - lines[i].at - lines[i].dur)));
+      const au = await render(total + 1, (a) => a.choir(notes, { delay: 0.2 }));
+      out.songs.push({ title: song.title, odd, gap: Math.max(...gaps), drift: Math.abs(notes.reduce((x, n) => x + n[1], 0) - total), beats: total / song.beat, ...stats(au), wav: wav(au) });
+    }
     return out;
   });
   fs.writeFileSync(path.join(dir, 'adv-pfeife.wav'), Buffer.from(R.wavWhistle, 'base64')); fs.writeFileSync(path.join(dir, 'adv-wolfsgeheul.wav'), Buffer.from(R.wavHowl, 'base64'));
@@ -108,6 +121,9 @@ try {
   check('Mehrere Wölfe heulen durcheinander', R.howl.voices >= 2, R.howl.voices + ' Stimmen');
   check('Geheul kommt von der Seite der Wölfe (rechts > links um > 6 dB)', R.howl.rightOverLeft > 6, f(R.howl.rightOverLeft) + ' dB');
   check('Ferne Wölfe: leiser und dumpfer; Waldhall klingt nach dem Ruf nach (-45..-12 dB)', R.howlFar.loud < R.howl.loud - 6 && R.howlFar.hi < R.howl.hi && R.howlFar.tail > -45 && R.howlFar.tail < -12, f(R.howlFar.loud - R.howl.loud) + ' dB, Hall ' + f(R.howlFar.tail) + ' dB');
+  for (const [i, s] of R.songs.entries()) { const file = path.join(dir, 'adv-lied-' + (i + 1) + '.wav'); fs.writeFileSync(file, Buffer.from(s.wav, 'base64'));
+    check('Lied „' + s.title + '“: beide Stimmen in der Tonart, zweite darunter', !s.odd.length, s.odd.join(', '));
+    check('Lied „' + s.title + '“: Zeilen ohne Zusatzpause, nichts übersteuert', s.gap < 1e-6 && s.drift < 1e-6 && s.peak < -1, s.beats.toFixed(1) + ' Schläge, Spitze ' + f(s.peak) + ' dBFS · ' + file); }
   check('Keine Skriptfehler', !errs.length, errs.join(' | '));
 } catch (e) { console.log('FAIL Ausnahme', e.stack); fails++; }
 await b.close(); srv.kill(); console.log(fails ? fails + ' FEHLER' : 'alles ok'); process.exit(fails ? 1 : 0);

@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
+import { SONGS, songLines } from './songs.js';
 import { buildVillager } from './characters.js';
 import { longDate } from './unlocks.js';   // Fahrplan: Tage aus der Freischaltung (config.json → freischaltung.train / .nordpol)
 
@@ -565,7 +566,7 @@ export function createTrain(opts) {
     if (crew.mugSteam) crew.mugSteam.material.opacity = IN.mug ? 0.25 + Math.sin(performance.now() / 300) * 0.08 : 0;
     // Singen: Fahrgäste wippen
     if (sing) tickSong(dt);
-    else if (IN.on && R.state === 'ride' && (R.songT = (R.songT ?? 18) - dt) < 0) { R.songT = 45; startSong(); }
+    else if (autoSongs && IN.on && R.state === 'ride' && (R.songT = (R.songT ?? 18) - dt) < 0) { R.songT = 45; startSong(); }
   }
   // Hörweite der Wölfe: im Zug bis 55 m (der Wald zieht am Fenster vorbei), zu Fuß nur dicht am Wald (28 m); Rückgabe Lautstärke 0 (nichts) .. 1
   const WOLF_EAR = { ride: 55, walk: 28 };
@@ -743,36 +744,25 @@ export function createTrain(opts) {
   }
   function ground(dt) { flS += (fl - flS) * Math.min(1, dt * 14); if (Math.abs(fl - flS) < 0.003) flS = fl; return flS; }
 
-  // ---------- Lieder (gemeinfrei: „Stille Nacht“ – Mohr/Gruber 1818; „O Tannenbaum“ – Anschütz 1824, Volksweise) ----------
-  const SONGS = [
-    { title: 'Stille Nacht', beat: 0.36, lines: [
-      ['Stille Nacht, heilige Nacht!', 'G4 1.5 A4 .5 G4 1 E4 3 G4 1.5 A4 .5 G4 1 E4 3'], ['Alles schläft, einsam wacht', 'D5 2 D5 1 B4 3 C5 2 C5 1 G4 3'],
-      ['nur das traute hochheilige Paar.', 'A4 2 A4 1 C5 1.5 B4 .5 A4 1 G4 1.5 A4 .5 G4 1 E4 3'], ['Holder Knabe im lockigen Haar,', 'A4 2 A4 1 C5 1.5 B4 .5 A4 1 G4 1.5 A4 .5 G4 1 E4 3'],
-      ['schlaf in himmlischer Ruh,', 'D5 2 D5 1 F5 1.5 D5 .5 B4 1 C5 3 E5 3'], ['schlaf in himmlischer Ruh!', 'C5 1 G4 1 E4 1 G4 1.5 F4 .5 D4 1 C4 5']] },
-    { title: 'O Tannenbaum', beat: 0.46, lines: [
-      ['O Tannenbaum, o Tannenbaum,', 'D4 1 G4 .75 G4 .25 G4 1.5 A4 .5 B4 .75 B4 .25 B4 1.5'], ['wie treu sind deine Blätter!', 'B4 .5 A4 .5 B4 1 C5 1 F#4 1 A4 1 G4 2'],
-      ['Du grünst nicht nur zur Sommerzeit,', 'D5 .5 D5 .5 B4 .5 E5 1.5 D5 .5 D5 .5 C5 .5 C5 1.5'], ['nein, auch im Winter, wenn es schneit.', 'C5 .5 C5 .5 A4 .5 D5 1.5 C5 .5 C5 .5 B4 .5 B4 1.5'],
-      ['O Tannenbaum, o Tannenbaum,', 'D4 1 G4 .75 G4 .25 G4 1.5 A4 .5 B4 .75 B4 .25 B4 1.5'], ['wie treu sind deine Blätter!', 'B4 .5 A4 .5 B4 1 C5 1 F#4 1 A4 1 G4 2']] },
-  ];
-  const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  const hz = (n) => { const m = n.match(/^([A-G])(#?)(\d)$/); return 440 * Math.pow(2, (NOTE[m[1]] + (m[2] ? 1 : 0) + (+m[3] + 1) * 12 - 69) / 12); };
+  // ---------- Lieder (songs.js); „Lieder aus“ = die Fahrgäste fangen nicht mehr von selbst an, von Hand anstimmen geht weiter ----------
+  let autoSongs = true; try { autoSongs = localStorage.getItem('trainSongs') !== 'off'; } catch { /* egal */ }
+  function toggleSongs() { autoSongs = !autoSongs; try { localStorage.setItem('trainSongs', autoSongs ? 'on' : 'off'); } catch { /* egal */ } if (!autoSongs) endSong(); else R.songT = 4; paint(true); }
   function startSong(i) {
     if (sing || !IN.on) return; const song = SONGS[i ?? (S.songs % SONGS.length)];
-    const lines = song.lines.map(([text, nn]) => { const t = nn.split(' '), notes = []; for (let k = 0; k < t.length; k += 2) notes.push([hz(t[k]), +t[k + 1]]); return { text, notes, dur: notes.reduce((a, n) => a + n[1], 0) * song.beat }; });
-    let at = 0; for (const l of lines) { l.at = at; at += l.dur + song.beat * 0.6; }
-    sing = { song, lines, t: -0.8, line: -1, total: at, joined: false, handle: audio?.choir?.(lines.flatMap((l) => [[0, song.beat * 0.6], ...l.notes.map(([f, d]) => [f, d * song.beat])]).slice(1), { delay: 0.8, vol: singNear() }) };
+    const { lines, total } = songLines(song);
+    sing = { song, lines, t: -0.8, line: -1, total, joined: false, handle: audio?.choir?.(lines.flatMap((l) => l.notes), { delay: 0.8, vol: singNear() }) };
     onThing?.('train-song', { title: song.title }); paint(true);
   }
   const singNear = () => (IN.on && IN.car === 0 ? 1 : IN.on ? 0.45 : 0);
   function joinSong() {   // mitsingen: ab der nächsten Zeile singt eine eigene Stimme mit (ohne Lied: eins anstimmen)
     if (!sing) { startSong(); return; } if (sing.joined) return; sing.joined = true;
     const j = sing.lines.findIndex((l) => l.at >= sing.t - 0.05), seq = [];
-    if (j >= 0) { for (const l of sing.lines.slice(j)) { for (const [f, d] of l.notes) seq.push([f, d * sing.song.beat]); seq.push([0, sing.song.beat * 0.6]); } audio?.join?.(seq, { delay: Math.max(0, sing.lines[j].at - sing.t) }); }
+    if (j >= 0) { for (const l of sing.lines.slice(j)) seq.push(...l.notes); audio?.join?.(seq, { delay: Math.max(0, sing.lines[j].at - sing.t) }); }
     S.songs++; save();
     for (const f of crew.singers || []) hearts?.(f.getWorldPosition(new THREE.Vector3()).add(_w.set(0, 1.3, 0)), 2);
     onThing?.('train-sing', { title: sing.song.title, n: S.songs }); paint(true); }
   function tickSong(dt) {
-    sing.t += dt; const i = sing.lines.findIndex((l) => sing.t >= l.at && sing.t < l.at + l.dur + sing.song.beat * 0.6); if (i !== sing.line && i >= 0) { sing.line = i; paint(true); }
+    sing.t += dt; const i = sing.lines.findIndex((l) => sing.t >= l.at && sing.t < l.at + l.dur); if (i !== sing.line && i >= 0) { sing.line = i; paint(true); }
     const ph = performance.now() / 1000; for (const [k, f] of (crew.singers || []).entries()) { const P = f.userData.parts; if (P.head) P.head.rotation.z = Math.sin(ph * 2.4 + k) * 0.12; if (P.armR) P.armR.rotation.x = -0.5 - Math.abs(Math.sin(ph * 2.4 + k)) * 0.5; }
     if (sing.t > sing.total || !IN.on) endSong();
   }
@@ -782,7 +772,7 @@ export function createTrain(opts) {
   const $ = (id) => document.getElementById(id);
   const hud = $('tr-hud'), elStatus = $('tr-status'), btnBox = $('tr-btns'), tkEl = $('tr-ticket'), tkWord = $('tk-word'), tkNote = $('tk-note');
   btnBox?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; b.blur?.(); const k = b.dataset.k;
-    if (k === 'stand') standUp(); else if (k === 'whistle') whistle(); else if (k === 'sing') joinSong(); else if (k === 'sip') sip(); else if (k === 'put' || k === 'take') mugKey(); else if (k === 'ticket') showTicket(-1, 0); else if (k === 'off') getOff(); else if (k.startsWith('route:')) { R.next = k.slice(6); } else if (k === 'again') { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; onThing?.('train-again'); } } paint(true); });
+    if (k === 'stand') standUp(); else if (k === 'whistle') whistle(); else if (k === 'sing') joinSong(); else if (k === 'songs') toggleSongs(); else if (k === 'sip') sip(); else if (k === 'put' || k === 'take') mugKey(); else if (k === 'ticket') showTicket(-1, 0); else if (k === 'off') getOff(); else if (k.startsWith('route:')) { R.next = k.slice(6); } else if (k === 'again') { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; onThing?.('train-again'); } } paint(true); });
   tkEl?.addEventListener('click', () => hideTicket());
   let shownKey = '', shownStatus = '', stamp = '';
   function paint(force) {
@@ -801,6 +791,7 @@ export function createTrain(opts) {
     if (IN.seat) B.push(['stand', '🚶', 'Aufstehen']);
     B.push(['whistle', '📣', 'Pfeifen' + (touch ? '' : ' (Q)')]);
     B.push(['sing', '🎵', sing ? (sing.joined ? 'Singe mit …' : 'Mitsingen') : 'Lied anstimmen']);
+    B.push(['songs', autoSongs ? '🎶' : '🔕', autoSongs ? 'Lieder: an' : 'Lieder: aus']);
     if (IN.mug) B.push(['sip', '☕', 'Schluck']);
     if (IN.mug && (placeNear() || atCounter())) B.push(['put', '🍽️', atCounter() ? 'Zurückgeben' + (touch ? '' : ' (B)') : 'Abstellen' + (touch ? '' : ' (B)')]);
     else if (!IN.mug && mugNear()) B.push(['take', '☕', 'Becher nehmen' + (touch ? '' : ' (B)')]);
@@ -848,13 +839,13 @@ export function createTrain(opts) {
     boardInfo: () => ({ day: boardDay, now: U.npOpen, villageOpen: U.villageOpen, dates: { village: U.village, northPole: U.northPole }, key: boardKey, planes: SN.boardPlanes || 0 }),
     pos: () => (trainG.visible ? { x: vehicles[0].g.position.x, z: vehicles[0].g.position.z } : null),
     // Hilfen für automatische Tests
-    info: () => ({ route: R.route?.id || null, next: R.next, stop: at.id, staged: !!stage, state: R.state, sL: R.sL, u: R.u, v: R.v, len: L, on: IN.on, car: IN.car, x: IN.x, z: IN.z, seat: IN.seat ? { x: IN.seat.x, z: IN.seat.z } : null, mug: IN.mug, sips: IN.sips, mugs: placed.map((m) => ({ car: m.car, x: m.pl.x, z: m.pl.z, counter: !!m.pl.counter, sips: m.sips })), holes: S.holes, rides: S.rides, word: WORD, chocos: S.chocos, whistles: S.whistles, songs: S.songs,
+    info: () => ({ route: R.route?.id || null, next: R.next, stop: at.id, staged: !!stage, state: R.state, sL: R.sL, u: R.u, v: R.v, len: L, on: IN.on, car: IN.car, x: IN.x, z: IN.z, seat: IN.seat ? { x: IN.seat.x, z: IN.seat.z } : null, mug: IN.mug, sips: IN.sips, mugs: placed.map((m) => ({ car: m.car, x: m.pl.x, z: m.pl.z, counter: !!m.pl.counter, sips: m.sips })), holes: S.holes, rides: S.rides, word: WORD, chocos: S.chocos, whistles: S.whistles, songs: S.songs, autoSongs,
       singing: sing ? { title: sing.song.title, line: sing.line, joined: sing.joined } : null, doors: !!doorsOpen, visible: trainG.visible, built: trainBuilt, models: { ...models }, prompt: prompt?.label || null, tunnel: tunnelK, fl, interior: interiorOn,
       board: boardThings.map((t) => ({ x: t.x, z: t.z })), ann: R.ann?.t > 0 ? R.ann.text : null, ticket: tkEl ? !tkEl.hidden : false, cam: camera.position.toArray() }),
     act: (k, v) => ({ arrive: () => { if (R.state === 'away' || R.state === 'leaving') startArrival(); }, now: () => { if (R.state === 'arriving' || R.state === 'return') { R.sL = STOP - 0.001; } }, board: () => board(v || 0),
       depart: () => { if (R.state === 'boarding') R.t = 99; }, skip: () => { if (R.state === 'ride') { const rt = R.route, tl = rt.track.len; R.u = Math.min(rt.len - 0.5, v); R.sL = ((rt.start + R.u) % tl + tl) % tl; placeTrain(R.sL); const cs = ((R.sL - 14) % tl + tl) % tl; R.lastSight = (rt.sights || []).reduce((k, g, i) => (g.s + 30 <= cs ? i : k), -1); } },
       at: () => { IN.x = v.x; IN.z = v.z; IN.vx = IN.vz = 0; IN.car = v.car ?? IN.car; IN.seat = null; document.body.classList.remove('tr-sit'); collideIn(); if (cars[IN.car]) IN.lastYaw = cars[IN.car].yaw; return { x: IN.x, z: IN.z, car: IN.car }; }, look: () => { const o = typeof v === 'object' ? v : { yaw: v }; player.yaw = cars[IN.car].yaw + o.yaw; player.pitch = o.pitch ?? -0.05; }, sit: () => sitDown(v != null ? cars[IN.car].seats[v] : nearSeat()), stand: () => standUp(), order: () => order(), sip: () => sip(), mug: () => mugKey(), whistle: () => whistle(),
-      sing: () => joinSong(), song: () => startSong(v), off: () => getOff(), again: () => { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; } }, ticket: () => showTicket(-1, 0), hideTicket: () => hideTicket(), near: () => chooseAct()?.label || null, reset: () => { for (const k of Object.keys(S)) S[k] = 0; save(); },
+      sing: () => joinSong(), song: () => startSong(v), toggleSongs: () => toggleSongs(), songT: () => { R.songT = v; }, off: () => getOff(), again: () => { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; } }, ticket: () => showTicket(-1, 0), hideTicket: () => hideTicket(), near: () => chooseAct()?.label || null, reset: () => { for (const k of Object.keys(S)) S[k] = 0; save(); },
       setHoles: () => { S.holes = clamp(v | 0, 0, WORD.length); save(); }, floor: () => fl, setFloor: () => { fl = flS = +v || 0; }, sweep: () => api.sweep(), vehicles: () => vehicles.map((x) => ({ n: x.n, x: x.g.position.x, y: x.g.position.y, z: x.g.position.z, yaw: x.yaw })),
       wolves: () => ({ ear: { ...WOLF_EAR }, list: wolves.map((w) => ({ x: w.x, z: w.z, y: w.g.position.y, howl: w.howl })), firs: firs.map((f) => ({ x: f.x, z: f.z, h: f.h })) }) })[k]?.(),
     screen: (wx, wy, wz) => { const p = new THREE.Vector3(wx, wy, wz).project(camera); return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, on: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 }; },
