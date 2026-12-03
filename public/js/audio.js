@@ -190,6 +190,58 @@ export function createAudio() {
       burst({ freq: 1400, q: 0.5, dur: 0.6, gain: 0.07, attack: 0.08, when: 0.05 });
     },
     pop() { tone(880, { dur: 0.25, gain: 0.04 }); },
+    // ---- PolarXpress ----
+    whistle(v = 1) {   // Dampfpfeife: drei leicht verstimmte Pfeifentöne (Akkord), weich angeblasen, mit Dampfrauschen
+      if (!ctx || muted || v < 0.02) return;
+      const t = ctx.currentTime, dur = 1.6, out = ctx.createGain(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.075 * v, t + 0.12); out.gain.setValueAtTime(0.075 * v, t + dur - 0.35); out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      lp.connect(out).connect(master);
+      for (const f of [370, 466, 554]) for (const d of [-4, 5]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.94, t); o.frequency.linearRampToValueAtTime(f, t + 0.18); o.detune.value = d; const g = ctx.createGain(); g.gain.value = 0.16; o.connect(g).connect(lp); o.start(t); o.stop(t + dur + 0.05); }
+      burst({ freq: 3800, q: 0.6, dur: dur + 0.2, gain: 0.05 * v, type: 'highpass', attack: 0.08 });
+    },
+    chuff(v = 1) { if (!ctx || muted || v < 0.02) return; burst({ freq: rnd(300, 420), q: 0.7, dur: 0.2, gain: 0.22 * v, type: 'lowpass', attack: 0.01 }); burst({ freq: 2600, q: 0.5, dur: 0.16, gain: 0.04 * v, type: 'highpass', attack: 0.02, when: 0.02 }); },   // Auspuffschlag der Dampflok
+    clack(v = 1) { if (!ctx || muted || v < 0.02) return; for (const w of [0, 0.11, 0.62, 0.73]) burst({ freq: rnd(1700, 2300), q: 2.5, dur: 0.035, gain: 0.09 * v, attack: 0.002, when: w }); },   // Ta-tamm an den Schienenstößen
+    brake(v = 1) { if (!ctx || muted) return; tone(2300, { dur: 1.3, gain: 0.012 * v, type: 'triangle', glide: 0.88 }); burst({ freq: 4200, q: 0.5, dur: 1.6, gain: 0.05 * v, type: 'highpass', attack: 0.2 }); },   // Bremsen quietschen leise, Dampf zischt
+    hiss(v = 1) { if (!ctx || muted) return; burst({ freq: 3400, q: 0.4, dur: 1.4, gain: 0.07 * v, type: 'highpass', attack: 0.05 }); },
+    trill() { if (!ctx || muted) return; for (let i = 0; i < 9; i++) tone(i % 2 ? 2950 : 3150, { dur: 0.06, gain: 0.03, type: 'sine', when: i * 0.055 }); },   // Trillerpfeife des Schaffners
+    howl(v = 1) {   // Wolfsheulen: langer Gleitton mit Vibrato, ein zweiter Wolf fällt versetzt ein
+      if (!ctx || muted || v < 0.03) return;
+      for (const [w, f0, k] of [[0, 330, 1], [0.9, 290, 0.7]]) {
+        const t = ctx.currentTime + w, o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(), bp = ctx.createBiquadFilter();
+        o.type = 'triangle'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.75, t + 0.8); o.frequency.setValueAtTime(f0 * 1.75, t + 1.7); o.frequency.linearRampToValueAtTime(f0 * 1.25, t + 2.7);
+        lfo.frequency.value = 5.5; lg.gain.value = 7; lfo.connect(lg).connect(o.frequency); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.8;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06 * v * k, t + 0.4); g.gain.setValueAtTime(0.06 * v * k, t + 2.0); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
+        o.connect(bp).connect(g).connect(master); o.start(t); lfo.start(t); o.stop(t + 2.9); lfo.stop(t + 2.9);
+      }
+    },
+    punch() { if (!ctx || muted) return; burst({ freq: 3200, q: 3, dur: 0.03, gain: 0.25, attack: 0.001 }); tone(820, { dur: 0.06, gain: 0.03, type: 'square', when: 0.01 }); },   // Fahrkartenzange: Knips!
+    pour() { if (!ctx || muted) return; for (let i = 0; i < 10; i++) burst({ freq: rnd(500, 900), q: 3, dur: 0.12, gain: 0.05, attack: 0.02, when: i * 0.1 }); },   // Kakao gluckert in den Becher
+    sip() { if (!ctx || muted) return; burst({ freq: 1200, q: 1.2, dur: 0.35, gain: 0.08, attack: 0.08 }); tone(240, { dur: 0.12, gain: 0.02, when: 0.4, glide: 0.8 }); },   // Schlürfen, dann ein zufriedenes „mmh“
+    // Chor der Fahrgäste: notes = [[Frequenz (0 = Pause), Dauer s], ...], zwei Stimmen (Melodie und Terz darunter), „Aah“-Formanten; Rückgabe: { stop, vol }
+    choir(notes, { delay = 0, vol = 1 } = {}) {
+      if (!ctx) return null;
+      const bus = ctx.createGain(); bus.gain.value = muted ? 0 : vol; bus.connect(master);
+      const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(); f1.type = f2.type = 'bandpass'; f1.frequency.value = 760; f2.frequency.value = 1180; f1.Q.value = f2.Q.value = 2.2; f1.connect(bus); f2.connect(bus);
+      let t = ctx.currentTime + delay; const nodes = [];
+      for (const [f, d] of notes) {
+        if (f > 0) for (const [m, gain] of [[1, 0.11], [0.8, 0.06]]) for (const det of [-7, 6]) {
+          const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = f * m; o.detune.value = det;
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.07); g.gain.setValueAtTime(gain, t + Math.max(0.08, d - 0.08)); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05);
+          o.connect(g); g.connect(f1); g.connect(f2); o.start(t); o.stop(t + d + 0.1); nodes.push(o);
+        }
+        t += d;
+      }
+      return { stop: () => { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.05); setTimeout(() => { try { bus.disconnect(); } catch { /* schon weg */ } }, 400); }, vol: (v) => { if (!muted) bus.gain.setTargetAtTime(v, ctx.currentTime, 0.2); } };
+    },
+    join(notes, { delay = 0 } = {}) {   // die eigene Stimme beim Mitsingen: heller, etwas lauter, mit Vibrato
+      if (!ctx || muted) return;
+      let t = ctx.currentTime + delay;
+      for (const [f, d] of notes) {
+        if (f > 0) { const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = f; lfo.frequency.value = 5; lg.gain.value = f * 0.012; lfo.connect(lg).connect(o.frequency);
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.06); g.gain.setValueAtTime(0.09, t + Math.max(0.07, d - 0.08)); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.04);
+          o.connect(g).connect(master); o.start(t); lfo.start(t); o.stop(t + d + 0.1); lfo.stop(t + d + 0.1); }
+        t += d;
+      }
+    },
     ornament(kind = 'add') {   // Christbaumschmuck: helles Glas-Klingeln beim Anhängen, Lichterkette mit kleinem Funkeln, Abnehmen abwärts, Gurke mit Augenzwinkern
       if (!ctx || muted) return;
       if (kind === 'remove') { tone(1320, { dur: 0.3, gain: 0.03, glide: 0.6 }); tone(990, { dur: 0.3, gain: 0.02, when: 0.08, glide: 0.6 }); return; }

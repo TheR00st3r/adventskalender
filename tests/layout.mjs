@@ -12,7 +12,7 @@ await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-toke
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const SCREENS = [['hoch', { ...devices['Pixel 7'] }, true], ['klein', { ...devices['iPhone SE'] }, true], ['quer', { ...devices['Pixel 7 landscape'] }, true], ['klein-quer', { ...devices['iPhone SE landscape'] }, true], ['desktop', { viewport: { width: 1280, height: 800 } }, false]];
-const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#minimap', '#goal', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#sf-warn-l', '#sf-warn-r', '#bk-hud', '#bk-bag'];
+const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#minimap', '#goal', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#sf-warn-l', '#sf-warn-r', '#bk-hud', '#bk-bag', '#tr-hud'];
 const BAKE = JSON.stringify({ stage: 'deco', roll: 1, shape: 'star', cuts: [0, 1, 2, 3, 4, 5].map((i) => ({ s: ['star', 'tree', 'heart', 'moon', 'ginger', 'star'][i], i })), p: 1, grade: 'golden', deco: [0, 1, 2, 3, 4, 5].map(() => ({ c: -1, t: -1, done: false })), bag: [0, 1, 2, 3, 4, 5].map(() => ({ s: 'star', g: 'golden', d: 1 })), given: 0, batches: 1 });   // Backstube: Verziertisch, 6 im Beutel
 for (const [name, opts, touch] of SCREENS) {
   const ctx = await b.newContext(opts); await ctx.addInitScript((s) => localStorage.setItem('bakery', s), BAKE); const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
@@ -80,6 +80,18 @@ for (const [name, opts, touch] of SCREENS) {
   judge('Verziertisch', await measure(), ['#bk-hud', '#interact', '#toast']); await p.screenshot({ path: path.join(out, `layout-verzieren-${name}.png`) });
   { const sm = await p.evaluate(() => [...document.querySelectorAll('#bk-choices button, #bk-exit')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) < 40; }).length); if (touch) check(`${name}: Backstube-Knöpfe mindestens 40 px`, !sm, sm + ' zu klein'); }
   await p.evaluate(() => window.__advent.world.bakeryExit(true));
+  // Fünfter Zustand: im PolarXpress (Ansage, Knöpfe, Steuerknüppel, Aktionsknopf, Meldung), sitzend und stehend
+  await p.evaluate(() => { const w = window.__advent.world; w.setMode('walk'); w.trainEnsure(); });
+  await p.waitForFunction(() => window.__advent.world.trainInfo().built, null, { timeout: 120000 });
+  await p.evaluate(() => window.__advent.world.trainAct('arrive'));
+  await p.waitForFunction(() => { const w = window.__advent.world, i = w.trainInfo(); if (i.state === 'arriving') w.trainAct('now'); return i.state === 'waiting'; }, null, { timeout: 120000, polling: 200 });
+  await p.evaluate(() => { const w = window.__advent.world; w.trainAct('board', 0); w.trainAct('sit', 9); w.trainAct('song', 0); });
+  await p.waitForFunction(() => !document.getElementById('interact').hidden, null, { timeout: 120000 }); await sleep(300); await p.evaluate(() => { const t = document.getElementById('toast'); t.textContent = '🎵 Die Fahrgäste stimmen „Stille Nacht“ an – mit L (oder 🎵) mitsingen!'; t.hidden = false; }); await sleep(300);
+  judge('PolarXpress (sitzend)', await measure(), touch ? ['#tr-hud', '#interact', '#joy', '#look', '#toast'] : ['#tr-hud', '#interact', '#toast']); await p.screenshot({ path: path.join(out, `layout-zug-${name}.png`) });
+  { const sm = await p.evaluate(() => [...document.querySelectorAll('#tr-btns button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) < 40; }).length); if (touch) check(`${name}: Zug-Knöpfe mindestens 40 px`, !sm, sm + ' zu klein'); }
+  await p.evaluate(() => window.__advent.world.trainAct('stand')); await p.waitForFunction(() => !document.getElementById('interact').hidden && !window.__advent.world.trainInfo().seat, null, { timeout: 120000 }); await sleep(300);
+  judge('PolarXpress (im Gang)', await measure(), touch ? ['#tr-hud', '#interact', '#joy', '#look'] : ['#tr-hud', '#interact']);
+  await p.evaluate(() => window.__advent.world.trainAct('off'));
   check(`${name}: keine JS-Fehler`, !errs.length, errs.join('|')); await ctx.close();
 }
 await b.close(); srv.kill(); console.log(fails ? fails + ' FEHLER' : 'alles ok'); process.exit(fails ? 1 : 0);

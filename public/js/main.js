@@ -159,6 +159,22 @@ function onThing(id, v) {
   }
   else if (id === 'decor-pickle-back') ui.toast('🥒 Gurke zurückgeholt – such ihr ein neues Versteck!', 3500);
   else if (id === 'mailbox') { ui.chime(); ui.toast('Dein Brief ist unterwegs zum Nordpol. ✉️ Der Weihnachtsmann liest ihn ganz bestimmt.', 6000); }
+  // PolarXpress
+  else if (id === 'train-coming') ui.toast('🚂 Tuuut! Der PolarXpress fährt in den Bahnhof ein …', 3500);
+  else if (id === 'train-arrive') ui.toast('🚂 Der PolarXpress ist da! Über die Treppe auf den Bahnsteig, dann an der offenen Tür ' + (TOUCH ? 'den Knopf drücken' : 'E drücken') + ' = einsteigen.' + (v.holes ? ' (Fahrkarte: ' + v.holes + ' von ' + v.word.length + ' Buchstaben)' : ''), 6500);
+  else if (id === 'train-board') ui.toast(TOUCH ? '🎫 Willkommen an Bord! Joystick = durch die Wagen gehen, wischen = umschauen. Am Platz 🪑 hinsetzen, im Kakaowagen ☕ bestellen, 📣 pfeifen.' : '🎫 Willkommen an Bord! W A S D = gehen, Maus = umschauen, E = hinsetzen/bestellen, Q = Pfeife, L = mitsingen, K = Fahrkarte, Esc = aussteigen.', v.first ? 9000 : 5000);
+  else if (id === 'train-punch') {
+    if (v.justDone) { ui.chime(); ui.confetti(); ui.toast('✂️ Knips! „' + v.word + '“ – alle Buchstaben gelocht! Du bist Ehrenfahrgast des PolarXpress. 🚂✨', 9000); }
+    else if (v.letter) { ui.chime(); ui.toast('✂️ Knips! Der Schaffner locht ein „' + v.letter + '“ in deine Fahrkarte (' + v.n + ' von ' + v.word.length + ').', 5500); }
+    else ui.toast('🚉 Zurück am Dorfbahnhof! Fahrkarte schon voll – „' + v.word + '“. Danke fürs Mitfahren!', 5000);
+  }
+  else if (id === 'train-stopping') ui.toast(v.soon ? '🛑 Der Zug hält an. Bitte links aussteigen!' : '🛑 Hier geht es nicht (Viadukt, Tunnel oder Bahnhof) – der Zug hält an der nächsten sicheren Stelle.', 4500);
+  else if (id === 'train-exit') ui.toast(v.early ? 'Ausgestiegen. 🚂 Der Zug fährt leer zurück zum Bahnhof.' : 'Danke fürs Mitfahren! 🚂 Der Zug wartet noch ein bisschen am Bahnsteig.', 4500);
+  else if (id === 'train-choco') { if (v.n === 1) ui.chime(); ui.toast(v.n === 1 ? '☕ Heiße Schokolade! ' + (TOUCH ? 'Mit ☕ einen Schluck trinken.' : 'E = einen Schluck trinken.') : '☕ Mmmh, noch eine!', 4000); }
+  else if (id === 'train-empty') ui.toast('☕ Becher leer! An der Theke gibt es Nachschub.', 3000);
+  else if (id === 'train-song') ui.toast('🎵 Die Fahrgäste stimmen „' + v.title + '“ an – ' + (TOUCH ? '🎵 drücken und mitsingen!' : 'mit L (oder 🎵) mitsingen!'), 5000);
+  else if (id === 'train-sing') { if (v.n === 1) ui.chime(); ui.toast('🎶 Alle singen mit dir! „' + v.title + '“ klingt gleich doppelt so schön.', 4000); }
+  else if (id === 'train-whistle' && v === 1) ui.toast('📣 Tuuuut! Der Lokführer winkt dir zu.', 3000);
 }
 
 async function boot() {
@@ -269,6 +285,11 @@ async function boot() {
       + '<b>Arbeitstisch</b> – Teig ausrollen (' + (TOUCH ? 'Knopf gedrückt halten oder Nudelholz ziehen' : '<kbd>E</kbd> halten oder Nudelholz mit der Maus ziehen') + '), Form wählen und bis zu 6 Plätzchen ausstechen · '
       + '<b>Ofen</b> – Blech hinein, die Farbe beobachten und im goldenen Moment herausnehmen (es klingelt; zu lange = verkohlt) · <b>Verziertisch</b> – Guss und Streusel, Perlen oder Nüsse wählen, verzieren, dann einpacken. '
       + (TOUCH ? '✕' : '<kbd>Esc</kbd> oder ✕') + ' verlässt eine Station; hinaus geht es durch die Tür. Mit Plätzchen im Beutel kannst du draußen Dorfbewohnern und Schneemännern eins schenken. Der Stand bleibt gespeichert.'
+      + '<h3 style="margin-top:14px">PolarXpress</h3>🚂 Am Dorfrand im Nordwesten liegt der Bahnhof (auf der Karte rot). Kommst du hin, fährt der Zug ein. Über die Treppe auf den Bahnsteig, an der offenen Tür '
+      + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = einsteigen. Einmal rund ums Dorf: über das Viadukt, durch den Wolfswald, am Teich vorbei und durch den Tunnel. '
+      + (TOUCH ? 'Drinnen: Joystick = gehen (auch in den Kakaowagen), wischen = umschauen, an einem freien Platz 🪑 hinsetzen, an der Theke ☕ bestellen, 📣 pfeifen, 🎵 mitsingen, 🎫 Fahrkarte, 🛑 aussteigen. '
+               : 'Drinnen: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> gehen, Maus = umschauen, <kbd>E</kbd> = hinsetzen / Kakao bestellen / Schluck trinken / pfeifen, <kbd>Q</kbd> Pfeife, <kbd>L</kbd> mitsingen, <kbd>K</kbd> Fahrkarte, <kbd>Esc</kbd> aufstehen bzw. aussteigen. ')
+      + 'Nach jeder ganzen Runde locht der Schaffner einen Buchstaben in deine Fahrkarte – welches Wort kommt heraus?'
       + '<h3 style="margin-top:14px">Eisfischen, Schlitten, Schneemobil</h3>'
       + '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · '
       + '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · '
@@ -332,7 +353,7 @@ async function boot() {
   // Minikarte (M): zeigt Häuser mit Nummern, Platz, Teich und dich
   { const mm = $('minimap'), g = mm.getContext('2d'), S = mm.width, C = S / 2; let on = true; const feat = world.features;
     const draw = () => {
-      if (mm.hidden || document.hidden || !$('modal').hidden || world.getMode() !== 'walk') return; const pl = world.getPlayer(), sc = 3.6, sy = Math.sin(pl.yaw), cy = Math.cos(pl.yaw);
+      if (mm.hidden || document.hidden || !$('modal').hidden || world.getMode() !== 'walk') return; const pl = world.mapPlayer?.() || world.getPlayer(), sc = 3.6, sy = Math.sin(pl.yaw), cy = Math.cos(pl.yaw);
       const P = (x, z) => { const dx = x - pl.x, dz = z - pl.z; return [C + (dx * cy - dz * sy) * sc, C + (dx * sy + dz * cy) * sc]; };   // Blick nach oben
       g.clearRect(0, 0, S, S); g.save(); g.beginPath(); g.arc(C, C, C - 2, 0, 7); g.clip(); g.fillStyle = 'rgba(214,226,250,.18)'; g.fillRect(0, 0, S, S);
       const [ox, oz] = P(0, 0); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 5; for (const r of [8.6, 16.9, 27]) { g.beginPath(); g.arc(ox, oz, r * sc, 0, 7); g.stroke(); }
@@ -344,6 +365,10 @@ async function boot() {
       for (const d of state.doors) { const h = world.houseInfo(d.n), [x, z] = P(h.x, h.z); g.fillStyle = d.opened ? '#3fae75' : d.unlocked ? '#ffd25a' : '#566083'; g.beginPath(); g.arc(x, z, 13, 0, 7); g.fill(); g.fillStyle = d.unlocked && !d.opened ? '#3a2400' : '#fff'; g.fillText(String(d.n), x, z + 1); }
       if (feat.curling) { const [cx, cz] = P(feat.curling.house.x, feat.curling.house.z); for (const [r, col] of [[10, '#3a72d8'], [6.5, '#fff'], [3, '#d03038']]) { g.fillStyle = col; g.beginPath(); g.arc(cx, cz, r, 0, 7); g.fill(); } }   // Eisstockbahn: Zielkreise
       if (feat.bakery) { const [bx, bz] = P(feat.bakery.x, feat.bakery.z); g.fillStyle = '#c8873c'; g.strokeStyle = '#5a3418'; g.lineWidth = 2; g.beginPath(); g.arc(bx, bz, 11, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#5a3418'; for (const [dx, dy] of [[-4, -3], [3, -4], [0, 3], [5, 3], [-4, 5]]) { g.beginPath(); g.arc(bx + dx, bz + dy, 1.8, 0, 7); g.fill(); } }   // Backstube: Plätzchen
+      if (feat.train) { const t = feat.train; g.strokeStyle = 'rgba(40,28,20,.85)'; g.lineWidth = 4; g.beginPath(); t.pts.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.closePath(); g.stroke();   // Bahnstrecke mit Schwellen-Strichen
+        g.strokeStyle = '#d8c7a8'; g.lineWidth = 1.5; g.setLineDash([3, 4]); g.stroke(); g.setLineDash([]);
+        const [sx, sz] = P(t.station.x, t.station.z); g.fillStyle = '#8e1d26'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.roundRect(sx - 11, sz - 9, 22, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.fillText('🚂', sx, sz + 1); g.font = 'bold 20px system-ui, sans-serif';   // Bahnhof
+        const tp = world.trainPos?.(); if (tp) { const [tx, tz] = P(tp.x, tp.z); g.fillStyle = '#ff5a4a'; g.beginPath(); g.arc(tx, tz, 6, 0, 7); g.fill(); } }
       if (feat.snowfight) { const [ax, az] = P(feat.snowfight.x, feat.snowfight.z); g.fillStyle = '#eef5ff'; g.beginPath(); g.arc(ax, az, 11, 0, 7); g.fill(); g.strokeStyle = '#3a72d8'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(ax - Math.cos(a) * 8, az - Math.sin(a) * 8); g.lineTo(ax + Math.cos(a) * 8, az + Math.sin(a) * 8); } g.stroke(); }   // Schneeballschlacht: Schneeflocke
       g.restore(); g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 3; g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 10, C + 10); g.lineTo(C, C + 5); g.lineTo(C - 10, C + 10); g.closePath(); g.stroke(); g.fill();
     };

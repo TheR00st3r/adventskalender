@@ -523,3 +523,33 @@ body.bakery #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom))
   body.bk-station #bk-hud:has(#bk-choices:not([hidden])) #bk-status { display: none; }   /* mit Auswahlknöpfen bleibt nur die Schrittzeile, damit unten Platz bleibt */
 }
 @media (max-width: 420px) { #bk-choices .l { display: none; } #bk-status { font-size: 13px; } #bk-bar { min-width: 200px; } }
+
+/* ---- PolarXpress: Anzeige im Zug (Ansage/Liedzeile + Knöpfe) und Fahrkarte ---- */
+#tr-hud { position: fixed; left: 50%; top: calc(60px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 7; background: #1a1f3aec; border: 1px solid #ffd9a050; border-radius: 16px; padding: 6px 10px 8px; width: max-content; max-width: min(900px, calc(100vw - 24px)); text-align: center; box-shadow: 0 8px 24px #0007; }
+#tr-hud[hidden], #tr-ticket[hidden] { display: none; }
+#tr-status { color: #fff3dc; font-size: 14px; line-height: 1.3; margin: 0 auto 6px; max-width: 560px; }
+#tr-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#tr-btns button { min-width: 42px; min-height: 40px; border-radius: 12px; border: 1px solid #ffffff40; background: #ffffff1c; font-size: 17px; padding: 4px 9px; white-space: nowrap; touch-action: manipulation; }
+#tr-btns button.on { background: #ffd25a; color: #3a2400; border-color: #fff; }
+#tr-btns .l { font-size: 14px; }
+body.train #stars, body.train #goal, body.train #bk-bag, body.train #actions, body.train #help { display: none; }   /* im Zug: eigene Hinweise in der Anzeige */
+body.train #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
+@media (max-width: 1060px) { #tr-btns .l { display: none; } }
+@media (max-width: 760px) { body.train #minimap { display: none; } }
+@media (pointer: coarse) { body.train #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } }
+@media (pointer: coarse) and (max-height: 520px) {
+  #tr-hud { top: calc(54px + env(safe-area-inset-top)); padding: 3px 8px 4px; } #tr-status { font-size: 13px; margin-bottom: 3px; }
+  #tr-btns .l { display: none; } body.train #minimap { display: none; }
+  body.train #msgs { bottom: calc(128px + env(safe-area-inset-bottom)); max-width: calc(100vw - 320px); }
+}
+#tr-ticket { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: #0006; cursor: pointer; animation: toastIn .25s; }
+.tk-card { width: min(380px, calc(100vw - 40px)); background: linear-gradient(135deg, #f6e3b0, #e8c97a 60%, #d9b25c); color: #3a2400; border-radius: 14px; padding: 14px 18px 12px; box-shadow: 0 14px 40px #000a, inset 0 0 0 3px #fff5, inset 0 0 0 7px #b4893a55; text-align: center; position: relative; }
+.tk-card::before, .tk-card::after { content: ""; position: absolute; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; background: #0b1230; }
+.tk-card::before { left: -11px; } .tk-card::after { right: -11px; }
+.tk-head b { display: block; font: 700 22px Georgia, serif; letter-spacing: .04em; } .tk-head small { font-size: 12px; opacity: .8; }
+#tk-word { display: flex; justify-content: center; gap: 6px; margin: 12px 0 8px; }
+#tk-word span { width: 40px; height: 50px; display: grid; place-items: center; font: 900 34px Georgia, serif; color: transparent; -webkit-text-stroke: 1.5px #8a6420aa; border: 2px dashed #8a642055; border-radius: 8px; }
+#tk-word span.hole { color: #0b1230; -webkit-text-stroke: 0; border-color: transparent; text-shadow: 0 1px 0 #fff8, 0 -1px 1px #0008; background: radial-gradient(#00000012, transparent 70%); }
+#tk-word span.fresh { animation: punch .6s ease-out; }
+@keyframes punch { 0% { transform: scale(1.8); opacity: 0; } 60% { transform: scale(.9); opacity: 1; } 100% { transform: scale(1); } }
+#tk-note { font-size: 14px; line-height: 1.35; } .tk-hint { display: block; margin-top: 8px; font-size: 11px; opacity: .65; }

@@ -1,0 +1,735 @@
+// PolarXpress: Dampfzug auf einer geschlossenen Runde um das ganze Dorf. Bahnhof am Dorfrand (Nordwesten der Karte, um 297°), Rodelhang (außen herum),
+// Viadukt über eine Senke, Wolfswald, Blick über den Teich, Tunnel durch den Eisberg und zurück. Kommt man zum Bahnhof, fährt der Zug ein (Pfiff, Dampf,
+// Spitzenlicht), der Schaffner ruft „Alle einsteigen!“. Drinnen: Fensterplatz, durch beide Wagen gehen, im Kakaowagen heiße Schokolade holen, mitsingen,
+// Pfeife ziehen. Nach jeder ganzen Runde knipst der Schaffner ein Loch in die Fahrkarte – die Löcher ergeben ein Wort (Fortschritt im localStorage).
+//
+// Aufbau:
+//   planTrainSite()  – früh im Weltaufbau: Strecke, Höhenprofil, Bodenangleichung (Damm/Einschnitt/Senke), welche Bäume/Felsen weichen (ohne Zufall der Welt)
+//   createTrain()    – später: Gleis, Bahnhof, Viadukt, Tunnel, Wald und Wölfe, der Zug selbst, Fahrt, Anzeige, Kollision
+// Fahrten laufen über „Routen“ (routes): eine Route liefert Länge, Start auf der Strecke, Tempo und Ansagen. Die Dorfrunde ist routes.dorf;
+// ein weiteres Ziel (z. B. Nordpol) kann als weitere Route mit eigener Strecke/Szene ergänzt werden (siehe ROUTE-Kommentar unten).
+// Der Zufallsstrom der Welt wird hier nie benutzt (eigener Zufall bzw. Math.random für Effekte).
+import * as THREE from 'three';
+import { loadModels, hasModel, instance } from './models.js';
+import { buildPath } from './trainpath.js';
+import { buildVillager } from './characters.js';
+
+const deg = Math.PI / 180;
+const ss = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+function rand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
+
+// ---------- Strecke ----------
+// Eckpunkte [Winkel °, Radius m, Ausrundung m] in Fahrtrichtung. Die Gerade zwischen den ersten beiden Ecken trägt den Bahnhof; zwischen 236° und 180° liegt die
+// Viadukt-Gerade, zwischen 72° und 18° die Tunnel-Gerade. Außen um den Rodelhang (249°, Start bei r 84) herum, hinter dem Teich (hinteres Ufer r 70,5) vorbei.
+const VERTS = [[342.8, 73.6, 45], [275.2, 59.5, 35], [264.9, 90.35, 30], [236.3, 101, 40], [180, 90, 35], [150, 86, 60], [125, 86, 60], [100, 86, 60], [72, 88, 45], [18, 90, 50]];
+const S_ST = 35;            // Bahnhofsmitte (Laufweg s)
+const SV = 179, VN = 5;     // Viadukt: Mitte, Anzahl 8-m-Bögen
+const ST = 411, TL = 30;    // Tunnel: Mitte, Länge (vorn und hinten das Portal-Modell, dazwischen ein Stück aus Code)
+const WOLF = [228, 305];    // Wolfswald
+const STOP = S_ST + 15;     // Lok beim Halt: der erste Wagen steht am Bahnsteig
+const RAIL = 0.2;           // Schienenoberkante über dem Gleisbett
+// Zug: Lok vorn, dahinter Tender, Personenwagen (Sänger), Kakaowagen. off = Mitte hinter der Lok (m), h = halber Abstand der zwei Führungspunkte, len = halbe Länge
+const CONSIST = [{ n: 'loco', off: 0, h: 2.4, len: 4.5 }, { n: 'tender', off: -6.7, h: 1.5, len: 2.35 }, { n: 'car', off: -14, h: 3.4, len: 5.0, car: 0 }, { n: 'chocoCar', off: -24, h: 3.4, len: 5.0, car: 1 }];
+const WORD = 'WUNDER';      // jede ganze Runde ein Loch = ein Buchstabe
+
+// Sehenswürdigkeiten: Ansage, wenn der erste Wagen s erreicht; slow = [von, bis, Tempo] (Mitte des Zuges)
+const SIGHTS = [
+  { s: 92, id: 'sled', text: '🛷 Links am Hang oben: die Rodelbahn! Wer traut sich nachher?' },
+  { s: 145, id: 'viaduct', text: '🌉 Gleich geht es über das Viadukt – schaut mal hinunter in die Senke!', slow: [150, 210, 2.4] },
+  { s: 222, id: 'wolves', text: '🐺 Psst … der Wolfswald. Hört ihr sie heulen? Keine Sorge, die singen nur.', slow: [226, 306, 2.6] },
+  { s: 322, id: 'pond', text: '⛸️ Links unten der Teich: vorne die Schlittschuhbahn, dahinter die Eisstockbahn.' },
+  { s: 376, id: 'tunnel', text: '⛰️ Achtung, gleich wird es dunkel – wir fahren durch den Eisberg-Tunnel!', slow: [388, 436, 3.0] },
+  { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir wieder am Bahnhof.' },
+];
+
+// ---------- Planung (früh im Weltaufbau, nur Mathematik) ----------
+export function planTrainSite({ natural }) {
+  const path = buildPath(VERTS.map(([a, r, R]) => ({ x: Math.cos(a * deg) * r, z: Math.sin(a * deg) * r, R })));
+  const L = path.len, N = Math.ceil(L), dS = L / N, wrapD = (d) => d - L * Math.round(d / L);
+  // Höhenprofil des Gleisbetts G(s): gleitender Mittelwert des Geländes, am Bahnhof eben (0), über Viadukt und Tunnel waagerecht
+  const raw = new Float32Array(N); { const p = {}; for (let i = 0; i < N; i++) { path.at(i * dS, p); raw[i] = natural(p.x, p.z); } }
+  const smooth = (a, w) => { const o = new Float32Array(N), k = Math.round(w / dS); for (let i = 0; i < N; i++) { let sum = 0; for (let j = -k; j <= k; j++) sum += a[(i + j + N) % N]; o[i] = sum / (2 * k + 1); } return o; };
+  let G = smooth(raw, 26);
+  const flat = (c, half, fade, val) => { for (let i = 0; i < N; i++) { const d = Math.abs(wrapD(i * dS - c)), w = 1 - ss(d, half, half + fade); G[i] = G[i] * (1 - w) + val * w; } };
+  flat(S_ST + 2, 24, 22, 0);
+  flat(SV, 23, 22, G[Math.round(SV / dS)]);
+  flat(ST, 17, 16, G[Math.round(ST / dS)]);
+  G = smooth(G, 5);
+  const Gat = (s) => { const f = (((s % L) + L) % L) / dS, i = Math.floor(f), t = f - i; return G[i % N] * (1 - t) + G[(i + 1) % N] * t; };
+  // Lagen: Bahnhof (lokal: +X = Fahrtrichtung, +Z = Gleisseite), Viadukt- und Tunnelmitte
+  const frame = (s, off = 0) => { const p = path.at(s); const f = { x: p.hx, z: p.hz }, Z = { x: -p.hz, z: p.hx }, O = { x: p.x - off * Z.x, z: p.z - off * Z.z };
+    return { s, O, f, Z, rot: Math.atan2(-p.hz, p.hx), yaw: Math.atan2(p.hx, p.hz), local: (x, z) => { const dx = x - O.x, dz = z - O.z; return { x: dx * f.x + dz * f.z, z: dx * Z.x + dz * Z.z }; }, world: (lx, lz) => ({ x: O.x + lx * f.x + lz * Z.x, z: O.z + lx * f.z + lz * Z.z }) }; };
+  const station = frame(S_ST, 1.8), via = frame(SV), tun = frame(ST);
+  const boxD = (q, x0, x1, z0, z1) => Math.hypot(Math.max(x0 - q.x, 0, q.x - x1), Math.max(z0 - q.z, 0, q.z - z1));   // Abstand zu einem Rechteck (0 = drin)
+  // Zugang: Trampelpfad vom äußeren Ringweg zum Treppenfuß am Westende des Bahnsteigs
+  const foot = station.world(7.9, -1.35), fr = Math.hypot(foot.x, foot.z), acc = { ax: foot.x, az: foot.z, bx: foot.x / fr * 29.2, bz: foot.z / fr * 29.2, hw: 0.8 };
+  const accD = (x, z) => { const dx = acc.bx - acc.ax, dz = acc.bz - acc.az, t = clamp(((x - acc.ax) * dx + (z - acc.az) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(acc.ax + dx * t - x, acc.az + dz * t - z); };
+  // Bodenangleichung auf einem 1-m-Raster: k = Gewicht zum Gleisbett (1 nahe dem Gleis), bed = Höhe des Betts, dv = Senke unter dem Viadukt
+  const X0 = -112, Z0 = -112, NG = 226, K = new Float32Array(NG * NG), BED = new Float32Array(NG * NG), DV = new Float32Array(NG * NG);
+  for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) {
+    const x = X0 + i, z = Z0 + j, n = path.nearest(x, z); let k = 1 - ss(n.d, 3.5, 11), bed = Gat(n.s);
+    const sq = station.local(x, z), sd = boxD(sq, -9, 9.5, -8, 3); if (sd < 7) { const w = 1 - ss(sd, 0, 7); k = Math.max(k, w); bed = bed * (1 - w); }   // Bahnhof: eben auf Dorfhöhe
+    const tq = tun.local(x, z), td = boxD(tq, -16.5, 16.5, -8.5, 8.5); if (td < 7) { const w = 1 - ss(td, 0, 7); k = Math.max(k, w); bed = bed * (1 - w) + Gat(ST) * w; }   // Tunnelberg steht auf ebenem Grund
+    const vq = via.local(x, z); const dv = 5.0 * (1 - ss(Math.abs(vq.x), 13, 23)) * (1 - ss(Math.abs(vq.z), 12, 40));
+    const id = j * NG + i; K[id] = k; BED[id] = bed; DV[id] = dv;
+  }
+  const ground = (x, z, h) => {
+    const fx = x - X0, fz = z - Z0; if (fx < 0 || fz < 0 || fx >= NG - 1 || fz >= NG - 1) return h;
+    const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, a = j * NG + i, b = a + 1, c = a + NG, d = c + 1;
+    const w0 = (1 - tx) * (1 - tz), w1 = tx * (1 - tz), w2 = (1 - tx) * tz, w3 = tx * tz, k = K[a] * w0 + K[b] * w1 + K[c] * w2 + K[d] * w3;
+    if (k < 1e-4 && DV[a] + DV[d] < 1e-4) return h;
+    return h + ((BED[a] * w0 + BED[b] * w1 + BED[c] * w2 + BED[d] * w3) - h) * k - (DV[a] * w0 + DV[b] * w1 + DV[c] * w2 + DV[d] * w3);
+  };
+  // Wo nichts stehen darf (Bäume, Felsen, Stümpfe werden erst nach dem Würfeln verworfen): Gleis samt Lichtraum, Bahnhof, Tunnelberg, Zugangsweg
+  const blockedAt = (x, z, m) => path.nearest(x, z).d < m || boxD(station.local(x, z), -10, 11, -9.5, 3.5) < 0.01 || boxD(tun.local(x, z), -18, 18, -9.5, 9.5) < 0.01 || accD(x, z) < 2.2;
+  const site = {
+    path, L, Gat, railY: (s) => Gat(s) + RAIL, station, via, tun, access: acc, ground, dropped: { trees: [], rocks: [] },
+    free: (x, z) => !blockedAt(x, z, 5.5),                                       // Bäume, Felsen, Stümpfe
+    grass: (x, z) => !blockedAt(x, z, 2.4),                                      // Grasbüschel dürfen näher heran
+    feature: (() => { const pts = []; for (let s = 0; s < L; s += 3) { const p = path.at(s); pts.push([+p.x.toFixed(1), +p.z.toFixed(1)]); }
+      return { pts, len: L, station: { x: station.O.x, z: station.O.z, rot: station.rot, s: S_ST }, viaduct: { s: SV, x: via.O.x, z: via.O.z }, tunnel: { s: ST, x: tun.O.x, z: tun.O.z }, word: WORD }; })(),
+  };
+  return site;
+}
+
+// ---------- Laufzeit ----------
+export function createTrain(opts) {
+  const { scene, camera, canvas, player, things, blockers, figBlockers, audio, say, onThing, setPrompt, canStart, onStart, site, glowTex, softTex, touch, heightAt, hearts } = opts;
+  const { path, L, railY, station: STA, via: VIA, tun: TUN } = site;
+  const glow = (c, o, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(s, s, 1); return sp; };
+  const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+  const _p = {}, _q = {}, _v = new THREE.Vector3(), _w = new THREE.Vector3();
+  const root = new THREE.Group(); scene.add(root);
+
+  // ---------- Fortschritt ----------
+  const S = { holes: 0, rides: 0, chocos: 0, whistles: 0, songs: 0 };
+  try { const r = JSON.parse(localStorage.getItem('train') || 'null'); if (r && typeof r === 'object') for (const k of Object.keys(S)) S[k] = Math.max(0, r[k] | 0); S.holes = Math.min(S.holes, WORD.length); } catch { /* egal */ }
+  const save = () => { try { localStorage.setItem('train', JSON.stringify(S)); } catch { /* egal */ } };
+
+  // ---------- Gleis: Schotterbett, Schwellen (Instanzen), zwei Schienen ----------
+  {
+    const N = Math.ceil(L), dS = L / N, onVia = (s) => Math.abs(s - SV) < VN * 4 + 0.3;
+    // Schotterbett mit Schneeresten: ein Streifen, 2,9 m breit, außer auf dem Viadukt (das hat sein eigenes Bett)
+    const pos = [], col = [], idx = []; let v0 = 0;
+    for (let i = 0; i <= N; i++) {
+      const s = i * dS; path.at(s, _p); const y = site.Gat(s) + 0.04, lx = _p.hz, lz = -_p.hx;
+      for (const [q, c] of [[1.45, 0.86], [0.9, 0.7], [-0.9, 0.7], [-1.45, 0.86]]) { pos.push(_p.x + lx * q, y + (Math.abs(q) < 1 ? 0.03 : 0), _p.z + lz * q); const n = 0.92 + ((i * 7 + q * 13) % 5) * 0.015; col.push(c * n, c * n * 1.02, c * n * 1.08); }
+      if (i < N && !onVia(s + dS / 2)) for (let k = 0; k < 3; k++) { const a = v0 + k, b = a + 4; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+      v0 += 4;
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const bed = new THREE.Mesh(g, lam(0xd6dbe8, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); bed.frustumCulled = false; root.add(bed);
+    // Schwellen
+    const n = Math.floor(L / 0.72), sl = new THREE.InstancedMesh(new THREE.BoxGeometry(2.3, 0.12, 0.24), lam(0x5a4636), n), o = new THREE.Object3D();
+    for (let i = 0; i < n; i++) { const s = i * L / n; path.at(s, _p); o.position.set(_p.x, site.Gat(s) + 0.07, _p.z); o.rotation.set(0, Math.atan2(_p.hx, _p.hz), 0); o.updateMatrix(); sl.setMatrixAt(i, o.matrix); }
+    sl.frustumCulled = false; root.add(sl);
+    // Schienen: Kopf (hell) und Steg als Profil entlang der Strecke
+    const rp = [], rc = [], ri = []; let b0 = 0;
+    const prof = [[-0.035, 0], [0.035, 0], [0.035, -0.045], [0.012, -0.06], [0.012, -0.12], [0.05, -0.13], [-0.05, -0.13], [-0.012, -0.12], [-0.012, -0.06], [-0.035, -0.045]], np = prof.length;
+    for (const side of [0.75, -0.75]) {
+      for (let i = 0; i <= N; i++) {
+        const s = i * dS; path.at(s, _p); const y = railY(s), lx = _p.hz, lz = -_p.hx;
+        for (const [px, py] of prof) { rp.push(_p.x + lx * (side + px), y + py, _p.z + lz * (side + px)); const c = py > -0.01 ? 0.92 : 0.42; rc.push(c, c, c * 1.06); }
+        if (i < N) for (let k = 0; k < np; k++) { const a = b0 + k, b = b0 + (k + 1) % np, c = a + np, d = b + np; ri.push(a, c, b, b, c, d); }
+        b0 += np;
+      }
+    }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); rg.setIndex(ri); rg.computeVertexNormals();
+    const rails = new THREE.Mesh(rg, lam(0xaab2c4, { vertexColors: true, side: THREE.DoubleSide })); rails.frustumCulled = false; root.add(rails);
+  }
+
+  // ---------- Wolfswald: dichte junge Tannen beiderseits (eigener Zufall) und Plätze der Wölfe; Kollision sofort (die Liste der Hindernisse steht nach dem ersten Bild fest) ----------
+  const besides = (s, q) => { path.at(s, _p); return { x: _p.x + _p.hz * q, z: _p.z - _p.hx * q, y: heightAt(_p.x + _p.hz * q, _p.z - _p.hx * q), yaw: Math.atan2(_p.hx, _p.hz) }; };
+  const wolfSpots = [[255, 11, 'wolfHowl', 0.4], [258.5, 13, 'wolf', -0.3], [272, -10, 'wolfHowl', 2.6], [276.5, -12.5, 'wolf', 3.3]].map(([s, q, kind, turn]) => ({ ...besides(s, q), kind, turn }));
+  for (const b of wolfSpots) blockers.push({ x: b.x, z: b.z, r: 1.9 });
+  {
+      const rnd = rand(1709), firs = [];
+      for (let s = WOLF[0]; s < WOLF[1]; s += 2.1) for (const side of [1, -1]) {
+        if (rnd() < 0.25) continue; const q = side * (6 + rnd() * 16), b = besides(s + rnd() * 1.5, q), r = Math.hypot(b.x, b.z);
+        if (r > 95 || path.nearest(b.x, b.z).d < 5.5 || wolfSpots.some((w) => Math.hypot(w.x - b.x, w.z - b.z) < 3)) continue; firs.push({ ...b, h: 3 + rnd() * 3.2, rot: rnd() * 6 });
+      }
+      const fg = (() => { const parts = []; const cone = (r, h, y, c) => { const g = new THREE.ConeGeometry(r, h, 8).translate(0, y, 0); const cc = new THREE.Color(c), arr = []; for (let i = 0; i < g.attributes.position.count; i++) { const k = g.attributes.position.getY(i) > y + h * 0.2 ? 1 : 0; const cl = cc.clone().lerp(new THREE.Color(0xf2f6ff), k * 0.55); arr.push(cl.r, cl.g, cl.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3)); return g.toNonIndexed(); };
+        parts.push(new THREE.CylinderGeometry(0.06, 0.09, 0.4, 5).translate(0, 0.2, 0).toNonIndexed()); parts.at(-1).setAttribute('color', new THREE.Float32BufferAttribute(new Array(parts.at(-1).attributes.position.count * 3).fill(0.3), 3));
+        parts.push(cone(0.42, 0.55, 0.55, 0x1d4f36), cone(0.33, 0.48, 0.85, 0x22583c), cone(0.22, 0.42, 1.12, 0x266040));
+        const pos = [], col = []; for (const p of parts) { pos.push(...p.attributes.position.array); col.push(...p.attributes.color.array); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; })();
+      const im = new THREE.InstancedMesh(fg, lam(0xffffff, { vertexColors: true }), firs.length), o = new THREE.Object3D();
+      firs.forEach((f, i) => { o.position.set(f.x, f.y - 0.05, f.z); o.rotation.set(0, f.rot, 0); o.scale.setScalar(f.h / 1.35); o.updateMatrix(); im.setMatrixAt(i, o.matrix); blockers.push({ x: f.x, z: f.z, r: 0.32 * f.h / 1.35 + 0.15 }); });
+      im.computeBoundingSphere(); root.add(im);
+  }
+
+  // ---------- Bahnhof, Viadukt, Tunnel, Signale, Laternen, Wald und Wölfe (Modelle werden nachgeladen) ----------
+  const stG = new THREE.Group(); stG.position.set(STA.O.x, 0, STA.O.z); stG.rotation.y = STA.rot; root.add(stG);
+  const SN = {};   // benannte Teile des Bahnhofs
+  const lampGlows = [], lanterns = [], signals = [], wolves = [], smokeSt = [];
+  const M = {}, glowK = { value: 0.62 };
+  function fixMats(rootObj) {   // Materialien nach Vertrag des Modellierers
+    rootObj.traverse((o) => {
+      if (!o.isMesh) return; const n = o.material.name, vc = !!o.geometry.attributes.color, c = o.material.color;
+      if (n === 'glass') o.material = M.glass ||= new THREE.MeshLambertMaterial({ color: 0xd8eaff, transparent: true, opacity: 0.13, depthWrite: false });
+      else if (n === 'window') o.material = M['window' + vc] ||= new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.6), vertexColors: vc });
+      else if (n === 'headlight') o.material = M.head ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff3c4).multiplyScalar(2.6) });
+      else if (n === 'fairy') o.material = M['fairy' + vc] ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1).multiplyScalar(1.35), vertexColors: vc });
+      else if (n === 'signal') o.material = new THREE.MeshBasicMaterial({ color: 0xff3a2a });
+      else if (n === 'interior') o.material = M['int' + vc] ||= (() => { const m = new THREE.MeshLambertMaterial({ color: c, vertexColors: vc });   // Innenraum: warm beleuchtet, auch im Tunnel und bei Nacht
+        m.onBeforeCompile = (sh) => { sh.uniforms.glowK = glowK; sh.fragmentShader = 'uniform float glowK;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.84, 0.62) * glowK;'); };
+        m.customProgramCacheKey = () => 'pxInterior'; return m; })();
+    });
+  }
+  let models = { station: false, trackside: false, train: false }, loading = null, sceneryBuilt = false, trainBuilt = false;
+  function ensureModels() {
+    return loading ||= (async () => {
+      try { await loadModels(['station', 'trackside', 'train'].filter((n) => !hasModel(n))); } catch { /* Rückfall */ }
+      models = { station: hasModel('station'), trackside: hasModel('trackside'), train: hasModel('train') };
+      buildScenery(); buildTrain(); return true;
+    })();
+  }
+  setTimeout(() => ensureModels(), 1200);   // im Hintergrund nachladen: das Dorf ist schon zu sehen (Handy: ~2,6 MB später, nicht beim Start)
+
+  function buildScenery() {
+    if (sceneryBuilt) return; sceneryBuilt = true;
+    // Bahnhof
+    if (models.station) {
+      const m = instance('station'); fixMats(m); stG.add(m);
+      for (const n of ['clock_hour', 'clock_minute', 'station_door', 'smoke_station']) SN[n] = m.getObjectByName(n);
+      for (let i = 1; i <= 4; i++) { const l = m.getObjectByName('lamp_' + i); if (l) { const gl = glow(0xffd090, 0.55, 1.5); gl.position.copy(l.position); stG.add(gl); lampGlows.push(gl); } }
+    } else {   // Rückfall: Bahnsteig, Treppen, Häuschen
+      const stone = lam(0x8a8f9c), wood = lam(0x8f6038), add = (w, h, d, mat, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); o.position.set(x, y, z); stG.add(o); return o; };
+      add(11.2, 1.0, 3.4, stone, 0, 0.5, -1.7);
+      for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) add(0.35, 0.8 - i * 0.2, 2.1, stone, sx * (5.6 + 0.175 + i * 0.35), (0.8 - i * 0.2) / 2, -1.35);
+      add(4.2, 3.2, 3.2, wood, -3.1, 1.6, -4.6); const r = add(4.6, 0.3, 3.6, lam(0x7a3a24), -3.1, 3.35, -4.6); r.rotation.z = 0.02;
+      add(1.2, 0.8, 0.05, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffcf7a).multiplyScalar(1.5) }), -3.1, 1.6, -2.98);
+    }
+    // Lichtschein vor dem Bahnhof
+    { const pool = new THREE.Mesh(new THREE.PlaneGeometry(13, 4.5), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffc070, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 1.03, -1.6); stG.add(pool); }
+    for (let i = 0; i < 4; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe0ea, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 4; stG.add(s); smokeSt.push(s); }
+    const T = models.trackside ? instance('trackside') : null; if (T) fixMats(T);
+    const part = (n) => { const o = T.getObjectByName(n).clone(true); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); return o; };
+    // Viadukt: VN Bögen à 8 m entlang der Geraden (als Instanzen: ein Zeichenaufruf je Material)
+    if (T) {
+      const src = part('viaduct'); src.updateMatrixWorld(true); const meshes = []; src.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      for (const me of meshes) {
+        const im = new THREE.InstancedMesh(me.geometry, me.material, VN), o = new THREE.Object3D();
+        for (let i = 0; i < VN; i++) { const s = SV + (i - (VN - 1) / 2) * 8; path.at(s, _p); o.position.set(_p.x, railY(s), _p.z); o.rotation.set(0, Math.atan2(_p.hx, _p.hz), 0); o.updateMatrix(); im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(o.matrix, me.matrixWorld)); }
+        im.computeBoundingSphere(); root.add(im);
+      }
+    } else {
+      const stone = lam(0x8a8f9c);
+      for (let i = 0; i <= VN; i++) { const s = SV + (i - VN / 2) * 8; path.at(s, _p); const p = new THREE.Mesh(new THREE.BoxGeometry(3.6, 5.4, 1.6), stone); p.position.set(_p.x, railY(s) - 2.9, _p.z); p.rotation.y = Math.atan2(_p.hx, _p.hz); root.add(p); }
+      path.at(SV, _p); const d = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.5, VN * 8), stone); d.position.set(_p.x, railY(SV) - 0.45, _p.z); d.rotation.y = Math.atan2(_p.hx, _p.hz); root.add(d);
+    }
+    // Tunnel: Portal-Modell vorn und hinten (gedreht), dazwischen 12 m dunkle Röhre mit Felsmantel aus Code
+    {
+      const y0 = railY(ST), ends = [[ST - TL / 2, Math.PI], [ST + TL / 2, 0]];
+      for (const [s, turn] of ends) {
+        path.at(s, _p); const o = T ? part('tunnel') : new THREE.Mesh(new THREE.BoxGeometry(14, 9, 9).translate(0, 4.2, -4.5), lam(0x59606f));
+        o.position.set(_p.x, y0, _p.z); o.rotation.y = Math.atan2(_p.hx, _p.hz) + turn; root.add(o);
+      }
+      // Mittelstück: Innenwand (Halbkreis auf senkrechten Wänden) und Felsmantel, als Profil-Extrusion
+      const inner = [[-2.25, -0.25], [-2.25, 2.7]]; for (let i = 1; i < 12; i++) inner.push([-2.25 * Math.cos(Math.PI * i / 12), 2.7 + 2.25 * Math.sin(Math.PI * i / 12)]); inner.push([2.25, 2.7], [2.25, -0.25]);
+      const outer = inner.map(([x, y], i) => { const a = Math.PI * (1 - i / (inner.length - 1)); return [Math.cos(a) * 6.6, -0.6 + Math.pow(Math.max(0, Math.sin(a)), 0.75) * 8.2]; });
+      const mid = (pts, dark) => {   // Ringe entlang der Röhre; der Felsmantel bekommt Zacken (eigener Zufall) und flache Facetten wie das Modell, Schnee nur obenauf
+        const rnd = rand(dark ? 11 : 4242), pos = [], idx = [], n = pts.length, steps = dark ? 3 : 8, len = TL - 18 + (dark ? 0.4 : 1.2);
+        for (let k = 0; k <= steps; k++) { const s = ST - len / 2 + len * k / steps; path.at(s, _p); const lx = _p.hz, lz = -_p.hx;
+          pts.forEach(([x, y], i) => { const edge = i === 0 || i === n - 1, j = dark || edge ? 0 : (rnd() - 0.5), sc = 1 + j * 0.22; pos.push(_p.x + lx * x * sc + _p.hx * (dark ? 0 : (rnd() - 0.5) * 0.6), y0 + (dark || edge ? y : y * (1 + j * 0.16) + 0.3), _p.z + lz * x * sc + _p.hz * (dark ? 0 : (rnd() - 0.5) * 0.6)); }); }
+        for (let k = 0; k < steps; k++) for (let i = 0; i < n - 1; i++) { const a = k * n + i, b = a + 1, c = a + n, d = c + 1; if (dark) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }   // Innen: Normalen zur Röhrenmitte, außen: nach außen
+        let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
+        const P = g.attributes.position, N = g.attributes.normal, col = [];
+        for (let t = 0; t < P.count; t += 3) { const ny = N.getY(t), hy = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3 - y0, sn = !dark && ny > 0.5 && hy > 4.2, c = dark ? 0.14 : sn ? 0.95 : [0.35, 0.29, 0.4, 0.32][t % 4]; for (let q = 0; q < 3; q++) col.push(c, c * (sn ? 1.0 : 1.02), c * (sn ? 1.05 : 1.14)); }
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        root.add(new THREE.Mesh(g, lam(0xffffff, { vertexColors: true, flatShading: true })));
+      };
+      mid(inner, true); mid(outer, false);
+    }
+    // Signale an beiden Bahnhofsenden (rechts der Fahrtrichtung), Laternen an Bahnhof, Viadukt und Tunnel
+    for (const s of [S_ST - 24, S_ST + 24]) {
+      const b = besides(s, -2.6), g = T ? part('signal') : new THREE.Group(); g.position.set(b.x, b.y, b.z); g.rotation.y = b.yaw + Math.PI; root.add(g);
+      const arm = g.getObjectByName?.('signalArm'), lampM = g.getObjectByName?.('signalLamp'); const gl = glow(0xff4a3a, 0.6, 0.9); gl.position.set(0, 2.62, 0.2); g.add(gl);
+      signals.push({ g, arm, lamp: lampM, gl, s, go: 0 });
+    }
+    for (const [s, q] of [[S_ST - 12, -2.7], [S_ST + 12, -2.7], [SV - VN * 4 - 2, 2.7], [SV - VN * 4 - 2, -2.7], [SV + VN * 4 + 2, 2.7], [SV + VN * 4 + 2, -2.7], [ST - TL / 2 - 3, -3.0], [ST + TL / 2 + 3, -3.0]]) {
+      const b = besides(s, q), g = T ? part('lantern') : new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.4, 0.15).translate(0, 0.7, 0), lam(0x2a2a33)); g.position.set(b.x, b.y, b.z); g.rotation.y = b.yaw; root.add(g);
+      const gl = glow(0xffc870, 0.7, 1.4); gl.position.set(b.x, b.y + 1.13, b.z); root.add(gl); lanterns.push(gl);
+    }
+    // Wölfe auf verschneiten Felsen (Plätze stehen schon fest, siehe wolfSpots)
+    { const rock = lam(0x7b84a0), snowM = lam(0xf4f8ff);
+      for (const b of wolfSpots) {
+        const g = new THREE.Group(); g.position.set(b.x, b.y, b.z); g.rotation.y = b.yaw + b.turn; root.add(g);
+        const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 0), rock); rk.scale.set(1.4, 0.6, 1.1); rk.position.y = 0.25; g.add(rk);
+        const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(1.0, 0), snowM); cap.scale.set(1.3, 0.25, 1.0); cap.position.y = 0.72; g.add(cap);
+        const w = T ? part(b.kind) : new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 1.5).translate(0, 0.6, 0), lam(0x6a6f7c)); w.position.y = 0.78; g.add(w);
+        const eyes = []; for (const ex of [-0.07, 0.07]) { const e = glow(0xffe28a, 0.0, 0.16); e.position.set(ex, b.kind === 'wolfHowl' ? 1.95 : 1.62, b.kind === 'wolfHowl' ? 0.55 : 0.85); g.add(e); eyes.push(e); }
+        wolves.push({ g, eyes, howl: b.kind === 'wolfHowl', x: b.x, z: b.z, t: Math.random() * 6 });
+      } }
+    opts.onBuilt?.();
+  }
+
+  // ---------- Der Zug ----------
+  const vehicles = [], cars = [];
+  const SEATS = [[1.06, 3.16, -1], [1.06, 2.09, 1], [-1.06, 3.16, -1], [-1.06, 2.09, 1], [1.06, 1.41, -1], [1.06, 0.34, 1], [-1.06, 1.41, -1], [-1.06, 0.34, 1], [1.06, -0.34, -1], [1.06, -1.41, 1], [-1.06, -0.34, -1], [-1.06, -1.41, 1], [1.06, -2.09, -1], [1.06, -3.16, 1], [-1.06, -2.09, -1], [-1.06, -3.16, 1]];
+  const trainG = new THREE.Group(); trainG.visible = false; root.add(trainG);
+  const steam = []; for (let i = 0; i < 16; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xe8ecf4, transparent: true, opacity: 0, depthWrite: false })); s.visible = false; s.userData = { life: 0, v: new THREE.Vector3(), sc: 1 }; scene.add(s); steam.push(s); }
+  let steamI = 0;
+  const puff = (p, vx, vy, vz, sc = 1, life = 1) => { const s = steam[steamI++ % steam.length]; s.position.copy(p); s.userData.v.set(vx, vy, vz); s.userData.life = life; s.userData.l0 = life; s.userData.sc = sc; s.visible = true; };
+  let headGlow = null, headPool = null, mugT = null;
+  const conductorPos = new THREE.Vector3(), conductorFig = { name: 'Schaffner', g: { position: conductorPos }, snowman: false };
+  const crew = {};
+  function fallbackVehicle(c) {
+    const g = new THREE.Group(), red = lam(0x8e1d26), blk = lam(0x1b1b22), add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    if (c.n === 'loco') { add(new THREE.CylinderGeometry(0.9, 0.9, 5.4, 14).rotateX(Math.PI / 2), blk, 0, 1.9, 0.9); add(new THREE.BoxGeometry(2.6, 2.4, 2.2), red, 0, 2.2, -2.8); const h = add(new THREE.CircleGeometry(0.25, 12), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }), 0, 3.04, 3.62); h.name = 'headlight'; }
+    else if (c.n === 'tender') add(new THREE.BoxGeometry(2.6, 2.0, 4.4), blk, 0, 1.6, 0);
+    else { add(new THREE.BoxGeometry(3.1, 0.1, 9.8), lam(0x6a4a30), 0, 0.75, 0); const shell = add(new THREE.BoxGeometry(3.1, 2.4, 9.8), lam(0xd8b48a, { side: THREE.BackSide }), 0, 2.0, 0); shell.name = 'interior_fb'; add(new THREE.BoxGeometry(3.2, 0.3, 10), red, 0, 3.3, 0); }
+    for (const [i, z] of [[1, 2.9], [2, -2.9]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.15, 10).rotateZ(Math.PI / 2), blk); w.name = 'wheel_fb_' + i; w.position.set(0, 0.3, z); g.add(w); }
+    return g;
+  }
+  function buildTrain() {
+    if (trainBuilt) return; trainBuilt = true;
+    const T = models.train ? instance('train') : null;
+    for (const c of CONSIST) {
+      const g = new THREE.Group(); g.rotation.order = 'YXZ'; trainG.add(g);
+      let m; if (T) { m = T.getObjectByName(c.n).clone(true); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); } else m = fallbackVehicle(c);
+      fixMats(m); g.add(m);
+      const v = { ...c, g, m, wheels: [], inner: [], doors: {}, rods: {}, node: (n) => m.getObjectByName(n) };
+      m.traverse((o) => { if (/^wheel_/.test(o.name)) v.wheels.push({ o, r: Math.max(0.25, o.position.y), x0: o.rotation.x }); if (/^(interior|fitting)_/.test(o.name)) v.inner.push(o); if (/^sidedoor_left/.test(o.name)) v.doors.left = o; });
+      if (c.n === 'loco') { v.rods.l = v.node('rod_left'); v.rods.r = v.node('rod_right'); for (const k of ['l', 'r']) if (v.rods[k]) v.rods[k].userData.p0 = v.rods[k].position.clone(); v.drive = v.node('wheel_loco_drive1'); v.whistle = v.node('whistle'); }
+      if (c.car !== undefined) {   // Fahrgäste, Schaffner, Kakao-Wirt
+        v.seats = (c.car === 0 ? SEATS : SEATS.slice(8)).map(([x, z, f]) => ({ x, z, f, who: null }));
+        cars[c.car] = v;
+      }
+      vehicles.push(v);
+    }
+    const loco = vehicles[0];
+    headGlow = glow(0xfff1c0, 0.0, 2.6); headPool = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 10), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xfff1c0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    headPool.rotation.x = -Math.PI / 2; headPool.position.set(0, 0.05, 9.5); loco.g.add(headPool); headGlow.position.set(0, 3.04, 3.75); loco.g.add(headGlow);
+    // Fahrgäste (singen im Personenwagen), Schaffner mit Mütze, Kakao-Wirt hinter der Theke
+    const sit = (v, i, colors) => { const f = buildVillager(colors), st = v.seats[i]; st.who = f; f.position.set(st.x - Math.sign(st.x) * 0.02, 0.94, st.z - st.f * 0.06); f.rotation.y = st.f > 0 ? 0 : Math.PI; const P = f.userData.parts; if (P.legL) { P.legL.rotation.x = -1.45; P.legR.rotation.x = -1.45; } if (P.armL) { P.armL.rotation.x = -0.5; P.armR.rotation.x = -0.5; } v.m.add(f); v.inner.push(f); return f; };
+    crew.passengers = [sit(cars[0], 5, { coat: 0x2f6fb3, hat: 0xffc83d, scarf: 0xffffff, hair: 0x6a4a30 }), sit(cars[0], 6, { coat: 0xc2587a, hat: 0x3fbf7f, scarf: 0xffc83d, hair: 0xc9a45a }), sit(cars[0], 11, { coat: 0x2f9e66, hat: 0xe5484d, scarf: 0xffffff, beard: true }), sit(cars[1], 1, { coat: 0xd98b2b, hat: 0x4a8bff, scarf: 0xe5484d })];
+    crew.singers = crew.passengers.slice(0, 3);
+    const cond = buildVillager({ coat: 0x1d2a5a, hat: 0x1d2a5a, scarf: 0xc4262e, hair: 0x3a2a20, beard: true });
+    { const head = cond.userData.parts.head; head?.traverse((o) => { if (/^hat/.test(o.name)) o.visible = false; });   // Schaffnermütze statt Zipfelmütze
+      const cap = new THREE.Group(); cap.position.set(0, 0.15, 0); (head || cond).add(cap);
+      const navy = lam(0x1d2a5a), gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe8b13a).multiplyScalar(1.1) });
+      const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.19, 0.16, 18), navy); c1.position.y = 0.04; cap.add(c1);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.202, 0.202, 0.035, 18), gold); band.position.y = -0.01; cap.add(band);
+      const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.02, 14, 1, false, -Math.PI / 2, Math.PI), lam(0x111118)); visor.position.set(0, -0.03, 0.18); visor.scale.set(1.3, 1, 0.9); cap.add(visor);
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.01), gold); badge.position.set(0, 0.04, 0.2); cap.add(badge); }
+    cond.scale.setScalar(1.05); crew.cond = cond; crewOnBoard();
+    const server = buildVillager({ coat: 0xffffff, hat: 0xc4262e, scarf: 0x8a5a2a, hair: 0x3a2a20 }); server.position.set(1.22, 0.8, 1.7); server.rotation.y = -Math.PI / 2; cars[1].m.add(server); cars[1].inner.push(server); crew.server = server;
+    { const wood = lam(0x5a3420), brass = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe8b13a).multiplyScalar(0.9) });
+      const door = new THREE.Group(); door.position.set(0, 0.8, 4.36); cars[0].m.add(door); cars[0].inner.push(door);
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.2, 0.05), wood); pane.position.y = 1.1; door.add(pane);
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffcf7a).multiplyScalar(0.8) })); win.position.set(0, 1.5, -0.03); win.rotation.y = Math.PI; door.add(win);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), brass); knob.position.set(0.42, 1.0, -0.05); door.add(knob);
+      const rail = new THREE.Group(); rail.position.set(0, 0.8, -4.45); cars[1].m.add(rail); cars[1].inner.push(rail);
+      for (const y of [0.55, 1.0]) { const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.12, 8).rotateZ(Math.PI / 2), brass); bar.position.y = y; rail.add(bar); }
+      for (const x of [-0.5, 0, 0.5]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 6), brass); post.position.set(x, 0.5, 0); rail.add(post); } }
+    // Becher
+    if (models.train) { mugT = T.getObjectByName('mug').clone(true); mugT.position.set(0, 0, 0); } else { mugT = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.11, 12).translate(0, 0.055, 0), lam(0xc4262e)); }
+    fixMats(mugT); mugT.visible = false; scene.add(mugT);
+    const foam = new THREE.Mesh(new THREE.CircleGeometry(0.036, 12), lam(0x5a3018)); foam.rotation.x = -Math.PI / 2; foam.position.y = 0.095; mugT.add(foam); crew.foam = foam;
+    const mugSteam = glow(0xffffff, 0, 0.12); mugSteam.material.blending = THREE.NormalBlending; mugSteam.position.y = 0.16; mugT.add(mugSteam); crew.mugSteam = mugSteam;
+    placeTrain(R.sL); showInterior(false); doors(false);
+  }
+
+  // Zug auf die Strecke setzen: jedes Fahrzeug an zwei Punkten (folgt den Bögen)
+  function placeTrain(sL) {
+    const tr = R.route?.track || baseTrack;
+    for (const v of vehicles) {
+      const s = sL + v.off; tr.at(s + v.h, _p); tr.at(s - v.h, _q); const yf = tr.railY(s + v.h), yb = tr.railY(s - v.h);
+      v.g.position.set((_p.x + _q.x) / 2, (yf + yb) / 2, (_p.z + _q.z) / 2); v.g.rotation.set(-Math.atan2(yf - yb, 2 * v.h), Math.atan2(_p.x - _q.x, _p.z - _q.z), 0); v.g.updateMatrixWorld(true);
+      v.yaw = v.g.rotation.y; v.s = s;
+    }
+  }
+  function spin(ds) {   // Räder und Treibstangen
+    for (const v of vehicles) for (const w of v.wheels) w.o.rotation.x += ds / w.r;
+    const lo = vehicles[0]; if (lo?.drive && lo.rods.l) { const th = lo.drive.rotation.x, c = Math.cos(th) - 1, sn = Math.sin(th); const l = lo.rods.l, r = lo.rods.r, a = l.userData.p0, b = r.userData.p0; l.position.set(a.x, a.y - 0.27 * c, a.z - 0.27 * sn); r.position.set(b.x, b.y + 0.27 * sn, b.z - 0.27 * c); }
+  }
+  let interiorOn = null;
+  function showInterior(on) { if (on === interiorOn) return; interiorOn = on; for (const v of vehicles) for (const o of v.inner) o.visible = on; }
+  let doorsOpen = null;
+  function doors(open) { if (open === doorsOpen) return; doorsOpen = open; for (const c of cars) if (c?.doors.left) c.doors.left.visible = !open; if (open !== null && trainG.visible) audio?.door?.(); }
+
+  // ---------- Zustand der Fahrt ----------
+  // state: away (unsichtbar) · arriving · waiting (Türen offen) · boarding · ride · arrived · stopping (vorzeitig aussteigen) · return (leer zurück) · leaving (leer davon)
+  const R = { next: 'dorf', state: 'away', sL: STOP - 110, v: 0, t: 0, idle: 0, check: 0, whistled: 0, braked: false, u: 0, route: null, safeS: null, lastSight: -1, chuff: 0, clack: 0, departT: 0 };
+  // ROUTE: Eine Route beschreibt eine Fahrt. start = Lok-Position am Abfahrtsbahnsteig, len = Fahrstrecke bis zum Halt, speed(sMid) = Wunschtempo,
+  // sights = Ansagen, scene = null (Dorfszene). Ein weiteres Ziel (Nordpol) bekommt eine eigene Route mit eigener Strecke (path/railY) und ggf. eigener
+  // Szene; ride() übernimmt nur die gewählte Route (siehe Bericht). Die Dorfrunde fährt einmal ganz herum und hält wieder am Bahnhof.
+  const baseTrack = { at: (s, o) => path.at(s, o), railY, len: L };
+  const routes = {
+    dorf: { id: 'dorf', name: 'Rund ums Dorf', emoji: '🔁', start: STOP, len: L, cruise: 5.4, sights: SIGHTS, track: baseTrack, available: () => true,
+      speed(sMid) { let v = this.cruise; for (const g of SIGHTS) if (g.slow) { const [a, b, sp] = g.slow, d = sMid - a, e = b - sMid; if (d > -15 && e > -15) v = Math.min(v, sp + (this.cruise - sp) * Math.min(1, Math.max(0, -Math.min(d, e)) / 15)); } return v; } },
+  };
+  const IN = { on: false, car: 0, x: 0, z: 0, vx: 0, vz: 0, seat: null, bob: 0, stride: 0, enter: 0, from: new THREE.Vector3(), mug: 0, sips: 0, order: 0, lastYaw: 0 };
+  let sing = null, sungJoin = false, tunnelK = 0, ticketT = 0;
+  const lights = []; scene.traverse((o) => { if (o.isHemisphereLight || o.isDirectionalLight) lights.push({ o, base: o.intensity }); });
+
+  const stationXZ = STA.world(0, -1.7);
+  const distStation = () => Math.hypot(player.x - stationXZ.x, player.z - stationXZ.z);
+  const busyOther = () => !canStart();
+  const boardThings = [0, 1].map((ci) => { const t = { x: 1e5, z: 1e5, r: 1.5, label: '🚂 Einsteigen', action: () => board(ci) }; things.push(t); return t; });
+  function doorWorld(ci) { const v = cars[ci], z = ci === 0 ? -3.91 : 3.91; return v.g.localToWorld(_v.set(1.7, 0.8, z)); }
+  function setBoardThings(on) {
+    for (const [ci, t] of boardThings.entries()) { if (!on || !cars[ci]) { t.x = t.z = 1e5; continue; } const p = doorWorld(ci), q = STA.local(p.x, p.z), w = STA.world(q.x, -0.75); t.x = w.x; t.z = w.z; }
+  }
+
+  function startArrival() {
+    if (!trainBuilt) return;
+    R.state = 'arriving'; R.sL = STOP - 115; R.v = 9; R.whistled = 0; R.braked = false; trainG.visible = true; placeTrain(R.sL); doors(false); crewOnBoard(); audio?.whistle?.(0.5); R.whistled = 1;
+    onThing?.('train-coming');
+  }
+  function crewOnBoard() { const c = crew.cond; if (!c) return; cars[0].m.add(c); c.position.set(0.25, 0.8, 3.9); c.rotation.y = Math.PI; }
+  function crewOnPlatform() { const c = crew.cond; if (!c) return; stG.add(c); const dz = STA.local(doorWorld(0).x, doorWorld(0).z).x; c.position.set(dz - 1.1, 1.0, -0.9); c.rotation.y = -Math.PI / 2 - 0.5; }
+  function arrive() {
+    R.state = R.state === 'ride' ? 'arrived' : 'waiting'; R.v = 0; R.sL = STOP; placeTrain(R.sL); doors(true); audio?.hiss?.(0.8); R.idle = 0;
+    if (R.state === 'waiting') { crewOnPlatform(); setTimeout(() => { if (R.state === 'waiting' && crew.cond) { say(conductorFig, 'Alle einsteigen! 🚂'); audio?.trill?.(); onThing?.('train-arrive', { holes: S.holes, word: WORD }); } }, 600); }
+  }
+  function board(ci) {
+    if (IN.on || !cars[ci] || !(R.state === 'waiting' || R.state === 'arrived') || !canStart()) return;
+    onStart(); setPrompt(null); IN.on = true; IN.car = ci; IN.x = 1.0; IN.z = ci === 0 ? -3.85 : 3.85; IN.vx = IN.vz = 0; IN.seat = null; IN.enter = 0.7; IN.from.copy(camera.position);
+    player.yaw = cars[ci].yaw + Math.PI / 2 + (ci === 0 ? 0.6 : -0.6); player.pitch = -0.05; IN.lastYaw = cars[ci].yaw;
+    camera.near = 0.06; camera.updateProjectionMatrix(); document.body.classList.add('train'); setBoardThings(false); crewOnBoard();
+    R.state = 'boarding'; R.t = 0; audio?.woodStep?.(0.6); onThing?.('train-board', { first: !S.rides, holes: S.holes }); paint(true);
+  }
+  function depart() { doors(false); audio?.trill?.(); R.state = 'ride'; R.u = 0; R.route = routes[R.next] && routes[R.next].available() ? routes[R.next] : routes.dorf; R.route.onDepart?.(api); R.lastSight = -1; R.v = 0; say(conductorFig, 'Abfahrt! 🚂💨'); setTimeout(() => audio?.whistle?.(1), 700); onThing?.('train-depart'); }
+  function punch() {
+    S.rides++; const before = S.holes; if (S.holes < WORD.length) S.holes++; save();
+    audio?.punch?.(); say(conductorFig, S.holes > before ? 'Knips! ✂️ Ein „' + WORD[S.holes - 1] + '“ für deine Fahrkarte.' : 'Knips! ✂️ Schon wieder du – wie schön!');
+    showTicket(S.holes > before ? S.holes - 1 : -1, 5200);
+    onThing?.('train-punch', { letter: S.holes > before ? WORD[S.holes - 1] : null, n: S.holes, word: WORD, done: S.holes >= WORD.length, justDone: S.holes > before && S.holes === WORD.length, rides: S.rides });
+  }
+  // Aussteigen: am Bahnsteig (Tür) oder unterwegs (Zug bremst bis zu einer sicheren Stelle, man steigt links aus)
+  const safeAt = (s) => { const w = (((s % L) + L) % L); return !(Math.abs(w - SV) < VN * 4 + 6) && !(Math.abs(w - ST) < TL / 2 + 8) && !(Math.abs(w - S_ST) < 22); };
+  function getOff(quiet = false) {
+    if (!IN.on) return false;
+    if (R.state === 'arrived' || R.state === 'boarding' || R.state === 'waiting') { leaveTrain(platformSpot()); if (R.state !== 'waiting') R.state = 'waiting'; R.idle = 0; crewOnPlatform(); if (!quiet) onThing?.('train-exit', { early: false }); return true; }
+    if (quiet) { leaveTrain(platformSpot()); R.state = 'return'; return true; }
+    if (R.state === 'ride') {
+      const off = CONSIST[IN.car + 2].off, ok = (sl) => safeAt(sl + off - 5.5) && safeAt(sl + off + 5.5);
+      let sl = R.sL + Math.max(3, R.v * R.v / 2.4); for (let i = 0; i < 90 && !ok(sl); i++) sl += 2;
+      if (R.u + (sl - R.sL) > (R.route?.len ?? L) - 2) { onThing?.('train-stopping', { station: true }); return true; }   // gleich am Bahnhof: dort aussteigen
+      R.safeS = sl; R.state = 'stopping'; onThing?.('train-stopping', { soon: ok(R.sL) }); paint(true); return true;
+    }
+    return false;
+  }
+  function platformSpot() { const p = STA.world(0.9, -1.0); return { x: p.x, z: p.z, yaw: STA.rot, fl: 1.0 }; }   // Blick vom Gleis weg
+  function leaveTrain(pos) {
+    IN.on = false; IN.seat = null; IN.mug = 0; if (mugT) mugT.visible = false; endSong();
+    player.x = pos.x; player.z = pos.z; player.yaw = pos.yaw; player.pitch = -0.05; player.vx = player.vz = 0; player.jy = player.vy = 0; fl = pos.fl || 0; flS = fl;
+    camera.near = 0.25; camera.updateProjectionMatrix(); document.body.classList.remove('train', 'tr-sit'); setPrompt(null); prompt = null; paint(true); lightK(0);
+  }
+  function exit(quiet = true) { if (!IN.on) return; getOff(quiet); }
+
+  // ---------- jedes Bild ----------
+  let fl = 0, flS = 0;   // Bodenhöhe (Bahnsteig/Treppe) unter dem Spaziergänger, roh und geglättet
+  const api = { speed: 1 };
+  function update(dt, blocked) {
+    if (!trainBuilt) { if (distStation() < 45) ensureModels(); return; }
+    const k = api.speed; for (let i = 0; i < k; i++) step(dt, blocked);
+    // Sichtbarkeit: Innenraum nur aus der Nähe; Dampf
+    if (trainG.visible) { const cv = vehicles[2].g.position; showInterior(IN.on || Math.hypot(camera.position.x - cv.x, camera.position.z - cv.z) < 32); }
+    for (const s of steam) { if (!s.visible) continue; const u = s.userData; u.life -= dt; if (u.life <= 0) { s.visible = false; continue; } const a = 1 - u.life / u.l0; s.position.addScaledVector(u.v, dt); u.v.multiplyScalar(1 - dt * 0.6); s.scale.setScalar(u.sc * (0.5 + a * 2.2)); s.material.opacity = Math.min(1, u.life * 1.5) * 0.55 * (1 - a * 0.5); }
+    const t = performance.now() / 1000;
+    for (const g of lanterns) g.material.opacity = 0.62 + Math.sin(t * 7 + g.position.x) * 0.05;
+    for (let i = 0; i < smokeSt.length; i++) { const s = smokeSt[i], ph = (t * 0.15 + s.userData.ph) % 1; s.position.set(-4.4 + ph * 0.5, 5.6 + ph * 2.4, -5.35); s.scale.setScalar(0.4 + ph * 1.2); s.material.opacity = (1 - ph) * Math.min(1, ph * 6) * 0.38; }
+    if ((R.clk = (R.clk || 0) - dt) < 0 && SN.clock_hour) { R.clk = 10; const d = new Date(), h = d.getHours() % 12 + d.getMinutes() / 60; SN.clock_hour.rotation.z = -h / 12 * Math.PI * 2; SN.clock_minute.rotation.z = -d.getMinutes() / 60 * Math.PI * 2; }
+    // Wölfe: Augen glimmen, Heulen in der Nähe
+    for (const w of wolves) { const d = Math.hypot(camera.position.x - w.x, camera.position.z - w.z); const on = d < 60; for (const e of w.eyes) e.material.opacity = on ? 0.55 + Math.sin(t * 2 + w.x) * 0.15 : 0; if (on && w.howl) { w.t -= dt; if (w.t < 0) { w.t = 6 + Math.random() * 7; audio?.howl?.(Math.max(0.15, 1 - d / 60)); } } }
+    // Signale: Fahrt frei, solange der Zug in der Nähe fährt
+    for (const sg of signals) { const near = trainG.visible && R.v > 0.1 && Math.abs(((R.sL - sg.s + L * 1.5) % L) - L / 2) > L / 2 - 70; sg.go += ((near ? 1 : 0) - sg.go) * Math.min(1, dt * 2); if (sg.arm) sg.arm.rotation.z = sg.go * 0.8; const c = near ? 0x3aff6a : 0xff3a2a; if (sg.lamp && sg.lamp.material.userData.c !== c) { sg.lamp.material.color.set(c).multiplyScalar(1.6); sg.lamp.material.userData.c = c; sg.gl.material.color.set(c); } }
+    if (ticketT > 0 && (ticketT -= dt) <= 0) hideTicket();
+    if (R.ann && R.ann.t > 0) R.ann.t -= dt * k;   // Ansage bleibt ein paar Sekunden Spielzeit stehen
+    paint();
+  }
+  function step(dt, blocked) {
+    const st = R.state;
+    if (st === 'away') {
+      R.check -= dt; if (R.check > 0) return; R.check = 0.4;
+      if (!blocked && opts.mode() === 'walk' && !busyOther() && distStation() < 40) startArrival();
+      return;
+    }
+    let ds = 0;
+    if (st === 'arriving' || st === 'return') {
+      const rem = ((STOP - R.sL) % L + L) % L, vmax = st === 'return' ? 7 : 9;
+      R.v = Math.min(vmax, Math.sqrt(2 * 0.85 * Math.max(0, rem)) + 0.25, R.v + 1.5 * dt); ds = Math.min(rem, R.v * dt);
+      if (st === 'arriving' && rem < 45 && R.whistled < 2) { R.whistled = 2; audio?.whistle?.(0.9); }
+      if (rem < 14 && !R.braked) { R.braked = true; audio?.brake?.(0.7); }
+      if (rem - ds < 0.01) { spin(rem); R.state = 'arriving'; arrive(); return; }
+    } else if (st === 'waiting') {
+      R.idle = distStation() > 70 ? R.idle + dt : 0; setBoardThings(!IN.on);
+      if (R.idle > 15) { R.state = 'leaving'; R.u = 0; doors(false); crewOnBoard(); audio?.whistle?.(0.6); setBoardThings(false); }
+      if (Math.random() < dt * 0.4) idlePuff();
+    } else if (st === 'boarding') {
+      R.t += dt; if (R.t > 3.2) depart(); if (Math.random() < dt * 0.6) idlePuff();
+    } else if (st === 'arrived') {
+      if (Math.random() < dt * 0.4) idlePuff();
+    } else if (st === 'ride' || st === 'stopping' || st === 'leaving') {
+      const rt = R.route || routes.dorf;
+      if (st === 'ride') {
+        const tl = rt.track.len, rem = rt.len - R.u, sMid = R.sL - 12, vw = rt.speed(((sMid % tl) + tl) % tl);
+        R.v = Math.min(R.v + 0.7 * dt, vw + Math.max(0, R.v - vw) * Math.exp(-dt * 0.8), Math.sqrt(2 * 0.8 * Math.max(0, rem)) + 0.2); ds = Math.min(rem, R.v * dt);
+        sights(); if (rem < 14 && !R.braked) { R.braked = true; audio?.brake?.(0.6); } if (rem > 30) R.braked = false;
+        if (rem - ds < 0.01) { R.u = rt.len; if (rt.onArrive) { rt.onArrive(api); paint(true); return; } R.sL = STOP; arrive(); punch(); paint(true); return; }   // anderes Ziel: die Route übernimmt (eigener Bahnsteig, eigene Szene)
+        R.u += ds;
+      } else if (st === 'stopping') {
+        const tl = (R.route?.track || baseTrack).len; let rem = ((R.safeS - R.sL) % tl + tl) % tl; if (rem > tl / 2) rem = 0; R.v = Math.min(R.v, Math.sqrt(2 * 1.2 * Math.max(0, rem)) + 0.05); ds = Math.min(Math.max(0, rem), R.v * dt); R.u += ds;
+        if (rem - ds < 0.02) {   // stehen: links aussteigen, Zug fährt leer zum Bahnhof zurück
+          const car = cars[IN.car], p = car.g.localToWorld(_v.set(3.4, 0, IN.car === 0 ? -3.9 : 3.9)); audio?.hiss?.(0.7);
+          leaveTrain({ x: p.x, z: p.z, yaw: car.yaw + Math.PI / 2 + Math.PI, fl: 0 }); opts.collide?.(); R.state = 'return'; R.v = 0; R.braked = false; onThing?.('train-exit', { early: true }); return;
+        }
+      } else { R.v = Math.min(9, R.v + 1.1 * dt); ds = R.v * dt; R.u += ds; if (R.u > 140) { R.state = 'away'; trainG.visible = false; R.v = 0; R.check = 3; } }
+    }
+    if (ds > 0) {
+      { const tl = (R.route?.track || baseTrack).len; R.sL = ((R.sL + ds) % tl + tl) % tl; } placeTrain(R.sL); spin(ds);
+      // Dampf aus dem Schornstein im Takt der Räder, Rattern an den Schienenstößen
+      R.chuff += ds; const lo = vehicles[0]; if (R.chuff > 0.97) { R.chuff = 0; lo.g.localToWorld(_v.set(0, 3.78, 2.98)); puff(_v, (Math.random() - 0.5) * 0.4, 1.6 + R.v * 0.1, (Math.random() - 0.5) * 0.4, 0.7, 2.2); const d = camera.position.distanceTo(_v); audio?.chuff?.(clamp((IN.on ? 0.35 : 1) * (1 - d / 90), 0, 1) * clamp(R.v / 4, 0.4, 1)); }
+      R.clack += ds; if (R.clack > 12.5) { R.clack = 0; const d = Math.hypot(camera.position.x - vehicles[2].g.position.x, camera.position.z - vehicles[2].g.position.z); audio?.clack?.(clamp(1 - d / 60, 0, 1)); }
+    }
+    if (headGlow) { const on = trainG.visible; headGlow.material.opacity = on ? 0.85 : 0; headPool.material.opacity = on ? 0.42 + tunnelK * 0.3 : 0; }
+    // Schaffner-Sprechblase folgt der Figur
+    if (crew.cond) crew.cond.getWorldPosition(conductorPos);
+    if (crew.server && IN.on) crew.server.getWorldPosition(serverPos);
+    if (sing) sing.handle?.vol?.(singNear());
+    if (crew.mugSteam) crew.mugSteam.material.opacity = IN.mug ? 0.25 + Math.sin(performance.now() / 300) * 0.08 : 0;
+    // Singen: Fahrgäste wippen
+    if (sing) tickSong(dt);
+    else if (IN.on && R.state === 'ride' && (R.songT = (R.songT ?? 18) - dt) < 0) { R.songT = 45; startSong(); }
+  }
+  function idlePuff() { const lo = vehicles[0]; lo.g.localToWorld(_v.set((Math.random() - 0.5) * 2.2, 0.4, 3.2)); puff(_v, (Math.random() - 0.5) * 1.2, 0.3, 0.6, 0.6, 1.6); }
+  function sights() {
+    const SG = R.route?.sights || SIGHTS, tl = (R.route?.track || baseTrack).len, s = ((R.sL - 14) % tl + tl) % tl;
+    for (let i = 0; i < SG.length; i++) { const g = SG[i]; if (i > R.lastSight && s >= g.s && s < g.s + 30) { R.lastSight = i; R.ann = { text: g.text, t: 9 }; if (IN.on) onThing?.('train-sight', { id: g.id, text: g.text }); if (g.id === 'wolves') audio?.howl?.(1); } }
+    if (R.route === routes.dorf && s > 485 && s < 500 && R.lastSight < 99) { R.lastSight = 99; R.ann = { text: '🚉 Nächster Halt: Dorfbahnhof. Bitte die Fahrkarten bereithalten!', t: 8 }; if (IN.on) onThing?.('train-sight', { id: 'station', text: R.ann.text }); }
+  }
+
+  // ---------- drinnen: gehen, sitzen, Kamera ----------
+  const R0 = 0.3, EYE = 1.65;
+  const BOX = [[[0.6, 1.5, -3.5, 3.5], [-1.5, -0.6, -3.5, 3.5]],
+    [[0.6, 1.5, -3.5, 0], [-1.5, -0.6, -3.5, 0], [0.52, 1.5, 0, 3.1], [-1.5, -0.95, 1.85, 2.45], [-1.42, -0.82, 0.9, 1.5], [-1.5, -0.81, 2.52, 3.18], [-1.5, -0.9, 0.15, 0.75]]];
+  function collideIn() {
+    for (let it = 0; it < 2; it++) {
+      const front = IN.car === 1, back = IN.car === 0;   // offene Durchgänge: Personenwagen hinten <-> Kakaowagen vorn
+      if (Math.abs(IN.z) > 4.3 - R0) {
+        const open = IN.z > 0 ? front : back, dx = Math.abs(IN.x) - (0.55 - R0), dz = Math.abs(IN.z) - (4.3 - R0);
+        if (!open) IN.z = Math.sign(IN.z) * (4.3 - R0); else if (dx > 0) { if (dx < dz) IN.x = Math.sign(IN.x) * (0.55 - R0); else IN.z = Math.sign(IN.z) * (4.3 - R0); }
+      }
+      IN.x = clamp(IN.x, -(1.5 - R0), 1.5 - R0);
+      for (const [x0, x1, z0, z1] of BOX[IN.car]) {
+        const a0 = x0 - R0, a1 = x1 + R0, b0 = z0 - R0, b1 = z1 + R0; if (IN.x <= a0 || IN.x >= a1 || IN.z <= b0 || IN.z >= b1) continue;
+        const m = Math.min(IN.x - a0, a1 - IN.x, IN.z - b0, b1 - IN.z); if (m === IN.x - a0) IN.x = a0; else if (m === a1 - IN.x) IN.x = a1; else if (m === IN.z - b0) IN.z = b0; else IN.z = b1;
+      }
+    }
+    if (IN.car === 0 && IN.z < -5) { IN.car = 1; IN.z += 10; } else if (IN.car === 1 && IN.z > 5) { IN.car = 0; IN.z -= 10; }
+  }
+  const seatEye = (st) => _w.set(st.x - Math.sign(st.x) * 0.05, 0.8 + 1.26 - 0.8 + 0.82, st.z - st.f * 0.12);
+  function sitDown(st) {
+    if (!st || st.who) return; IN.seat = st; IN.vx = IN.vz = 0; document.body.classList.add('tr-sit');
+    const lx = Math.sign(st.x) * 0.8, lz = st.f * 0.5, ly = Math.atan2(-lx, -lz); player.yaw = cars[IN.car].yaw + ly; player.pitch = -0.04;   // Blick halb aus dem Fenster
+    audio?.woodStep?.(0.3); onThing?.('train-sit'); paint(true);
+  }
+  function standUp() { const st = IN.seat; if (!st) return; IN.seat = null; IN.x = Math.sign(st.x) * 0.25; IN.z = st.z; collideIn(); document.body.classList.remove('tr-sit'); paint(true); }
+  function nearSeat() { let best = null, bd = 1.05; for (const st of cars[IN.car].seats) { if (st.who) continue; const d = Math.hypot(st.x - IN.x, st.z - IN.z); if (d < bd) { bd = d; best = st; } } return best; }
+  const atCounter = () => IN.car === 1 && Math.abs(IN.x - 0.2) < 0.55 && Math.abs(IN.z - 1.7) < 0.85;
+  const atDoor = () => doorsOpen && IN.x > 0.4 && ((IN.car === 0 && Math.abs(IN.z + 3.9) < 0.6) || (IN.car === 1 && Math.abs(IN.z - 3.9) < 0.6));
+  const serverPos = new THREE.Vector3(), serverFig = { name: 'Kakao-Wirt', g: { position: serverPos }, snowman: false };
+  function order() {
+    if (IN.order > 0) return; IN.order = 1.8; IN.mug = 0; audio?.pour?.(); crew.server.getWorldPosition(serverPos); say(serverFig, ['Bitte sehr – heiße Schokolade mit Sahne! ☕', 'Frisch gerührt, Vorsicht heiß! ☕', 'Mit einer Prise Zimt – lass es dir schmecken!'][S.chocos % 3]);
+  }
+  function sip() { if (!IN.mug || IN.sipT > 0) return; IN.sipT = 1.1; IN.sips++; audio?.sip?.(); if (IN.sips >= 5) { IN.emptyAfter = 1.1; } onThing?.('train-sip', { n: IN.sips }); }
+  function whistle() { if (!trainG.visible) return; audio?.whistle?.(1); S.whistles++; if (S.whistles % 5 === 1) save(); const lo = vehicles[0]; lo.g.localToWorld(_v.set(0, 3.3, -1.0)); for (let i = 0; i < 3; i++) puff(_v, (Math.random() - 0.5) * 0.6, 1.4 + i * 0.3, (Math.random() - 0.5) * 0.6, 0.5, 1.4); R.whistleT = 0.6; onThing?.('train-whistle', S.whistles); }
+  const acts = {
+    whistle: { label: '📣 Pfeife ziehen', action: () => whistle() },
+    sit: { label: '🪑 Hinsetzen', action: () => sitDown(nearSeat()) },
+    order: { label: '☕ Heiße Schokolade bestellen', action: () => order() },
+    refill: { label: '☕ Nachschenken lassen', action: () => order() },
+    sip: { label: '☕ Schluck trinken', action: () => sip() },
+    door: { label: '🚪 Aussteigen', action: () => getOff() },
+  };
+  let prompt = null;
+  function setP(a) { if (a === prompt) return; prompt = a; setPrompt(a); }
+  function chooseAct() {
+    if (IN.seat) return IN.mug ? acts.sip : acts.whistle;
+    if (atDoor()) return acts.door;
+    if (atCounter()) return IN.mug ? acts.refill : acts.order;
+    if (nearSeat()) return acts.sit;
+    return IN.mug ? acts.sip : acts.whistle;
+  }
+  function walk(dt, kf, ks, run, joy, blocked) {
+    const car = cars[IN.car]; if (!car) return;
+    player.yaw += angDiff(IN.lastYaw, car.yaw); IN.lastYaw = car.yaw;   // Blick dreht mit dem Wagen
+    const kb = Math.hypot(kf, ks), useKb = kb > 0, len = useKb ? kb : Math.hypot(joy.x, joy.y);
+    if (IN.seat && !blocked && (len > 0.3)) standUp();
+    let eye;
+    if (IN.seat) eye = seatEye(IN.seat);
+    else {
+      const speed = blocked ? 0 : useKb ? (run ? 2.6 : 1.8) : (len > 0.08 ? 0.6 + Math.min(1, len) * 1.8 : 0);
+      const ff = len > 0.01 ? (useKb ? kf : joy.y) / len : 0, sx = len > 0.01 ? (useKb ? ks : joy.x) / len : 0, ly = player.yaw - car.yaw, sy = Math.sin(ly), cy = Math.cos(ly);
+      const a = Math.min(1, dt * 10); IN.vx += ((-sy * ff + cy * sx) * speed - IN.vx) * a; IN.vz += ((-cy * ff - sy * sx) * speed - IN.vz) * a;
+      const pc = IN.car; IN.x += IN.vx * dt; IN.z += IN.vz * dt; collideIn(); if (IN.car !== pc) { IN.lastYaw = cars[IN.car].yaw; player.yaw += angDiff(car.yaw, cars[IN.car].yaw); }
+      const sp = Math.hypot(IN.vx, IN.vz); IN.bob += sp * dt * 1.9; IN.stride += sp * dt; if (IN.stride > 0.75) { IN.stride = 0; audio?.woodStep?.(Math.min(1, sp / 2.5)); }
+      eye = _w.set(IN.x, 0.8 + EYE + (sp > 0.3 ? Math.sin(IN.bob * 2) * 0.02 : 0) + (R.v > 0.5 ? Math.sin(performance.now() / 90) * 0.004 : 0), IN.z);
+    }
+    cars[IN.car].g.localToWorld(eye);
+    if (IN.enter > 0) { IN.enter = Math.max(0, IN.enter - dt); eye.lerp(IN.from, IN.enter / 0.7); }
+    camera.position.copy(eye); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
+    player.x = eye.x; player.z = eye.z;
+    // Becher in der Hand (rechts unten im Bild), beim Schluck zum Mund
+    IN.order = Math.max(0, IN.order - dt); IN.sipT = Math.max(0, (IN.sipT || 0) - dt);
+    if (IN.order > 0 && IN.order <= 0.8 && !IN.mug) { IN.mug = 1; IN.sips = 0; S.chocos++; save(); audio?.pop?.(); onThing?.('train-choco', { n: S.chocos }); paint(true); }
+    if (IN.emptyAfter > 0 && (IN.emptyAfter -= dt) <= 0) { IN.mug = 0; IN.emptyAfter = 0; onThing?.('train-empty'); paint(true); }
+    if (mugT) {
+      mugT.visible = IN.mug > 0 || IN.order > 0;
+      if (IN.mug) { const k = IN.sipT > 0 ? Math.sin(Math.PI * Math.min(1, (1.1 - IN.sipT) / 1.1)) : 0; _v.set(0.22 - k * 0.19, -0.24 + k * 0.15, -0.55 + k * 0.25).applyQuaternion(camera.quaternion).add(camera.position); mugT.position.copy(_v); mugT.quaternion.copy(camera.quaternion); mugT.rotateY(-0.5); mugT.rotateX(k * 0.9); crew.foam.visible = IN.sips < 5; }
+      else if (IN.order > 0) { cars[1].g.localToWorld(_v.set(0.64, 1.85 - 0.06, 1.7)); mugT.position.copy(_v); mugT.rotation.set(0, cars[1].yaw, 0); crew.foam.visible = true; }
+    }
+    if (IN.order > 0 && crew.server) crew.server.userData.parts.armR && (crew.server.userData.parts.armR.rotation.x = -1.2 * Math.sin(Math.PI * Math.min(1, (1.8 - IN.order) / 1.8)));
+    setP(blocked || IN.enter > 0 ? null : chooseAct());
+    lightK(inTunnel());
+  }
+  function inTunnel() { const n = path.nearest(camera.position.x, camera.position.z); const d = Math.min(n.s - (ST - TL / 2), ST + TL / 2 - n.s); return Math.abs(n.q) < 2.4 && camera.position.y < railY(n.s) + 5 ? ss(d, 0.5, 7) : 0; }
+  function lightK(k) { if (Math.abs(k - tunnelK) < 0.003) return; tunnelK = k; for (const l of lights) l.o.intensity = l.base * (1 - 0.9 * k); }
+
+  // ---------- draußen: Bahnsteig (Höhe), Kollision mit Bahnhof, Tunnelberg, Pfeilern, Zug ----------
+  const DECK = [-5.6, 5.6, -3.4, 0], TREADS = []; for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) { const a = 5.6 + 0.35 * i, b = a + 0.35; TREADS.push([sx > 0 ? a : -b, sx > 0 ? b : -a, -2.4, -0.3, 0.8 - 0.2 * i]); }
+  const SOLID = [[-5.2, -1.0, -6.2, -3.0], [5.55, 7.0, -0.38, -0.3], [5.55, 7.0, -2.4, -2.32], [-7.0, -5.55, -0.38, -0.3], [-7.0, -5.55, -2.4, -2.32]];   // Haus, Handläufe
+  const ONDECK = [[-0.75, -0.25, -2.5, -1.75], [4.75, 5.25, -2.5, -1.85], [0.5, 2.0, -3.2, -2.5], [3.2, 4.7, -3.2, -2.5]];   // Gepäck, Geschenke, zwei Bänke
+  const POSTS = [[-0.15, -1.35, 0.12], [2.65, -1.35, 0.12], [5.25, -1.35, 0.12], [-0.15, -3.15, 0.12], [2.65, -3.15, 0.12], [5.25, -3.15, 0.12], [-5.35, -0.65, 0.12], [-0.9, -0.65, 0.12], [5.2, -0.62, 0.15], [-0.78, -3.12, 0.45], [-5.38, -2.55, 0.45], [2.6, -2.75, 0.3]];   // Dachpfosten, Laternen, Uhr, Bäumchen, Postsack
+  const pushCircle = (q, cx, cz, r) => { const dx = q.x - cx, dz = q.z - cz, d = Math.hypot(dx, dz); if (d >= r || d < 1e-5) return false; q.x = cx + dx / d * r; q.z = cz + dz / d * r; return true; };
+  function floorAt(lx, lz) {
+    if (lx >= DECK[0] && lx <= DECK[1] && lz >= DECK[2] && lz <= DECK[3]) return 1.0;
+    for (const [x0, x1, z0, z1, h] of TREADS) if (lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1) return h;
+    return 0;
+  }
+  const pushOut = (q, x0, x1, z0, z1, r = R0) => { const a0 = x0 - r, a1 = x1 + r, b0 = z0 - r, b1 = z1 + r; if (q.x <= a0 || q.x >= a1 || q.z <= b0 || q.z >= b1) return false; const m = Math.min(q.x - a0, a1 - q.x, q.z - b0, b1 - q.z); if (m === q.x - a0) q.x = a0; else if (m === a1 - q.x) q.x = a1; else if (m === q.z - b0) q.z = b0; else q.z = b1; return true; };
+  function collide() {
+    if (IN.on) return;
+    const sx = player.x - STA.O.x, sz = player.z - STA.O.z;
+    if (sx * sx + sz * sz < 400) {
+      const q = STA.local(player.x, player.z); let moved = false;
+      for (const b of SOLID) moved = pushOut(q, ...b) || moved;
+      if (fl < 0.6) { if (1.0 - fl > 0.35) moved = pushOut(q, ...DECK) || moved; for (const [x0, x1, z0, z1, h] of TREADS) if (h - fl > 0.35) moved = pushOut(q, x0, x1, z0, z1) || moved; }
+      else { for (const b of ONDECK) moved = pushOut(q, ...b, 0.25) || moved; for (const [cx, cz, r] of POSTS) moved = pushCircle(q, cx, cz, r + 0.25) || moved; }
+      if (moved) { const w = STA.world(q.x, q.z); player.x = w.x; player.z = w.z; }
+      fl = floorAt(q.x, q.z);
+    } else fl = 0;
+    // Tunnelberg
+    { const q = TUN.local(player.x, player.z); if (Math.abs(q.x) < 20 && Math.abs(q.z) < 12 && pushOut(q, -TL / 2 - 0.7, TL / 2 + 0.7, -7.4, 7.4, 0.3)) { const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } }
+    // Viadukt-Pfeiler (nur unten in der Senke spürbar; oben läuft man über den Damm)
+    { const q = VIA.local(player.x, player.z); if (Math.abs(q.x) < 24 && Math.abs(q.z) < 4) { for (let i = 0; i <= VN; i++) { const px = (i - VN / 2) * 8; if (pushOut(q, px - 0.85, px + 0.85, -2.0, 2.0)) { const w = VIA.world(q.x, q.z); player.x = w.x; player.z = w.z; } } } }
+    // der Zug selbst
+    if (trainG.visible) for (const v of vehicles) {
+      const dx = player.x - v.g.position.x, dz = player.z - v.g.position.z; if (dx * dx + dz * dz > 49) continue;
+      const c = Math.cos(v.yaw), s = Math.sin(v.yaw), q = { x: dx * c - dz * s, z: dx * s + dz * c };
+      if (pushOut(q, -1.65, 1.65, -v.len, v.len)) { player.x = v.g.position.x + q.x * c + q.z * s; player.z = v.g.position.z - q.x * s + q.z * c; }
+    }
+  }
+  function ground(dt) { flS += (fl - flS) * Math.min(1, dt * 14); if (Math.abs(fl - flS) < 0.003) flS = fl; return flS; }
+
+  // ---------- Lieder (gemeinfrei: „Stille Nacht“ – Mohr/Gruber 1818; „O Tannenbaum“ – Anschütz 1824, Volksweise) ----------
+  const SONGS = [
+    { title: 'Stille Nacht', beat: 0.36, lines: [
+      ['Stille Nacht, heilige Nacht!', 'G4 1.5 A4 .5 G4 1 E4 3 G4 1.5 A4 .5 G4 1 E4 3'], ['Alles schläft, einsam wacht', 'D5 2 D5 1 B4 3 C5 2 C5 1 G4 3'],
+      ['nur das traute hochheilige Paar.', 'A4 2 A4 1 C5 1.5 B4 .5 A4 1 G4 1.5 A4 .5 G4 1 E4 3'], ['Holder Knabe im lockigen Haar,', 'A4 2 A4 1 C5 1.5 B4 .5 A4 1 G4 1.5 A4 .5 G4 1 E4 3'],
+      ['schlaf in himmlischer Ruh,', 'D5 2 D5 1 F5 1.5 D5 .5 B4 1 C5 3 E5 3'], ['schlaf in himmlischer Ruh!', 'C5 1 G4 1 E4 1 G4 1.5 F4 .5 D4 1 C4 5']] },
+    { title: 'O Tannenbaum', beat: 0.46, lines: [
+      ['O Tannenbaum, o Tannenbaum,', 'D4 1 G4 .75 G4 .25 G4 1.5 A4 .5 B4 .75 B4 .25 B4 1.5'], ['wie treu sind deine Blätter!', 'B4 .5 A4 .5 B4 1 C5 1 F#4 1 A4 1 G4 2'],
+      ['Du grünst nicht nur zur Sommerzeit,', 'D5 .5 D5 .5 B4 .5 E5 1.5 D5 .5 D5 .5 C5 .5 C5 1.5'], ['nein, auch im Winter, wenn es schneit.', 'C5 .5 C5 .5 A4 .5 D5 1.5 C5 .5 C5 .5 B4 .5 B4 1.5'],
+      ['O Tannenbaum, o Tannenbaum,', 'D4 1 G4 .75 G4 .25 G4 1.5 A4 .5 B4 .75 B4 .25 B4 1.5'], ['wie treu sind deine Blätter!', 'B4 .5 A4 .5 B4 1 C5 1 F#4 1 A4 1 G4 2']] },
+  ];
+  const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const hz = (n) => { const m = n.match(/^([A-G])(#?)(\d)$/); return 440 * Math.pow(2, (NOTE[m[1]] + (m[2] ? 1 : 0) + (+m[3] + 1) * 12 - 69) / 12); };
+  function startSong(i) {
+    if (sing || !IN.on) return; const song = SONGS[i ?? (S.songs % SONGS.length)];
+    const lines = song.lines.map(([text, nn]) => { const t = nn.split(' '), notes = []; for (let k = 0; k < t.length; k += 2) notes.push([hz(t[k]), +t[k + 1]]); return { text, notes, dur: notes.reduce((a, n) => a + n[1], 0) * song.beat }; });
+    let at = 0; for (const l of lines) { l.at = at; at += l.dur + song.beat * 0.6; }
+    sing = { song, lines, t: -0.8, line: -1, total: at, joined: false, handle: audio?.choir?.(lines.flatMap((l) => [[0, song.beat * 0.6], ...l.notes.map(([f, d]) => [f, d * song.beat])]).slice(1), { delay: 0.8, vol: singNear() }) };
+    onThing?.('train-song', { title: song.title }); paint(true);
+  }
+  const singNear = () => (IN.on && IN.car === 0 ? 1 : IN.on ? 0.45 : 0);
+  function joinSong() {   // mitsingen: ab der nächsten Zeile singt eine eigene Stimme mit (ohne Lied: eins anstimmen)
+    if (!sing) { startSong(); return; } if (sing.joined) return; sing.joined = true;
+    const j = sing.lines.findIndex((l) => l.at >= sing.t - 0.05), seq = [];
+    if (j >= 0) { for (const l of sing.lines.slice(j)) { for (const [f, d] of l.notes) seq.push([f, d * sing.song.beat]); seq.push([0, sing.song.beat * 0.6]); } audio?.join?.(seq, { delay: Math.max(0, sing.lines[j].at - sing.t) }); }
+    S.songs++; save();
+    for (const f of crew.singers || []) hearts?.(f.getWorldPosition(new THREE.Vector3()).add(_w.set(0, 1.3, 0)), 2);
+    onThing?.('train-sing', { title: sing.song.title, n: S.songs }); paint(true); }
+  function tickSong(dt) {
+    sing.t += dt; const i = sing.lines.findIndex((l) => sing.t >= l.at && sing.t < l.at + l.dur + sing.song.beat * 0.6); if (i !== sing.line && i >= 0) { sing.line = i; paint(true); }
+    const ph = performance.now() / 1000; for (const [k, f] of (crew.singers || []).entries()) { const P = f.userData.parts; if (P.head) P.head.rotation.z = Math.sin(ph * 2.4 + k) * 0.12; if (P.armR) P.armR.rotation.x = -0.5 - Math.abs(Math.sin(ph * 2.4 + k)) * 0.5; }
+    if (sing.t > sing.total || !IN.on) endSong();
+  }
+  function endSong() { if (!sing) return; sing.handle?.stop?.(); sing = null; for (const f of crew.singers || []) { const P = f.userData.parts; if (P.head) P.head.rotation.z = 0; if (P.armR) P.armR.rotation.x = -0.5; } paint(true); }
+
+  // ---------- Anzeige ----------
+  const $ = (id) => document.getElementById(id);
+  const hud = $('tr-hud'), elStatus = $('tr-status'), btnBox = $('tr-btns'), tkEl = $('tr-ticket'), tkWord = $('tk-word'), tkNote = $('tk-note');
+  btnBox?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; b.blur?.(); const k = b.dataset.k;
+    if (k === 'stand') standUp(); else if (k === 'whistle') whistle(); else if (k === 'sing') joinSong(); else if (k === 'sip') sip(); else if (k === 'ticket') showTicket(-1, 0); else if (k === 'off') getOff(); else if (k.startsWith('route:')) { R.next = k.slice(6); } else if (k === 'again') { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; onThing?.('train-again'); } } paint(true); });
+  tkEl?.addEventListener('click', () => hideTicket());
+  let shownKey = '', shownStatus = '';
+  function paint(force) {
+    if (!hud) return;
+    if (!IN.on) { if (!hud.hidden) hud.hidden = true; shownKey = ''; return; }
+    hud.hidden = false;
+    let status;
+    if (R.state === 'boarding') status = '🚂 Gleich geht es los – such dir einen Fensterplatz!';
+    else if (R.state === 'arrived') status = '🚉 Dorfbahnhof! Aussteigen an der Tür – oder noch eine Runde?';
+    else if (R.state === 'stopping') status = '🛑 Der Zug hält an der nächsten sicheren Stelle …';
+    else if (R.ann && R.ann.t > 0) status = R.ann.text;
+    else if (sing && sing.line >= 0) status = '🎵 „' + sing.lines[sing.line].text + '“';
+    else status = IN.seat ? '🪟 Schön hier am Fenster. ' + (touch ? 'Wischen = umschauen.' : 'Maus = umschauen.') : IN.car === 1 ? '☕ Im Kakaowagen gibt es heiße Schokolade an der Theke.' : '🚃 ' + (touch ? 'Joystick = gehen, wischen = umschauen.' : 'W A S D = gehen, Maus = umschauen.');
+    if (status !== shownStatus) { shownStatus = status; elStatus.textContent = status; }
+    const B = [];
+    if (IN.seat) B.push(['stand', '🚶', 'Aufstehen']);
+    B.push(['whistle', '📣', 'Pfeifen' + (touch ? '' : ' (Q)')]);
+    B.push(['sing', '🎵', sing ? (sing.joined ? 'Singe mit …' : 'Mitsingen') : 'Lied anstimmen']);
+    if (IN.mug) B.push(['sip', '☕', 'Schluck']);
+    B.push(['ticket', '🎫', 'Fahrkarte']);
+    if (R.state === 'arrived') B.push(['again', '🔁', 'Noch eine Runde']);
+    { const av = Object.values(routes).filter((r) => r.available()); if (av.length > 1 && (R.state === 'boarding' || R.state === 'arrived')) for (const r of av) B.push(['route:' + r.id, r.emoji || '🚂', r.name + (R.next === r.id ? ' ✓' : '')]); }
+    B.push(['off', '🛑', R.state === 'ride' ? 'Aussteigen' : R.state === 'stopping' ? 'Hält gleich …' : 'Aussteigen']);
+    const key = B.map((b) => b.join('|')).join(';') + (sing?.joined ? 'j' : '');
+    if (key !== shownKey || force) { shownKey = key; btnBox.innerHTML = B.map(([k, e, t]) => '<button data-k="' + k + '" title="' + t + '" aria-label="' + t + '"' + (k === 'sing' && sing?.joined ? ' class="on"' : '') + '>' + e + '<span class="l"> ' + t + '</span></button>').join(''); }
+  }
+  function showTicket(fresh, dur) {
+    if (!tkEl) return; tkWord.innerHTML = WORD.split('').map((ch, i) => '<span class="' + (i < S.holes ? 'hole' : '') + (i === fresh ? ' fresh' : '') + '">' + ch + '</span>').join('');
+    tkNote.textContent = S.holes >= WORD.length ? '✨ Alle Buchstaben geknipst: ' + WORD + '! Du bist Ehrenfahrgast des PolarXpress. Weiterfahren darfst du natürlich trotzdem.' : 'Jede ganze Runde knipst der Schaffner einen Buchstaben. ' + S.holes + ' von ' + WORD.length + ' – noch ' + (WORD.length - S.holes) + (WORD.length - S.holes === 1 ? ' Fahrt.' : ' Fahrten.');
+    tkEl.hidden = false; ticketT = dur ? dur / 1000 : 0;
+  }
+  function hideTicket() { if (tkEl) tkEl.hidden = true; ticketT = 0; }
+
+  // Esc: Fahrkarte zu, aufstehen, sonst aussteigen
+  function escape() { if (tkEl && !tkEl.hidden) { hideTicket(); return true; } if (IN.seat) { standUp(); return true; } return getOff(); }
+  function key(code) {
+    if (!IN.on) return false;
+    if (code === 'KeyQ') { whistle(); return true; } if (code === 'KeyL') { joinSong(); return true; } if (code === 'KeyK') { if (tkEl.hidden) showTicket(-1, 0); else hideTicket(); return true; }
+    return false;
+  }
+
+  Object.assign(api, {
+    walk, update, collide, ground: (dt) => ground(dt), escape, key, exit,
+    safePose: () => { const p = platformSpot(); return { x: p.x, z: p.z, yaw: p.yaw, pitch: -0.05 }; },
+    routes, feature: site.feature, ensure: () => ensureModels(),
+    addRoute: (r) => { routes[r.id] = { available: () => true, speed() { return this.cruise || 5; }, sights: [], track: baseTrack, ...r }; paint(true); return routes[r.id]; },   // weiteres Ziel (z. B. Nordpol, Aufgabe 9)
+    chooseRoute: (id) => { if (routes[id]) R.next = id; },
+    pos: () => (trainG.visible ? { x: vehicles[0].g.position.x, z: vehicles[0].g.position.z } : null),
+    // Hilfen für automatische Tests
+    info: () => ({ state: R.state, sL: R.sL, u: R.u, v: R.v, len: L, on: IN.on, car: IN.car, x: IN.x, z: IN.z, seat: IN.seat ? { x: IN.seat.x, z: IN.seat.z } : null, mug: IN.mug, sips: IN.sips, holes: S.holes, rides: S.rides, word: WORD, chocos: S.chocos, whistles: S.whistles, songs: S.songs,
+      singing: sing ? { title: sing.song.title, line: sing.line, joined: sing.joined } : null, doors: !!doorsOpen, visible: trainG.visible, built: trainBuilt, models: { ...models }, prompt: prompt?.label || null, tunnel: tunnelK, fl, interior: interiorOn,
+      board: boardThings.map((t) => ({ x: t.x, z: t.z })), ann: R.ann?.t > 0 ? R.ann.text : null, ticket: tkEl ? !tkEl.hidden : false, cam: camera.position.toArray() }),
+    act: (k, v) => ({ arrive: () => { if (R.state === 'away' || R.state === 'leaving') startArrival(); }, now: () => { if (R.state === 'arriving' || R.state === 'return') { R.sL = STOP - 0.001; } }, board: () => board(v || 0),
+      depart: () => { if (R.state === 'boarding') R.t = 99; }, skip: () => { if (R.state === 'ride') { R.u = Math.min(R.route.len - 0.5, v); R.sL = (STOP + R.u) % L; placeTrain(R.sL); const cs = ((R.sL - 14) % L + L) % L; R.lastSight = SIGHTS.reduce((k, g, i) => (g.s + 30 <= cs ? i : k), -1); } },
+      at: () => { IN.x = v.x; IN.z = v.z; IN.car = v.car ?? IN.car; IN.seat = null; collideIn(); return { x: IN.x, z: IN.z, car: IN.car }; }, look: () => { const o = typeof v === 'object' ? v : { yaw: v }; player.yaw = cars[IN.car].yaw + o.yaw; player.pitch = o.pitch ?? -0.05; }, sit: () => sitDown(v != null ? cars[IN.car].seats[v] : nearSeat()), stand: () => standUp(), order: () => order(), sip: () => sip(), whistle: () => whistle(),
+      sing: () => joinSong(), song: () => startSong(v), off: () => getOff(), again: () => { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; } }, ticket: () => showTicket(-1, 0), hideTicket: () => hideTicket(), near: () => chooseAct()?.label || null, reset: () => { for (const k of Object.keys(S)) S[k] = 0; save(); },
+      setHoles: () => { S.holes = clamp(v | 0, 0, WORD.length); save(); }, floor: () => fl, vehicles: () => vehicles.map((x) => ({ n: x.n, x: x.g.position.x, y: x.g.position.y, z: x.g.position.z, yaw: x.yaw })) })[k]?.(),
+    screen: (wx, wy, wz) => { const p = new THREE.Vector3(wx, wy, wz).project(camera); return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, on: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 }; },
+    envelope: (half = 1.8) => {   // Lichtraum entlang der ganzen Runde: Abtastpunkte links/rechts (für Prüfungen)
+      const out = []; for (let s = 0; s < L; s += 1) { path.at(s, _p); for (const q of [-half, 0, half]) out.push({ s, x: _p.x + _p.hz * q, z: _p.z - _p.hx * q, y: railY(s) }); } return out; },
+  });
+  Object.defineProperties(api, { on: { get: () => IN.on }, riding: { get: () => IN.on }, visible: { get: () => trainG.visible } });
+  // Zug-Hindernis für Dorfbewohner: Bahnhof
+  figBlockers?.push({ x: stationXZ.x, z: stationXZ.z, r: 8 });
+  return api;
+}
