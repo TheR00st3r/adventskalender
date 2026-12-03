@@ -8,6 +8,7 @@ Gutscheine, Quiz …) → **Dorfbewohner** (Namen, Sprüche) → **Überraschung
 
 - Alles wird automatisch gespeichert; Fotos lassen sich direkt hochladen (große Handy-Fotos werden automatisch verkleinert).
 - Vor jedem Überschreiben legt der Server eine Sicherung in `content/.backup/` ab.
+- **Tage tauschen oder verschieben:** In der Übersicht ein Türchen mit der Maus auf ein anderes ziehen, oder (auch am Handy) im Türchen unter „Verschieben / Tauschen“ den Zieltag wählen. Titel, Inhalt, Dateien und Minispiel (auch das Standard-Spiel) wandern mit. Schon geöffnete Türchen sind gesperrt.
 - „Spiel ausprobieren“ und „Im Dorf ansehen“ zeigen sofort, wie es für sie aussieht.
 - Der Docker-Ordner `content/` muss beschreibbar sein (in der docker-compose.yml bereits so eingestellt).
 - Die Seite ist nur mit dem Admin-Passwort bedienbar – wähle ein langes, geheimes.

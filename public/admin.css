@@ -49,12 +49,14 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--gold); ver
 /* Türchen-Raster */
 .doors { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
 .dcard { position: relative; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; cursor: pointer; min-height: 112px; display: flex; flex-direction: column; gap: 4px; }
+.dcard.opened { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
 .dcard:hover { border-color: var(--gold); transform: translateY(-2px); }
+.dcard.drop { border: 1px dashed var(--gold); background: var(--card2); box-shadow: 0 0 0 3px #ffc83d55; }
 .dcard .num { font: 600 24px var(--font); color: var(--gold); } .dcard .ico { position: absolute; right: 12px; top: 10px; font-size: 24px; }
 .dcard .tt { font-size: 15px; line-height: 1.25; } .dcard.empty .tt { color: var(--dim); font-style: italic; }
 .chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: auto; }
 .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #ffffff18; color: var(--dim); }
-.chip.ok { background: #3fbf7f33; color: #8de6b5; } .chip.warn { background: #ff6b6f33; color: #ffb0b2; } .chip.game { background: #ffc83d22; color: var(--gold); }
+.chip.ok { background: #3fbf7f33; color: #8de6b5; } .chip.warn { background: #ff6b6f33; color: #ffb0b2; } .chip.game { background: #ffc83d22; color: var(--gold); } .chip.opened { flex-basis: 100%; border-radius: 8px; background: var(--green); color: #06251a; font-weight: 600; }
 
 /* Blöcke */
 .block { background: var(--card2); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 14px; overflow: hidden; }

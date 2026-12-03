@@ -34,8 +34,10 @@ const MIME = {
 };
 
 // ---------- Zustand (Fortschritt, Antworten, Test-Datum) ----------
-let state = { override: null, opened: {}, responses: {} };
+const emptyProgress = () => ({ stars: {}, snowman: { stage: 0, name: null, at: null }, events: {}, gifts: [] });
+let state = { override: null, opened: {}, responses: {}, progress: emptyProgress(), resetId: null };
 try { state = { ...state, ...JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) }; } catch { /* erster Start */ }
+state.progress = { ...emptyProgress(), ...state.progress };
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 let saving = Promise.resolve();
@@ -46,6 +48,28 @@ function saveState() {
     await fsp.rename(tmp, STATE_FILE);
   }).catch((e) => console.error('State speichern fehlgeschlagen:', e));
   return saving;
+}
+
+// ---------- Fortschritt im Dorf (Sterne, Schneemann, Spaß-Aktionen) ----------
+const EVENTS = new Set(['heart', 'snowhit', 'snowking', 'angel', 'angels', 'gift', 'cocoa', 'mailbox', 'sled', 'fireworks', 'igloo', 'snowpet']);   // jede Kennung hat ihren eigenen Zähler
+const STARS = 7;
+// Übernimmt eine Meldung aus dem Dorf; false = ungültig
+function addProgress(b) {
+  const pr = state.progress, at = new Date().toISOString();
+  if (b.type === 'star') {
+    if (!Number.isInteger(b.i) || b.i < 0 || b.i >= STARS) return false;
+    pr.stars[b.i] ||= at;
+  } else if (b.type === 'snowman') {
+    if (!Number.isInteger(b.stage) || b.stage < 0 || b.stage > 3) return false;
+    const name = typeof b.name === 'string' ? b.name.slice(0, 40) : null;
+    if (b.stage > pr.snowman.stage) pr.snowman = { stage: b.stage, name, at };
+    else if (b.stage === pr.snowman.stage) pr.snowman.name ||= name;
+  } else if (b.type === 'event') {
+    if (!EVENTS.has(b.id)) return false;
+    const e = (pr.events[b.id] ||= { count: 0, first: at }); e.count++; e.last = at;
+    if (b.id === 'gift' && typeof b.text === 'string') pr.gifts = [...pr.gifts, { text: b.text.slice(0, 300), at }].slice(-50);
+  } else return false;
+  return true;
 }
 
 // ---------- Hilfsfunktionen ----------
@@ -199,6 +223,32 @@ function configProblem(c) {
   return unlockProblem(c.freischaltung);
 }
 
+// Zwei Tage komplett tauschen: Ordner (door.json + Dateien) und das vorbereitete Standard-Spiel. Ist ein Tag leer, wird verschoben.
+async function swapDoors(a, b) {
+  const dirs = [doorDir(a), doorDir(b)], tmp = path.join(CONTENT_DIR, '.swap-tmp'), done = [];
+  const move = async (from, to) => { if (!fs.existsSync(from)) return; await fsp.rename(from, to); done.push([from, to]); };
+  await fsp.mkdir(BACKUP_DIR, { recursive: true });
+  for (const n of [a, b]) await fsp.copyFile(path.join(doorDir(n), 'door.json'), path.join(BACKUP_DIR, `door${String(n).padStart(2, '0')}.json`)).catch(() => {});
+  try {
+    if (fs.existsSync(tmp)) throw new Error(`Rest eines abgebrochenen Tauschs gefunden: ${tmp}`);
+    await move(dirs[0], tmp); await move(dirs[1], dirs[0]); await move(tmp, dirs[1]);
+  } catch (e) {
+    for (const [from, to] of done.reverse()) await fsp.rename(to, from).catch(() => {});
+    throw e;
+  }
+  for (const [from, to] of [[a, b], [b, a]]) {   // automatischen Titel „Türchen 5“ an den neuen Tag anpassen
+    const file = path.join(doorDir(to), 'door.json'), d = await readJson(file, null);
+    if (d?.title === `Türchen ${from}`) await writeJsonSafe(file, { ...d, title: `Türchen ${to}` }, `door${String(from).padStart(2, '0')}.json.titel`);
+  }
+  const cfg = await readJson(path.join(CONTENT_DIR, 'config.json'), null), games = cfg?.minigames;
+  if (games && (games[a] !== undefined || games[b] !== undefined)) {
+    const ga = games[a], gb = games[b];
+    if (gb === undefined) delete games[a]; else games[a] = gb;
+    if (ga === undefined) delete games[b]; else games[b] = ga;
+    await writeJsonSafe(path.join(CONTENT_DIR, 'config.json'), cfg, 'config.json');
+  }
+}
+
 // ---------- Routen ----------
 const server = http.createServer(async (req, res) => {
   try {
@@ -224,7 +274,16 @@ const server = http.createServer(async (req, res) => {
           ...(admin ? { hasContent: (d || await loadDoor(n)).exists } : {}),
         });
       }
-      return send(res, 200, { config: cfg, year, today, unlockedUpTo, doors, admin, override: admin ? state.override : undefined });
+      const progress = { stars: Object.keys(state.progress.stars).map(Number), snowman: { stage: state.progress.snowman.stage, name: state.progress.snowman.name } };
+      return send(res, 200, { config: cfg, year, today, unlockedUpTo, doors, admin, override: admin ? state.override : undefined, resetId: state.resetId, progress });
+    }
+
+    if (p === '/api/progress' && method === 'POST') {
+      const body = await readBody(req);
+      if (isAdmin(req)) return send(res, 200, { ok: true, ignored: true });   // Ausprobieren mit Admin-Link zählt nicht mit
+      if (!body || !addProgress(body)) return send(res, 400, { error: 'ungültig' });
+      await saveState();
+      return send(res, 200, { ok: true });
     }
 
     let m = /^\/api\/door\/(\d+)(?:\/(open|response))?$/.exec(p);
@@ -276,10 +335,12 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { override: state.override });
       }
       if (p === '/api/admin/reset' && method === 'POST') {
-        state.opened = {}; state.responses = {}; await saveState();
+        state.opened = {}; state.responses = {}; state.progress = emptyProgress(); state.resetId = new Date().toISOString(); await saveState();
         return send(res, 200, { ok: true });
       }
       if (p === '/api/admin/responses' && method === 'GET') return send(res, 200, state.responses);
+      if (p === '/api/admin/opened' && method === 'GET') return send(res, 200, state.opened);
+      if (p === '/api/admin/progress' && method === 'GET') return send(res, 200, state.progress);
 
       // --- Editor ---
       if (p === '/api/admin/content' && method === 'GET') {
@@ -291,6 +352,14 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req), err = configProblem(body);
         if (err) return send(res, 400, { error: err });
         await writeJsonSafe(path.join(CONTENT_DIR, 'config.json'), body, 'config.json');
+        return send(res, 200, { ok: true });
+      }
+      if (p === '/api/admin/swap' && method === 'POST') {
+        const { a, b } = await readBody(req);
+        if (![a, b].every((n) => Number.isInteger(n) && n >= 1 && n <= 24) || a === b) return send(res, 400, { error: 'Zwei verschiedene Tage von 1 bis 24 nötig' });
+        const used = [a, b].find((n) => state.opened[n] || Object.keys(state.responses[n] || {}).length);
+        if (used) return send(res, 409, { error: `Türchen ${used} wurde schon geöffnet und lässt sich nicht mehr tauschen` });
+        await swapDoors(a, b);
         return send(res, 200, { ok: true });
       }
       let am = /^\/api\/admin\/door\/(\d+)$/.exec(p);

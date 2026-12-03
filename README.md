@@ -49,6 +49,8 @@ docker compose pull && docker compose up -d
 
 Die Zeitzone ist fest `Europe/Berlin` (Türchen öffnen um 0:00; in `docker-compose.yml` und `Dockerfile` änderbar).
 
+**Fortschritt:** Unter `/admin` → „📊 Fortschritt“ siehst du geöffnete Türchen, gefundene Sterne, den Schneemann und wie oft die Spaß-Aktionen im Dorf ausgelöst wurden. Besuche mit Admin-Link zählen bei Sternen, Schneemann und Aktionen nicht mit.
+
 **Daten:** `./content` (Texte, Fotos, Lieder; die Admin-Seite schreibt hierhin) und `./data` (Fortschritt, Antworten) liegen als Ordner neben der Compose-Datei. Inhalte ändern = Datei speichern, **kein Rebuild**.
 
 **NAS (Synology, QNAP, Unraid, Portainer):** Einen Ordner auf dem NAS anlegen mit `docker-compose.yml`, `.env` und einer Kopie von `content.example/` als `content/`, dann in Container Manager bzw. Portainer ein Projekt/Stack aus dieser Compose-Datei erstellen (das Image wird aus GHCR gezogen, kein Build-Kontext nötig). Die Variablen aus `.env` ggf. in der Oberfläche als Umgebungsvariablen eintragen. Der Container läuft als root, daher gibt es keine Rechteprobleme auf den Ordnern.

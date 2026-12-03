@@ -53,6 +53,18 @@ await p.click('.step:has-text("Türchen")'); await p.waitForSelector('.dcard');
 check('24 Türchen-Karten', (await p.locator('.dcard').count()) === 24);
 await p.screenshot({ path: path.join(out, 'adm-3-tuerchen.png') });
 
+// Geöffnete Türchen in der Übersicht
+check('Öffnungsstand ohne Token → 401', (await api('GET', '/api/admin/opened', undefined, 'falsch')).status === 401);
+const reshow = async () => { await p.click('.step:has-text("Start")'); await p.waitForSelector('h2:has-text("Willkommen")'); await p.click('.step:has-text("Türchen")'); await p.waitForSelector('.dcard'); };
+await api('POST', '/api/admin/date', { date: '2026-12-24' }); await api('POST', '/api/door/1/open'); await reshow();
+check('Geöffnetes Türchen 1 ist markiert', /geöffnet\s*\d/.test(await p.locator('.dcard').nth(0).textContent()));
+check('Türchen 2 ist nicht markiert', (await p.locator('.dcard').nth(1).locator('.chip.opened').count()) === 0);
+check('Übersicht zählt geöffnete Türchen', /1 von 24 Türchen wurde schon geöffnet/.test(await p.textContent('main .lead')));
+await p.screenshot({ path: path.join(out, 'adm-3b-geoeffnet.png') });
+await api('POST', '/api/admin/reset'); await reshow();
+check('Nach Zurücksetzen keine Markierung', (await p.locator('.chip.opened').count()) === 0);
+await api('POST', '/api/admin/date', { date: '' });
+
 // Türchen 7 neu befüllen
 await p.locator('.dcard').nth(6).click(); await p.waitForSelector('h2:has-text("Türchen 7")');
 await p.locator('.card input[type=text]').first().fill('Unser erster Winter');
@@ -112,6 +124,41 @@ await p.goto(BASE + '/admin#door/7'); await p.waitForSelector('h2:has-text("Tür
 check('Reload bleibt angemeldet und auf Türchen 7', (await p.locator('.card input[type=text]').first().inputValue()) === 'Unser erster Winter');
 await p.click('button:has-text("Türchen leeren")'); await p.waitForSelector('.dcard'); await sleep(300);
 check('Türchen 7 geleert (Sicherung bleibt)', !fs.existsSync(path.join(content, 'door07', 'door.json')) && fs.existsSync(path.join(content, '.backup', 'door07.json')));
+
+// Tauschen / Verschieben
+const swap = (a, b, tok) => api('POST', '/api/admin/swap', { a, b }, tok);
+const door = (n) => { try { return readJ(`door${String(n).padStart(2, '0')}/door.json`); } catch { return null; } };
+await api('POST', '/api/admin/reset');
+check('Tausch ohne Token → 401', (await swap(4, 5, 'falsch')).status === 401);
+check('Tausch ungültig → 400', (await swap(4, 4)).status === 400 && (await swap(0, 5)).status === 400 && (await swap('4', 5)).status === 400);
+await api('POST', '/api/admin/upload/5?name=nur5.png', PNG);
+const t4 = door(4).title, t5 = door(5).title, games = () => readJ('config.json').minigames;
+await api('PUT', '/api/admin/config', { ...readJ('config.json'), minigames: { ...games(), 5: { type: 'odd', rounds: 3 } } });
+const g4 = JSON.stringify(games()[4]);
+check('Tausch 5 ↔ 4', (await swap(5, 4)).status === 200 && door(4).title === t5 && door(5).title === t4);
+check('Dateien wandern mit', fs.existsSync(path.join(content, 'door04', 'nur5.png')) && !fs.existsSync(path.join(content, 'door05', 'nur5.png')));
+check('Standard-Spiel wandert mit', games()[4]?.type === 'odd' && JSON.stringify(games()[5]) === g4);
+check('Verschieben auf leeren Tag', (await swap(4, 7)).status === 200 && door(4) === null && door(7).title === t5 && fs.existsSync(path.join(content, 'door07', 'nur5.png')));
+await api('PUT', '/api/admin/door/9', { title: 'Türchen 9', blocks: [] });
+check('Automatischer Titel passt sich an', (await swap(9, 10)).status === 200 && door(10).title === 'Türchen 10');
+await api('POST', '/api/admin/date', { date: '2026-12-24' }); await api('POST', '/api/door/1/open');
+check('Geöffnetes Türchen → 409', (await swap(1, 2)).status === 409 && (await swap(2, 1)).status === 409);
+
+await p.goto(BASE + '/admin#doors'); await p.reload(); await p.waitForSelector('.dcard.opened');
+const card = (n) => p.locator('.dcard').nth(n - 1), title = (n) => card(n).locator('.tt').textContent();
+check('Geöffnete Karte ist nicht ziehbar', (await card(1).getAttribute('draggable')) === null);
+const u2 = await title(2), u3 = await title(3);
+await card(2).dragTo(card(3)); await p.waitForFunction((t) => document.querySelectorAll('.dcard .tt')[2]?.textContent === t, u2, { timeout: 8000 });
+check('Drag & Drop tauscht 2 ↔ 3', (await title(2)) === u3 && door(3).title === u2);
+await p.screenshot({ path: path.join(out, 'adm-8-nach-tausch.png') });
+await card(3).click(); await p.waitForSelector('h2:has-text("Türchen 3")');
+const swapBox = p.locator('.card:has(h3:text("Verschieben"))');
+await swapBox.locator('select:not([disabled])').waitFor();
+check('Auswahl: geöffneter Tag gesperrt', await swapBox.locator('option[value="1"]').evaluate((o) => o.disabled));
+await swapBox.locator('select').selectOption('2'); await swapBox.screenshot({ path: path.join(out, 'adm-9-auswahl.png') });
+await swapBox.locator('button').click(); await p.waitForSelector('h2:has-text("Türchen 2")');
+check('Tausch über Auswahl springt zum Zieltag', door(2).title === u2 && door(3).title === u3);
+await api('POST', '/api/admin/reset'); await api('POST', '/api/admin/date', { date: '' });
 
 // Handy-Ansicht
 const m = await b.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true }); const mp = await m.newPage();
