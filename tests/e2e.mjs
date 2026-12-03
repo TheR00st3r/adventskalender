@@ -175,7 +175,10 @@ try {
   check('Türchen 1: Flocken-Spiel gewonnen, Brief erscheint', /persönlicher Adventskalender/.test(await page.locator('.modal-card').innerText()));
   await shot('06-tuerchen-1-brief');
   await page.click('#modal-close'); await sleep(400);
-  check('Türchen 1 jetzt als geöffnet markiert', (await (await fetch(BASE + '/api/state', { headers: { 'x-admin-token': TOKEN } })).json()).doors[0].opened);
+  const door1 = async () => (await (await fetch(BASE + '/api/state')).json()).doors[0];
+  check('Öffnen mit Admin-Link markiert Türchen 1 nicht', !(await door1()).opened);
+  await fetch(BASE + '/api/door/1/open', { method: 'POST' });
+  check('Öffnen ohne Admin-Link markiert Türchen 1', (await door1()).opened);
 
   // Türchen 2: Memory (Paare anhand der sichtbaren Rückseiten finden)
   await focusAndClick(2); await page.waitForSelector('.mem-grid'); await sleep(400);
@@ -205,8 +208,12 @@ try {
   await shot('13-tuerchen-4-gutschein-eingeloest');
   await page.click('#modal-close');
   await page.goto(BASE + '/?skipintro'); await page.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(2000);
+  const responses = async () => (await fetch(BASE + '/api/admin/responses', { headers: { 'x-admin-token': TOKEN } })).json();
+  check('Gutschein-Test mit Admin-Link wird nicht gespeichert', !(await responses())['4']);
+  await fetch(BASE + '/api/door/4/response', { method: 'POST', body: JSON.stringify({ key: (await (await fetch(BASE + '/api/door/4/open', { method: 'POST' })).json()).blocks.find((b) => b.type === 'coupon').key || 'gutschein', value: 'eingelöst' }) });
+  await page.reload(); await page.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(2000);
   await focusAndClick(4); await page.waitForSelector('.stamp');
-  check('Gutschein bleibt nach Neuladen eingelöst', true); await page.click('#modal-close');
+  check('Von ihr eingelöster Gutschein bleibt nach Neuladen eingelöst', true); await page.click('#modal-close');
 
   // Türchen 5: Schiebepuzzle (Admin-Skip) + Quiz
   await focusAndClick(5); await page.waitForSelector('.slide-board'); await sleep(400);
@@ -226,8 +233,9 @@ try {
   await page.fill('.input-block textarea', 'Ein Wochenende nur wir zwei ❤️');
   await page.click('.input-block button'); await page.waitForSelector('.saved:not(:empty)');
   await sleep(2800); await shot('16-tuerchen-6-wunsch'); await page.click('#modal-close');
-  const resp = await (await fetch(BASE + '/api/admin/responses', { headers: { 'x-admin-token': TOKEN } })).json();
-  check('Wunsch wurde serverseitig gespeichert', resp['6']?.wunsch?.value?.includes('Wochenende'));
+  check('Wunsch-Test mit Admin-Link wird nicht gespeichert', !(await responses())['6']);
+  await fetch(BASE + '/api/door/6/response', { method: 'POST', body: JSON.stringify({ key: 'wunsch', value: 'Ein Wochenende nur wir zwei ❤️' }) });
+  check('Ihr Wunsch wird serverseitig gespeichert', (await responses())['6']?.wunsch?.value?.includes('Wochenende'));
 
   // Figuren: antippen -> Sprechblase
   await page.evaluate(() => window.__advent.world.setMode('orbit')); await sleep(300);

@@ -49,7 +49,7 @@ docker compose pull && docker compose up -d
 
 Die Zeitzone ist fest `Europe/Berlin` (Türchen öffnen um 0:00; in `docker-compose.yml` und `Dockerfile` änderbar).
 
-**Fortschritt:** Unter `/admin` → „📊 Fortschritt“ siehst du geöffnete Türchen, gefundene Sterne, den Schneemann und wie oft die Spaß-Aktionen im Dorf ausgelöst wurden. Besuche mit Admin-Link zählen bei Sternen, Schneemann und Aktionen nicht mit.
+**Fortschritt:** Unter `/admin` → „📊 Fortschritt“ siehst du geöffnete Türchen, gefundene Sterne, den Schneemann und wie oft die Spaß-Aktionen im Dorf ausgelöst wurden. Besuche mit Admin-Link zählen nicht mit: weder geöffnete Türchen noch Antworten, Sterne, Schneemann oder Aktionen. Einzelne geöffnete Türchen lassen sich unter „🚪 Türchen“ wieder schließen (ihre Antworten dazu werden dabei gelöscht).
 
 **Daten:** `./content` (Texte, Fotos, Lieder; die Admin-Seite schreibt hierhin) und `./data` (Fortschritt, Antworten) liegen als Ordner neben der Compose-Datei. Inhalte ändern = Datei speichern, **kein Rebuild**.
 

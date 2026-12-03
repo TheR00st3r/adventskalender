@@ -58,10 +58,10 @@ for (let n = 1; n <= 24; n++) {
   check(`Türchen ${n}: „${title}“ · ${note} → Inhalt sichtbar`, ok, ok ? '' : body.slice(0, 120).replace(/\n/g, ' '));
   await page.click('#modal-close'); await sleep(400);
   const st = await (await fetch(BASE + '/api/state', { headers: H })).json();
-  if (!st.doors[n - 1].opened) check(`Türchen ${n}: als geöffnet gespeichert`, false);
+  if (st.doors[n - 1].opened) check(`Türchen ${n}: Öffnen mit Admin-Link markiert nicht`, false);
 }
 const st = await (await fetch(BASE + '/api/state', { headers: H })).json();
-if (!ONLY.length) check('Alle 24 Türchen sind als geöffnet gespeichert', st.doors.every((d) => d.opened));
-await page.screenshot({ path: path.join(shots, 'door-alle-geoeffnet.png') });
+check('Nach dem Admin-Durchlauf ist kein Türchen als geöffnet gespeichert', st.doors.every((d) => !d.opened));
+await page.screenshot({ path: path.join(shots, 'door-nach-durchlauf.png') });
 check('Keine JS-Fehler', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close(); srv.kill(); console.log(fails ? fails + ' FEHLER' : 'alles ok'); process.exit(fails ? 1 : 0);

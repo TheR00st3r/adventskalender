@@ -264,6 +264,12 @@ async function swapDoors(a, b) {
   S.fresh.clear(); blobCache.clear(); toast('Getauscht ✓');
   return true;
 }
+// Ein geöffnetes Türchen wieder schließen (danach ist es für sie wie neu)
+async function closeDoor(n) {
+  if (!confirm(`Türchen ${n} wieder schließen? Ihre Antworten und eingelösten Gutscheine zu diesem Türchen werden dabei gelöscht.`)) return;
+  try { await call('POST', '/api/admin/close', { n }); } catch (e) { if (e instanceof AuthError) logout(); else toast('⚠️ ' + e.message, 5000); return; }
+  toast(`Türchen ${n} ist wieder zu ✓`); render();
+}
 // Karte ziehbar machen: auf eine andere Karte fallen lassen = tauschen
 const DRAG = 'text/x-door';
 function dragSwap(card, n) {
@@ -285,7 +291,8 @@ function swapCard(n) {
     const others = [...Array(24)].map((_, i) => i + 1).filter((m) => m !== n);
     sel.replaceChildren(h('option', { value: '' }, '– Tag wählen –'), ...others.map((m) => h('option', { value: m, disabled: !!opened[m] }, `Tag ${m} – ` + (opened[m] ? 'schon geöffnet' : exists(m) ? (S.doors[m].title || 'Türchen ' + m) : 'leer'))));
     sel.disabled = !!opened[n];
-    note.textContent = opened[n] ? 'Dieses Türchen wurde schon geöffnet und lässt sich nicht tauschen. Zurücksetzen kannst du den Fortschritt unter „Fertig“.' : 'Titel, Inhalt, Dateien und Minispiel wandern mit. Ist der andere Tag leer, wird nur verschoben.';
+    note.textContent = opened[n] ? `Dieses Türchen wurde am ${shortTime(opened[n])} geöffnet und lässt sich nicht tauschen. Dafür erst wieder schließen.` : 'Titel, Inhalt, Dateien und Minispiel wandern mit. Ist der andere Tag leer, wird nur verschoben.';
+    if (opened[n]) note.after(h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', onclick: () => closeDoor(n) }, '🔒 Wieder schließen')));
   })();
   return h('div', { class: 'card' }, h('h3', {}, 'Verschieben / Tauschen'), h('div', { class: 'row' }, h('div', { class: 'grow' }, sel), btn), note);
 }
@@ -307,7 +314,10 @@ async function pageDoors(main) {
         h('span', { class: 'tt' }, ex ? (d.title || 'Türchen ' + n) : 'leer – befüllen'),
         h('span', { class: 'chips' }, at ? h('span', { class: 'chip opened' }, '📬 geöffnet', h('br'), shortTime(at)) : null,
           ex ? [pr ? h('span', { class: 'chip warn' }, pr + ' Problem' + (pr > 1 ? 'e' : '')) : h('span', { class: 'chip ok' }, '✓ fertig'), g ? h('span', { class: 'chip game' }, GAMES[g.type]?.i || '🎮') : null] : [defaultGame(n) ? h('span', { class: 'chip game' }, (GAMES[defaultGame(n).type]?.i || '🎮') + ' Spiel vorbereitet') : null]));
-      return opened && !at ? dragSwap(card, n) : card;   // geöffnete Türchen bleiben, wo sie sind
+      if (opened && !at) dragSwap(card, n);   // geöffnete Türchen bleiben, wo sie sind
+      return h('div', { class: 'dwrap' }, card, h('div', { class: 'dact' },
+        h('button', { class: 'btn sm', type: 'button', 'aria-label': `Vorschau Türchen ${n}`, onclick: () => showPreview(n) }, '👁 Vorschau'),
+        at ? h('button', { class: 'btn sm', type: 'button', 'aria-label': `Türchen ${n} wieder schließen`, onclick: () => closeDoor(n) }, '🔒 Schließen') : null));
     })),bottomNav('start', 'village', 'Weiter zu den Dorfbewohnern ▶'));
 }
 
@@ -362,7 +372,7 @@ function pageDoor(main) {
     ...d.blocks.map((b, i) => blockCard(n, d, b, i, t, rerender)),
     h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:10px' }, '＋ Block hinzufügen'), h('div', { class: 'addrow' }, Object.entries(BLOCKS).map(([k, b]) => h('button', { class: 'btn', onclick: () => { d.blocks.push(b.blank()); t(); rerender(); } }, b.i + ' ' + b.l)))),
     swapCard(n),
-    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: () => previewDoor(n) }, '👁 Im Dorf ansehen'), h('span', { class: 'spacer' }), exists(n) ? h('button', { class: 'btn danger sm', onclick: () => clearDoor(n) }, '🗑 Türchen leeren') : null),
+    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn gold', onclick: () => showPreview(n) }, '👁 Vorschau'), h('button', { class: 'btn', onclick: () => previewDoor(n) }, '🏘 Im Dorf ansehen'),h('span', { class: 'spacer' }), exists(n) ? h('button', { class: 'btn danger sm', onclick: () => clearDoor(n) }, '🗑 Türchen leeren') : null),
     h('div', { class: 'nav-bottom' }, h('button', { class: 'btn', onclick: () => go(n > 1 ? 'door/' + (n - 1) : 'doors') }, '◀ ' + (n > 1 ? 'Türchen ' + (n - 1) : 'Übersicht')), h('button', { class: 'btn gold', onclick: () => go(n < 24 ? 'door/' + (n + 1) : 'village') }, n < 24 ? `Weiter zu Türchen ${n + 1} ▶` : 'Weiter zu den Dorfbewohnern ▶')));
 }
 
@@ -416,6 +426,32 @@ function quizEditor(b, t, rerender) {
 function tryGame(g, n) {
   const dlg = h('dialog', {}, h('div', { class: 'in' }, h('div', { class: 'row', style: 'margin-bottom:10px' }, h('h3', {}, 'Spiel ausprobieren'), h('span', { class: 'spacer' }), h('button', { class: 'btn sm', onclick: () => { dlg.close(); dlg.remove(); } }, 'Schließen')),
     h('iframe', { src: '/preview.html?cfg=' + encodeURIComponent(JSON.stringify(g)) + '&n=' + n })));
+  document.body.append(dlg); dlg.showModal(); dlg.addEventListener('close', () => dlg.remove());
+}
+// Türchen so wie in server/index.js (loadDoor) aufbereiten; Dateien als blob:-Adressen, damit auch noch gesperrte Tage sichtbar sind
+async function previewData(n) {
+  if (!exists(n)) return { n, title: 'Noch ein Geheimnis', icon: '🎁', blocks: [{ type: 'hint', emoji: '🎅', text: 'Dieses Türchen wird noch vom Weihnachtsmann gefüllt …' }] };
+  const { blocks, title, icon, minigame, ...single } = structuredClone(S.doors[n]);
+  const list = Array.isArray(blocks) ? blocks : [single];
+  const url = async (v) => { if (!v || /^https?:\/\//.test(v)) return v; const { w, name, f } = fileInfo(n, v); return (f && await blobUrl(w, name)) || ''; };
+  for (const b of list) {
+    if (['photo', 'audio', 'video'].includes(b.type)) b.file = await url(b.file);
+    if (b.type === 'video') b.poster = await url(b.poster);
+    if (b.type === 'gallery') b.files = await Promise.all((b.files || []).map(async (x) => { const o = typeof x === 'string' ? { file: x } : x; return { ...o, file: await url(o.file) }; }));
+  }
+  return { n, title: title || 'Türchen ' + n, icon: icon || '🎁', blocks: list };
+}
+// Inhalt eines Türchens direkt im Adminpanel ansehen – ändert weder Datum noch Fortschritt
+function showPreview(n) {
+  const d = S.doors[n], g = d?.minigame === undefined ? defaultGame(n) : d.minigame;
+  const frame = h('iframe', { src: '/door-preview.html', title: 'Vorschau Türchen ' + n });
+  const dlg = h('dialog', { class: 'door-preview' }, h('div', { class: 'in' }, h('div', { class: 'row', style: 'margin-bottom:10px' }, h('h3', {}, 'Vorschau Türchen ' + n), h('span', { class: 'spacer' }),
+    g && GAMES[g.type] ? h('button', { class: 'btn sm', type: 'button', onclick: () => tryGame(g, n) }, '▶ Spiel ausprobieren') : null,
+    h('button', { class: 'btn sm', type: 'button', onclick: () => dlg.close() }, 'Schließen')),
+    g && GAMES[g.type] ? h('p', { class: 'hint', style: 'margin:0 0 10px' }, `Davor löst sie das Spiel „${GAMES[g.type].l}“. Hier siehst du gleich den Inhalt.`) : null, frame));
+  frame.addEventListener('load', async () => {
+    try { frame.contentWindow.showPreview(await previewData(n)); } catch (e) { toast('⚠️ Vorschau fehlgeschlagen: ' + e.message, 5000); }
+  });
   document.body.append(dlg); dlg.showModal(); dlg.addEventListener('close', () => dlg.remove());
 }
 async function previewDoor(n) {

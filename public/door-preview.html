@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Türchen-Vorschau</title>
+<link rel="stylesheet" href="/style.css">
+<style>#modal { padding: 8px; } .modal-card { max-height: 100%; }</style>
+</head>
+<body>
+<div id="modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div id="modal-icon" class="modal-icon"></div>
+      <div>
+        <div id="modal-day" class="modal-day"></div>
+        <h2 id="modal-title"></h2>
+      </div>
+    </div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+<script type="module">
+import { renderBlocks } from '/js/doors.js';
+const $ = (id) => document.getElementById(id);
+// Wird vom Adminpanel nach dem Laden aufgerufen. Nichts davon wird gespeichert.
+window.showPreview = (door) => {
+  $('modal-icon').textContent = door.icon;
+  $('modal-day').textContent = 'Türchen ' + door.n;
+  $('modal-title').textContent = door.title;
+  renderBlocks($('modal-body'), door.blocks, { n: door.n, responses: {}, firstOpen: true, respond: async () => ({ ignored: true }) });
+};
+</script>
+</body>
+</html>

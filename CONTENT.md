@@ -9,7 +9,8 @@ Gutscheine, Quiz …) → **Dorfbewohner** (Namen, Sprüche) → **Überraschung
 - Alles wird automatisch gespeichert; Fotos lassen sich direkt hochladen (große Handy-Fotos werden automatisch verkleinert).
 - Vor jedem Überschreiben legt der Server eine Sicherung in `content/.backup/` ab.
 - **Tage tauschen oder verschieben:** In der Übersicht ein Türchen mit der Maus auf ein anderes ziehen, oder (auch am Handy) im Türchen unter „Verschieben / Tauschen“ den Zieltag wählen. Titel, Inhalt, Dateien und Minispiel (auch das Standard-Spiel) wandern mit. Schon geöffnete Türchen sind gesperrt.
-- „Spiel ausprobieren“ und „Im Dorf ansehen“ zeigen sofort, wie es für sie aussieht.
+- **Wieder schließen:** Bei geöffneten Türchen gibt es in der Übersicht und im Türchen „🔒 Schließen“. Dabei werden auch ihre Antworten und eingelösten Gutscheine zu diesem Tag gelöscht.
+- „👁 Vorschau“ zeigt den Inhalt direkt auf der Einrichtungsseite (auch für noch gesperrte Tage, ohne Datum oder Fortschritt zu ändern). „Spiel ausprobieren“ und „Im Dorf ansehen“ zeigen Spiel und Dorf; „Im Dorf ansehen“ simuliert dafür das Datum.
 - Der Docker-Ordner `content/` muss beschreibbar sein (in der docker-compose.yml bereits so eingestellt).
 - Die Seite ist nur mit dem Admin-Passwort bedienbar – wähle ein langes, geheimes.
 
@@ -105,7 +106,8 @@ Die Beispiele in `door01`–`door06` zeigen fast alles; zum Löschen/Überschrei
 
 Einmalig im Browser öffnen: `http://HOST:PORT/?admin=DEIN_TOKEN`.
 Unten links erscheint die Admin-Leiste: Kalenderdatum simulieren (z. B. 24.12.), Fortschritt zurücksetzen,
-Antworten ansehen, Minispiele überspringen. **Vor dem Schenken**: „Echtzeit" setzen und „Fortschritt zurücksetzen" drücken,
+Antworten ansehen, Minispiele überspringen. Türchen, die du mit Admin-Link öffnest, gelten nicht als geöffnet, und
+abgeschickte Antworten oder eingelöste Gutscheine werden nicht gespeichert. **Vor dem Schenken**: „Echtzeit" setzen und „Fortschritt zurücksetzen" drücken,
 und nicht im Browser/Handy der beschenkten Person den Admin-Link öffnen.
 `?skipintro` überspringt den Willkommensbildschirm.
 

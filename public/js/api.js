@@ -35,7 +35,7 @@ export const api = {
 // Medien-URL für ein Türchen: "foto.jpg" -> /media/3/foto.jpg, "shared/x.mp3" -> /shared/x.mp3
 export function mediaUrl(n, file) {
   if (!file) return '';
-  if (/^https?:\/\//.test(file)) return file;
+  if (/^(https?:\/\/|blob:)/.test(file)) return file;   // blob: = Vorschau im Adminpanel
   if (file.startsWith('shared/')) return '/' + file;
   return `/media/${n}/${file.split('/').map(encodeURIComponent).join('/')}`;
 }

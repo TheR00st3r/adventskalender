@@ -57,11 +57,28 @@ await p.screenshot({ path: path.join(out, 'adm-3-tuerchen.png') });
 // Geöffnete Türchen in der Übersicht
 check('Öffnungsstand ohne Token → 401', (await api('GET', '/api/admin/opened', undefined, 'falsch')).status === 401);
 const reshow = async () => { await p.click('.step:has-text("Start")'); await p.waitForSelector('h2:has-text("Willkommen")'); await p.click('.step:has-text("Türchen")'); await p.waitForSelector('.dcard'); };
-await api('POST', '/api/admin/date', { date: '2026-12-24' }); await api('POST', '/api/door/1/open'); await reshow();
+const herOpen = (n) => fetch(BASE + `/api/door/${n}/open`, { method: 'POST' });   // so öffnet sie selbst (ohne Admin-Token)
+const getJ = async (p) => (await api('GET', p)).json();
+await api('POST', '/api/admin/date', { date: '2026-12-24' });
+await api('POST', '/api/door/1/open'); await api('POST', '/api/door/1/response', { key: 'test', value: 'x' });
+check('Öffnen und Antworten mit Admin-Token hinterlässt nichts', !(await getJ('/api/admin/opened'))[1] && !(await getJ('/api/admin/responses'))[1]);
+await herOpen(1); await reshow();
 check('Geöffnetes Türchen 1 ist markiert', /geöffnet\s*\d/.test(await p.locator('.dcard').nth(0).textContent()));
 check('Türchen 2 ist nicht markiert', (await p.locator('.dcard').nth(1).locator('.chip.opened').count()) === 0);
 check('Übersicht zählt geöffnete Türchen', /1 von 24 Türchen wurde schon geöffnet/.test(await p.textContent('main .lead')));
 await p.screenshot({ path: path.join(out, 'adm-3b-geoeffnet.png') });
+
+// Wieder schließen
+const close = (n, tok) => api('POST', '/api/admin/close', { n }, tok);
+check('Schließen ohne Token → 401', (await close(1, 'falsch')).status === 401);
+check('Schließen ungültig → 400', (await close(0)).status === 400 && (await close('1')).status === 400);
+for (const n of [1, 2]) { await herOpen(n); await fetch(BASE + `/api/door/${n}/response`, { method: 'POST', body: JSON.stringify({ key: 'wunsch', value: 'Kekse' }) }); }
+await reshow();
+await p.click('button[aria-label="Türchen 1 wieder schließen"]'); await p.waitForFunction(() => document.querySelectorAll('.chip.opened').length === 1, null, { timeout: 8000 });
+const o1 = await getJ('/api/admin/opened'), r1 = await getJ('/api/admin/responses');
+check('Schließen entfernt Markierung und Antworten nur von diesem Türchen', !o1[1] && !r1[1] && !!o1[2] && !!r1[2]);
+await p.locator('.dcard').nth(1).click(); await p.click('button:has-text("Wieder schließen")'); await p.waitForSelector('button:has-text("Wieder schließen")', { state: 'detached' });
+check('Schließen auch im Türchen selbst', !(await getJ('/api/admin/opened'))[2]);
 await api('POST', '/api/admin/reset'); await reshow();
 check('Nach Zurücksetzen keine Markierung', (await p.locator('.chip.opened').count()) === 0);
 await api('POST', '/api/admin/date', { date: '' });
@@ -100,6 +117,17 @@ check('Spiel-Vorschau zeigt Wort-Felder', (await fr.locator('.hm-word').textCont
 await p.screenshot({ path: path.join(out, 'adm-5-spiel-vorschau.png') }); await p.click('dialog button:has-text("Schließen")');
 await p.selectOption('.card select', 'none'); await p.waitForFunction(() => /Gespeichert/.test(document.querySelector('.save-state')?.textContent || ''), null, { timeout: 8000 });
 check('„Kein Spiel“ speichert minigame:null', readJ('door07/door.json').minigame === null);
+
+// Vorschau im Adminpanel: auch für noch gesperrte Tage, ohne Datum oder Fortschritt anzufassen
+await api('POST', '/api/admin/date', { date: '2026-11-28' });
+await p.click('main button:has-text("Vorschau")'); await p.waitForSelector('dialog.door-preview iframe');
+const pv = p.frameLocator('dialog.door-preview iframe'); await pv.locator('.photo img').waitFor();
+check('Vorschau zeigt Text', (await pv.locator('#modal-body').textContent()).includes('schön dass es dich gibt'));
+check('Vorschau lädt das Foto eines gesperrten Tages', await pv.locator('.photo img').evaluate((i) => i.decode().then(() => i.naturalWidth > 0, () => false)));
+await p.screenshot({ path: path.join(out, 'adm-5b-tuerchen-vorschau.png') });
+await p.click('dialog.door-preview button:has-text("Schließen")'); await p.waitForSelector('dialog', { state: 'detached' });
+const after = await getJ('/api/admin/content');
+check('Vorschau ändert weder Datum noch Fortschritt', after.override === '2026-11-28' && !Object.keys(await getJ('/api/admin/opened')).length);
 
 // Server liefert das Türchen am passenden Tag aus
 await api('POST', '/api/admin/date', { date: '2026-12-24' });
@@ -144,7 +172,7 @@ check('Standard-Spiel wandert mit', games()[4]?.type === 'odd' && JSON.stringify
 check('Verschieben auf leeren Tag', (await swap(4, 7)).status === 200 && door(4) === null && door(7).title === t5 && fs.existsSync(path.join(content, 'door07', 'nur5.png')));
 await api('PUT', '/api/admin/door/9', { title: 'Türchen 9', blocks: [] });
 check('Automatischer Titel passt sich an', (await swap(9, 10)).status === 200 && door(10).title === 'Türchen 10');
-await api('POST', '/api/admin/date', { date: '2026-12-24' }); await api('POST', '/api/door/1/open');
+await api('POST', '/api/admin/date', { date: '2026-12-24' }); await herOpen(1);
 check('Geöffnetes Türchen → 409', (await swap(1, 2)).status === 409 && (await swap(2, 1)).status === 409);
 
 await p.goto(BASE + '/admin#doors'); await p.reload(); await p.waitForSelector('.dcard.opened');

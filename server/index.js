@@ -296,11 +296,12 @@ const server = http.createServer(async (req, res) => {
       if (!m[2] && method === 'GET') return send(res, 200, await doorPayload(n, !!state.opened[n]));
 
       if (m[2] === 'open' && method === 'POST') {
-        if (!state.opened[n]) { state.opened[n] = new Date().toISOString(); await saveState(); }
+        if (!isAdmin(req) && !state.opened[n]) { state.opened[n] = new Date().toISOString(); await saveState(); }   // Ausprobieren mit Admin-Link markiert nichts
         return send(res, 200, await doorPayload(n, true));
       }
       if (m[2] === 'response' && method === 'POST') {
         const body = await readBody(req);
+        if (isAdmin(req)) return send(res, 200, { ok: true, ignored: true });
         const key = String(body.key || 'antwort').slice(0, 40);
         const value = typeof body.value === 'string' ? body.value.slice(0, 5000) : body.value;
         (state.responses[n] ||= {})[key] = { value, at: new Date().toISOString() };
@@ -338,6 +339,12 @@ const server = http.createServer(async (req, res) => {
         state.opened = {}; state.responses = {}; state.progress = emptyProgress(); state.resetId = new Date().toISOString(); await saveState();
         return send(res, 200, { ok: true });
       }
+      if (p === '/api/admin/close' && method === 'POST') {   // ein Türchen wieder schließen: wie nie geöffnet, auch Antworten/Gutscheine
+        const { n } = await readBody(req);
+        if (!Number.isInteger(n) || n < 1 || n > 24) return send(res, 400, { error: 'Tag von 1 bis 24 nötig' });
+        delete state.opened[n]; delete state.responses[n]; await saveState();
+        return send(res, 200, { ok: true });
+      }
       if (p === '/api/admin/responses' && method === 'GET') return send(res, 200, state.responses);
       if (p === '/api/admin/opened' && method === 'GET') return send(res, 200, state.opened);
       if (p === '/api/admin/progress' && method === 'GET') return send(res, 200, state.progress);
@@ -358,7 +365,7 @@ const server = http.createServer(async (req, res) => {
         const { a, b } = await readBody(req);
         if (![a, b].every((n) => Number.isInteger(n) && n >= 1 && n <= 24) || a === b) return send(res, 400, { error: 'Zwei verschiedene Tage von 1 bis 24 nötig' });
         const used = [a, b].find((n) => state.opened[n] || Object.keys(state.responses[n] || {}).length);
-        if (used) return send(res, 409, { error: `Türchen ${used} wurde schon geöffnet und lässt sich nicht mehr tauschen` });
+        if (used) return send(res, 409, { error: `Türchen ${used} wurde schon geöffnet und lässt sich nicht tauschen (erst wieder schließen)` });
         await swapDoors(a, b);
         return send(res, 200, { ok: true });
       }
