@@ -1,4 +1,5 @@
 // Verbesserungsrunden: macht Standard-Ansichten (Ich-Perspektive + Übersicht) mit Präfix, z. B.  node rounds.mjs r1
+import { GL } from './gl.mjs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
@@ -6,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 const pre = process.argv[2] || 'r', only = process.argv[3];
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), out = path.join(root, 'screenshots'); fs.mkdirSync(out, { recursive: true });
 const PORT = 3996, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-')) }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-')) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ args: GL });
 const p = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
 await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-token': 't', 'Content-Type': 'application/json' }, body: JSON.stringify({ date: process.env.DATE || '2026-12-24' }) });
@@ -38,7 +39,7 @@ await W(([x, z, yw]) => window.__advent.world.setPlayer(x, z, yw, 0.02), [Math.c
   for (const [k, ang] of [['e', 1.57], ['w', -1.57], ['s', 3.14]]) { const q2 = await W(() => window.__advent.world.figureXZ(1)); const bx = Math.atan2(q2.x, q2.z) + ang; const px2 = q2.x + Math.sin(bx) * 2.4, pz2 = q2.z + Math.cos(bx) * 2.4;
     await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.08), [px2, pz2, Math.atan2(-(q2.x - px2), -(q2.z - pz2))]); await shot('6' + k + '-figur'); } }
 // 7 Teich (Eis, Spuren) und Himmel
-{ const pd = f.pond, L = Math.hypot(pd.x, pd.z) || 1, ux = pd.x / L, uz = pd.z / L; const px = pd.x - ux * (pd.r + 3.2), pz = pd.z - uz * (pd.r + 3.2);
+{ const pd = f.pond, L = Math.hypot(pd.x, pd.z) || 1, ux = pd.x / L, uz = pd.z / L; const px = pd.x - ux * (pd.L + 3.2), pz = pd.z - uz * (pd.L + 3.2);
   await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.38), [px, pz, Math.atan2(-(pd.x - px), -(pd.z - pz))]); await sleep(9000); await shot('7-teich'); }
 await W(() => window.__advent.world.setPlayer(0, 10.5, Math.PI * 0.9, 0.75)); await shot('7-himmel');
 // 9 Tür öffnen: Funkenregen + Lichtstrahl

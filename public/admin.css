@@ -97,3 +97,4 @@ dialog .in { padding: 20px; } dialog iframe { width: 100%; height: min(70vh, 620
   main { padding: 16px 12px 100px; } h2 { font-size: 23px; }
   .nav-bottom .btn.gold { flex: 1; white-space: normal; }
 }
+#unlock-card input.bad { border-color: var(--red); box-shadow: 0 0 0 2px #ff6b6f55; }

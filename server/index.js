@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { unlockProblem } from '../public/js/unlocks.js';   // Freischaltung der Winteraktivitäten: dieselbe Liste wie im Dorf
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -50,7 +51,7 @@ function saveState() {
 }
 
 // ---------- Fortschritt im Dorf (Sterne, Schneemann, Spaß-Aktionen) ----------
-const EVENTS = new Set(['heart', 'snowhit', 'snowking', 'angel', 'angels', 'gift', 'cocoa', 'mailbox', 'sled', 'fireworks', 'igloo', 'snowpet']);   // jede Kennung hat ihren eigenen Zähler
+const EVENTS = new Set(['heart', 'snowhit', 'snowking', 'angel', 'angels', 'gift', 'cocoa', 'mailbox', 'sled', 'fireworks', 'igloo', 'snowpet', 'race', 'racewin', 'snowfight', 'snowfightwin', 'curling', 'bake', 'bakegift', 'train', 'nordpol', 'bell', 'reindeer', 'fish', 'skate', 'felled', 'tree']);   // jede Kennung hat ihren eigenen Zähler
 const STARS = 7;
 // Übernimmt eine Meldung aus dem Dorf; false = ungültig
 function addProgress(b) {
@@ -219,7 +220,7 @@ function doorProblem(d) {
 function configProblem(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return 'Konfiguration muss ein Objekt sein';
   for (const k of ['names', 'quotes']) if (c[k] !== undefined && (!Array.isArray(c[k]) || c[k].some((x) => typeof x !== 'string'))) return k + ' muss eine Liste aus Texten sein';
-  return null;
+  return unlockProblem(c.freischaltung);
 }
 
 // Zwei Tage komplett tauschen: Ordner (door.json + Dateien) und das vorbereitete Standard-Spiel. Ist ein Tag leer, wird verschoben.
@@ -414,8 +415,8 @@ const server = http.createServer(async (req, res) => {
     // --- Frontend ---
     if (method === 'GET') {
       const file = safeJoin(PUBLIC_DIR, p === '/' ? 'index.html' : p === '/admin' ? 'admin.html' : p.slice(1));
-      // 3D-Modelle und Symbole ändern sich fast nie: eine Stunde ohne Nachfrage, danach im Hintergrund prüfen (ETag) – spart beim Wiederkommen 8 Rückfragen
-      if (file) return sendFile(req, res, file, /^\/(models\/|icon|apple-touch-icon)/.test(p) ? 'public, max-age=3600, stale-while-revalidate=604800' : 'no-cache');
+      // Symbole ändern sich fast nie: eine Stunde ohne Nachfrage. 3D-Modelle dagegen immer per ETag prüfen (304 ist billig) – sonst zeigt der Browser nach einem Modell-Update tagelang die alte Fassung
+      if (file) return sendFile(req, res, file, /^\/(icon|apple-touch-icon)/.test(p) ? 'public, max-age=3600, stale-while-revalidate=604800' : 'no-cache');
     }
     send(res, 404, 'Nicht gefunden');
   } catch (e) {

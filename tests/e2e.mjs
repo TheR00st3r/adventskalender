@@ -1,5 +1,6 @@
 // End-to-End-Test mit Playwright: startet den Server, spielt den Kalender durch, macht Screenshots.
 // Aufruf: cd tests && node e2e.mjs        (Screenshots landen in ../screenshots)
+import { GL } from './gl.mjs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'advent-'));
 
 const server = process.env.TARGET
   ? { kill() {} }
-  : spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: TOKEN, DATA_DIR: dataDir }, stdio: 'inherit' });
+  : spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: TOKEN, CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: dataDir }, stdio: 'inherit' });
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  – ' + info : ''}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -29,7 +30,7 @@ const admin = (p, body) => fetch(BASE + p, { method: 'POST', headers: { 'x-admin
 let browser;
 try {
   await waitServer();
-  browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  browser = await chromium.launch({ args: GL });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   const errors = [];

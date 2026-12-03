@@ -1,0 +1,186 @@
+// Nordpol (Finale des PolarXpress): Ziel nur ab dem 24.12. – erscheint und verschwindet live, wenn der Admin das Datum ändert (ohne Neuladen),
+// Fahrt hin (Tunnel-Abzweigung, Überblendung, eigene Szene), Aussteigen, Weihnachtsmann und Glöckchen, Werkstatt, Schlittenstart, Heimfahrt bis zum Dorfbahnhof,
+// Läuten im Dorf (Reaktion), Glöckchen bleibt nach dem Neuladen, Unterbrechungen am Nordpol (Übersicht / „Heute“ / Türchen), Handy hoch und quer, keine Fehler.
+//   node tests/nordpol.mjs        (Screenshots landen in ../screenshots, Präfix NP)
+import { chromium, devices } from 'playwright';
+import { spawn } from 'node:child_process';
+import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { GL } from './gl.mjs';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), shots = path.join(root, 'screenshots'); fs.mkdirSync(shots, { recursive: true });
+const PORT = 3983, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-np-')) }, stdio: 'ignore' });
+for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
+const setDate = (d) => fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-token': 't', 'Content-Type': 'application/json' }, body: JSON.stringify({ date: d }) });
+await setDate('2026-12-23');
+let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
+const poll = async (fn, ms) => { const end = Date.now() + ms * 6; while (Date.now() < end) { if (await fn()) return true; await sleep(150); } return false; };
+
+const b = await chromium.launch({ args: GL });
+const open = async (opts, admin = false) => {
+  const ctx = await b.newContext(opts), p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  const load = async () => { await p.goto(BASE + '/?skipintro' + (admin ? '&admin=t' : '')); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 180000 }); await sleep(1000); };
+  await load();
+  const W = (fn, a) => p.evaluate(fn, a), info = () => W(() => window.__advent.world.trainInfo()), np = () => W(() => window.__advent.world.npInfo()), sim = () => W(() => window.__advent.world.simTime());
+  const wait = async (s) => { const t = await sim(); while ((await sim()) - t < s) await sleep(60); };
+  const act = (k, v) => W(([k, v]) => window.__advent.world.trainAct(k, v), [k, v]), npAct = (k, v) => W(([k, v]) => window.__advent.world.npAct(k, v), [k, v]);
+  const speed = (k) => W((k) => window.__advent.world.trainSpeed(k), k), npSpeed = (k) => W((k) => window.__advent.world.npSpeed(k), k);
+  const shot = (n) => p.screenshot({ path: path.join(shots, n + '.png') });
+  const label = async () => (await p.locator('#interact').isVisible()) ? await p.locator('#interact').innerText() : '';
+  const st = (await W(() => window.__advent.world.features.train)).station;
+  const state = (s, ms = 240000) => poll(async () => (await info()).state === s, ms);
+  const arriveNow = async () => { await poll(async () => { await W(() => window.__advent.world.trainEnsure()); return (await info()).built; }, 120000); await act('arrive');
+    await poll(async () => { const i = await info(); if (i.state === 'arriving' || i.state === 'return') await act('now'); return i.state === 'waiting' && i.stop === 'dorf'; }, 120000); };
+  const boardNow = async (ci = 0) => { const bt = (await info()).board[ci]; await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.05), [bt.x, bt.z, st.rot + Math.PI]); await wait(0.3); await act('board', ci); return poll(async () => (await info()).on, 10000); };
+  const routeBtns = () => p.locator('#tr-btns button[data-k^="route:"]').count();
+  // bis an den Nordpol: einsteigen, Ziel wählen, abfahren, kurz vor den Tunnel springen, Überblendung, Ankunft am Bahnsteig „Nordpol“
+  const toPole = async (shotsPrefix) => {
+    await W(() => window.__advent.world.setMode('walk')); await arriveNow(); await boardNow(0);
+    if ((await info()).next !== 'nordpol') await p.locator('#tr-btns button[data-k="route:nordpol"]').click();
+    await act('depart'); await state('ride', 20000); await act('skip', 348);
+    const faded = await poll(async () => (await np()).fade !== null, 60000);
+    if (shotsPrefix) { await poll(async () => /hold/.test((await np()).fade || ''), 30000); await shot(shotsPrefix + '-ueberblendung'); }
+    const there = await poll(async () => (await np()).active && (await info()).route === 'np-hin', 60000);
+    return faded && there;
+  };
+  const arrivePole = async () => { const i = await np(); await poll(async () => (await np()).fade === null, 30000); await act('skip', i.s.stop - i.s.start - 20); await speed(4); const ok = await poll(async () => (await info()).state === 'arrived' && (await info()).stop === 'nordpol', 120000); await speed(1); return ok; };
+  const getOff = async () => { await act('stand'); await act('off'); return poll(async () => (await np()).here, 10000); };
+  return { ctx, p, errs, W, info, np, wait, act, npAct, speed, npSpeed, shot, label, st, state, arriveNow, boardNow, routeBtns, toPole, arrivePole, getOff, load };
+};
+
+try {
+  const g = await open({ viewport: { width: 1000, height: 640 } }, true), { p, W, info, np, wait, act, npAct, npSpeed, speed, shot, label, st, state, arriveNow, boardNow, routeBtns, toPole, arrivePole, getOff } = g;
+  check('Admin-Leiste da (Datum simulieren)', await p.locator('#adm-date').count() === 1);
+  // ---- 23.12.: kein Nordpol ----
+  check('23.12.: Nordpol nicht verfügbar', !(await np()).open);
+  await arriveNow(); await boardNow(0); await wait(0.4);
+  check('23.12.: keine Zielwahl im Zug (nur die Runde)', (await routeBtns()) === 0, 'Knöpfe ' + await routeBtns());
+  await act('off'); await wait(0.3);
+  // ---- Admin setzt 24.12. (Knopf „24.12.“): erscheint sofort, ohne Neuladen ----
+  const loads0 = await W(() => performance.getEntriesByType('navigation').length + ':' + performance.timeOrigin);
+  await p.locator('#adm-all').click();
+  check('24.12. per Admin-Knopf: Nordpol sofort verfügbar (ohne Neuladen)', await poll(async () => (await np()).open, 20000));
+  check('Hinweis „Heiligabend … Nordpol“', await poll(async () => /Nordpol/.test(await p.locator('#toast').innerText().catch(() => '')), 15000));
+  await boardNow(0); await wait(0.4);
+  check('Im Zug: Zielwahl „Rund ums Dorf“ / „Zum Nordpol“, Nordpol vorgewählt', (await routeBtns()) === 2 && (await info()).next === 'nordpol' && /Nordpol/.test(await p.locator('#tr-status').innerText()), (await routeBtns()) + ' ' + (await info()).next);
+  await shot('NP1-zielwahl');
+  await act('off'); await wait(0.3);
+  // ---- zurück auf den 23.: verschwindet wieder ----
+  await p.locator('#adm-date').fill('2026-12-23'); await p.locator('#adm-set').click();
+  check('Zurück auf 23.12.: Nordpol verschwindet sofort', await poll(async () => !(await np()).open, 20000));
+  await boardNow(0); await wait(0.4); check('23.12.: Zielwahl wieder weg', (await routeBtns()) === 0 && (await info()).next === 'dorf'); await act('off'); await wait(0.3);
+  check('Seite wurde nie neu geladen', loads0 === await W(() => performance.getEntriesByType('navigation').length + ':' + performance.timeOrigin));
+  await p.locator('#adm-all').click(); await poll(async () => (await np()).open, 20000);
+  await W(() => document.getElementById('admin')?.remove());
+  // ---- Hinfahrt ----
+  check('Hinfahrt: im Eisberg-Tunnel Überblendung, dann Nordpolstrecke', await toPole('NP2'));
+  { const i = await np(); check('Nordpol-Szene aufgebaut (Modell geladen)', i.ready && i.models, JSON.stringify({ ready: i.ready, models: i.models })); }
+  await poll(async () => (await np()).fade === null, 30000);
+  await act('sit', 9); await act('look', { yaw: 1.2, pitch: 0.12 }); await wait(0.6); await shot('NP3-fahrt-nordlicht');
+  // auf der Nordpolstrecke über die offenen Bühnen in den Kakaowagen und zurück
+  { await act('stand'); await act('at', { car: 0, x: 0, z: -3.5 }); await act('look', 0); await p.keyboard.down('KeyW'); const there = await poll(async () => (await info()).car === 1, 30000); await p.keyboard.up('KeyW');
+    await act('at', { car: 1, x: 0, z: 5.0 }); await act('look', { yaw: 1.4, pitch: 0.1 }); await wait(0.4); await shot('PY13-nordpol-buehne');
+    await act('look', Math.PI); await p.keyboard.down('KeyW'); const back = await poll(async () => (await info()).car === 0, 30000); await p.keyboard.up('KeyW');
+    check('Nordpolstrecke: über die Bühnen in den Kakaowagen und zurück', there && back, JSON.stringify(await info().then((i) => [i.car, i.z]))); await act('at', { car: 0, x: 0, z: 0.6 }); await act('sit', 9); }
+  { const i = await np(); await act('skip', i.s.st - i.s.start - 60); await act('look', { yaw: 1.45, pitch: -0.02 }); await wait(0.8); await shot('NP4-ankunft-blick'); }
+  check('Ankunft am Bahnhof „Nordpol“', await arrivePole());
+  check('Ansage/Anzeige am Nordpol', /Nordpol/.test(await p.locator('#tr-status').innerText()), await p.locator('#tr-status').innerText());
+  check('Am Nordpol: keine Zielwahl, keine „Noch eine Runde“', (await routeBtns()) === 0 && !(await p.locator('#tr-btns button[data-k="again"]').count()));
+  check('Aussteigen am Nordpol', await getOff());
+  await poll(async () => !!(await np()).hud, 5000);
+  { const i = await np(); check('Auf dem Bahnsteig, Hinweis zum Weihnachtsmann', Math.abs(i.pos.z - 43.2) < 1 && /Weihnachtsmann/.test(i.hud || ''), JSON.stringify(i.pos) + ' ' + i.hud); }
+  { const pos = await W(() => JSON.parse(localStorage.getItem('pos') || 'null')); await g.wait(2.4); const pos2 = await W(() => window.__advent.world.getPlayer());
+    check('Gemerkte Position am Nordpol = Dorfbahnsteig', Math.hypot(pos2.x - st.x, pos2.z - st.z) < 8, JSON.stringify(pos2)); }
+  await npAct('look', { x: 0, z: 0, pitch: 0.05 }); await wait(0.6); await shot('NP5-bahnsteig-blick-zum-platz');
+  // Gehen und Kollision
+  { await npAct('at', { x: 0, z: 30, yaw: 0 }); await p.keyboard.down('KeyW'); await wait(1.5); await p.keyboard.up('KeyW'); const i = await np(); check('Gehen am Nordpol (W)', i.pos.z < 27, JSON.stringify(i.pos)); }
+  { const q = await npAct('collideAt', { x: 0, z: 0.2 }); check('Kollision: Nordpol-Pfahl', Math.hypot(q.x, q.z) > 0.9, JSON.stringify(q)); }
+  { const q = await npAct('collideAt', { x: 0, z: -32.3 }); check('Kollision: Werkstatt-Rückwand', q.z > -31.8 || q.z < -32.9, JSON.stringify(q)); }
+  { const q = await npAct('collideAt', { x: 0, z: 46 }); check('Gleis nicht betretbar (Bahnsteigkante)', q.z < 44, JSON.stringify(q)); }
+  { const q = await npAct('collideAt', { x: 80, z: 0 }); check('Ränder des Nordpols', q.x <= 48.01, JSON.stringify(q)); }
+  // Werkstatt
+  await npAct('at', { x: 0, z: -12, yaw: 0 }); await npAct('look', { x: 0, z: -26, pitch: 0.12 }); await wait(0.5); await shot('NP6-werkstatt-aussen');
+  await npAct('at', { x: 1, z: -21.5, yaw: 0 }); await npAct('look', { x: -2, z: -29, pitch: -0.12 }); await wait(0.6); await shot('NP7-werkstatt-innen');
+  { const f = await npAct('floor'); check('In der Halle: Dielenboden', Math.abs(f - 0.34) < 0.01, f); }
+  { await npAct('at', { x: -5.8, z: -23.2, yaw: Math.PI / 2 }); await wait(0.3); check('Wichtel ansprechen', /Wichtel/.test(await label()), await label()); await p.keyboard.press('KeyE'); check('Wichtel antwortet', await poll(async () => /Wichtel/.test(await W(() => document.getElementById('bubbles').innerText)), 8000)); }
+  // ---- Weihnachtsmann und Glöckchen ----
+  check('Noch kein Glöckchen', !(await np()).bell && !(await p.locator('#bell').isVisible()));
+  await npAct('at', { x: 1.9, z: 1.0 }); await npAct('look', { x: 1.9, z: -1.7, pitch: 0.1 }); await wait(0.4);
+  check('Knopf „Mit dem Weihnachtsmann sprechen“', /Weihnachtsmann/.test(await label()), await label());
+  await shot('NP8-weihnachtsmann');
+  await p.keyboard.press('KeyE'); check('Ansprache beginnt', await poll(async () => (await np()).cer !== null, 5000));
+  await wait(3); await shot('NP9-ansprache');
+  for (let k = 0; k < 4; k++) { await npAct('next'); await wait(0.6); }
+  check('Weihnachtsmann hält das Glöckchen hoch', await poll(async () => { const c = (await np()).cer; return c && c.i >= 3; }, 20000)); await wait(0.4); await shot('NP10-gloeckchen-in-der-hand');
+  await npAct('next'); await wait(0.3); await npAct('next');
+  check('Geschenkkarte „Das erste Geschenk von Weihnachten“', await poll(async () => (await np()).card, 30000) && /erste Geschenk/.test(await p.locator('#np-gift').innerText()));
+  check('Glöckchen gespeichert (localStorage)', !!(await W(() => JSON.parse(localStorage.getItem('bell') || 'null')))?.got);
+  await p.waitForTimeout(900); await shot('NP11-geschenkkarte');
+  await p.locator('#np-gift button[data-k="ring"]').click(); check('Läuten auf der Karte', (await np()).rings >= 1);
+  await p.locator('#np-gift button[data-k="close"]').click(); check('Karte schließt', !(await np()).card);
+  check('Weihnachtsmann verabschiedet sich und geht zum Schlitten', await poll(async () => ['walk', 'seated'].includes((await np()).santa), 30000));
+  await npSpeed(4); check('Schlitten startet', await poll(async () => (await np()).sleigh === 'fly', 60000)); await npSpeed(1);
+  await npAct('at', { x: 6, z: 6 }); await npAct('fly', 14); await wait(0.3);
+  { const s = (await np()).sleighAt, d = Math.hypot(s.x - 6, s.z - 6); await npAct('look', { x: s.x, z: s.z, pitch: Math.atan2(s.y - 1.6, d) }); await wait(0.4); check('Schlitten fliegt (in der Luft)', s.y > 3, JSON.stringify(s)); await shot('NP12-schlitten-fliegt'); }
+  check('Glöckchen-Knopf sichtbar', await p.locator('#bell').isVisible());
+  { const r0 = (await np()).rings; await p.keyboard.press('KeyG'); await wait(0.3); check('G läutet am Nordpol', (await np()).rings === r0 + 1); }
+  await npAct('at', { x: -6, z: 14 }); await npAct('look', { x: -17, z: -2, pitch: 0.28 }); await wait(0.5); await shot('NP13-baum-und-platz');
+  // ---- Heimfahrt ----
+  { const r = await info(); check('Zug wartet am Nordpol (fährt nicht leer davon)', r.state === 'waiting' && r.stop === 'nordpol', r.state + ' ' + r.stop); }
+  { const d = (await info()).board[0]; await npAct('at', { x: -2.1, z: 43.2, yaw: Math.PI }); await wait(0.3); check('An der Zugtür: „Einsteigen – Heimfahrt“', /Heimfahrt/.test(await label()), await label()); }
+  await p.keyboard.press('KeyE'); check('Eingestiegen', await poll(async () => (await info()).on, 6000));
+  await act('depart'); check('Abfahrt Richtung Dorf', await poll(async () => (await info()).route === 'np-heim', 20000));
+  await act('off'); await wait(0.3); check('Unterwegs kein Ausstieg (fremde Strecke)', (await info()).on && (await info()).state === 'ride');
+  { const i = await np(); await act('skip', i.s.entry - i.s.stop - 8); }
+  check('Nordportal: Überblendung, zurück auf die Dorfstrecke', await poll(async () => (await info()).route === 'heim' && !(await np()).active, 60000));
+  await poll(async () => (await np()).fade === null, 30000); await wait(0.5); await shot('NP14-zurueck-im-tunnel');
+  await speed(5); check('Ankunft am Dorfbahnhof', await poll(async () => (await info()).state === 'arrived' && (await info()).stop === 'dorf', 120000)); await speed(1);
+  check('Wieder in der Dorfszene', !(await np()).active && !(await W(() => document.body.classList.contains('nordpol'))));
+  await act('stand'); await act('at', { car: 0, x: 1.1, z: -3.9 }); await wait(0.3); await p.keyboard.press('KeyE'); await wait(0.3);
+  check('Ausgestiegen auf dem Dorfbahnsteig', !(await info()).on && (await act('floor')) === 1);
+  // ---- Läuten im Dorf ----
+  { const f = await W(() => window.__advent.world.figureXZ(0)); await W(([x, z]) => { const w = window.__advent.world; w.setPlayer(x + 2.5, z + 0.5, Math.atan2(2.5, 0.5)); }, [f.x, f.z]); await wait(0.5);
+    const r0 = (await np()).rings; await p.locator('#bell').click(); await wait(0.2);
+    check('Im Dorf läuten (🔔): Zähler', (await np()).rings === r0 + 1, r0 + ' -> ' + (await np()).rings);
+    check('Dorfbewohner in der Nähe reagiert (Sprechblase)', await poll(async () => (await W(() => document.querySelectorAll('#bubbles .bubble').length)) > 0, 6000), JSON.stringify(await W(() => { const w = window.__advent.world, q = w.getPlayer(), f = w.figureXZ(0); return { q, f }; })));
+    await shot('NP15-laeuten-im-dorf'); }
+  // ---- Neuladen: Glöckchen bleibt ----
+  await g.load(); await W(() => document.getElementById('admin')?.remove());
+  check('Nach dem Neuladen: Glöckchen da, Knopf sichtbar', (await np()).bell && await p.locator('#bell').isVisible());
+  // ---- Unterbrechungen am Nordpol: Übersicht, „Heute“, Türchen-Kalender ----
+  for (const [name, fn] of [['Übersicht', async () => { await p.locator('#btn-mode').click(); }], ['„Heute“', async () => { await p.locator('#btn-today').click(); }], ['Türchen-Kalender', async () => { await p.locator('#btn-cal').click(); await p.locator('.cal-cell.todo, .cal-cell.now, .cal-cell.done').first().click(); }]]) {
+    const ok = await toPole(); const there = ok && await arrivePole() && await getOff();
+    await fn(); await wait(0.8);
+    const i = await np(), t = await info(), pos = await W(() => window.__advent.world.getPlayer());
+    check(name + ' am Nordpol: sauber zurück im Dorf', there && !i.active && !t.on && t.state === 'away' && !(await W(() => document.body.classList.contains('nordpol'))) && Math.hypot(pos.x, pos.z) < 120, JSON.stringify({ there, active: i.active, on: t.on, state: t.state, pos }));
+    await p.locator('#modal-close').click().catch(() => {});
+    await W(() => window.__advent.world.setMode('walk'));
+  }
+  // Unterbrechung während der Fahrt im Zug am Nordpol
+  { await toPole(); await p.locator('#btn-mode').click(); await wait(0.5); const i = await np(), t = await info();
+    check('Übersicht während der Nordpolfahrt: zurück, Zug weg', !i.active && !t.on && t.state === 'away', JSON.stringify({ a: i.active, on: t.on, s: t.state })); await W(() => window.__advent.world.setMode('walk')); }
+  check('Desktop: keine JS-Fehler', !g.errs.length, g.errs.slice(0, 3).join(' | '));
+  await g.ctx.close();
+
+  // ---- Handy hoch und quer (Glöckchen schon geschenkt) ----
+  for (const [name, dev] of [['hoch', devices['Pixel 7']], ['quer', devices['Pixel 7 landscape']]]) {
+    const h = await open({ ...dev }); const { p: q } = h;
+    await h.W(() => localStorage.setItem('bell', JSON.stringify({ got: '2026-12-24', rings: 0 })));
+    await h.load();
+    check(name + ': 🔔 sichtbar und groß genug', await q.locator('#bell').isVisible() && await q.evaluate(() => { const r = document.getElementById('bell').getBoundingClientRect(); return Math.min(r.width, r.height) >= 40; }));
+    { const r0 = (await h.np()).rings; await q.locator('#bell').tap(); check(name + ': 🔔 antippen = läuten', (await h.np()).rings === r0 + 1); }
+    check(name + ': zum Nordpol', await h.toPole() && await h.arrivePole());
+    await q.locator('#tr-btns button[data-k="off"]').tap(); await h.wait(0.3);
+    check(name + ': 🛑 Aussteigen am Nordpol', await poll(async () => (await h.np()).here, 8000));
+    await h.npAct('at', { x: 1.9, z: 1.2 }); await h.npAct('look', { x: 1.9, z: -1.7, pitch: 0.1 }); await h.wait(0.4);
+    check(name + ': Knopf beim Weihnachtsmann', /Weihnachtsmann/.test(await h.label()), await h.label());
+    await q.locator('#interact').tap(); await h.wait(0.5);
+    const small = await q.evaluate(() => [...document.querySelectorAll('#interact, #bell, .hud-buttons button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) < 40; }).length);
+    const over = await q.evaluate(() => { const els = ['#np-hud', '#interact', '#joy', '#look', '#bell', '.hud-buttons', '#toast'].map((s) => document.querySelector(s)).filter((e) => e && !e.hidden && getComputedStyle(e).display !== 'none').map((e) => e.getBoundingClientRect()); let n = 0; for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = els[i], c = els[j]; if (Math.min(a.right, c.right) - Math.max(a.left, c.left) > 3 && Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) > 3) n++; } return n; });
+    check(name + ': Bedienelemente am Nordpol groß genug, ohne Überlappung', !small && !over, small + ' klein, ' + over + ' Überlappungen');
+    await h.shot('NP16-handy-' + name);
+    check(name + ': keine JS-Fehler', !h.errs.length, h.errs.slice(0, 3).join(' | '));
+    await h.ctx.close();
+  }
+} catch (e) { console.log('FAIL Ausnahme', e.stack); fails++; }
+await b.close(); srv.kill(); console.log(fails ? fails + ' FEHLER' : 'alles ok'); process.exit(fails ? 1 : 0);
