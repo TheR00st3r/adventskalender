@@ -102,7 +102,9 @@ try {
   check('Ergebnis: gewonnen mit Treffern', end.result?.won === true && end.result.hits === h0 + 2 && end.result.hearts === 2, JSON.stringify(end.result));
   const rec = await W(() => JSON.parse(localStorage.getItem('snowfight')));
   check('Rekord im Browser gespeichert', rec && rec.games === 1 && rec.wins === 1 && rec.best === h0 + 2, JSON.stringify(rec));
-  await wait(1.2); check('Knopf „Nochmal“', /Nochmal/.test(await p.locator('#interact').innerText())); await shot('SF7-ergebnis');
+  await wait(1.2); check('Knopf „Nochmal“ und „Verlassen“ sichtbar', /Nochmal/.test(await p.locator('#sf-again').innerText()) && await p.locator('#sf-again').isVisible() && await p.locator('#sf-exit').isVisible()); await shot('SF7-ergebnis');
+  await p.click('#sf-again'); check('Nochmal per Knopf', await poll(async () => { const i = await info(); return i.phase !== 'done' && i.hits === 0 && i.hearts === 3 && i.left === 60; }, 10000)); check('Nochmal-Knopf wieder versteckt', !(await p.locator('#sf-again').isVisible()));
+  await W(() => window.__advent.world.snowfightAI(false)); await W(() => window.__advent.world.snowfightLeft(1)); await speed(4); await phase('done', 60000); await speed(1); await wait(1.2);
   await p.keyboard.press('KeyE'); check('Nochmal mit E', await poll(async () => { const i = await info(); return i.phase !== 'done' && i.hits === 0 && i.hearts === 3 && i.left === 60; }, 10000));
   await p.keyboard.press('Escape'); check('Esc beendet das Spiel', await poll(async () => !(await info()).on, 10000));
   const after = await getP(); check('Spieler steht wieder wie vorher', Math.hypot(after.x - before.x, after.z - before.z) < 0.1);
@@ -113,7 +115,10 @@ try {
   await W(() => window.__advent.world.snowfightStart()); await phase('play', 30000); await W(() => window.__advent.world.snowfightAI(false));
   for (let i = 0; i < 3; i++) { await put(-4.6, 2.0, 2.6, 1.5); await wait(0.2); await W(() => { window.__advent.world.snowfightForce(2, 'after'); window.__advent.world.snowfightEnemyThrow(2); }); await poll(async () => (await info()).hearts === 2 - i, 30000); }
   check('Nach drei Treffern ist Schluss', (await info()).phase === 'done' && (await info()).result.won === false);
-  await p.click('#sf-exit'); check('Knopf ✕ beendet das Spiel', !(await info()).on);
+  await p.click('#sf-exit'); check('Knopf „Verlassen“ beendet das Spiel (Ende-Bildschirm)', !(await info()).on);
+  await W(() => window.__advent.world.snowfightStart()); await phase('play', 30000); check('Kein Warnmarker mehr (kein ❗, keine Randpfeile)', await W(() => !document.getElementById('sf-warn-l') && !document.getElementById('sf-warn-r')));
+  await p.click('#sf-exit'); check('Knopf „Verlassen“ beendet das Spiel (mitten im Spiel)', !(await info()).on && !(await p.locator('#sf-hud').isVisible()));
+  await W(() => window.__advent.world.snowfightStart()); check('Nach Verlassen erneut startbar', await poll(async () => (await info()).on && (await info()).hearts === 3, 10000)); await W(() => window.__advent.world.snowfightStop());
 
   // Ganze Runde mit werfenden Kindern, ohne Eingreifen: steht man hinter der Mauer, bleibt man meist verschont
   await W(() => window.__advent.world.snowfightStart()); await speed(3); await phase('done', 600000); await speed(1);
@@ -121,7 +126,7 @@ try {
     check('Kinder werfen über die ganze Runde', i.throws >= 6); }
   await W(() => window.__advent.world.snowfightStop());
 
-  // Bogenwurf: blaues Zeichen, roter Zielring, kommt auch hinter die Mauer
+  // Bogenwurf: roter Zielring, kommt auch hinter die Mauer
   await W(() => window.__advent.world.snowfightStart()); await phase('play', 30000); await W(() => window.__advent.world.snowfightAI(false));
   await put(-4.0, 0, 4.0, 0, 0.02); await wait(0.2);
   await W(() => window.__advent.world.snowfightForce(2, 'wind', true)); await wait(0.1); await shot('NB1-bogenwurf-zeichen');

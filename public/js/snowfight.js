@@ -1,6 +1,6 @@
-// Schneeballschlacht gegen die Dorfkinder: Arena mit Schneemauern am Dorfrand. Die Kinder tauchen hinter ihren Mauern auf, holen sichtbar aus (❗), werfen und ducken sich;
+// Schneeballschlacht gegen die Dorfkinder: Arena mit Schneemauern am Dorfrand. Die Kinder tauchen hinter ihren Mauern auf, holen sichtbar aus (Arm geht hoch), werfen und ducken sich;
 // du wirfst zurück (F, E, Klick/Antippen, ❄️) und gehst hinter den hohen Mauern in Deckung. 60 Sekunden, 3 Wärmepunkte.
-// Mit der Zeit wird es hektischer: die Würfe folgen dichter, und es kommen hohe Bogenwürfe dazu, die auch hinter der Mauer landen (blaues Zeichen, roter Ring am Ziel). Gerechnet wird in Arenakoordinaten
+// Mit der Zeit wird es hektischer: die Würfe folgen dichter, und es kommen hohe Bogenwürfe dazu, die auch hinter der Mauer landen (roter Ring am Ziel). Gerechnet wird in Arenakoordinaten
 // (u = vom Dorf weg, v = quer, positiv = rechts). Alles wird einmal erzeugt und danach nur ein-/ausgeblendet; der Zufallsstrom `rng` der Welt wird hier nie benutzt (nur Math.random).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -82,18 +82,14 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
     const c = wx(-7.3, -2.15); blockers.push({ x: c.x, z: c.z, r: 0.5 });
   }
 
-  // ---- Kinder, Ausrufezeichen, eigene Wurfbälle (einmal erzeugt) ----
-  const bangTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 96; const g = cv.getContext('2d'); g.fillStyle = '#ffd23a'; g.strokeStyle = '#8a1a14'; g.lineWidth = 7; g.beginPath(); g.arc(48, 48, 42, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#b01c18'; g.font = 'bold 66px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 48, 52); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  // blaues Zeichen mit Bogenpfeil: dieser Ball kommt über die Mauer
-  const lobTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 96; const g = cv.getContext('2d'); g.fillStyle = '#2f6fe0'; g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.beginPath(); g.arc(48, 48, 43, 0, 7); g.fill(); g.stroke(); g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(20, 66); g.quadraticCurveTo(46, 2, 68, 56); g.stroke(); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(73, 74); g.lineTo(53, 55); g.lineTo(80, 47); g.closePath(); g.fill(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  // ---- Kinder, eigene Wurfbälle (einmal erzeugt) ----
   const snowM = lam(0xffffff, { emissive: 0x6678a8 }), ballG = new THREE.SphereGeometry(0.15, 12, 10);
   const kids = KIDS.map((K, i) => {
     const g = buildVillager({ coat: K.coat, hat: K.hat, scarf: K.scarf, hair: [0x6a4a30, 0x3a2a20, 0xc9a45a, 0x8a4a20][i] }); g.scale.setScalar(SCALE); g.visible = false; scene.add(g);
     if (g.userData.parts.breath) g.userData.parts.breath.visible = false;
     const inHand = new THREE.Mesh(ballG, snowM); inHand.position.set(0, -0.46, 0.03); inHand.visible = false; g.userData.parts.armR.add(inHand);
-    const bang = new THREE.Sprite(new THREE.SpriteMaterial({ map: bangTex, transparent: true, depthWrite: false, depthTest: false, fog: false })); bang.visible = false; bang.renderOrder = 5; scene.add(bang);
     const [u, v, w] = KID_WALLS[i];
-    return { i, g, inHand, bang, lob: false, wu: u, wv: v, ww: w, u: u + 0.62, v, state: 'down', t: 0, wait: 1, wind: 1.1, hits: 0, fig: { g: { position: new THREE.Vector3(0, -999, 0) }, name: K.name, hop: 0, wave: 0 } };
+    return { i, g, inHand, lob: false, wu: u, wv: v, ww: w, u: u + 0.62, v, state: 'down', t: 0, wait: 1, wind: 1.1, hits: 0, fig: { g: { position: new THREE.Vector3(0, -999, 0) }, name: K.name, hop: 0, wave: 0 } };
   });
   const shots = [];
   for (let i = 0; i < 8; i++) {
@@ -109,8 +105,10 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
 
   // ---- Anzeige ----
   const $ = (id) => document.getElementById(id);
-  const hud = $('sf-hud'), elTime = $('sf-time'), elHits = $('sf-hits'), elHearts = $('sf-hearts'), status = $('sf-status'), flash = $('sf-flash'), warnL = $('sf-warn-l'), warnR = $('sf-warn-r');
+  const hud = $('sf-hud'), elTime = $('sf-time'), elHits = $('sf-hits'), elHearts = $('sf-hearts'), status = $('sf-status'), flash = $('sf-flash');
+  const btnAgain = $('sf-again');
   $('sf-exit')?.addEventListener('click', () => stop());
+  btnAgain?.addEventListener('click', () => { if (S.on && S.phase === 'done' && S.t > 0.5) newRound(); });
   const shown = {};
   // Der Zielring liegt oft genau unter den eigenen Füßen und ist dann nicht im Bild: solange man darin steht, sagt es eine Warnung am Bildschirm
   const lobWarn = document.createElement('div'); lobWarn.id = 'sf-lob'; lobWarn.hidden = true; lobWarn.setAttribute('role', 'alert'); lobWarn.textContent = '⤵ Von oben! Zur Seite!';
@@ -133,8 +131,8 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
   // ---- Kinder ----
   const exposed = (k) => k.state === 'wind' || k.state === 'after' || (k.state === 'rise' && k.t > 0.16) || (k.state === 'duck' && k.t < 0.1);
   const level = () => Math.min(1, (ROUND - S.left) / ROUND);   // Schwierigkeit 0 … 1, steigt über die Runde
-  function setKid(k, state) { k.state = state; k.t = 0; if (state !== 'wind') { k.bang.visible = false; k.inHand.visible = false; } }
-  function setLob(k, on) { k.lob = on; k.bang.material.map = on ? lobTex : bangTex; }
+  function setKid(k, state) { k.state = state; k.t = 0; if (state !== 'wind') k.inHand.visible = false; }
+  function setLob(k, on) { k.lob = on; }
   // Würde ein flacher Wurf dieses Kindes an einer der eigenen Mauern hängen bleiben?
   function ballPath(ox, oy, oz, tx, ty, tz, T) {
     for (let i = 1; i < 60; i++) {
@@ -180,8 +178,6 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
     P.armR.rotation.x = arm; P.armR.rotation.z = side; P.armL.rotation.x = k.state === 'hit' ? 0 : armL; P.armL.rotation.z = k.state === 'hit' ? 2.4 : 0;
     k.fig.g.position.set(p.x, y0 + y - 0.45, p.z);
     k.inHand.visible = k.state === 'wind';
-    k.bang.visible = k.state === 'wind';
-    if (k.bang.visible) { const s = (k.lob ? 0.62 : 0.5) + 0.12 * Math.sin(k.t * 16) + Math.max(0, 0.3 - k.t); k.bang.position.set(p.x, y0 + y + 1.68, p.z); k.bang.scale.set(s, s, 1); }
   }
   function tickKid(k, dt) {
     k.t += dt;
@@ -257,31 +253,20 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
   function newRound() {
     clearShots(); S.phase = 'ready'; S.t = 0; S.left = ROUND; S.hits = 0; S.hearts = HEARTS; S.inv = 0; S.cool = 0; S.spawn = 0.2; S.result = null; S.wallStops = S.throws = S.mine = S.hurt = S.lobs = 0;
     kids.forEach((k, i) => { setKid(k, 'down'); setLob(k, false); k.wait = i * 0.5; k.hits = 0; k.v = k.wv; k.g.visible = true; poseKid(k, 0); });
-    document.body.classList.remove('sf-done'); setPrompt(null); paintHud('Mach dich bereit …');
+    document.body.classList.remove('sf-done'); if (btnAgain) btnAgain.hidden = true; setPrompt(null); paintHud('Mach dich bereit …');
   }
   function finish() {
     const r = readRecord(), won = S.hearts > 0, isBest = S.hits > r.best; r.games++; if (won) r.wins++; r.best = Math.max(r.best, S.hits);
     try { localStorage.setItem('snowfight', JSON.stringify(r)); } catch { /* egal */ }
     S.result = { won, hits: S.hits, hearts: S.hearts, isBest, record: r };
     S.phase = 'done'; S.t = 0; clearShots(); for (const k of kids) { setKid(k, 'cheer'); }
-    document.body.classList.add('sf-done'); setPrompt(againThing); paintHud((won ? 'Geschafft! ' : 'Durchgefroren! ') + S.hits + ' Treffer' + (isBest && S.hits ? ' – neuer Rekord!' : ' · Rekord: ' + r.best));
+    document.body.classList.add('sf-done'); if (btnAgain) btnAgain.hidden = false; setPrompt(againThing); paintHud((won ? 'Geschafft! ' : 'Durchgefroren! ') + S.hits + ' Treffer' + (isBest && S.hits ? ' – neuer Rekord!' : ' · Rekord: ' + r.best));
     say(kids[1].fig, won ? 'Du bist ja richtig gut! Nochmal?' : 'Gewonnen! 🎉 Revanche?');
     onThing?.('snowfight-end', S.result);
   }
 
-  // Warnpfeil am Bildrand, wenn ein ausholendes Kind nicht im Bild ist
-  function warnings() {
-    let l = false, r = false;
-    if (S.phase === 'play') for (const k of kids) {
-      if (k.state !== 'wind') continue;
-      _p.copy(k.bang.position).project(camera);
-      if (_p.z < 1 && Math.abs(_p.x) < 0.94) continue;
-      const a = Math.atan2(k.g.position.x - player.x, k.g.position.z - player.z) - Math.atan2(-Math.sin(player.yaw), -Math.cos(player.yaw));
-      if (Math.sin(a) > 0) l = true; else r = true;
-    }
-    if (warnL) warnL.hidden = !l; if (warnR) warnR.hidden = !r;
-    lobWarn.hidden = !(S.phase === 'play' && shots.some((s) => s.m.visible && s.lob && Math.hypot(s.tx - player.x, s.tz - player.z) < 0.55));
-  }
+  // Hinweis „Von oben!“, solange man im Zielring eines Bogenwurfs steht
+  function warnings() { lobWarn.hidden = !(S.phase === 'play' && shots.some((s) => s.m.visible && s.lob && Math.hypot(s.tx - player.x, s.tz - player.z) < 0.55)); }
 
   function tick(dt) {
     S.t += dt; S.inv = Math.max(0, S.inv - dt); S.cool = Math.max(0, S.cool - dt);
@@ -332,7 +317,7 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
     if (!S.on) return;
     const done = S.phase === 'done'; S.on = false; api.on = false; S.phase = 'off'; clearShots();
     for (const k of kids) { setKid(k, 'down'); k.g.visible = false; k.fig.g.position.set(0, -999, 0); }
-    document.body.classList.remove('snowfight', 'sf-done'); if (hud) hud.hidden = true; if (warnL) warnL.hidden = true; if (warnR) warnR.hidden = true; lobWarn.hidden = true; flash?.classList.remove('go');
+    document.body.classList.remove('snowfight', 'sf-done'); if (btnAgain) btnAgain.hidden = true; if (hud) hud.hidden = true; lobWarn.hidden = true; flash?.classList.remove('go');
     const s = S.saved; player.x = s.x; player.z = s.z; player.yaw = s.yaw; player.pitch = s.pitch; player.vx = player.vz = 0;
     setPrompt(null); if (!quiet && !done) onThing?.('snowfight-quit');
   }

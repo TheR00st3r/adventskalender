@@ -13,7 +13,7 @@ await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-toke
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const b = await chromium.launch({ args: GL });
 const SCREENS = [['hoch', { ...devices['Pixel 7'] }, true], ['klein', { ...devices['iPhone SE'] }, true], ['quer', { ...devices['Pixel 7 landscape'] }, true], ['klein-quer', { ...devices['iPhone SE landscape'] }, true], ['desktop', { viewport: { width: 1280, height: 800 } }, false]];
-const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#minimap', '#goal', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#sf-warn-l', '#sf-warn-r', '#bk-hud', '#bk-bag', '#tr-hud', '#bell'];
+const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#minimap', '#goal', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud',  '#bk-hud', '#bk-bag', '#tr-hud', '#bell'];
 const BAKE = JSON.stringify({ stage: 'deco', roll: 1, shape: 'star', cuts: [0, 1, 2, 3, 4, 5].map((i) => ({ s: ['star', 'tree', 'heart', 'moon', 'ginger', 'star'][i], i })), p: 1, grade: 'golden', deco: [0, 1, 2, 3, 4, 5].map(() => ({ c: -1, t: -1, done: false })), bag: [0, 1, 2, 3, 4, 5].map(() => ({ s: 'star', g: 'golden', d: 1 })), given: 0, batches: 1 });   // Backstube: Verziertisch, 6 im Beutel
 for (const [name, opts, touch] of SCREENS) {
   const ctx = await b.newContext(opts); await ctx.addInitScript((s) => { localStorage.setItem('bakery', s); localStorage.setItem('bell', JSON.stringify({ got: '2026-12-24', rings: 0 })); }, BAKE);   /* mit Glöckchen-Knopf */ const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
@@ -61,7 +61,6 @@ for (const [name, opts, touch] of SCREENS) {
   await p.evaluate(() => { const w = window.__advent.world; w.curlingStop(); w.snowfightStart(); w.snowfightAI(false); }); await sleep(1500);
   await p.evaluate(() => { const t = document.getElementById('toast'); t.textContent = '❄️ Kind antippen oder ❄️ drücken = werfen · hinter den Mauern bist du sicher.'; t.hidden = false; });
   await sleep(400);
-  await p.evaluate(() => { for (const id of ['sf-warn-l', 'sf-warn-r']) document.getElementById(id).hidden = false; });
   const sf = await measure(); await p.screenshot({ path: path.join(out, `layout-snowfight-${name}.png`) });
   judge('Schneeballschlacht', sf, touch ? ['#sf-hud', '#actions', '#joy', '#look'] : ['#sf-hud']);
   await p.evaluate(() => window.__advent.world.snowfightSpeed(8));
@@ -69,7 +68,7 @@ for (const [name, opts, touch] of SCREENS) {
   await p.evaluate(() => window.__advent.world.snowfightLeft(0.1));
   await p.waitForFunction(() => window.__advent.world.snowfightInfo().phase === 'done', null, { timeout: 60000 });
   await p.evaluate(() => { window.__advent.world.snowfightSpeed(1); const t = document.getElementById('toast'); t.textContent = '🏆 Durchgehalten! 12 Treffer. Neuer Rekord!'; t.hidden = false; }); await sleep(500);
-  judge('Ergebnis der Schneeballschlacht', await measure(), ['#sf-hud', '#interact']);
+  judge('Ergebnis der Schneeballschlacht', await measure(), ['#sf-hud']);
   await p.screenshot({ path: path.join(out, `layout-snowfight-ende-${name}.png`) });
   // Vierter Zustand: in der Backstube (Schritt-Anzeige, Meldung, Steuerknüppel), dann am Verziertisch mit allen Auswahlknöpfen und dem Aktionsknopf
   await p.evaluate(() => { const w = window.__advent.world; w.snowfightStop(); const B = w.features.bakery; w.setPlayer(B.door.x, B.door.z, B.outYaw + Math.PI); w.bakeryEnter(); });
