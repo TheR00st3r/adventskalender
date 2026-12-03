@@ -1,0 +1,606 @@
+// Nordpol: großes Finale des PolarXpress, ab Heiligabend (24.12. bis Jahresende). Der Nordpol ist eine eigene, abgelegene Welt (eigene Szene,
+// eigene Koordinaten ab x = 3000, eigener Himmel mit Nordlicht, eigener Schneefall) und existiert nur, solange man dort ist.
+// Fahrt: Route 'nordpol' (Dorfstrecke wie die Runde) -> im Eisberg-Tunnel Überblendung -> Route 'np-hin' (Nordpolstrecke aus dem Südportal des Bergrückens
+// bis zum Bahnhof „Nordpol“) -> Halt. Heim: 'np-heim' (weiter um den Platz herum ins Nordportal) -> Überblendung -> 'heim' (aus dem Eisberg-Tunnel zum Dorfbahnhof).
+// Am Nordpol: Platz mit dem rot-weißen Pfahl, großer Baum, begehbare Werkstatt (Förderband, Werkbänke, Wichtel bei der Arbeit), Schlitten mit Rentieren.
+// Der Weihnachtsmann wartet am Pfahl und schenkt das erste Geschenk von Weihnachten: das silberne Glöckchen (localStorage 'bell'); danach startet sein Schlitten.
+// Das Glöckchen lässt sich überall läuten (Knopf 🔔, Taste G); Dorfbewohner und Rentiere in der Nähe reagieren.
+// Der Zufallsstrom der Welt wird hier nie benutzt (Math.random bzw. eigener Zufall).
+import * as THREE from 'three';
+import { loadModels, hasModel, instance } from './models.js';
+import { buildPath } from './trainpath.js';
+import { buildVillager, buildReindeer } from './characters.js';
+import { mergeStatic } from './geom.js';
+
+const OX = 3000;   // Ursprung des Nordpols (lokal: +z = Süden zum Bahnhof, Platz bei 0/0)
+const ss = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+function rand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
+
+// Strecke: Runde um die Siedlung, der Westteil liegt im Bergrücken (Tunnel). Eckpunkte [x, z, Ausrundung] lokal
+const VERTS = [[-185, 46, 30], [70, 46, 30], [70, -50, 30], [-185, -50, 30]];
+const PORTAL_X = -144, PLUG_X = -148.5;   // Portale an der Ostflanke des Bergrückens
+const PLAT = { x0: -16, x1: 12, z0: 40.2, z1: 44.2, y: 0.35 };   // Bahnsteig (lokal), Gleismitte z = 46
+const HALL = { x0: -10.6, x1: 10.6, z0: -32.1, z1: -19.6, y: 0.34 };
+const SANTA_SPOT = { x: 1.9, z: -1.7 }, SLEIGH = { x: 19, z: -6 };
+const ELF_NAMES = ['Pepe', 'Lotti', 'Fritzi', 'Knut', 'Mila', 'Bo', 'Wilma', 'Jakob', 'Ida', 'Emil'];
+const ELF_LINES = ['Pssst … das wird eine Überraschung!', 'Noch 3.271 Teddys bis heute Abend!', 'Ich bin hier für die Schleifen zuständig. Sehr wichtige Aufgabe!', 'Hast du den Weihnachtsmann schon getroffen? Er steht am rot-weißen Pfahl.',
+  'Die Rentiere sind heute ganz zappelig.', 'Kling, klong, tock! Hörst du die Hämmer?', 'Wir Wichtel frieren nie – wir haben warme Socken.', 'Die Lieblingsfarbe vom Weihnachtsmann? Rot. Natürlich.'];
+const SANTA_LINES = ['Ho ho ho! Da bist du ja! Willkommen am Nordpol! 🎅', 'Den ganzen Weg mit dem PolarXpress – durch den Eisberg und unter dem Nordlicht hindurch. Das traut sich nicht jeder!',
+  'Bevor heute Nacht die Geschenke verteilt werden, darf ein Gast das allererste Geschenk von Weihnachten bekommen …', '… und dieses Jahr bist das du! Schau mal, was ich hier habe. ✨',
+  'Ein silbernes Glöckchen vom Geschirr meiner Rentiere. Wenn du es läutest, spitzen sie die Ohren – ganz egal, wie weit weg sie sind.',
+  'Pass gut darauf auf! Und jetzt muss ich los – heute Nacht ist viel zu tun. Frohe Weihnachten! 🎄'];
+const GIFT_LINE = 4;
+const SANTA_CHAT = ['Ho ho ho! Läutest du auch fleißig dein Glöckchen?', 'Die Wichtel sind dieses Jahr schneller als je zuvor!', 'Rudolf hat schon nach dir gefragt.', 'Gute Heimfahrt – und frohe Weihnachten!'];
+const RING_LINES = ['Oh, ein Glöckchen! Jetzt ist wirklich Weihnachten! 🔔', 'Klingt das schön – wie vom Schlitten des Weihnachtsmanns!', 'Hörst du? Da klingt Weihnachten! ✨', 'Woher hast du das denn? Doch nicht etwa vom Nordpol?'];
+const RING_DEER = ['*spitzt die Ohren* Das kenne ich! 🦌', 'Schnaub! Das klingt nach Zuhause!', 'Klingeling! Das ist doch vom Schlitten!'];
+
+export function createNorthPole(opts) {
+  const { camera, player, train, audio, say, glowTex, softTex, onThing, setPrompt, canStart, onStart, compile, figures, hearts, callSleigh, touch } = opts;
+  const scene = new THREE.Scene();
+  const $ = (id) => document.getElementById(id);
+  const hudEl = $('np-hud'), fadeEl = $('np-fade'), fadeTxt = fadeEl?.querySelector('span'), cardEl = $('np-gift'), bellBtn = $('bell');
+  const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+  const glow = (c, o, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(s, s, 1); return sp; };
+  const W = (x, y, z) => new THREE.Vector3(OX + x, y, z);
+
+  // ---------- Zustand (gespeichert) ----------
+  const rd = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+  const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* egal */ } };
+  const B = rd('bell') || {}, V = rd('nordpol') || {};
+  const hasBell = () => !!B.got;
+  let open = false, active = false, ready = false, loading = null, fade = null, cer = null, cardOpen = false, lastRing = 0, lastCall = -1e9;
+
+  // ---------- Strecke ----------
+  const path = buildPath(VERTS.map(([x, z, R]) => ({ x: x + OX, z, R })));
+  const NL = path.len, sAt = (x, z) => path.nearest(x + OX, z).s;
+  const S_ST = sAt(0, 46), NP_STOP = S_ST + 15, S_EXIT = sAt(PORTAL_X, 46), S_ENTRY = sAt(PORTAL_X, -50), NP_START = S_EXIT + 36;
+  const npTrack = { at: (s, o) => path.at(s, o), railY: () => 0.2, len: NL };
+  const F = train.feature, T0 = F.tunnel.s, LV = F.len, STOPV = F.station.s + 15;   // Dorf: Tunnelmitte, Rundenlänge, Halt
+
+  // ---------- Routen (das Dorf kennt nur 'nordpol'; die übrigen sind intern) ----------
+  const dorfSpeed = (s) => train.routes.dorf.speed(s);
+  const OUT_SIGHTS = train.routes.dorf.sights.filter((g) => g.id !== 'bakery').map((g) => g.id === 'tunnel' ? { ...g, text: '⛰️ Festhalten! Heute nehmen wir im Eisberg-Tunnel die geheime Abzweigung – zum Nordpol! ✨' } : g);
+  train.addRoute({ id: 'nordpol', name: 'Zum Nordpol', emoji: '🎅', available: () => open, start: STOPV, len: LV, cruise: 5.4, speed: dorfSpeed, sights: OUT_SIGHTS,
+    boardText: '🎅 Heute geht es zum Nordpol! Such dir einen Fensterplatz – die Fahrt geht durch den Eisberg-Tunnel.', departText: 'Abfahrt zum Nordpol! 🎅🚂',
+    onDepart: () => { ensure(); onThing?.('np-depart'); },
+    tick: (api) => { const r = api.ride(); if (!fade && r.on && r.sL - 14 >= T0 - 17) startFade('to'); } });
+  train.addRoute({ id: 'np-hin', name: 'Nordpol', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_START, len: NP_STOP - NP_START, cruise: 5.2, speed: () => 5.2,
+    sights: [{ s: S_EXIT + 23, id: 'aurora', text: '🌌 Schaut nach oben – Nordlichter! So weit im Norden waren wir noch nie.' }, { s: S_ST - 78, id: 'lights', text: '🎄 Links leuchtet es: der Nordpol! Seht ihr die Werkstatt und den großen Baum?' },
+      { s: S_ST - 32, id: 'np-station', text: '🎅 Nächster Halt: Nordpol! Bitte alle aussteigen – der Weihnachtsmann wartet schon.' }],
+    onArrive: (api) => arriveNP(api) });
+  train.addRoute({ id: 'np-heim', name: 'Heimfahrt', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_STOP, len: NL, cruise: 5.4, speed: () => 5.4, departText: 'Abfahrt ins Dorf! 🏠🚂',
+    sights: [{ s: NP_STOP - 2, id: 'bye', text: '👋 Tschüss, Nordpol! Winkt den Wichteln zu!' }, { s: S_ST + 120, id: 'deer', text: '🦌 Da drüben an der Futterkrippe stehen Rentiere – eins hat eine leuchtend rote Nase.' },
+      { s: S_ENTRY - 155, id: 'workshop', text: '🏭 Hinter der Werkstatt raucht der Schornstein – dort entstehen die Geschenke.' }, { s: S_ENTRY - 45, id: 'mountain', text: '⛰️ Gleich geht es in den Berg – auf der anderen Seite ist unser Dorf!' }],
+    tick: (api) => { const r = api.ride(); if (!fade && r.on && r.sL - 14 >= S_ENTRY - 2) startFade('home'); } });
+  train.addRoute({ id: 'heim', name: 'Heim', hidden: true, available: () => false, start: T0 + 15, len: LV - (T0 + 15) + STOPV, cruise: 5.4, speed: dorfSpeed,
+    sights: [{ s: T0 + 1, id: 'back', text: '🏠 Wieder im Eisberg-Tunnel – gleich sind wir zu Hause!' }, { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir am Bahnhof.' },
+      { s: 486, id: 'station', text: '🚉 Nächster Halt: Dorfbahnhof. Willkommen zurück!' }],
+    onArrive: (api) => { api.arriveHome(false); api.say('Dorfbahnhof! Willkommen zu Hause! 🏠'); onThing?.('np-home', { bell: hasBell() }); } });
+  const npStop = { id: 'nordpol', hold: true, route: 'np-heim', fl: PLAT.y,
+    spot: () => ({ x: OX - 2.9, z: 43.2, yaw: 0, fl: PLAT.y }), board: (p) => p,
+    crew: (c) => { scene.add(c); c.position.set(OX - 1.4, PLAT.y, 43.3); c.rotation.y = -0.6; },
+    boardText: '🏠 Heimfahrt ins Dorf – such dir einen Fensterplatz!', arrivedText: '🎅 Nordpol! Aussteigen an der Tür – der Weihnachtsmann wartet am Pfahl.' };
+  function arriveNP(api) {
+    api.halt(npStop); api.say('Nordpol! Alle aussteigen, bitte! 🎅'); V.visits = (V.visits | 0) + 1; wr('nordpol', V);
+    train.ticketStamp('🎅 Gestempelt: Nordpol!');
+    onThing?.('np-arrive', { first: V.visits === 1, bell: hasBell() });
+  }
+
+  // ---------- Laden und Aufbauen (erst bei Bedarf) ----------
+  function ensure() {
+    return loading ||= (async () => {
+      try { await loadModels(['nordpol', 'trackside', 'villager', 'reindeer'].filter((n) => !hasModel(n))); } catch { /* Rückfall */ }
+      build(); ready = true;
+      try { await Promise.race([compile?.(scene), new Promise((r) => setTimeout(r, 4000))]); } catch { /* dann eben beim ersten Bild */ }
+      return true;
+    })();
+  }
+
+  // ---------- Bau ----------
+  const M = {};
+  function fixMats(root) {
+    root.traverse((o) => {
+      if (!o.isMesh) return; const n = o.material.name, vc = !!o.geometry.attributes.color, c = o.material.color;
+      if (n === 'window') o.material = M['win' + vc] ||= new THREE.MeshBasicMaterial({ color: (vc ? new THREE.Color(1, 1, 1) : c.clone()).multiplyScalar(1.4), vertexColors: vc });
+      else if (n === 'shine') o.material = M['shine' + vc] ||= new THREE.MeshBasicMaterial({ color: (vc ? new THREE.Color(1, 1, 1) : c.clone()).multiplyScalar(1.8), vertexColors: vc });
+      else if (n === 'fairy') o.material = M.fairy ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1).multiplyScalar(1.4), vertexColors: true });
+      else if (n === 'silver') o.material = M.silver ||= new THREE.MeshPhongMaterial({ color: 0xdfe6f0, specular: 0xffffff, shininess: 80, vertexColors: false, emissive: 0x2a3040 });
+      else if (n === 'glass') o.material = M.glass ||= new THREE.MeshLambertMaterial({ color: 0xd8eaff, transparent: true, opacity: 0.13, depthWrite: false });
+      else if (n === 'headlight' || n === 'signal') o.material = M.head ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff3c4).multiplyScalar(2) });
+    });
+    return root;
+  }
+  let NPM = null;
+  const part = (n) => { if (!NPM) return null; const o = NPM.getObjectByName(n); if (!o) return null; const c = o.clone(true); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); return fixMats(c); };
+  const put = (o, x, y, z, ry = 0) => { o.position.set(OX + x, y, z); o.rotation.y = ry; scene.add(o); return o; };
+  const box = (w, h, d, mat, x, y, z, ry = 0) => put(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), x, y, z, ry);
+
+  // Kollision (lokal): Kreise [x, z, r], Kästen [x0, x1, z0, z1], gedrehte Kästen [cx, cz, hx, hz, rot]
+  const CIRC = [], BOXES = [], OBOX = [];
+  const lamps = [], smokes = [], fairyGlows = [], elves = [], belt = [], deer = [], sparks = [];
+  let santa = null, sleighG = null, bellObj = null, sky = null, snow = null, aurora = null, hallLight = null;
+  const SL = { state: 'parked', t: 0, curve: null, len: 1, box: [SLEIGH.x - 1.9, SLEIGH.x + 8.8, SLEIGH.z - 1.1, SLEIGH.z + 1.1] };
+
+  function build() {
+    if (scene.children.length) return;
+    NPM = hasModel('nordpol') ? instance('nordpol') : null;
+    const rnd = rand(2412);
+    // Himmel: Verlauf, Sterne, Nordlicht (die Gruppe folgt der Kamera = unendlich weit weg)
+    scene.background = new THREE.Color(0x050b22);
+    scene.fog = new THREE.Fog(0x14284a, 75, 330);
+    sky = new THREE.Group(); scene.add(sky);
+    sky.add(new THREE.Mesh(new THREE.SphereGeometry(520, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { top: { value: new THREE.Color(0x02051a) }, mid: { value: new THREE.Color(0x0a1d48) }, hor: { value: new THREE.Color(0x1d4a5e) } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: 'uniform vec3 top,mid,hor; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 c = mix(hor, mid, smoothstep(-0.02,0.25,h)); c = mix(c, top, smoothstep(0.2,0.8,h)); gl_FragColor = vec4(c,1.0); }' })));
+    { const n = 1400, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, e = 0.06 + Math.asin(rnd()) * 0.98, R = 480; p[i * 3] = Math.cos(a) * Math.cos(e) * R; p[i * 3 + 1] = Math.sin(e) * R; p[i * 3 + 2] = Math.sin(a) * Math.cos(e) * R; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      sky.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd6e0ff, size: 1.7, sizeAttenuation: false, fog: false, map: glowTex(), transparent: true, opacity: 0.85, depthWrite: false }))); }
+    aurora = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, uniforms: { t: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; uniform float t; void main(){ vUv = uv; vec3 p = position; p.z += sin(p.x*0.02 + t*0.22)*22.0 + sin(p.x*0.053 - t*0.31)*8.0; p.y += sin(p.x*0.045 + t*0.35)*7.0*uv.y; gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.0); }',
+      fragmentShader: 'varying vec2 vUv; uniform float t; void main(){ float yy = clamp(vUv.y,0.0,1.0); float v = smoothstep(0.0,0.15,yy)*pow(max(1.0-yy,0.0001),1.25); float b = 0.5+0.5*sin(vUv.x*42.0 + t*0.7 + sin(vUv.x*11.0 + t*0.9)*2.6); b *= 0.75+0.25*sin(vUv.x*7.0 - t*0.4); float e = smoothstep(0.0,0.1,vUv.x)*(1.0-smoothstep(0.9,1.0,vUv.x)); vec3 c = mix(vec3(0.12,1.0,0.5), vec3(0.55,0.3,1.0), smoothstep(0.25,0.95,yy)); c = mix(c, vec3(1.0,0.35,0.6), 0.25*smoothstep(0.6,1.0,yy)*b); gl_FragColor = vec4(clamp(c*v*b*e*0.95, 0.0, 4.0), 1.0); }' });
+    for (const [x, y, z, ry, sc] of [[0, 120, -300, 0.1, 1.2], [-260, 110, -80, Math.PI / 2 - 0.3, 0.9], [240, 115, -140, -Math.PI / 2 + 0.5, 0.9], [60, 140, -180, 0.35, 0.8]]) {
+      const a = new THREE.Mesh(new THREE.PlaneGeometry(380 * sc, 120, 90, 1), aurora); a.position.set(x, y, z); a.rotation.y = ry; sky.add(a);
+    }
+    // Licht
+    scene.add(new THREE.HemisphereLight(0x9ab6ff, 0x3b4670, 1.15));
+    const moon = new THREE.DirectionalLight(0xc8dcff, 1.1); moon.position.set(-30, 45, 25); scene.add(moon);
+    hallLight = new THREE.PointLight(0xffc477, 14, 18, 1.5); hallLight.position.set(OX, 4.2, -26); scene.add(hallLight);
+    // Boden: weite Schneefläche, außerhalb der Strecke sanfte Dünen
+    { const g = new THREE.PlaneGeometry(1300, 1300, 90, 90); g.rotateX(-Math.PI / 2); const P = g.attributes.position, col = [];
+      for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), d = Math.max(-200 - x, x - 85, -65 - z, z - 62, 0);
+        const h = d > 0 ? ss(d, 0, 70) * (2.2 + 1.8 * Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017) + 1.2 * Math.sin(x * 0.07 + z * 0.05)) : 0; P.setY(i, h - 0.02);
+        const k = 0.9 + 0.06 * Math.sin(x * 0.13 + z * 0.11) + 0.04 * rnd(); col.push(0.86 * k, 0.9 * k, 1.0 * k); }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+      put(new THREE.Mesh(g, lam(0xffffff, { vertexColors: true })), 0, 0, 0); }
+    // Platz und Wege: festgetretener Schnee
+    { const m = new THREE.MeshLambertMaterial({ color: 0xc9d4ec, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(13.5, 40).rotateX(-Math.PI / 2), m); put(disc, 0, 0.01, 0);
+      put(new THREE.Mesh(new THREE.PlaneGeometry(4.2, 27).rotateX(-Math.PI / 2), m), 0, 0.01, 26.5);
+      put(new THREE.Mesh(new THREE.PlaneGeometry(4.6, 7).rotateX(-Math.PI / 2), m), 0, 0.01, -16); }
+    // Berge am Horizont
+    { const mtn = new THREE.Group(); scene.add(mtn);
+      for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2 + (rnd() - 0.5) * 0.2, R = 430 + rnd() * 80, h = 45 + rnd() * 60, r = 40 + rnd() * 35;
+        const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), new THREE.MeshBasicMaterial({ color: 0x1c2c5c, fog: false })); m.position.set(OX + Math.cos(a) * R, h / 2 - 6, Math.sin(a) * R); m.rotation.y = rnd() * 6; mtn.add(m);
+        const c = new THREE.Mesh(new THREE.ConeGeometry(r * 0.42, h * 0.4, 6), new THREE.MeshBasicMaterial({ color: 0x5d6fa8, fog: false })); c.position.set(m.position.x, h * 0.8 - 6 + 0.2, m.position.z); c.rotation.y = m.rotation.y; mtn.add(c); }
+      mergeStatic(mtn); }
+    buildRidge(rnd); buildTrack();
+    // Siedlung
+    const st = part('np_station') || fbStation(); put(st, 0, 0, PLAT.z1);
+    for (const n of ['st_lamp_1', 'st_lamp_2', 'st_lamp_3']) { const e = st.getObjectByName(n); if (e) { const gl = glow(0xffd090, 0.6, 1.7); gl.position.copy(e.position); st.add(gl); lamps.push(gl); } }
+    const ws = part('np_workshop') || fbWorkshop(); put(ws, 0, 0, -26);
+    for (const n of ['ws_light_1', 'ws_light_2', 'ws_light_3']) { const e = ws.getObjectByName(n); if (e) { const gl = glow(0xffd9a0, 0.55, 2.2); gl.position.copy(e.position); ws.add(gl); } }
+    { const e = ws.getObjectByName('ws_smoke'); smokeAt(e ? W(e.position.x, e.position.y, -26 + e.position.z) : W(6.5, 11.3, -28.4), 8); }
+    { const p = part('np_pole') || fbPole(); put(p, 0, 0, 0); const top = glow(0xffd25a, 0.7, 2.2); top.position.set(OX, 5.62, 0); scene.add(top); lamps.push(top); }
+    { const t = part('np_tree') || fbTree(); put(t, -17, 0, -2); const sg = glow(0xffe08a, 0.85, 4.2); sg.position.set(OX - 17, 11.05, -2); scene.add(sg); fairyGlows.push(sg); }
+    for (const [x, z, ry] of [[-31, -12, Math.PI / 2], [-29, 15, Math.PI / 2 - 0.35], [33, 15, -Math.PI / 2 + 0.35], [35, -24, -Math.PI / 2 + 0.1]]) {
+      const c = part('np_cottage') || fbCottage(); put(c, x, 0, z, ry); OBOX.push([x, z, 2.75, 2.45, ry]);
+      const e = c.getObjectByName('ct_smoke'); c.updateMatrixWorld(true); if (e) smokeAt(e.getWorldPosition(new THREE.Vector3()), 4);
+      const wgl = glow(0xffc070, 0.32, 3.2); wgl.position.set(OX + x + Math.sin(ry) * 2.6, 1.3, z + Math.cos(ry) * 2.6); scene.add(wgl);
+    }
+    for (const [x, z] of [[-3.4, 34], [3.4, 34], [-3.4, 25], [3.4, 25], [-3.4, 16], [3.4, 16], [10, -10], [-10.5, -9.5], [9.5, 9], [-9.5, 9], [-6.5, -16.5], [6.5, -16.5], [14, -2]]) {
+      const l = part('np_lamp') || fbLamp(); put(l, x, 0, z); const gl = glow(0xffd090, 0.62, 2.2); gl.position.set(OX + x, 3.42, z); scene.add(gl); lamps.push(gl);
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffb860, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(OX + x, 0.04, z); scene.add(pool);
+      CIRC.push([x, z, 0.3]);
+    }
+    { const t = part('np_trough') || box(2, 0.7, 0.7, lam(0x8a5a32), 0, 0.35, 0); if (t.parent !== scene) put(t, 25, 0, -16, 0.2); else t.position.set(OX + 25, 0.35, -16); OBOX.push([25, -16, 1.15, 0.55, 0.2]); }
+    // Rentiere an der Krippe
+    for (const [x, z, ry] of [[24.2, -14.6, Math.PI + 0.1], [26.6, -17.6, 0.3]]) { const d = buildReindeer(false); put(d, x, 0, z, ry); deer.push({ g: d, x, z, ph: Math.random() * 6, eat: true, P: d.userData.parts }); CIRC.push([x, z, 0.75]); }
+    buildSleigh(); buildCharacters(); buildBelt();
+    // Schneefall
+    { const n = touch ? 500 : 900, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = OX + (Math.random() - 0.5) * 70; p[i * 3 + 1] = Math.random() * 24; p[i * 3 + 2] = (Math.random() - 0.5) * 70; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      snow = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, map: softTex(), transparent: true, opacity: 0.85, depthWrite: false })); snow.frustumCulled = false; scene.add(snow); }
+    // Glitzer fürs Glöckchen
+    for (let i = 0; i < 24; i++) { const s = glow(i % 3 ? 0xffe9a0 : 0xffffff, 0, 0.3); s.visible = false; s.userData = { life: 0, v: new THREE.Vector3() }; scene.add(s); sparks.push(s); }
+    // Kollision: Werkstatt (Wände, Torflügel, Einrichtung), Bahnhof
+    BOXES.push([-11.2, 11.2, -32.7, -32.0], [-11.2, -10.5, -32.7, -19.3], [10.5, 11.2, -32.7, -19.3], [-11.2, -4.2, -19.9, -19.3], [4.2, 11.2, -19.9, -19.3], [3.15, 4.15, -19.6, -15.5], [-4.15, -3.15, -19.6, -15.5],
+      [-8.4, 8.4, -29.95, -28.85], [-10.4, -8.4, -30.2, -28.2], [8.3, 10.4, -30.5, -28.3], [-9.5, -6.9, -26.75, -25.65], [-9.5, -6.9, -23.75, -22.65], [6.9, 9.5, -26.75, -25.65], [6.9, 9.5, -23.75, -22.65],
+      [-15.8, -11.0, 36.0, 40.0], [-7.95, -6.05, 40.8, 41.35], [3.55, 5.45, 40.8, 41.35], [9.8, 11.2, 40.7, 41.9]);
+    CIRC.push([0, 0, 0.75], [-17, -2, 3.0], [-6.4, -21.4, 0.95], [11.2, 42.6, 0.45]);
+    for (const x of [-10, -4, 2, 8]) CIRC.push([x, 40.7, 0.22]);
+    for (const x of [-13, -1, 10]) CIRC.push([x, 40.6, 0.22]);
+  }
+  function smokeAt(p, n) { for (let i = 0; i < n; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe3ee, transparent: true, opacity: 0, depthWrite: false })); s.userData = { ph: i / n, p: p.clone() }; scene.add(s); smokes.push(s); } }
+
+  // Bergrücken im Westen mit zwei Portalen (Modell der Dorfstrecke) und dunklem Pfropfen dahinter
+  function buildRidge(rnd) {
+    const nx = 46, nz = 70, x0 = -236, x1 = -138, z0 = -110, z1 = 104, pos = [], col = [], idx = [];
+    const nz2 = (x, z) => Math.sin(x * 0.11 + z * 0.07) * 0.5 + Math.sin(x * 0.23 - z * 0.13) * 0.3 + Math.sin(z * 0.31) * 0.2;
+    const H = (x, z) => { let h = 36 * ss(x, -145, -162) * ss(z, 102, 80) * ss(z, -108, -84) * (0.82 + 0.18 * nz2(x, z)) + 6 * ss(x, -150, -175) * nz2(x * 1.7, z * 1.3);
+      for (const zt of [46, -50]) if (x > -160) h = Math.min(h, h * ss(Math.abs(z - zt), 3.4, 7.5) + (x < -149.5 ? 7 : 0)); return Math.max(0, h); };
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz, h = H(x, z); pos.push(OX + x, h - 0.05, z); }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+    let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
+    const P = g.attributes.position, N = g.attributes.normal;
+    for (let t = 0; t < P.count; t += 3) { const ny = N.getY(t), hy = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3, sn = ny > 0.72 || hy < 1.2, c = sn ? 0.93 + rnd() * 0.05 : [0.36, 0.3, 0.42, 0.33][t % 4]; for (let q = 0; q < 3; q++) col.push(c, c * (sn ? 1.0 : 1.03), c * (sn ? 1.06 : 1.16)); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    scene.add(new THREE.Mesh(g, lam(0xffffff, { vertexColors: true, flatShading: true })));
+    const T = hasModel('trackside') ? instance('trackside') : null;
+    for (const [z, turn] of [[46, 0], [-50, Math.PI]]) {
+      const p = path.at(sAt(PORTAL_X, z));
+      let o = T?.getObjectByName('tunnel')?.clone(true); if (o) { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); fixMats(o); } else o = new THREE.Mesh(new THREE.BoxGeometry(14, 9, 9).translate(0, 4.2, -4.5), lam(0x59606f));
+      o.position.set(p.x, 0.2, p.z); o.rotation.y = Math.atan2(p.hx, p.hz) + turn; scene.add(o);
+      const plug = new THREE.Mesh(new THREE.PlaneGeometry(7, 8), new THREE.MeshBasicMaterial({ color: 0x020206 })); plug.position.set(OX + PLUG_X, 3.8, z); plug.rotation.y = Math.PI / 2; scene.add(plug);
+    }
+  }
+  // Gleis wie im Dorf: Schotterbett, Schwellen (Instanzen), zwei Schienen
+  function buildTrack() {
+    const N = Math.ceil(NL), dS = NL / N, _p = {}, pos = [], col = [], idx = []; let v0 = 0;
+    for (let i = 0; i <= N; i++) { const s = i * dS; path.at(s, _p); const lx = _p.hz, lz = -_p.hx;
+      for (const [q, c] of [[1.45, 0.86], [0.9, 0.7], [-0.9, 0.7], [-1.45, 0.86]]) { pos.push(_p.x + lx * q, 0.04 + (Math.abs(q) < 1 ? 0.03 : 0), _p.z + lz * q); const n = 0.92 + ((i * 7 + q * 13) % 5) * 0.015; col.push(c * n, c * n * 1.02, c * n * 1.08); }
+      if (i < N) for (let k = 0; k < 3; k++) { const a = v0 + k, b = a + 4; idx.push(a, a + 1, b, a + 1, b + 1, b); } v0 += 4; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const bed = new THREE.Mesh(g, lam(0xd6dbe8, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); bed.frustumCulled = false; scene.add(bed);
+    const n = Math.floor(NL / 0.72), sl = new THREE.InstancedMesh(new THREE.BoxGeometry(2.3, 0.12, 0.24), lam(0x5a4636), n), o = new THREE.Object3D();
+    for (let i = 0; i < n; i++) { path.at(i * NL / n, _p); o.position.set(_p.x, 0.07, _p.z); o.rotation.set(0, Math.atan2(_p.hx, _p.hz), 0); o.updateMatrix(); sl.setMatrixAt(i, o.matrix); }
+    sl.frustumCulled = false; scene.add(sl);
+    const rp = [], rc = [], ri = []; let b0 = 0;
+    const prof = [[-0.035, 0], [0.035, 0], [0.035, -0.045], [0.012, -0.06], [0.012, -0.12], [0.05, -0.13], [-0.05, -0.13], [-0.012, -0.12], [-0.012, -0.06], [-0.035, -0.045]], np = prof.length;
+    for (const side of [0.75, -0.75]) for (let i = 0; i <= N; i++) { const s = i * dS; path.at(s, _p); const lx = _p.hz, lz = -_p.hx;
+      for (const [px, py] of prof) { rp.push(_p.x + lx * (side + px), 0.2 + py, _p.z + lz * (side + px)); const c = py > -0.01 ? 0.92 : 0.42; rc.push(c, c, c * 1.06); }
+      if (i < N) for (let k = 0; k < np; k++) { const a = b0 + k, b = b0 + (k + 1) % np, c = a + np, d = b + np; ri.push(a, c, b, b, c, d); } b0 += np; }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); rg.setIndex(ri); rg.computeVertexNormals();
+    const rails = new THREE.Mesh(rg, lam(0xaab2c4, { vertexColors: true, side: THREE.DoubleSide })); rails.frustumCulled = false; scene.add(rails);
+  }
+
+  // Rückfall-Geometrie ohne Modell (schlicht)
+  function fbGroup(parts) { const g = new THREE.Group(); for (const [w, h, d, c, x, y, z] of parts) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(c)); m.position.set(x, y, z); g.add(m); } return g; }
+  const fbStation = () => fbGroup([[28, 0.35, 4, 0x8a5a32, -2, 0.17, -2], [20, 0.2, 3.8, 0xe9f1ff, -1, 3.6, -2], [4.4, 2.7, 3.6, 0x2f6e4c, -13.4, 1.35, -6.2], [5, 1, 0.12, 0x1d2a5a, -1, 2.8, -0.5]]);
+  const fbWorkshop = () => fbGroup([[22, 5.5, 0.4, 0xa8282e, 0, 2.75, -6.3], [0.4, 5.5, 13, 0xa8282e, -10.8, 2.75, 0], [0.4, 5.5, 13, 0xa8282e, 10.8, 2.75, 0], [7, 5.5, 0.4, 0xa8282e, -7.5, 2.75, 6.3], [7, 5.5, 0.4, 0xa8282e, 7.5, 2.75, 6.3],
+    [23, 0.5, 14, 0xe9f1ff, 0, 5.8, 0], [21, 0.05, 12.4, 0xa77a4a, 0, 0.32, 0], [16.6, 0.9, 1, 0x3a3d48, 0, 0.5, -3.4]]);
+  const fbPole = () => { const g = fbGroup([[0.34, 4.6, 0.34, 0xc4262e, 0, 2.6, 0]]); const b = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd25a })); b.position.y = 5.6; g.add(b); return g; };
+  const fbTree = () => { const g = new THREE.Group(); for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(3.4 - i * 0.6, 2.6, 10), lam(0x1d5a3c)); c.position.y = 1.6 + i * 1.8; g.add(c); } return g; };
+  const fbCottage = () => fbGroup([[4.6, 2.4, 4, 0x8a5a32, 0, 1.2, 0], [5.2, 0.6, 4.6, 0xe9f1ff, 0, 3.1, 0], [1.6, 0.8, 0.05, 0xffcf7a, 0, 1.3, 2.03]]);
+  const fbLamp = () => fbGroup([[0.12, 3.2, 0.12, 0x2a2a33, 0, 1.6, 0], [0.3, 0.4, 0.3, 0xffcf7a, 0, 3.4, 0]]);
+
+  // ---------- Schlitten mit Rentieren ----------
+  const reinMat = lam(0x5a2a1a), bellMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd060).multiplyScalar(1.5) });
+  function buildSleigh() {
+    sleighG = new THREE.Group(); put(sleighG, SLEIGH.x, 0, SLEIGH.z, Math.PI / 2);
+    const s = part('np_sleigh') || fbGroup([[1.5, 0.8, 3.6, 0xc4262e, 0, 0.8, 0], [1.4, 0.1, 3.8, 0xe8b13a, 0, 0.08, 0]]); sleighG.add(s);
+    SL.seat = s.getObjectByName?.('sl_seat')?.position.clone() || new THREE.Vector3(0, 0.95, -0.5);
+    const spots = [[-0.62, 4.3], [0.62, 4.3], [-0.62, 6.2], [0.62, 6.2], [0, 8.1]];
+    spots.forEach(([x, z], i) => { const d = buildReindeer(i === 4); d.scale.setScalar(0.95); d.position.set(x, 0, z); sleighG.add(d); deer.push({ g: d, x, z, ph: i * 1.7, sleigh: true, P: d.userData.parts }); });
+    for (const sx of [-0.62, 0.62]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 6.2), reinMat); r.position.set(sx * 0.9, 0.95, 4.3); sleighG.add(r);
+      for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), bellMat); b.position.set(sx * 0.9, 0.9, 2.4 + i * 1.2); sleighG.add(b); } }
+    SL.trail = []; for (let i = 0; i < 14; i++) { const k = i / 13, sp = glow(i % 3 ? 0xffd27a : 0xfff1cf, 0, 0.9 * (1 - k * 0.7)); sp.position.set(Math.sin(i * 12.9) * 0.3, 0.6 + Math.sin(i * 4.1) * 0.3, -1.6 - k * 7); sp.userData.o = 0.75 * (1 - k) ** 1.4; sleighG.add(sp); SL.trail.push(sp); }
+    // Flugbahn (Welt): Anlauf nach Osten, Steigen, eine Runde über dem Platz, dann hinauf ins Nordlicht
+    const pts = [[SLEIGH.x, 0, SLEIGH.z], [SLEIGH.x + 12, 0.1, SLEIGH.z], [SLEIGH.x + 24, 2.5, SLEIGH.z - 2], [46, 9, -22], [36, 17, -44], [8, 22, -48], [-20, 25, -32], [-26, 27, -6], [-12, 29, 16], [16, 32, 18], [34, 38, 0], [70, 60, -50], [170, 110, -170], [300, 170, -300]];
+    SL.curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => W(x, y, z)), false, 'centripetal'); SL.len = SL.curve.getLength();
+  }
+
+  // ---------- Weihnachtsmann, Wichtel, Förderband ----------
+  const fig = (name, g) => ({ name, g, snowman: false, hop: 0, wave: 0 });
+  function mkElf(i, x, z, yaw, role, extra = {}) {
+    const C = [[0x2f9e66, 0xc4262e, 0xffffff], [0xc4262e, 0x2f9e66, 0xffd25a], [0x2f6fb3, 0xc4262e, 0xffffff], [0x2d8a5a, 0xffd25a, 0xc4262e], [0x8e1d26, 0x2f9e66, 0xf4f1e8]][i % 5];
+    const g = buildVillager({ coat: C[0], hat: C[1], scarf: C[2], hair: [0x6a4a30, 0xc9a45a, 0x3a2a20][i % 3] }); g.scale.setScalar(0.62); put(g, x, floorAt(x, z), z, yaw);
+    const e = { ...fig(ELF_NAMES[i % ELF_NAMES.length], g), role, x, z, yaw, ph: i * 1.37, P: g.userData.parts, ...extra }; elves.push(e); return e;
+  }
+  let boxTpl = null;
+  function buildCharacters() {
+    santa = fig('Weihnachtsmann', buildVillager({ coat: 0xc4262e, hat: 0xc4262e, scarf: 0xf6f4ee, hair: 0xf6f4ee, beard: true }));
+    santa.g.scale.setScalar(1.3); put(santa.g, SANTA_SPOT.x, 0, SANTA_SPOT.z, 0.25); santa.P = santa.g.userData.parts; santa.state = 'wait'; santa.x = SANTA_SPOT.x; santa.z = SANTA_SPOT.z;
+    { const belt = new THREE.Mesh(new THREE.TorusGeometry(0.285, 0.035, 6, 20), lam(0x1b1b22)); belt.rotation.x = Math.PI / 2; belt.position.y = 0.55; santa.g.add(belt);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.03), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd25a).multiplyScalar(1.2) })); buckle.position.set(0, 0.55, 0.3); santa.g.add(buckle); }
+    bellObj = part('np_bell') || new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.12, 12).translate(0, -0.06, 0), new THREE.MeshPhongMaterial({ color: 0xdfe6f0, shininess: 80 }));
+    bellObj.scale.setScalar(1.6); bellObj.visible = false; scene.add(bellObj);
+    { const gl = glow(0xffffff, 0.3, 0.3); gl.position.y = -0.06; bellObj.add(gl); }
+    boxTpl = part('toy_box') || new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24).translate(0, 0.12, 0), lam(0x2f6fb3));
+    // Werkbänke (Hall-Mitte 0/-26): je Seite zwei, Wichtel schauen zur Bank
+    let i = 0;
+    for (const [x, z, yaw] of [[-6.5, -26.2, -Math.PI / 2], [-6.5, -23.2, -Math.PI / 2], [6.5, -26.2, Math.PI / 2], [6.5, -23.2, Math.PI / 2]]) mkElf(i++, x, z, yaw, 'bench');
+    for (const x of [-3, 3.5]) mkElf(i++, x, -28.25, Math.PI, 'belt');
+    const route = [[0, -23], [0, -17.5], [6, -11], [13, -8.4], [16.2, -8.4]];
+    for (const k of [0, 1]) { const e = mkElf(i++, 0, -23, 0, 'carry', { route, u: k * 0.5, carry: null }); const b = boxTpl.clone(true); b.scale.setScalar(1.6); b.position.set(0, 2.0, 0.1); e.g.add(b); e.carry = b; }
+    mkElf(i++, 22.9, -16.2, 0.9, 'groom'); mkElf(i++, 2.6, 38.2, Math.PI, 'greet');
+  }
+  function buildBelt() {
+    const kinds = ['toy_teddy', 'toy_train', 'toy_drum', 'toy_box', 'toy_horse'], cols = [0xa86a3a, 0xc4262e, 0xc4262e, 0x2f6fb3, 0xf4f1e8];
+    for (let k = 0; k < 9; k++) { const kind = kinds[k % 5]; const t = part(kind) || new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.25).translate(0, 0.125, 0), lam(cols[k % 5]));
+      t.scale.setScalar(1.25); put(t, -8 + k * 1.85, 0.95, -29.4, Math.random() * 6); belt.push({ o: t, x: -8 + k * 1.85 }); }
+  }
+
+  // ---------- Boden und Kollision am Nordpol ----------
+  function floorAt(x, z) {
+    if (x >= PLAT.x0 && x <= PLAT.x1 && z >= PLAT.z0 && z <= PLAT.z1) return PLAT.y;
+    if (Math.abs(x) <= 3.2 && z >= 39.3 && z < PLAT.z0) return z >= 39.75 ? 0.23 : 0.12;
+    if (x >= HALL.x0 && x <= HALL.x1 && z >= HALL.z0 && z <= HALL.z1) return HALL.y;
+    return 0;
+  }
+  const R0 = 0.3;
+  function pushBox(q, x0, x1, z0, z1) { const a0 = x0 - R0, a1 = x1 + R0, b0 = z0 - R0, b1 = z1 + R0; if (q.x <= a0 || q.x >= a1 || q.z <= b0 || q.z >= b1) return; const m = Math.min(q.x - a0, a1 - q.x, q.z - b0, b1 - q.z); if (m === q.x - a0) q.x = a0; else if (m === a1 - q.x) q.x = a1; else if (m === q.z - b0) q.z = b0; else q.z = b1; }
+  function pushCirc(q, x, z, r) { const dx = q.x - x, dz = q.z - z, d = Math.hypot(dx, dz), rr = r + R0 * 0.6; if (d < rr && d > 1e-5) { q.x = x + dx / d * rr; q.z = z + dz / d * rr; } }
+  function collide(q) {
+    for (let it = 0; it < 2; it++) {
+      for (const b of BOXES) pushBox(q, ...b);
+      if (SL.state === 'parked') pushBox(q, ...SL.box);
+      for (const [cx, cz, hx, hz, r] of OBOX) { const c = Math.cos(r), s = Math.sin(r), dx = q.x - cx, dz = q.z - cz, l = { x: dx * c - dz * s, z: dx * s + dz * c }; pushBox(l, -hx, hx, -hz, hz); q.x = cx + l.x * c + l.z * s; q.z = cz - l.x * s + l.z * c; }
+      for (const c of CIRC) pushCirc(q, ...c);
+      for (const e of elves) pushCirc(q, e.g.position.x - OX, e.g.position.z, 0.32);
+      if (santa && (santa.state === 'wait' || santa.state === 'talk' || santa.state === 'walk')) pushCirc(q, santa.g.position.x - OX, santa.g.position.z, 0.45);
+      q.x = clamp(q.x, -45, 48); q.z = clamp(q.z, -44, PLAT.z1 - 0.35);
+    }
+  }
+
+  // ---------- Gehen am Nordpol ----------
+  const W_ = { vx: 0, vz: 0, bob: 0, stride: 0, fl: 0 };
+  let prompt = null, greeted = false, santaHello = false;
+  function setP(a) { if (a === prompt) return; prompt = a; setPrompt(a); }
+  const acts = {
+    talk: { label: '🎅 Mit dem Weihnachtsmann sprechen', action: () => startCeremony() },
+    chat: { label: '🎅 Mit dem Weihnachtsmann plaudern', action: () => { say(santaFig(), pick(SANTA_CHAT)); santa.wave = 1.5; } },
+    next: { label: '▶ Weiter', action: () => nextLine() },
+    board: { label: '🚂 Einsteigen – Heimfahrt ins Dorf', action: () => boardHome() },
+    pole: { label: '🧭 Den Nordpol anfassen', action: () => { audio?.whoosh?.(); onThing?.('np-pole'); } },
+    elf: { label: '🧝 Wichtel ansprechen', action: () => { const e = nearElf(); if (e) { say(elfFig(e), pick(ELF_LINES)); audio?.pop?.(); } } },
+    deer: { label: '🦌 Rentier streicheln', action: () => { const d = nearDeer(); if (d) { d.nod = 1.2; audio?.grunt?.(0.8); onThing?.('np-deer'); } } },
+  };
+  // Sprechblasen: je Figur ein fester Stellvertreter (die Blase hängt an g.position in Weltkoordinaten; say() setzt hop/wave)
+  let SF = null;
+  const santaFig = () => { SF ||= { name: 'Weihnachtsmann', g: { position: new THREE.Vector3() }, snowman: false, set hop(v) { santa.hop = v; }, set wave(v) { santa.wave = v; } }; santa.g.getWorldPosition(SF.g.position); SF.g.position.y += 0.45; return SF; };
+  const elfFig = (e) => { e.fig ||= { name: 'Wichtel ' + e.name, g: { position: new THREE.Vector3() }, snowman: false, set hop(v) { e.hop = v; }, set wave(v) { e.wave = v; } }; e.g.getWorldPosition(e.fig.g.position); e.fig.g.position.y -= 0.8; return e.fig; };
+  const lp = () => ({ x: player.x - OX, z: player.z });
+  function nearElf() { const q = lp(); let best = null, bd = 1.7; for (const e of elves) { const d = Math.hypot(e.g.position.x - OX - q.x, e.g.position.z - q.z); if (d < bd) { bd = d; best = e; } } return best; }
+  function nearDeer() { const q = lp(); let best = null, bd = 1.9; for (const d of deer) { if (d.sleigh && SL.state !== 'parked') continue; const p = d.g.getWorldPosition(new THREE.Vector3()); const dd = Math.hypot(p.x - OX - q.x, p.z - q.z); if (dd < bd) { bd = dd; best = d; } } return best; }
+  function nearDoor() { const r = train.ride(); if (!(r.state === 'waiting' || r.state === 'arrived') || r.stop !== 'nordpol') return -1; let best = -1, bd = 1.9; train.boardSpots().forEach((p, i) => { const d = Math.hypot(p.x - player.x, (p.z - 1.0) - player.z); if (d < bd) { bd = d; best = i; } }); return best; }
+  function boardHome() { const i = nearDoor(); if (i >= 0) { setP(null); train.board(i); } }
+  function chooseAct() {
+    const q = lp();
+    if (santa && santa.state === 'wait' && Math.hypot(santa.x - q.x, santa.z - q.z) < 3.2) return hasBell() && V.cer ? acts.chat : acts.talk;
+    if (nearDoor() >= 0) return acts.board;
+    if (Math.hypot(q.x, q.z) < 1.9) return acts.pole;
+    if (nearElf()) return acts.elf;
+    if (nearDeer()) return acts.deer;
+    return null;
+  }
+  function walk(dt, kf, ks, run, joy, blocked) {
+    if (cer) { ceremonyView(dt); setP(blocked || cardOpen ? null : cer.gift === 1 ? null : acts.next); return; }
+    const kb = Math.hypot(kf, ks), useKb = kb > 0, len = useKb ? kb : Math.hypot(joy.x, joy.y);
+    const speed = blocked ? 0 : useKb ? (run ? 5.2 : 3.0) : (len > 0.08 ? 0.9 + Math.min(1, len) * 3.9 : 0);
+    const ff = len > 0.01 ? (useKb ? kf : joy.y) / len : 0, sx = len > 0.01 ? (useKb ? ks : joy.x) / len : 0, sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
+    const a = Math.min(1, dt * 10); W_.vx += ((-sy * ff + cy * sx) * speed - W_.vx) * a; W_.vz += ((-cy * ff - sy * sx) * speed - W_.vz) * a;
+    const q = lp(); q.x += W_.vx * dt; q.z += W_.vz * dt; collide(q); player.x = q.x + OX; player.z = q.z; player.vx = W_.vx; player.vz = W_.vz;
+    const sp = Math.hypot(W_.vx, W_.vz); W_.bob += sp * dt * 1.9; W_.stride += sp * dt; if (W_.stride > 0.85) { W_.stride = 0; audio?.step?.(Math.min(1, sp / 7.5)); }
+    W_.fl += (floorAt(q.x, q.z) - W_.fl) * Math.min(1, dt * 12);
+    player.y = W_.fl + 1.65 + (sp > 0.5 ? Math.sin(W_.bob * 2) * 0.035 : 0);
+    camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
+    setP(blocked ? null : chooseAct());
+    if (!greeted && q.z < 41) { greeted = true; const g = elves.find((e) => e.role === 'greet'); if (g) say(elfFig(g), 'Willkommen am Nordpol! Der Weihnachtsmann wartet am rot-weißen Pfahl! 🎅'); }
+    if (!santaHello && santa?.state === 'wait' && Math.hypot(q.x - santa.x, q.z - santa.z) < 13) { santaHello = true; santa.wave = 2; say(santaFig(), hasBell() && V.cer ? 'Ho ho ho! Schön, dass du wieder da bist!' : 'Ho ho ho! Komm nur her!'); }
+  }
+
+  // ---------- Zeremonie: das erste Geschenk von Weihnachten ----------
+  function startCeremony() {
+    if (cer || !santa || santa.state !== 'wait' || !canStart()) return;
+    onStart?.(); W_.vx = W_.vz = 0; cer = { i: -1, t: 0, next: 0, gift: 0 }; santa.state = 'talk'; setP(null); paintHud(true); onThing?.('np-santa');
+  }
+  function nextLine() { if (!cer || cer.gift === 1 || cardOpen) return; cer.next = cer.t; }
+  function tickCeremony(dt) {
+    if (!cer || cardOpen) return; cer.t += dt;
+    if (cer.gift === 1) { flyBell(dt); return; }
+    if (cer.t < cer.next) return;
+    if (cer.i === GIFT_LINE && cer.gift === 0) { cer.gift = 1; cer.fly = 0; audio?.magic?.(); return; }   // Glöckchen fliegt herüber
+    cer.i++;
+    if (cer.i >= SANTA_LINES.length) { endCeremony(); return; }
+    const line = SANTA_LINES[cer.i]; say(santaFig(), line); santa.wave = 1.2; cer.next = cer.t + 2.4 + line.length * 0.05; cer.line = line; paintHud(true);
+    if (cer.i === 3) { bellObj.visible = true; audio?.silverBell?.(0.5); }
+  }
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+  function bellHand(out) { const arm = santa.P.armR; if (arm) { arm.updateWorldMatrix(true, false); return arm.localToWorld(out.set(0, -0.45, 0.05)); } return santa.g.localToWorld(out.set(0.4, 1.3, 0.3)); }
+  function flyBell(dt) {
+    cer.fly += dt / 1.5; const k = Math.min(1, cer.fly), e = k * k * (3 - 2 * k);
+    bellHand(_a); _b.set(0, -0.08, -0.6).applyQuaternion(camera.quaternion).add(camera.position);
+    bellObj.position.lerpVectors(_a, _b, e); bellObj.position.y += Math.sin(Math.PI * k) * 0.6; bellObj.rotation.set(Math.sin(k * 12) * 0.4, k * 8, 0);
+    if (k < 0.55 && Math.random() < 0.5) sparkle(bellObj.position, 1);   // nicht direkt vor der Kamera (würde überstrahlen)
+    if (k >= 1) { cer.gift = 2; bellObj.visible = false; giveBell(); }
+  }
+  function giveBell() {
+    for (const s of sparks) s.visible = false;
+    const first = !hasBell(); B.got ||= new Date().toISOString().slice(0, 10); B.rings |= 0; wr('bell', B); V.cer = true; wr('nordpol', V);
+    audio?.silverBell?.(1); paintBell(); showCard(first); onThing?.('np-bell', { first });
+    cer.next = cer.t + 0.6;
+  }
+  function endCeremony() {
+    if (!cer) return; cer = null; bellObj.visible = false; paintHud(true);
+    if (santa.state === 'talk') { santa.state = 'walk'; santa.walkT = 0; }
+  }
+  function ceremonyView(dt) {   // Blick sanft zum Weihnachtsmann drehen, stehen bleiben
+    const dx = santa.g.position.x - player.x, dz = santa.g.position.z - player.z, want = Math.atan2(-dx, -dz);
+    player.yaw += angDiff(player.yaw, want) * Math.min(1, dt * 3); player.pitch += (-0.02 - player.pitch) * Math.min(1, dt * 3);
+    camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
+  }
+  function showCard(first) {
+    if (!cardEl) return; cardOpen = true; cardEl.hidden = false;
+    const t = cardEl.querySelector('.np-note'); if (t) t.textContent = first ? 'Ein silbernes Glöckchen vom Schlitten des Weihnachtsmanns – dein erstes Geschenk von Weihnachten. Läute es im Dorf mit 🔔' + (touch ? '.' : ' oder G.') : 'Das Glöckchen hast du schon – jetzt klingt es noch ein bisschen heller.';
+  }
+  function closeCard() { if (!cardOpen) return; cardOpen = false; if (cardEl) cardEl.hidden = true; }
+  cardEl?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b?.dataset.k === 'ring') { ring(); return; } if (b || e.target === cardEl) closeCard(); });
+
+  // ---------- Glöckchen läuten (überall) ----------
+  function paintBell() { if (bellBtn) bellBtn.hidden = !hasBell() || bellHidden; }
+  let bellHidden = false;
+  function ring() {
+    if (!hasBell()) return false; const now = performance.now(); if (now - lastRing < 700) return true; lastRing = now;
+    audio?.start?.(); audio?.silverBell?.(1); B.rings = (B.rings | 0) + 1; wr('bell', B);
+    if (bellBtn) { bellBtn.classList.remove('ring'); void bellBtn.offsetWidth; bellBtn.classList.add('ring'); }
+    let n = 0;
+    if (active) {
+      for (const e of elves) { const d = Math.hypot(e.g.position.x - player.x, e.g.position.z - player.z); if (d < 22) { e.hop = 1; if (n++ < 2) setTimeout(() => say(elfFig(e), pick(['Hach, wie schön es klingt! 🔔', 'Das Glöckchen! Jetzt kann Weihnachten kommen!', 'Kling, klang – hör nur!'])), 150 + n * 400); } }
+      for (const d of deer) d.nod = 1.4;
+    } else {
+      const near = figures.filter((f) => !f.orbit && Math.hypot(f.g.position.x - player.x, f.g.position.z - player.z) < 22).sort((a, b) => Math.hypot(a.g.position.x - player.x, a.g.position.z - player.z) - Math.hypot(b.g.position.x - player.x, b.g.position.z - player.z));
+      near.slice(0, 3).forEach((f, i) => setTimeout(() => { say(f, f.deer ? pick(RING_DEER) : f.snowman ? 'Brrr, das klingt ja himmlisch! ⛄' : pick(RING_LINES)); hearts?.(new THREE.Vector3(f.g.position.x, f.g.position.y + (f.deer ? 1.8 : 1.9), f.g.position.z), f.deer ? 2 : 3); }, 200 + i * 450));
+      n = near.length;
+      if (B.rings % 3 === 1 && now - lastCall > 90000) { lastCall = now; setTimeout(() => callSleigh?.(), 2500); }
+    }
+    onThing?.('bell-ring', { n: B.rings, near: n, pole: active });
+    return true;
+  }
+  bellBtn?.addEventListener('click', (e) => { e.preventDefault(); bellBtn.blur?.(); ring(); });
+
+  // ---------- Überblendungen (Tunnel <-> Nordpol) ----------
+  function startFade(kind) { fade = { kind, phase: 'out', k: 0, t: 0, wait: 0 }; if (kind === 'to') ensure(); audio?.magic?.(); }
+  function cancelFade() { fade = null; if (fadeEl) { fadeEl.hidden = true; fadeEl.style.opacity = 0; } }
+  function enterNP() {
+    build(); train.transfer('np-hin', NP_START); train.stage(scene); active = true; document.body.classList.add('nordpol');
+    // jeder Besuch beginnt gleich: Weihnachtsmann am Pfahl, Schlitten geparkt
+    santa.state = 'wait'; santa.x = SANTA_SPOT.x; santa.z = SANTA_SPOT.z; santa.g.position.set(OX + SANTA_SPOT.x, 0, SANTA_SPOT.z); santa.g.rotation.set(0, 0.25, 0); santa.g.scale.setScalar(1.3); scene.add(santa.g); santa.g.visible = true;
+    for (const k of ['legL', 'legR', 'armL', 'armR']) if (santa.P[k]) santa.P[k].rotation.set(0, 0, 0);
+    SL.state = 'parked'; SL.t = 0; sleighG.position.set(OX + SLEIGH.x, 0, SLEIGH.z); sleighG.rotation.set(0, Math.PI / 2, 0); sleighG.visible = true; for (const s of SL.trail) s.material.opacity = 0;
+    greeted = false; santaHello = false; cer = null; W_.vx = W_.vz = 0;
+  }
+  function leaveNP() { closeCard(); cer = null; train.transfer('heim', T0 + 15); train.stage(null); active = false; document.body.classList.remove('nordpol'); setP(null); paintHud(true); }
+  function tickFade(dt) {
+    if (!fade) return;
+    const r = train.ride();
+    if (fade.phase === 'out' && (r.state !== 'ride' || !r.on)) { cancelFade(); return; }   // unterwegs unterbrochen (ausgestiegen, Übersicht …)
+    if (fade.phase === 'out') {
+      fade.k = Math.min(1, fade.k + dt / 0.9);
+      if (fade.k >= 1) {
+        if (fade.kind === 'to') { if (!ready && fade.wait < 3) { fade.wait += dt; } else { enterNP(); fade.phase = 'hold'; fade.t = 0; } }
+        else { leaveNP(); fade.phase = 'hold'; fade.t = 0; }
+      }
+    } else if (fade.phase === 'hold') { fade.t += dt; if (fade.t > (fade.kind === 'to' ? 1.9 : 1.2)) fade.phase = 'in'; }
+    else { fade.k -= dt / 1.4; if (fade.k <= 0) { fade = null; } }
+    if (fadeEl) { const o = fade ? fade.k : 0; fadeEl.hidden = !o; fadeEl.style.opacity = o; if (fadeTxt) { const txt = !fade ? '' : fade.kind === 'to' ? (fade.wait > 0.3 ? '✨ Der Nordpol ist gleich da …' : '✨ Geheime Abzweigung … der PolarXpress fährt zum Nordpol!') : '🏠 Zurück durch den Berg … gleich sind wir im Dorf.'; if (fadeTxt.textContent !== txt) fadeTxt.textContent = txt; fadeTxt.hidden = !(fade && fade.k > 0.6); } }
+  }
+
+  // ---------- Anzeige ----------
+  let hudText = '';
+  function paintHud(force) {
+    if (!hudEl) return; const show = active && !train.on && !cardOpen;
+    if (!show) { if (!hudEl.hidden) hudEl.hidden = true; return; }
+    if (cer) { if (!hudEl.hidden) hudEl.hidden = true; return; }   // während der Ansprache sprechen Blase und ▶-Knopf
+    const t = cer ? (cer.gift === 1 ? '🔔 Das Glöckchen schwebt zu dir herüber …' : '🎅 Der Weihnachtsmann spricht mit dir … ' + (touch ? '(▶ = weiter)' : '(E = weiter, Esc = vorspulen)')) : SL.state === 'parked' && santa?.state === 'wait' ? (hasBell() && V.cer ? '🎅 Der Weihnachtsmann ist am Pfahl. Schau dich um: Werkstatt, Wichtel, Rentiere – der Zug wartet am Bahnsteig.' : '🎅 Der Weihnachtsmann wartet am rot-weißen Nordpol mitten auf dem Platz!') : '🚂 Der PolarXpress wartet am Bahnsteig – einsteigen, wenn du heim willst. Schau dich ruhig noch um!';
+    if (t !== hudText || force) { hudText = t; hudEl.textContent = t; } hudEl.hidden = false;
+  }
+
+  // ---------- jedes Bild ----------
+  const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
+  let lastBlocked = null;
+  function update(dt, blocked) {
+    const k = api.speed; tickFade(dt);
+    const hide = blocked || document.body.classList.contains('curling') || document.body.classList.contains('snowfight') || document.body.classList.contains('bakery') || document.body.classList.contains('train');
+    if (hide !== lastBlocked) { lastBlocked = hide; bellHidden = hide; paintBell(); }
+    if (!active) return;
+    for (let i = 0; i < k; i++) step(dt, blocked);
+    const t = performance.now() / 1000;
+    sky.position.set(camera.position.x, 0, camera.position.z); aurora.uniforms.t.value = t;
+    if (M.fairy) M.fairy.color.setScalar(1.15 + 0.35 * Math.sin(t * 2.6));
+    for (const [i, g] of lamps.entries()) g.material.opacity = 0.58 + Math.sin(t * 6 + i) * 0.05;
+    for (const g of fairyGlows) g.material.opacity = 0.75 + Math.sin(t * 2.2) * 0.15;
+    for (const s of smokes) { const u = s.userData, ph = (t * 0.16 + u.ph) % 1; s.position.set(u.p.x + ph * 0.8 + Math.sin(t + u.ph * 9) * 0.1, u.p.y + ph * 3, u.p.z); s.scale.setScalar(0.5 + ph * 1.6); s.material.opacity = (1 - ph) * Math.min(1, ph * 6) * 0.4; }
+    { const P = snow.geometry.attributes.position, a = P.array, cx = camera.position.x, cz = camera.position.z;
+      for (let i = 0; i < P.count; i++) { let y = a[i * 3 + 1] - dt * (0.6 + (i % 7) * 0.08); a[i * 3] += Math.sin(t + i) * 0.004; if (y < 0) { y += 24; a[i * 3] = cx + (Math.random() - 0.5) * 70; a[i * 3 + 2] = cz + (Math.random() - 0.5) * 70; } a[i * 3 + 1] = y; }
+      P.needsUpdate = true; }
+    for (const s of sparks) { if (!s.visible) continue; const u = s.userData; u.life -= dt; if (u.life <= 0) { s.visible = false; continue; } s.position.addScaledVector(u.v, dt); u.v.y -= dt * 0.6; s.material.opacity = Math.min(1, u.life * 1.6) * 0.9; }
+    paintHud();
+  }
+  function sparkle(p, n) { for (let i = 0; i < n; i++) { const s = sparks.find((x) => !x.visible); if (!s) return; s.visible = true; s.position.copy(p); s.userData.life = 0.8 + Math.random() * 0.6; s.userData.v.set((Math.random() - 0.5) * 0.8, Math.random() * 0.6, (Math.random() - 0.5) * 0.8); } }
+  function step(dt, blocked) {
+    const t = performance.now() / 1000;
+    if (!blocked) tickCeremony(dt);
+    // Förderband: Spielzeug wandert von der Maschine zur Kiste
+    for (const b of belt) { b.x += dt * 0.55; if (b.x > 8.2) b.x -= 16.6; b.o.position.x = OX + b.x; const g = b.x < -7.4 ? ss(b.x, -8.2, -7.4) : b.x > 7.9 ? 1 - ss(b.x, 7.9, 8.2) : 1; b.o.scale.setScalar(1.25 * Math.max(0.01, g)); b.o.rotation.y += dt * 0.2; }
+    const ear = (x, z) => Math.max(0, 1 - Math.hypot(x - player.x, z - player.z) / 14);
+    for (const e of elves) {
+      const P = e.P, g = e.g; e.ph += dt; e.hop = Math.max(0, (e.hop || 0) - dt * 2.2); e.wave = Math.max(0, (e.wave || 0) - dt);
+      let walking = false;
+      if (e.role === 'bench') { const s = Math.sin(e.ph * 6.5), prev = e.s || 0; P.armR && (P.armR.rotation.x = -1.1 - Math.max(0, s) * 1.3); if (prev > 0.2 && s <= 0.2) audio?.hammer?.(ear(g.position.x, g.position.z) * 0.7); e.s = s; P.head && (P.head.rotation.x = 0.25); }
+      else if (e.role === 'belt') { const s = Math.sin(e.ph * 2.2); if (P.armL) { P.armL.rotation.x = -1.0 + s * 0.25; P.armR.rotation.x = -1.0 - s * 0.25; } P.head && (P.head.rotation.x = 0.3 + Math.sin(e.ph * 0.7) * 0.1); }
+      else if (e.role === 'groom') { P.armR && (P.armR.rotation.x = -0.9 + Math.sin(e.ph * 3) * 0.5); }
+      else if (e.role === 'greet') { if (P.armR) { P.armR.rotation.z = e.wave > 0 || Math.sin(e.ph * 0.5) > 0.6 ? -2.5 + Math.sin(e.ph * 12) * 0.35 : 0; } }
+      else if (e.role === 'carry') {   // hin zum Schlitten (mit Paket) und zurück
+        const R = e.route, n = R.length - 1; e.u = (e.u + dt * 0.035) % 1; const f = e.u < 0.5 ? e.u * 2 : 2 - e.u * 2, sx = f * n, i = Math.min(n - 1, Math.floor(sx)), k = sx - i;
+        const x = R[i][0] + (R[i + 1][0] - R[i][0]) * k, z = R[i][1] + (R[i + 1][1] - R[i][1]) * k, dx = (R[i + 1][0] - R[i][0]) * (e.u < 0.5 ? 1 : -1), dz = (R[i + 1][1] - R[i][1]) * (e.u < 0.5 ? 1 : -1);
+        g.position.set(OX + x, floorAt(x, z), z); g.rotation.y = Math.atan2(dx, dz); e.carry.visible = e.u < 0.5; walking = true;
+        if (P.armL) { P.armL.rotation.x = e.carry.visible ? -2.9 : -Math.sin(e.ph * 9) * 0.6; P.armR.rotation.x = e.carry.visible ? -2.9 : Math.sin(e.ph * 9) * 0.6; }
+      }
+      if (P.legL) { const sw = walking ? Math.sin(e.ph * 9) * 0.7 : 0; P.legL.rotation.x = sw; P.legR.rotation.x = -sw; }
+      if (e.wave > 0 && e.role !== 'greet' && e.role !== 'carry' && P.armL) { P.armL.rotation.z = 2.4 + Math.sin(e.ph * 12) * 0.3; } else if (P.armL) P.armL.rotation.z = 0;
+      if (!walking) g.position.y = floorAt(e.x, e.z) + (e.hop > 0 ? Math.sin((1 - e.hop) * Math.PI) * 0.35 : 0);
+    }
+    for (const d of deer) { const P = d.P; d.ph += dt; d.nod = Math.max(0, (d.nod || 0) - dt);
+      if (P.head) P.head.rotation.x = d.nod > 0 ? -0.3 + Math.sin(d.nod * 9) * 0.25 : d.eat ? 0.55 + Math.sin(d.ph * 1.3) * 0.3 : 0.1 + Math.sin(d.ph * 0.9) * 0.08;
+      if (P.legs) { const fly = d.sleigh && SL.state === 'fly', s = fly ? Math.sin(d.ph * 10) : 0; P.legs[0].rotation.x = s * 0.7; P.legs[3].rotation.x = s * 0.7; P.legs[1].rotation.x = -s * 0.7; P.legs[2].rotation.x = -s * 0.7; } }
+    // Weihnachtsmann
+    if (santa) {
+      const P = santa.P; santa.hop = Math.max(0, (santa.hop || 0) - dt * 2.2); santa.wave = Math.max(0, (santa.wave || 0) - dt);
+      if (santa.state === 'wait' || santa.state === 'talk') {
+        const dx = player.x - santa.g.position.x, dz = player.z - santa.g.position.z; if (Math.hypot(dx, dz) < 16) santa.g.rotation.y += angDiff(santa.g.rotation.y, Math.atan2(dx, dz)) * Math.min(1, dt * 3);
+        const holding = cer && cer.i >= 3 && cer.gift === 0;
+        if (P.armR) { P.armR.rotation.x = holding ? -2.3 : 0; P.armR.rotation.z = !holding && santa.wave > 0 ? -2.4 + Math.sin(t * 11) * 0.35 : 0; }
+        if (P.head) P.head.rotation.z = Math.sin(t * 1.3) * 0.06;
+        santa.g.position.y = santa.hop > 0 ? Math.sin((1 - santa.hop) * Math.PI) * 0.25 : 0;
+        if (holding) { bellHand(_v); bellObj.position.copy(_v); bellObj.rotation.set(Math.sin(t * 5) * 0.3, t, 0); if (Math.random() < dt * 8) sparkle(_v, 1); }
+      } else if (santa.state === 'walk') {   // zum Schlitten
+        const tx = SLEIGH.x - 0.3, tz = SLEIGH.z - 1.9, dx = tx - santa.x, dz = tz - santa.z, d = Math.hypot(dx, dz);
+        if (d < 0.2) { santa.state = 'seated'; scene.remove(santa.g); sleighG.add(santa.g); santa.g.position.set(SL.seat.x, SL.seat.y - 0.42, SL.seat.z); santa.g.rotation.set(0, 0, 0); santa.g.scale.setScalar(1.25);
+          if (P.legL) { P.legL.rotation.x = -1.45; P.legR.rotation.x = -1.45; } if (P.armL) { P.armL.rotation.x = -0.9; P.armR.rotation.x = -0.9; } SL.state = 'ready'; SL.t = 0; }
+        else { const sp = 1.6 * dt; santa.x += dx / d * Math.min(sp, d); santa.z += dz / d * Math.min(sp, d); santa.g.position.set(OX + santa.x, 0, santa.z); santa.g.rotation.y += angDiff(santa.g.rotation.y, Math.atan2(dx, dz)) * Math.min(1, dt * 6);
+          const sw = Math.sin(t * 8) * 0.6; if (P.legL) { P.legL.rotation.x = sw; P.legR.rotation.x = -sw; P.armL.rotation.x = -sw * 0.8; P.armR.rotation.x = sw * 0.8; P.armR.rotation.z = 0; } }
+      }
+    }
+    // Schlitten: Start und Flug
+    if (SL.state === 'ready') { SL.t += dt; if (SL.t > 1.6) { SL.state = 'fly'; SL.t = 0; audio?.takeoff?.(); onThing?.('np-takeoff'); } }
+    else if (SL.state === 'fly') {
+      SL.t += dt; const T = 30, k = Math.min(1, SL.t / T), u = Math.min(1, 0.55 * k * k + 0.45 * k * k * k);
+      SL.curve.getPointAt(u, _v); sleighG.position.copy(_v); SL.curve.getTangentAt(Math.min(0.999, u + 0.002), _b);
+      sleighG.rotation.set(0, Math.atan2(_b.x, _b.z), 0); sleighG.rotateX(-Math.asin(clamp(_b.y, -0.9, 0.9)) * 0.8);
+      const fade1 = 1 - ss(k, 0.82, 1); for (const s of SL.trail) s.material.opacity = s.userData.o * Math.min(1, SL.t * 0.6) * fade1;
+      if (Math.random() < dt * 6) audio?.bells?.(Math.max(0, 1 - camera.position.distanceTo(_v) / 160));
+      if (k >= 1) { SL.state = 'gone'; sleighG.visible = false; }
+    }
+  }
+
+  // ---------- Verlassen / Unterbrechen ----------
+  function exit() {
+    if (fade && !active) { cancelFade(); return; }
+    if (!active && !fade) return;
+    cancelFade(); closeCard(); cer = null; active = false; document.body.classList.remove('nordpol'); setP(null);
+    const inTrain = train.on; train.home();   // Zug zurück ins Dorf (wer drin sitzt, steht danach auf dem Dorfbahnsteig)
+    if (!inTrain) { const p = train.safePose(); player.x = p.x; player.z = p.z; player.yaw = p.yaw; player.pitch = p.pitch; player.vx = player.vz = 0; }
+    paintHud(true);
+  }
+  train.onHome = () => { if (active) { active = false; document.body.classList.remove('nordpol'); cancelFade(); closeCard(); cer = null; paintHud(true); } };
+
+  function trainEvent(id, v) {
+    if (id === 'train-board' && open && !hasBell() && train.ride().stop === 'dorf') train.chooseRoute('nordpol');
+    if (id === 'train-board' && train.ride().stop === 'dorf' && open) ensure();
+    if (id === 'train-arrive' && open) setTimeout(() => { const r = train.ride(); if (r.state === 'waiting' && r.stop === 'dorf') train.say('Heiligabend! Heute fahren wir sogar zum Nordpol! 🎅'); }, 3000);
+  }
+  // Datum (einziger Einstieg): ab dem 24.12. bis Jahresende fährt der Zug auch zum Nordpol
+  function setDay(iso) {
+    const [, m, d] = String(iso || '').split('-').map(Number), was = open; open = m === 12 && d >= 24;
+    if (open === was) return;
+    if (!open && train.ride().route !== 'nordpol') train.chooseRoute('dorf');
+    if (open && !hasBell() && train.ride().state === 'boarding' && train.ride().stop === 'dorf') train.chooseRoute('nordpol');
+    onThing?.(open ? 'np-open' : 'np-closed', { bell: hasBell() });
+  }
+  paintBell();
+
+  const api = {
+    scene, speed: 1, update, walk, exit, setDay, ring, trainEvent, ensure,
+    get active() { return active; }, get here() { return active && !train.on; }, get open() { return open; },
+    key: (code) => { if (code === 'KeyG') return ring(); if (code === 'Escape' && cardOpen) { closeCard(); return true; } if (code === 'Escape' && cer) { while (cer && cer.gift === 0) { cer.next = 0; cer.i = Math.max(cer.i, GIFT_LINE); tickCeremony(0); } return true; } return false; },
+    escape: () => { if (cardOpen) { closeCard(); return true; } return false; },
+    sleighDist: () => (active && sleighG?.visible && SL.state === 'fly' ? camera.position.distanceTo(sleighG.position) : null),
+    info: () => ({ open, active, here: active && !train.on, ready, models: hasModel('nordpol'), fade: fade ? fade.phase + ':' + fade.kind : null, cer: cer ? { i: cer.i, gift: cer.gift } : null, card: cardOpen, bell: hasBell(), rings: B.rings | 0, visits: V.visits | 0,
+      santa: santa?.state || null, sleigh: SL.state, sleighAt: sleighG ? { x: sleighG.position.x - OX, y: sleighG.position.y, z: sleighG.position.z } : null, elves: elves.length, prompt: prompt?.label || null, pos: { x: player.x - OX, z: player.z, y: player.y }, hud: hudEl && !hudEl.hidden ? hudEl.textContent : null,
+      s: { stop: NP_STOP, start: NP_START, exit: S_EXIT, entry: S_ENTRY, st: S_ST, len: NL }, bellBtn: bellBtn ? !bellBtn.hidden : false }),
+    act: (k, v) => ({
+      ensure: () => ensure(), talk: () => startCeremony(), next: () => nextLine(), closeCard: () => closeCard(), ring: () => ring(), near: () => chooseAct()?.label || null, board: () => boardHome(),
+      at: () => { const q = { x: v.x, z: v.z }; collide(q); player.x = OX + q.x; player.z = q.z; if (v.yaw !== undefined) player.yaw = v.yaw; player.pitch = v.pitch ?? -0.05; W_.vx = W_.vz = 0; return q; },
+      look: () => { const dx = v.x - (player.x - OX), dz = v.z - player.z; player.yaw = Math.atan2(-dx, -dz); player.pitch = v.pitch ?? 0; },
+      fly: () => { if (SL.state === 'fly') SL.t = v ?? 20; }, reset: () => { for (const o of [B, V]) for (const key of Object.keys(o)) delete o[key]; wr('bell', B); wr('nordpol', V); paintBell(); },
+      enter: () => { enterNP(); },   // nur für Tests: direkt hin (ohne Fahrt)
+      dump: () => scene.children.map((o) => (o.name || o.type) + '@' + o.position.x.toFixed(0) + ',' + o.position.z.toFixed(0) + (o.visible ? '' : ' (aus)')).join(' | '),
+      give: () => { B.got = '2026-12-24'; B.rings |= 0; wr('bell', B); paintBell(); }, floor: () => floorAt(player.x - OX, player.z), collideAt: () => { const q = { x: v.x, z: v.z }; collide(q); return q; },
+    })[k]?.(),
+  };
+  return api;
+}

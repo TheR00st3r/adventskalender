@@ -190,6 +190,26 @@ export function createAudio() {
       burst({ freq: 1400, q: 0.5, dur: 0.6, gain: 0.07, attack: 0.08, when: 0.05 });
     },
     pop() { tone(880, { dur: 0.25, gain: 0.04 }); },
+    silverBell(v = 1) {   // silbernes Glöckchen: heller Klöppel-Anschlag, unharmonische Teiltöne einer kleinen Handglocke (leicht schwebend), langes Ausklingen, drei Schläge
+      if (!ctx || muted) return; const f0 = rnd(1290, 1330);
+      for (const [w, k] of [[0, 1], [0.21, 0.72], [0.44, 0.5]]) {
+        for (const [r, a, d] of [[1, 1, 2.8], [2.32, 0.45, 1.7], [3.98, 0.3, 1.1], [5.93, 0.16, 0.65], [8.2, 0.07, 0.35]]) {
+          tone(f0 * r, { when: w, dur: d * (0.7 + k * 0.4), gain: 0.05 * v * k * a }); tone(f0 * r * 1.0035, { when: w, dur: d, gain: 0.025 * v * k * a });
+        }
+        burst({ freq: 7200, q: 1.4, dur: 0.025, gain: 0.05 * v * k, when: w, type: 'highpass' });
+      }
+    },
+    magic() {   // Zauber-Übergang: aufsteigendes, glitzerndes Arpeggio (Pentatonik) mit leisem Rauschen
+      if (!ctx || muted) return;
+      [523.25, 659.25, 783.99, 987.77, 1174.66, 1318.51, 1567.98, 1975.53, 2349.32, 2637.02].forEach((f, i) => { tone(f, { when: i * 0.09, dur: 1.4, gain: 0.022, type: 'triangle' }); tone(f * 2.01, { when: i * 0.09 + 0.02, dur: 0.6, gain: 0.006 }); });
+      burst({ freq: 3000, q: 0.4, dur: 1.6, gain: 0.03, attack: 0.6, type: 'highpass' });
+    },
+    hammer(v = 1) { if (!ctx || muted || v < 0.03) return; tone(rnd(640, 820), { dur: 0.07, gain: 0.05 * v, type: 'triangle' }); burst({ freq: 2400, q: 3, dur: 0.03, gain: 0.08 * v }); },   // Wichtelhammer: helles Tock auf Holz
+    takeoff() {   // Schlitten hebt ab: Schellen werden dichter und heller, ein Wusch
+      if (!ctx || muted) return;
+      for (let i = 0; i < 26; i++) tone(rnd(2600, 5400) * (1 + i / 60), { when: i * 0.11, dur: 0.35, gain: 0.03 + i * 0.0012, type: 'triangle' });
+      burst({ freq: 900, q: 0.5, dur: 1.2, gain: 0.07, attack: 0.5, type: 'highpass', when: 1.2 });
+    },
     // ---- PolarXpress ----
     whistle(v = 1) {   // Dampfpfeife: drei leicht verstimmte Pfeifentöne (Akkord), weich angeblasen, mit Dampfrauschen
       if (!ctx || muted || v < 0.02) return;

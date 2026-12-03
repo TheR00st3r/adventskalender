@@ -29,6 +29,7 @@ function paintTitle() {
 
 async function refresh() {
   state = await api.state(); paintTitle();
+  world.setDay(state.today);   // datumsabhängige Dinge der Welt (z. B. Nordpol ab Heiligabend) sofort, ohne Neuladen
   world.setDoorStates(state.doors);
   { const ai = adventInfo(); world.setAdvent(ai.candles); world.setCountdown(ai.days); }
   if (state.admin) ui.showAdmin(state, { reload: refresh });
@@ -168,12 +169,25 @@ function onThing(id, v) {
     else if (v.letter) { ui.chime(); ui.toast('✂️ Knips! Der Schaffner locht ein „' + v.letter + '“ in deine Fahrkarte (' + v.n + ' von ' + v.word.length + ').', 5500); }
     else ui.toast('🚉 Zurück am Dorfbahnhof! Fahrkarte schon voll – „' + v.word + '“. Danke fürs Mitfahren!', 5000);
   }
+  else if (id === 'train-stopping' && v.foreign) ui.toast('🎅 Unterwegs zum Nordpol und zurück hält der Zug nicht – aussteigen kannst du am Bahnhof.', 4500);
   else if (id === 'train-stopping') ui.toast(v.soon ? '🛑 Der Zug hält an. Bitte links aussteigen!' : '🛑 Hier geht es nicht (Viadukt, Tunnel oder Bahnhof) – der Zug hält an der nächsten sicheren Stelle.', 4500);
+  else if (id === 'train-exit' && v.stop === 'nordpol') ui.toast('❄️ Ausgestiegen am Nordpol! Der Zug wartet am Bahnsteig, bis du heimfahren möchtest.', 4500);
   else if (id === 'train-exit') ui.toast(v.early ? 'Ausgestiegen. 🚂 Der Zug fährt leer zurück zum Bahnhof.' : 'Danke fürs Mitfahren! 🚂 Der Zug wartet noch ein bisschen am Bahnsteig.', 4500);
   else if (id === 'train-choco') { if (v.n === 1) ui.chime(); ui.toast(v.n === 1 ? '☕ Heiße Schokolade! ' + (TOUCH ? 'Mit ☕ einen Schluck trinken.' : 'E = einen Schluck trinken.') : '☕ Mmmh, noch eine!', 4000); }
   else if (id === 'train-empty') ui.toast('☕ Becher leer! An der Theke gibt es Nachschub.', 3000);
   else if (id === 'train-song') ui.toast('🎵 Die Fahrgäste stimmen „' + v.title + '“ an – ' + (TOUCH ? '🎵 drücken und mitsingen!' : 'mit L (oder 🎵) mitsingen!'), 5000);
   else if (id === 'train-sing') { if (v.n === 1) ui.chime(); ui.toast('🎶 Alle singen mit dir! „' + v.title + '“ klingt gleich doppelt so schön.', 4000); }
+  // Nordpol und Glöckchen
+  else if (id === 'np-open') setTimeout(() => ui.toast('🎅 Heiligabend! Heute fährt der PolarXpress zum Nordpol – ab zum Bahnhof im Nordwesten!', 7000), 1200);
+  else if (id === 'np-depart') ui.toast('✨ Nächster Halt: Nordpol! Erst geht es durchs Dorf – im Eisberg-Tunnel nimmt der Zug die geheime Abzweigung.', 6000);
+  else if (id === 'np-arrive') { ui.chime(); ui.toast(v.bell ? '🎅 Wieder am Nordpol! Schau dich um – der Zug wartet am Bahnsteig.' : '🎅 Willkommen am Nordpol! Steig aus – der Weihnachtsmann wartet am rot-weißen Pfahl auf dem Platz.', 7000); }
+  else if (id === 'np-santa') ui.toast(TOUCH ? '🎅 Hör gut zu! ▶ = weiter.' : '🎅 Hör gut zu! E = weiter, Esc = vorspulen.', 4000);
+  else if (id === 'np-bell') { ui.chime(); ui.confetti(); }
+  else if (id === 'np-takeoff') ui.toast('🛷 Der Weihnachtsmann startet! Schau nach oben!', 5000);
+  else if (id === 'np-pole') ui.toast('🧭 Brrr! Du stehst genau auf dem Nordpol – von hier aus geht jeder Weg nach Süden.', 5000);
+  else if (id === 'np-deer') ui.toast('🦌 Das Rentier schnaubt zufrieden. Gleich muss es den Schlitten ziehen!', 3000);
+  else if (id === 'np-home') ui.toast('🏠 Zurück im Dorf!' + (v.bell ? ' Läute dein Glöckchen mit 🔔' + (TOUCH ? '' : ' oder G') + ' – mal sehen, wer es hört.' : ''), 7000);
+  else if (id === 'bell-ring' && v.n === 1 && !v.pole) ui.toast('🔔 Kling, kling! Wer in der Nähe ist, hört es – und vielleicht hört es noch jemand ganz weit oben …', 6000);
   else if (id === 'train-whistle' && v === 1) ui.toast('📣 Tuuuut! Der Lokführer winkt dir zu.', 3000);
 }
 
@@ -290,6 +304,8 @@ async function boot() {
       + (TOUCH ? 'Drinnen: Joystick = gehen (auch in den Kakaowagen), wischen = umschauen, an einem freien Platz 🪑 hinsetzen, an der Theke ☕ bestellen, 📣 pfeifen, 🎵 mitsingen, 🎫 Fahrkarte, 🛑 aussteigen. '
                : 'Drinnen: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> gehen, Maus = umschauen, <kbd>E</kbd> = hinsetzen / Kakao bestellen / Schluck trinken / pfeifen, <kbd>Q</kbd> Pfeife, <kbd>L</kbd> mitsingen, <kbd>K</kbd> Fahrkarte, <kbd>Esc</kbd> aufstehen bzw. aussteigen. ')
       + 'Nach jeder ganzen Runde locht der Schaffner einen Buchstaben in deine Fahrkarte – welches Wort kommt heraus?'
+      + '<h3 style="margin-top:14px">Zum Nordpol 🎅</h3>Ab Heiligabend (24. Dezember) kannst du im Zug ein zweites Ziel wählen: 🎅 <b>Zum Nordpol</b>. Im Eisberg-Tunnel biegt der Zug ab; am Nordpol steigst du aus und gehst herum: Werkstatt mit Wichteln, Rentiere, großer Baum – und am rot-weißen Pfahl wartet der Weihnachtsmann. '
+      + 'Zum Heimfahren an der Zugtür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + '. Das silberne Glöckchen läutest du danach überall mit 🔔' + (TOUCH ? '.' : ' oder <kbd>G</kbd>.')
       + '<h3 style="margin-top:14px">Eisfischen, Schlitten, Schneemobil</h3>'
       + '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · '
       + '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · '

@@ -553,3 +553,34 @@ body.train #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom));
 #tk-word span.fresh { animation: punch .6s ease-out; }
 @keyframes punch { 0% { transform: scale(1.8); opacity: 0; } 60% { transform: scale(.9); opacity: 1; } 100% { transform: scale(1); } }
 #tk-note { font-size: 14px; line-height: 1.35; } .tk-hint { display: block; margin-top: 8px; font-size: 11px; opacity: .65; }
+
+/* Nordpol (northpole.js): Hinweis oben, Überblendung im Tunnel, Geschenkkarte, Glöckchen-Knopf */
+#np-hud { position: fixed; left: 50%; top: calc(60px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 7; background: #10284aec; border: 1px solid #9fe8ff55; border-radius: 16px; padding: 7px 14px; width: max-content; max-width: min(640px, calc(100vw - 24px)); text-align: center; color: #eaf6ff; font-size: 14px; line-height: 1.35; box-shadow: 0 8px 24px #0007; pointer-events: none; }
+#np-hud[hidden], #np-fade[hidden], #np-fade span[hidden], #np-gift[hidden], #bell[hidden] { display: none; }
+#np-fade { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at 23% 37%, #ffffffcc 0 1px, transparent 2px) 11px 7px / 97px 89px, radial-gradient(circle at 71% 64%, #cfe8ff 0 1.2px, transparent 2.4px) 43px 29px / 151px 137px, radial-gradient(circle at 48% 15%, #fff4d0aa 0 1px, transparent 2px) 5px 61px / 223px 197px, radial-gradient(ellipse at 50% 120%, #1d5a5e, #0a1638 55%, #02040f 85%); }
+#np-fade span { color: #eaf6ff; font-size: 19px; text-align: center; padding: 0 24px; text-shadow: 0 0 14px #7dffd0aa; }
+#np-gift { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: #0008; animation: toastIn .3s; }
+.np-card { width: min(380px, calc(100vw - 40px)); background: linear-gradient(160deg, #1d2f63, #10204a); border: 2px solid #e6ecf5aa; border-radius: 18px; padding: 18px 20px 16px; text-align: center; color: #f4f1e8; box-shadow: 0 14px 40px #000a, 0 0 40px #9fe8ff33; }
+.np-card b { display: block; font: 700 20px Georgia, serif; margin: 4px 0 8px; color: #ffe9a8; }
+.np-bell { font-size: 64px; line-height: 1; display: inline-block; transform-origin: 50% 10%; animation: bellRing 1.4s ease-in-out infinite; filter: drop-shadow(0 0 12px #fff8); }
+.np-note { font-size: 15px; line-height: 1.45; }
+.np-btns { display: flex; justify-content: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.np-btns button { min-height: 44px; padding: 8px 16px; border-radius: 12px; font-size: 16px; }
+.np-btns button:not(.primary) { background: #ffffff1f; color: #f4f1e8; border: 1px solid #ffffff55; }
+#bell { position: fixed; left: calc(16px + env(safe-area-inset-left)); top: calc(130px + env(safe-area-inset-top)); z-index: 5; width: 48px; height: 48px; padding: 0; border-radius: 50%; border: 2px solid #e6ecf5aa; background: radial-gradient(circle at 35% 30%, #4a5a8c, #16244d); font-size: 23px; box-shadow: 0 4px 14px #0008; touch-action: manipulation; transform-origin: 50% 15%; }
+#bell.ring { animation: bellRing .8s ease-out; }
+@keyframes bellRing { 0% { transform: rotate(0); } 15% { transform: rotate(-22deg); } 35% { transform: rotate(18deg); } 55% { transform: rotate(-12deg); } 75% { transform: rotate(6deg); } 100% { transform: rotate(0); } }
+@media (max-width: 640px) and (orientation: portrait) { #bell { top: auto; left: calc(14px + env(safe-area-inset-left)); bottom: calc(314px + env(safe-area-inset-bottom)); } }
+@media (max-width: 380px) and (orientation: portrait) { #bell { bottom: calc(266px + env(safe-area-inset-bottom)); } }
+@media (pointer: coarse) and (max-height: 520px) { #bell { top: auto; bottom: calc(146px + env(safe-area-inset-bottom)); } }
+body.curling #bell, body.snowfight #bell, body.bakery #bell, body.train #bell { display: none; }
+body.nordpol #minimap, body.nordpol #stars, body.nordpol #goal, body.nordpol #bk-bag, body.nordpol #actions, body.nordpol #help { display: none; }
+body.nordpol #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
+body.nordpol #bell { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
+@media (pointer: coarse) { body.nordpol #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } body.nordpol #bell { left: auto; right: calc(20px + env(safe-area-inset-right)); bottom: calc(176px + env(safe-area-inset-bottom)); } }
+@media (pointer: coarse) and (max-height: 520px) {
+  #np-hud { top: calc(54px + env(safe-area-inset-top)); padding: 4px 10px; font-size: 13px; max-width: calc(100vw - 320px); }
+  body.nordpol #msgs { bottom: calc(128px + env(safe-area-inset-bottom)); max-width: calc(100vw - 320px); }
+  body.nordpol #bell { right: calc(150px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
+}

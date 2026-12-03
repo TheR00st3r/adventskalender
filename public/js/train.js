@@ -372,20 +372,37 @@ export function createTrain(opts) {
   const boardThings = [0, 1].map((ci) => { const t = { x: 1e5, z: 1e5, r: 1.5, label: '🚂 Einsteigen', action: () => board(ci) }; things.push(t); return t; });
   function doorWorld(ci) { const v = cars[ci], z = ci === 0 ? -3.91 : 3.91; return v.g.localToWorld(_v.set(1.7, 0.8, z)); }
   function setBoardThings(on) {
-    for (const [ci, t] of boardThings.entries()) { if (!on || !cars[ci]) { t.x = t.z = 1e5; continue; } const p = doorWorld(ci), q = STA.local(p.x, p.z), w = STA.world(q.x, -0.75); t.x = w.x; t.z = w.z; }
+    for (const [ci, t] of boardThings.entries()) { if (!on || !cars[ci] || at !== villageStop) { t.x = t.z = 1e5; continue; } const w = at.board(doorWorld(ci)); t.x = w.x; t.z = w.z; }
   }
 
+  // Halt: wo der Zug gerade steht. Der Dorfbahnhof ist der Normalfall; ein anderes Ziel (Nordpol) bringt seinen eigenen Halt mit (api.halt):
+  // spot() = Ausstiegsstelle, board(p) = Stelle für den Einsteigen-Knopf vor der Tür p (Dorf: Knöpfe in things; fremde Halte zeigen ihn selbst),
+  // crew(c) = Schaffner auf den Bahnsteig stellen, hold = Zug fährt nie leer davon, route = Route der nächsten Abfahrt, boardText/arrivedText = Anzeige
+  const villageStop = { id: 'dorf', hold: false, spot: () => platformSpot(), board: (p) => { const q = STA.local(p.x, p.z); return STA.world(q.x, -0.75); },
+    crew: (c) => { stG.add(c); const dz = STA.local(doorWorld(0).x, doorWorld(0).z).x; c.position.set(dz - 1.1, 1.0, -0.9); c.rotation.y = -Math.PI / 2 - 0.5; } };
+  let at = villageStop, stage = null;   // stage: andere Szene, in der der Zug gerade fährt (null = Dorf)
+  function stageTo(sc) {   // Zug samt Dampf und Becher in eine andere Szene umhängen (eigene Welt eines Ziels) bzw. zurück ins Dorf
+    if ((sc || null) === stage) return; stage = sc || null; const t = stage || scene;
+    t.add(trainG); for (const s of steam) t.add(s); if (mugT) t.add(mugT);
+  }
   function startArrival() {
     if (!trainBuilt) return;
     R.state = 'arriving'; R.sL = STOP - 115; R.v = 9; R.whistled = 0; R.braked = false; trainG.visible = true; placeTrain(R.sL); doors(false); crewOnBoard(); audio?.whistle?.(0.5); R.whistled = 1;
     onThing?.('train-coming');
   }
   function crewOnBoard() { const c = crew.cond; if (!c) return; cars[0].m.add(c); c.position.set(0.25, 0.8, 3.9); c.rotation.y = Math.PI; }
-  function crewOnPlatform() { const c = crew.cond; if (!c) return; stG.add(c); const dz = STA.local(doorWorld(0).x, doorWorld(0).z).x; c.position.set(dz - 1.1, 1.0, -0.9); c.rotation.y = -Math.PI / 2 - 0.5; }
+  function crewOnPlatform() { const c = crew.cond; if (!c) return; at.crew(c); }
   function arrive() {
     R.state = R.state === 'ride' ? 'arrived' : 'waiting'; R.v = 0; R.sL = STOP; placeTrain(R.sL); doors(true); audio?.hiss?.(0.8); R.idle = 0;
-    if (R.state === 'waiting') { crewOnPlatform(); setTimeout(() => { if (R.state === 'waiting' && crew.cond) { say(conductorFig, 'Alle einsteigen! 🚂'); audio?.trill?.(); onThing?.('train-arrive', { holes: S.holes, word: WORD }); } }, 600); }
+    if (R.state === 'waiting') { crewOnPlatform(); setTimeout(() => { if (R.state === 'waiting' && crew.cond && at === villageStop) { say(conductorFig, 'Alle einsteigen! 🚂'); audio?.trill?.(); onThing?.('train-arrive', { holes: S.holes, word: WORD }); } }, 600); }
   }
+  // zurück auf Anfang (Unterbrechung an einem fremden Ziel): Zug weg, Dorfstrecke, wer drin sitzt, steht auf dem Dorfbahnsteig
+  function goHome() {
+    if (IN.on) leaveTrain(platformSpot());
+    stageTo(null); at = villageStop; R.route = null; R.state = 'away'; R.v = 0; R.u = 0; R.sL = STOP - 110; R.check = 3; R.braked = false; R.ann = null;
+    trainG.visible = false; doors(false); crewOnBoard(); setBoardThings(false); paint(true); api.onHome?.();
+  }
+  const foreign = () => at !== villageStop || !!R.route?.foreign || !!stage;
   function board(ci) {
     if (IN.on || !cars[ci] || !(R.state === 'waiting' || R.state === 'arrived') || !canStart()) return;
     onStart(); setPrompt(null); IN.on = true; IN.car = ci; IN.x = 1.0; IN.z = ci === 0 ? -3.85 : 3.85; IN.vx = IN.vz = 0; IN.seat = null; IN.enter = 0.7; IN.from.copy(camera.position);
@@ -393,7 +410,7 @@ export function createTrain(opts) {
     camera.near = 0.06; camera.updateProjectionMatrix(); document.body.classList.add('train'); setBoardThings(false); crewOnBoard();
     R.state = 'boarding'; R.t = 0; audio?.woodStep?.(0.6); onThing?.('train-board', { first: !S.rides, holes: S.holes }); paint(true);
   }
-  function depart() { doors(false); audio?.trill?.(); R.state = 'ride'; R.u = 0; R.route = routes[R.next] && routes[R.next].available() ? routes[R.next] : routes.dorf; R.route.onDepart?.(api); R.lastSight = -1; R.v = 0; say(conductorFig, 'Abfahrt! 🚂💨'); setTimeout(() => audio?.whistle?.(1), 700); onThing?.('train-depart'); }
+  function depart() { doors(false); audio?.trill?.(); R.state = 'ride'; R.u = 0; { const id = at.route || R.next, r = routes[id]; R.route = r && (r.hidden || r.available()) ? r : routes.dorf; } R.route.onDepart?.(api); R.lastSight = -1; R.v = 0; say(conductorFig, R.route.departText || 'Abfahrt! 🚂💨'); setTimeout(() => audio?.whistle?.(1), 700); onThing?.('train-depart'); }
   function punch() {
     S.rides++; const before = S.holes; if (S.holes < WORD.length) S.holes++; save();
     audio?.punch?.(); say(conductorFig, S.holes > before ? 'Knips! ✂️ Ein „' + WORD[S.holes - 1] + '“ für deine Fahrkarte.' : 'Knips! ✂️ Schon wieder du – wie schön!');
@@ -404,8 +421,9 @@ export function createTrain(opts) {
   const safeAt = (s) => { const w = (((s % L) + L) % L); return !(Math.abs(w - SV) < VN * 4 + 6) && !(Math.abs(w - ST) < TL / 2 + 8) && !(Math.abs(w - S_ST) < 22); };
   function getOff(quiet = false) {
     if (!IN.on) return false;
-    if (R.state === 'arrived' || R.state === 'boarding' || R.state === 'waiting') { leaveTrain(platformSpot()); if (R.state !== 'waiting') R.state = 'waiting'; R.idle = 0; crewOnPlatform(); if (!quiet) onThing?.('train-exit', { early: false }); return true; }
-    if (quiet) { leaveTrain(platformSpot()); R.state = 'return'; return true; }
+    if (R.state === 'arrived' || R.state === 'boarding' || R.state === 'waiting') { if (quiet && foreign()) { goHome(); return true; } leaveTrain(at.spot()); if (R.state !== 'waiting') R.state = 'waiting'; R.idle = 0; crewOnPlatform(); if (!quiet) onThing?.('train-exit', { early: false, stop: at.id }); return true; }
+    if (quiet) { if (foreign()) { goHome(); return true; } leaveTrain(platformSpot()); R.state = 'return'; return true; }
+    if (R.state === 'ride' && R.route?.foreign) { onThing?.('train-stopping', { foreign: true }); return true; }   // fremde Strecke: nur am Bahnhof aussteigen
     if (R.state === 'ride') {
       const off = CONSIST[IN.car + 2].off, ok = (sl) => safeAt(sl + off - 5.5) && safeAt(sl + off + 5.5);
       let sl = R.sL + Math.max(3, R.v * R.v / 2.4); for (let i = 0; i < 90 && !ok(sl); i++) sl += 2;
@@ -451,6 +469,7 @@ export function createTrain(opts) {
       return;
     }
     let ds = 0;
+    if ((st === 'arriving' || st === 'return') && foreign()) { goHome(); return; }   // Sicherheitsnetz: leer zurück geht nur auf der Dorfstrecke
     if (st === 'arriving' || st === 'return') {
       const rem = ((STOP - R.sL) % L + L) % L, vmax = st === 'return' ? 7 : 9;
       R.v = Math.min(vmax, Math.sqrt(2 * 0.85 * Math.max(0, rem)) + 0.25, R.v + 1.5 * dt); ds = Math.min(rem, R.v * dt);
@@ -458,7 +477,7 @@ export function createTrain(opts) {
       if (rem < 14 && !R.braked) { R.braked = true; audio?.brake?.(0.7); }
       if (rem - ds < 0.01) { spin(rem); R.state = 'arriving'; arrive(); return; }
     } else if (st === 'waiting') {
-      R.idle = distStation() > 70 ? R.idle + dt : 0; setBoardThings(!IN.on);
+      R.idle = !at.hold && distStation() > 70 ? R.idle + dt : 0; setBoardThings(!IN.on);
       if (R.idle > 15) { R.state = 'leaving'; R.u = 0; doors(false); crewOnBoard(); audio?.whistle?.(0.6); setBoardThings(false); }
       if (Math.random() < dt * 0.4) idlePuff();
     } else if (st === 'boarding') {
@@ -487,6 +506,7 @@ export function createTrain(opts) {
       R.chuff += ds; const lo = vehicles[0]; if (R.chuff > 0.97) { R.chuff = 0; lo.g.localToWorld(_v.set(0, 3.78, 2.98)); puff(_v, (Math.random() - 0.5) * 0.4, 1.6 + R.v * 0.1, (Math.random() - 0.5) * 0.4, 0.7, 2.2); const d = camera.position.distanceTo(_v); audio?.chuff?.(clamp((IN.on ? 0.35 : 1) * (1 - d / 90), 0, 1) * clamp(R.v / 4, 0.4, 1)); }
       R.clack += ds; if (R.clack > 12.5) { R.clack = 0; const d = Math.hypot(camera.position.x - vehicles[2].g.position.x, camera.position.z - vehicles[2].g.position.z); audio?.clack?.(clamp(1 - d / 60, 0, 1)); }
     }
+    if (st === 'ride' && R.state === 'ride') R.route?.tick?.(api, dt);   // Route kann umsteigen (transfer), z. B. im Tunnel zu einem anderen Ziel
     if (headGlow) { const on = trainG.visible; headGlow.material.opacity = on ? 0.85 : 0; headPool.material.opacity = on ? 0.42 + tunnelK * 0.3 : 0; }
     // Schaffner-Sprechblase folgt der Figur
     if (crew.cond) crew.cond.getWorldPosition(conductorPos);
@@ -668,14 +688,14 @@ export function createTrain(opts) {
   btnBox?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; b.blur?.(); const k = b.dataset.k;
     if (k === 'stand') standUp(); else if (k === 'whistle') whistle(); else if (k === 'sing') joinSong(); else if (k === 'sip') sip(); else if (k === 'ticket') showTicket(-1, 0); else if (k === 'off') getOff(); else if (k.startsWith('route:')) { R.next = k.slice(6); } else if (k === 'again') { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; onThing?.('train-again'); } } paint(true); });
   tkEl?.addEventListener('click', () => hideTicket());
-  let shownKey = '', shownStatus = '';
+  let shownKey = '', shownStatus = '', stamp = '';
   function paint(force) {
     if (!hud) return;
     if (!IN.on) { if (!hud.hidden) hud.hidden = true; shownKey = ''; return; }
     hud.hidden = false;
     let status;
-    if (R.state === 'boarding') status = '🚂 Gleich geht es los – such dir einen Fensterplatz!';
-    else if (R.state === 'arrived') status = '🚉 Dorfbahnhof! Aussteigen an der Tür – oder noch eine Runde?';
+    if (R.state === 'boarding') status = at.boardText || (at === villageStop && routes[R.next]?.available() && routes[R.next].boardText) || '🚂 Gleich geht es los – such dir einen Fensterplatz!';
+    else if (R.state === 'arrived') status = at.arrivedText || '🚉 Dorfbahnhof! Aussteigen an der Tür – oder noch eine Runde?';
     else if (R.state === 'stopping') status = '🛑 Der Zug hält an der nächsten sicheren Stelle …';
     else if (R.ann && R.ann.t > 0) status = R.ann.text;
     else if (sing && sing.line >= 0) status = '🎵 „' + sing.lines[sing.line].text + '“';
@@ -687,15 +707,15 @@ export function createTrain(opts) {
     B.push(['sing', '🎵', sing ? (sing.joined ? 'Singe mit …' : 'Mitsingen') : 'Lied anstimmen']);
     if (IN.mug) B.push(['sip', '☕', 'Schluck']);
     B.push(['ticket', '🎫', 'Fahrkarte']);
-    if (R.state === 'arrived') B.push(['again', '🔁', 'Noch eine Runde']);
-    { const av = Object.values(routes).filter((r) => r.available()); if (av.length > 1 && (R.state === 'boarding' || R.state === 'arrived')) for (const r of av) B.push(['route:' + r.id, r.emoji || '🚂', r.name + (R.next === r.id ? ' ✓' : '')]); }
+    if (R.state === 'arrived' && at === villageStop) B.push(['again', '🔁', 'Noch eine Runde']);
+    { const av = Object.values(routes).filter((r) => !r.hidden && r.available()); if (av.length > 1 && at === villageStop && (R.state === 'boarding' || R.state === 'arrived')) for (const r of av) B.push(['route:' + r.id, r.emoji || '🚂', r.name + (R.next === r.id ? ' ✓' : '')]); }
     B.push(['off', '🛑', R.state === 'ride' ? 'Aussteigen' : R.state === 'stopping' ? 'Hält gleich …' : 'Aussteigen']);
     const key = B.map((b) => b.join('|')).join(';') + (sing?.joined ? 'j' : '');
     if (key !== shownKey || force) { shownKey = key; btnBox.innerHTML = B.map(([k, e, t]) => '<button data-k="' + k + '" title="' + t + '" aria-label="' + t + '"' + (k === 'sing' && sing?.joined ? ' class="on"' : '') + '>' + e + '<span class="l"> ' + t + '</span></button>').join(''); }
   }
   function showTicket(fresh, dur) {
     if (!tkEl) return; tkWord.innerHTML = WORD.split('').map((ch, i) => '<span class="' + (i < S.holes ? 'hole' : '') + (i === fresh ? ' fresh' : '') + '">' + ch + '</span>').join('');
-    tkNote.textContent = S.holes >= WORD.length ? '✨ Alle Buchstaben geknipst: ' + WORD + '! Du bist Ehrenfahrgast des PolarXpress. Weiterfahren darfst du natürlich trotzdem.' : 'Jede ganze Runde knipst der Schaffner einen Buchstaben. ' + S.holes + ' von ' + WORD.length + ' – noch ' + (WORD.length - S.holes) + (WORD.length - S.holes === 1 ? ' Fahrt.' : ' Fahrten.');
+    tkNote.textContent = S.holes >= WORD.length ? '✨ Alle Buchstaben geknipst: ' + WORD + '! Du bist Ehrenfahrgast des PolarXpress. Weiterfahren darfst du natürlich trotzdem.' : 'Jede ganze Runde knipst der Schaffner einen Buchstaben. ' + S.holes + ' von ' + WORD.length + ' – noch ' + (WORD.length - S.holes) + (WORD.length - S.holes === 1 ? ' Fahrt.' : ' Fahrten.') + (stamp ? ' ' + stamp : '');
     tkEl.hidden = false; ticketT = dur ? dur / 1000 : 0;
   }
   function hideTicket() { if (tkEl) tkEl.hidden = true; ticketT = 0; }
@@ -713,14 +733,22 @@ export function createTrain(opts) {
     safePose: () => { const p = platformSpot(); return { x: p.x, z: p.z, yaw: p.yaw, pitch: -0.05 }; },
     routes, feature: site.feature, ensure: () => ensureModels(),
     addRoute: (r) => { routes[r.id] = { available: () => true, speed() { return this.cruise || 5; }, sights: [], track: baseTrack, ...r }; paint(true); return routes[r.id]; },   // weiteres Ziel (z. B. Nordpol, Aufgabe 9)
-    chooseRoute: (id) => { if (routes[id]) R.next = id; },
+    chooseRoute: (id) => { if (routes[id]) { R.next = id; paint(true); } },
+    // für Routen zu einem anderen Ziel: umsteigen auf eine andere Route/Strecke (Tempo bleibt), an fremdem Halt halten, im Dorf ankommen, Szene wechseln
+    transfer: (id, sL) => { const r = routes[id]; if (!r) return; R.route = r; R.sL = sL; R.u = 0; R.lastSight = -1; R.braked = false; placeTrain(R.sL); },
+    halt: (stop) => { at = stop; R.state = 'arrived'; R.v = 0; R.idle = 0; placeTrain(R.sL); doors(true); audio?.hiss?.(0.8); paint(true); },
+    arriveHome: (punchIt = false) => { at = villageStop; stageTo(null); R.sL = STOP; arrive(); if (punchIt) punch(); paint(true); },
+    stage: (sc) => stageTo(sc), home: () => goHome(), say: (t) => say(conductorFig, t), crewOut: () => crewOnPlatform(),
+    boardSpots: () => cars.map((c, ci) => { const p = doorWorld(ci); return { x: p.x, z: p.z }; }), board: (ci) => board(ci),
+    ride: () => ({ state: R.state, u: R.u, sL: R.sL, v: R.v, route: R.route?.id || null, stop: at.id, on: IN.on, built: trainBuilt, doors: !!doorsOpen }),
+    ticketStamp: (t) => { stamp = t; },
     pos: () => (trainG.visible ? { x: vehicles[0].g.position.x, z: vehicles[0].g.position.z } : null),
     // Hilfen für automatische Tests
-    info: () => ({ state: R.state, sL: R.sL, u: R.u, v: R.v, len: L, on: IN.on, car: IN.car, x: IN.x, z: IN.z, seat: IN.seat ? { x: IN.seat.x, z: IN.seat.z } : null, mug: IN.mug, sips: IN.sips, holes: S.holes, rides: S.rides, word: WORD, chocos: S.chocos, whistles: S.whistles, songs: S.songs,
+    info: () => ({ route: R.route?.id || null, next: R.next, stop: at.id, staged: !!stage, state: R.state, sL: R.sL, u: R.u, v: R.v, len: L, on: IN.on, car: IN.car, x: IN.x, z: IN.z, seat: IN.seat ? { x: IN.seat.x, z: IN.seat.z } : null, mug: IN.mug, sips: IN.sips, holes: S.holes, rides: S.rides, word: WORD, chocos: S.chocos, whistles: S.whistles, songs: S.songs,
       singing: sing ? { title: sing.song.title, line: sing.line, joined: sing.joined } : null, doors: !!doorsOpen, visible: trainG.visible, built: trainBuilt, models: { ...models }, prompt: prompt?.label || null, tunnel: tunnelK, fl, interior: interiorOn,
       board: boardThings.map((t) => ({ x: t.x, z: t.z })), ann: R.ann?.t > 0 ? R.ann.text : null, ticket: tkEl ? !tkEl.hidden : false, cam: camera.position.toArray() }),
     act: (k, v) => ({ arrive: () => { if (R.state === 'away' || R.state === 'leaving') startArrival(); }, now: () => { if (R.state === 'arriving' || R.state === 'return') { R.sL = STOP - 0.001; } }, board: () => board(v || 0),
-      depart: () => { if (R.state === 'boarding') R.t = 99; }, skip: () => { if (R.state === 'ride') { R.u = Math.min(R.route.len - 0.5, v); R.sL = (STOP + R.u) % L; placeTrain(R.sL); const cs = ((R.sL - 14) % L + L) % L; R.lastSight = SIGHTS.reduce((k, g, i) => (g.s + 30 <= cs ? i : k), -1); } },
+      depart: () => { if (R.state === 'boarding') R.t = 99; }, skip: () => { if (R.state === 'ride') { const rt = R.route, tl = rt.track.len; R.u = Math.min(rt.len - 0.5, v); R.sL = ((rt.start + R.u) % tl + tl) % tl; placeTrain(R.sL); const cs = ((R.sL - 14) % tl + tl) % tl; R.lastSight = (rt.sights || []).reduce((k, g, i) => (g.s + 30 <= cs ? i : k), -1); } },
       at: () => { IN.x = v.x; IN.z = v.z; IN.car = v.car ?? IN.car; IN.seat = null; collideIn(); return { x: IN.x, z: IN.z, car: IN.car }; }, look: () => { const o = typeof v === 'object' ? v : { yaw: v }; player.yaw = cars[IN.car].yaw + o.yaw; player.pitch = o.pitch ?? -0.05; }, sit: () => sitDown(v != null ? cars[IN.car].seats[v] : nearSeat()), stand: () => standUp(), order: () => order(), sip: () => sip(), whistle: () => whistle(),
       sing: () => joinSong(), song: () => startSong(v), off: () => getOff(), again: () => { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; } }, ticket: () => showTicket(-1, 0), hideTicket: () => hideTicket(), near: () => chooseAct()?.label || null, reset: () => { for (const k of Object.keys(S)) S[k] = 0; save(); },
       setHoles: () => { S.holes = clamp(v | 0, 0, WORD.length); save(); }, floor: () => fl, vehicles: () => vehicles.map((x) => ({ n: x.n, x: x.g.position.x, y: x.g.position.y, z: x.g.position.z, yaw: x.yaw })) })[k]?.(),
