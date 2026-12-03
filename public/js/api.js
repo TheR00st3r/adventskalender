@@ -26,6 +26,7 @@ export const api = {
   door: (n) => call('GET', `/api/door/${n}`),
   open: (n) => call('POST', `/api/door/${n}/open`),
   respond: (n, key, value) => call('POST', `/api/door/${n}/response`, { key, value }),
+  progress: (body) => call('POST', '/api/progress', body),
   setDate: (date) => call('POST', '/api/admin/date', { date }),
   reset: () => call('POST', '/api/admin/reset', {}),
   responses: () => call('GET', '/api/admin/responses'),

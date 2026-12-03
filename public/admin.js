@@ -78,7 +78,7 @@ async function load() {
 }
 
 // ---------- Navigation ----------
-const STEPS = [['start', '🎄', 'Start'], ['doors', '🚪', 'Türchen'], ['village', '🧝', 'Dorfbewohner'], ['special', '💝', 'Überraschung'], ['finish', '✅', 'Fertig']];
+const STEPS = [['start', '🎄', 'Start'], ['doors', '🚪', 'Türchen'], ['village', '🧝', 'Dorfbewohner'], ['special', '💝', 'Überraschung'], ['finish', '✅', 'Fertig'], ['progress', '📊', 'Fortschritt']];
 let cur = { step: 'start', door: null };
 const go = (hash) => { location.hash = hash; };
 function route() {
@@ -95,7 +95,7 @@ function render() {
   const main = h('main', { id: 'main' });
   app.replaceChildren(h('header', { class: 'top' }, h('div', { class: 'top-in' }, h('div', { class: 'brand' }, '🎄 Adventskalender einrichten'), statusEl,
     h('a', { class: 'btn sm', href: '/?admin=' + encodeURIComponent(S.token) + '&skipintro', target: '_blank', rel: 'noopener' }, '👁 Dorf ansehen'), h('button', { class: 'btn sm ghost', onclick: logout }, 'Abmelden')), steps), main);
-  ({ start: pageStart, doors: cur.door ? pageDoor : pageDoors, village: pageVillage, special: pageSpecial, finish: pageFinish })[cur.step](main);
+  ({ start: pageStart, doors: cur.door ? pageDoor : pageDoors, village: pageVillage, special: pageSpecial, finish: pageFinish, progress: pageProgress })[cur.step](main);
   scrollTo(0, 0);
 }
 function bottomNav(prev, next, nextLabel = 'Weiter ▶') {
@@ -473,13 +473,36 @@ async function pageFinish(main) {
     h('div', { class: 'card' }, h('ul', { class: 'todo' }, items)),
     h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:10px' }, 'Vor der Übergabe'), h('p', { class: 'hint', style: 'margin:0 0 12px' }, 'Wenn du alles ausprobiert hast: Datum auf Echtzeit stellen und den Fortschritt zurücksetzen, damit für sie alle Türchen noch zu sind.'),
       h('div', { class: 'row' }, h('button', { class: 'btn gold', onclick: async () => { try { await call('POST', '/api/admin/date', { date: '' }); S.override = null; toast('Datum läuft jetzt in Echtzeit ✓'); render(); } catch (e) { toast('⚠️ ' + e.message); } } }, '🕐 Echtzeit setzen'),
-        h('button', { class: 'btn danger', onclick: async () => { if (!confirm('Alle geöffneten Türchen und ihre Antworten zurücksetzen?')) return; try { await call('POST', '/api/admin/reset'); toast('Fortschritt zurückgesetzt ✓'); render(); } catch (e) { toast('⚠️ ' + e.message); } } }, '↺ Fortschritt zurücksetzen'))),
-    h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:10px' }, 'Antworten von ihr'), resp), bottomNav('special', null));
+        h('button', { class: 'btn danger', onclick: async () => { if (!confirm('Alle geöffneten Türchen, Antworten, Sterne, den Schneemann und die gezählten Aktionen zurücksetzen?')) return; try { await call('POST', '/api/admin/reset'); toast('Fortschritt zurückgesetzt ✓'); render(); } catch (e) { toast('⚠️ ' + e.message); } } }, '↺ Fortschritt zurücksetzen'))),
+    h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:10px' }, 'Antworten von ihr'), resp), bottomNav('special', 'progress', 'Zum Fortschritt ▶'));
   try {
     const r = await call('GET', '/api/admin/responses'), rows = [];
     for (const [n, o] of Object.entries(r)) for (const [k, v] of Object.entries(o)) rows.push(h('tr', {}, h('td', {}, 'Türchen ' + n), h('td', {}, k), h('td', {}, typeof v.value === 'string' ? v.value : JSON.stringify(v.value)), h('td', {}, new Date(v.at).toLocaleString('de-DE'))));
     resp.replaceChildren(rows.length ? h('table', { class: 'resp' }, h('tr', {}, ['Türchen', 'Feld', 'Antwort', 'Wann'].map((x) => h('th', {}, x))), rows) : h('p', { class: 'hint' }, 'Noch keine Antworten.'));
   } catch (e) { resp.textContent = 'Konnte Antworten nicht laden: ' + e.message; }
+}
+
+// ---------- Seite: Fortschritt ----------
+const STAR_SPOTS = ['Auf einem Dachfirst', 'Auf dem höchsten Baum', 'Hinter dem Iglu', 'Am Teichufer', 'Auf dem Marktstand', 'Auf dem höchsten Hügel', 'Bei der Eule'];   // Reihenfolge wie in world.js
+const ACTIONS = [['heart', '❤️ Himmelsherz', 'höchstens 1× pro Besuch'], ['snowhit', '❄️ Schneeball-Treffer'], ['snowking', '👑 Schneeball-Champion', '7 Treffer in einem Besuch'], ['angel', '👼 Schneeengel'], ['angels', '🎶 Engelschor', '3 Engel in einem Besuch'],
+  ['gift', '🎁 Weihnachtsmann-Geschenke'], ['cocoa', '☕ Heiße Schokolade'], ['mailbox', '✉️ Brief an den Weihnachtsmann'], ['sled', '🛷 Schlittenfahrten'], ['fireworks', '🎆 Feuerwerk'], ['igloo', '🏠 Blick ins Iglu'], ['snowpet', '⛄ Schneemann gestreichelt']];
+async function pageProgress(main) {
+  const body = h('div', {}, h('p', { class: 'hint' }, 'Lade …'));
+  main.append(h('div', { class: 'row' }, h('h2', {}, 'Fortschritt 📊'), h('span', { class: 'spacer' }), h('button', { class: 'btn sm', type: 'button', onclick: () => render() }, '↻ Aktualisieren')),
+    h('p', { class: 'lead' }, 'Was im Dorf schon passiert ist. Sterne, Schneemann und Aktionen zählen nur bei Besuchen ohne Admin-Link – dein Ausprobieren taucht dort nicht auf.'), body, bottomNav('finish', null));
+  let pr, opened;
+  try { [pr, opened] = await Promise.all([call('GET', '/api/admin/progress'), call('GET', '/api/admin/opened')]); }
+  catch (e) { if (e instanceof AuthError) return logout(); body.replaceChildren(h('p', { class: 'err-text' }, 'Konnte den Fortschritt nicht laden: ' + e.message)); return; }
+  const card = (title, ...kids) => h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:10px' }, title), ...kids);
+  const table = (head, rows) => h('table', { class: 'resp' }, h('tr', {}, head.map((x) => h('th', {}, x))), rows.map((r) => h('tr', {}, r.map((x) => h('td', {}, x)))));
+  const doors = Object.entries(opened), stars = Object.keys(pr.stars).length, sm = pr.snowman;
+  body.replaceChildren(
+    card(`🚪 Türchen: ${doors.length} von 24 geöffnet`, doors.length ? table(['Türchen', 'Geöffnet'], doors.map(([n, at]) => ['Türchen ' + n, shortTime(at)])) : h('p', { class: 'hint' }, 'Noch keins geöffnet.'),
+      h('p', { class: 'hint' }, 'Ihre Antworten und eingelösten Gutscheine stehen unter ', h('button', { class: 'link', type: 'button', onclick: () => go('finish') }, 'Fertig'), '.')),
+    card(`⭐ Goldene Sterne: ${stars} von ${STAR_SPOTS.length} gefunden`, table(['Fundort', 'Gefunden'], STAR_SPOTS.map((s, i) => [s, pr.stars[i] ? '✅ ' + shortTime(pr.stars[i]) : '–']))),
+    card(`⛄ Schneemann: Stufe ${sm.stage} von 3`, h('p', {}, sm.stage >= 3 ? 'Fertig gebaut' + (sm.name ? ` – er heißt ${sm.name}` : '') + '.' : sm.stage ? 'Noch im Bau.' : 'Noch nicht angefangen.'), sm.at ? h('p', { class: 'hint' }, 'Letzter Bauschritt: ' + shortTime(sm.at)) : null),
+    card('✨ Geheimnisse & Spaß', table(['Aktion', 'Wie oft', 'Erstes Mal', 'Zuletzt'], ACTIONS.map(([id, label, note]) => { const e = pr.events[id]; return [note ? [label, h('br'), h('span', { class: 'hint' }, note)] : label, String(e?.count || 0), e ? shortTime(e.first) : '–', e ? shortTime(e.last) : '–']; }))),
+    card('🎅 Geöffnete Geschenke vom Weihnachtsmann', pr.gifts.length ? table(['Geschenk', 'Wann'], [...pr.gifts].reverse().map((g) => [g.text, shortTime(g.at)])) : h('p', { class: 'hint' }, 'Noch keins.')));
 }
 
 // ---------- Start ----------

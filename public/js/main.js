@@ -27,8 +27,27 @@ function paintTitle() {
   document.title = waiting ? `🎁 ${waiting} · ${base}` : base;
 }
 
+// Fortschritt an den Server melden (fürs Adminpanel). Ohne Warten: offline geht höchstens ein Zähler verloren.
+const report = (body) => { api.progress(body).catch(() => {}); };
+const COUNTED = { heart: 'heart', snowhit: 'snowhit', snowking: 'snowking', angel: 'angel', angels: 'angels', gift: 'gift', cocoa: 'cocoa', mailbox: 'mailbox', 'sled-start': 'sled', fireworks: 'fireworks', igloo: 'igloo', 'snowman-done': 'snowpet' };
+function track(id, v) {
+  if (id === 'star') report({ type: 'star', i: v.i });
+  else if (id === 'snowman-step') report({ type: 'snowman', stage: v.stage, name: v.name });
+  else if (COUNTED[id]) report({ type: 'event', id: COUNTED[id], text: id === 'gift' ? v : undefined });
+}
+
+// Wurde im Adminpanel zurückgesetzt, vergisst auch dieses Gerät Sterne und Schneemann
+function applyReset(id) {
+  try {
+    if (!id || localStorage.getItem('progressReset') === id) return;
+    localStorage.removeItem('stars'); localStorage.removeItem('snowman'); localStorage.setItem('progressReset', id);
+  } catch { /* egal */ }
+}
+
 async function refresh() {
+  const resetId = state.resetId;
   state = await api.state(); paintTitle();
+  if (state.resetId !== resetId) return location.reload();
   world.setDoorStates(state.doors);
   { const ai = adventInfo(); world.setAdvent(ai.candles); world.setCountdown(ai.days); }
   if (state.admin) ui.showAdmin(state, { reload: refresh });
@@ -65,6 +84,7 @@ function adventInfo() {
 }
 function paintStars(v) { const el = document.getElementById('stars'); el.hidden = v.found === 0; el.textContent = '⭐ ' + v.found + ' / ' + v.total + ' gefunden'; }
 function onThing(id, v) {
+  track(id, v);
   if (id === 'advent') ui.toast(v ? 'Der Adventskranz brennt mit ' + v + ' Kerze' + (v > 1 ? 'n' : '') + ' 🕯️ – jeden Advents-Sonntag kommt eine dazu.' : 'Noch brennt keine Kerze – am 1. Advent geht es los. 🕯️', 6000);
   else if (id === 'sign') ui.toast(v > 0 ? 'Noch ' + v + ' Tag' + (v === 1 ? '' : 'e') + ' bis Heiligabend. 🎄' : 'Heute ist Heiligabend! 🎅', 5000);
   else if (id === 'snowking') { ui.confetti(); ui.toast((state.config.special && state.config.special.snowKingMessage) || '7 Treffer! Du bist Schneeball-Champion ❄️👑', 6000); }
@@ -106,8 +126,10 @@ async function boot() {
   progress(0.05);
   await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof'], (d, n) => progress(0.05 + 0.55 * d / n));
   progress(0.62); await frame(); await frame();
+  applyReset(state.resetId);
   try {
     world = createWorld($('scene'), {
+      progress: state.admin ? undefined : state.progress,
       audio, special: state.config.special || {}, date: state.today,
       quotes: state.config.quotes || [], names: state.config.names || [],
       onDoorClick,
@@ -133,6 +155,12 @@ async function boot() {
     throw e;
   }
   progress(0.9); await frame();
+  // Schon Gefundenes nachmelden (von früher oder nach einem WLAN-Aussetzer)
+  if (!state.admin) {
+    const mine = world.getProgress();
+    for (const i of mine.stars) if (!state.progress.stars.includes(i)) report({ type: 'star', i });
+    if (mine.snowman > state.progress.snowman.stage) report({ type: 'snowman', stage: mine.snowman });
+  }
   { let told = false; document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; $('cross').classList.toggle('locked', on); if (on && !told) { told = true; ui.toast('🖱️ Maus gefangen – mit Esc wieder frei.', 3500); } }); }
   // Position merken (damit ein Neuladen nicht zurück zum Start wirft)
   let posReady = false; window.__posReady = () => { posReady = true; };   // erst nach der Wiederherstellung speichern, sonst überschreibt der Startwert die gemerkte Position

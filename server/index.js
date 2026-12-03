@@ -33,8 +33,10 @@ const MIME = {
 };
 
 // ---------- Zustand (Fortschritt, Antworten, Test-Datum) ----------
-let state = { override: null, opened: {}, responses: {} };
+const emptyProgress = () => ({ stars: {}, snowman: { stage: 0, name: null, at: null }, events: {}, gifts: [] });
+let state = { override: null, opened: {}, responses: {}, progress: emptyProgress(), resetId: null };
 try { state = { ...state, ...JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) }; } catch { /* erster Start */ }
+state.progress = { ...emptyProgress(), ...state.progress };
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 let saving = Promise.resolve();
@@ -45,6 +47,28 @@ function saveState() {
     await fsp.rename(tmp, STATE_FILE);
   }).catch((e) => console.error('State speichern fehlgeschlagen:', e));
   return saving;
+}
+
+// ---------- Fortschritt im Dorf (Sterne, Schneemann, Spaß-Aktionen) ----------
+const EVENTS = new Set(['heart', 'snowhit', 'snowking', 'angel', 'angels', 'gift', 'cocoa', 'mailbox', 'sled', 'fireworks', 'igloo', 'snowpet']);   // jede Kennung hat ihren eigenen Zähler
+const STARS = 7;
+// Übernimmt eine Meldung aus dem Dorf; false = ungültig
+function addProgress(b) {
+  const pr = state.progress, at = new Date().toISOString();
+  if (b.type === 'star') {
+    if (!Number.isInteger(b.i) || b.i < 0 || b.i >= STARS) return false;
+    pr.stars[b.i] ||= at;
+  } else if (b.type === 'snowman') {
+    if (!Number.isInteger(b.stage) || b.stage < 0 || b.stage > 3) return false;
+    const name = typeof b.name === 'string' ? b.name.slice(0, 40) : null;
+    if (b.stage > pr.snowman.stage) pr.snowman = { stage: b.stage, name, at };
+    else if (b.stage === pr.snowman.stage) pr.snowman.name ||= name;
+  } else if (b.type === 'event') {
+    if (!EVENTS.has(b.id)) return false;
+    const e = (pr.events[b.id] ||= { count: 0, first: at }); e.count++; e.last = at;
+    if (b.id === 'gift' && typeof b.text === 'string') pr.gifts = [...pr.gifts, { text: b.text.slice(0, 300), at }].slice(-50);
+  } else return false;
+  return true;
 }
 
 // ---------- Hilfsfunktionen ----------
@@ -249,7 +273,16 @@ const server = http.createServer(async (req, res) => {
           ...(admin ? { hasContent: (d || await loadDoor(n)).exists } : {}),
         });
       }
-      return send(res, 200, { config: cfg, year, today, unlockedUpTo, doors, admin, override: admin ? state.override : undefined });
+      const progress = { stars: Object.keys(state.progress.stars).map(Number), snowman: { stage: state.progress.snowman.stage, name: state.progress.snowman.name } };
+      return send(res, 200, { config: cfg, year, today, unlockedUpTo, doors, admin, override: admin ? state.override : undefined, resetId: state.resetId, progress });
+    }
+
+    if (p === '/api/progress' && method === 'POST') {
+      const body = await readBody(req);
+      if (isAdmin(req)) return send(res, 200, { ok: true, ignored: true });   // Ausprobieren mit Admin-Link zählt nicht mit
+      if (!body || !addProgress(body)) return send(res, 400, { error: 'ungültig' });
+      await saveState();
+      return send(res, 200, { ok: true });
     }
 
     let m = /^\/api\/door\/(\d+)(?:\/(open|response))?$/.exec(p);
@@ -301,11 +334,12 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { override: state.override });
       }
       if (p === '/api/admin/reset' && method === 'POST') {
-        state.opened = {}; state.responses = {}; await saveState();
+        state.opened = {}; state.responses = {}; state.progress = emptyProgress(); state.resetId = new Date().toISOString(); await saveState();
         return send(res, 200, { ok: true });
       }
       if (p === '/api/admin/responses' && method === 'GET') return send(res, 200, state.responses);
       if (p === '/api/admin/opened' && method === 'GET') return send(res, 200, state.opened);
+      if (p === '/api/admin/progress' && method === 'GET') return send(res, 200, state.progress);
 
       // --- Editor ---
       if (p === '/api/admin/content' && method === 'GET') {
