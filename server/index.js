@@ -198,6 +198,32 @@ function configProblem(c) {
   return null;
 }
 
+// Zwei Tage komplett tauschen: Ordner (door.json + Dateien) und das vorbereitete Standard-Spiel. Ist ein Tag leer, wird verschoben.
+async function swapDoors(a, b) {
+  const dirs = [doorDir(a), doorDir(b)], tmp = path.join(CONTENT_DIR, '.swap-tmp'), done = [];
+  const move = async (from, to) => { if (!fs.existsSync(from)) return; await fsp.rename(from, to); done.push([from, to]); };
+  await fsp.mkdir(BACKUP_DIR, { recursive: true });
+  for (const n of [a, b]) await fsp.copyFile(path.join(doorDir(n), 'door.json'), path.join(BACKUP_DIR, `door${String(n).padStart(2, '0')}.json`)).catch(() => {});
+  try {
+    if (fs.existsSync(tmp)) throw new Error(`Rest eines abgebrochenen Tauschs gefunden: ${tmp}`);
+    await move(dirs[0], tmp); await move(dirs[1], dirs[0]); await move(tmp, dirs[1]);
+  } catch (e) {
+    for (const [from, to] of done.reverse()) await fsp.rename(to, from).catch(() => {});
+    throw e;
+  }
+  for (const [from, to] of [[a, b], [b, a]]) {   // automatischen Titel „Türchen 5“ an den neuen Tag anpassen
+    const file = path.join(doorDir(to), 'door.json'), d = await readJson(file, null);
+    if (d?.title === `Türchen ${from}`) await writeJsonSafe(file, { ...d, title: `Türchen ${to}` }, `door${String(from).padStart(2, '0')}.json.titel`);
+  }
+  const cfg = await readJson(path.join(CONTENT_DIR, 'config.json'), null), games = cfg?.minigames;
+  if (games && (games[a] !== undefined || games[b] !== undefined)) {
+    const ga = games[a], gb = games[b];
+    if (gb === undefined) delete games[a]; else games[a] = gb;
+    if (ga === undefined) delete games[b]; else games[b] = ga;
+    await writeJsonSafe(path.join(CONTENT_DIR, 'config.json'), cfg, 'config.json');
+  }
+}
+
 // ---------- Routen ----------
 const server = http.createServer(async (req, res) => {
   try {
@@ -291,6 +317,14 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req), err = configProblem(body);
         if (err) return send(res, 400, { error: err });
         await writeJsonSafe(path.join(CONTENT_DIR, 'config.json'), body, 'config.json');
+        return send(res, 200, { ok: true });
+      }
+      if (p === '/api/admin/swap' && method === 'POST') {
+        const { a, b } = await readBody(req);
+        if (![a, b].every((n) => Number.isInteger(n) && n >= 1 && n <= 24) || a === b) return send(res, 400, { error: 'Zwei verschiedene Tage von 1 bis 24 nötig' });
+        const used = [a, b].find((n) => state.opened[n] || Object.keys(state.responses[n] || {}).length);
+        if (used) return send(res, 409, { error: `Türchen ${used} wurde schon geöffnet und lässt sich nicht mehr tauschen` });
+        await swapDoors(a, b);
         return send(res, 200, { ok: true });
       }
       let am = /^\/api\/admin\/door\/(\d+)$/.exec(p);

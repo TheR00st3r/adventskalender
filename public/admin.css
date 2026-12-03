@@ -51,6 +51,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--gold); ver
 .dcard { position: relative; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; cursor: pointer; min-height: 112px; display: flex; flex-direction: column; gap: 4px; }
 .dcard.opened { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
 .dcard:hover { border-color: var(--gold); transform: translateY(-2px); }
+.dcard.drop { border: 1px dashed var(--gold); background: var(--card2); box-shadow: 0 0 0 3px #ffc83d55; }
 .dcard .num { font: 600 24px var(--font); color: var(--gold); } .dcard .ico { position: absolute; right: 12px; top: 10px; font-size: 24px; }
 .dcard .tt { font-size: 15px; line-height: 1.25; } .dcard.empty .tt { color: var(--dim); font-style: italic; }
 .chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: auto; }

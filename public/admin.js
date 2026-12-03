@@ -41,15 +41,21 @@ function touch(kind, n) {
   if (kind === 'config') dirty.config = true; else { dirty.doors.add(n); S.fresh.delete(n); }
   setStatus('Änderungen …'); clearTimeout(saveTimer); saveTimer = setTimeout(saveAll, 1500);
 }
-async function saveAll() {
-  clearTimeout(saveTimer);
-  if (!dirty.config && !dirty.doors.size) return;
+let saving = Promise.resolve(true);
+// Speicherläufe nacheinander ausführen; Ergebnis false = etwas konnte nicht gespeichert werden (bleibt vorgemerkt)
+function saveAll() { clearTimeout(saveTimer); return (saving = saving.then(saveNow)); }
+async function saveNow() {
+  if (!dirty.config && !dirty.doors.size) return true;
   setStatus('Speichert …');
+  let pending = null;
   try {
-    if (dirty.config) { dirty.config = false; await call('PUT', '/api/admin/config', S.config); }
-    for (const n of [...dirty.doors]) { dirty.doors.delete(n); if (S.doors[n]) await call('PUT', `/api/admin/door/${n}`, cleanDoor(S.doors[n])); }
-    setStatus('Gespeichert ✓', 'ok');
-  } catch (e) { setStatus('Fehler: ' + e.message, 'err'); if (e instanceof AuthError) logout(); }
+    if (dirty.config) { dirty.config = false; pending = 'config'; await call('PUT', '/api/admin/config', S.config); }
+    for (const n of [...dirty.doors]) { dirty.doors.delete(n); pending = n; if (S.doors[n]) await call('PUT', `/api/admin/door/${n}`, cleanDoor(S.doors[n])); }
+    setStatus('Gespeichert ✓', 'ok'); return true;
+  } catch (e) {
+    if (pending === 'config') dirty.config = true; else if (pending) dirty.doors.add(pending);
+    setStatus('Fehler: ' + e.message, 'err'); if (e instanceof AuthError) logout(); return false;
+  }
 }
 addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveAll(); } });   // Strg+S speichert sofort
 addEventListener('beforeunload', (e) => { if (dirty.config || dirty.doors.size) { e.preventDefault(); e.returnValue = ''; } });
@@ -221,7 +227,42 @@ const gameLabel = (g) => (GAMES[g?.type] ? GAMES[g.type].i + ' ' + GAMES[g.type]
 const defaultGame = (n) => S.config.minigames?.[n];
 const exists = (n) => !!S.doors[n] && !S.fresh.has(n);
 
-const shortTime = (iso) => new Date(iso).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+// Inhalte zweier Tage tauschen (ist einer leer, wird verschoben). Liefert true, wenn getauscht wurde.
+async function swapDoors(a, b) {
+  const q = !exists(b) ? `Inhalt von Tag ${a} auf den leeren Tag ${b} verschieben?` : !exists(a) ? `Inhalt von Tag ${b} auf den leeren Tag ${a} verschieben?` : `Tag ${a} und Tag ${b} tauschen?`;
+  if (!confirm(q + ' Titel, Inhalt, Dateien und Minispiel wandern mit.')) return false;
+  if (!(await saveAll())) { toast('⚠️ Erst muss das Speichern klappen – nichts getauscht.', 5000); return false; }
+  try { await call('POST', '/api/admin/swap', { a, b }); await load(); } catch (e) { if (e instanceof AuthError) logout(); else toast('⚠️ ' + e.message, 5000); return false; }
+  S.fresh.clear(); blobCache.clear(); toast('Getauscht ✓');
+  return true;
+}
+// Karte ziehbar machen: auf eine andere Karte fallen lassen = tauschen
+const DRAG = 'text/x-door';
+function dragSwap(card, n) {
+  card.draggable = true;
+  card.addEventListener('dragstart', (e) => { e.dataTransfer.setData(DRAG, String(n)); e.dataTransfer.effectAllowed = 'move'; });
+  card.addEventListener('dragover', (e) => { if (!e.dataTransfer.types.includes(DRAG)) return; e.preventDefault(); card.classList.add('drop'); });
+  card.addEventListener('dragleave', (e) => { if (!card.contains(e.relatedTarget)) card.classList.remove('drop'); });
+  card.addEventListener('drop', async (e) => { e.preventDefault(); card.classList.remove('drop'); const from = Number(e.dataTransfer.getData(DRAG)); if (from && from !== n && await swapDoors(from, n)) render(); });
+  return card;
+}
+// Auswahl auf der Türchen-Seite (funktioniert auch am Handy)
+function swapCard(n) {
+  const sel = h('select', { disabled: true }), btn = h('button', { class: 'btn', type: 'button', disabled: true }, '⇄ Tauschen'), note = h('span', { class: 'hint' }, 'Lade …');
+  sel.addEventListener('change', () => { btn.disabled = !sel.value; });
+  btn.addEventListener('click', async () => { const to = Number(sel.value); if (to && await swapDoors(n, to)) go('door/' + to); });
+  (async () => {
+    let opened;
+    try { opened = await call('GET', '/api/admin/opened'); } catch (e) { note.textContent = 'Konnte den Öffnungsstand nicht laden: ' + e.message; return; }
+    const others = [...Array(24)].map((_, i) => i + 1).filter((m) => m !== n);
+    sel.replaceChildren(h('option', { value: '' }, '– Tag wählen –'), ...others.map((m) => h('option', { value: m, disabled: !!opened[m] }, `Tag ${m} – ` + (opened[m] ? 'schon geöffnet' : exists(m) ? (S.doors[m].title || 'Türchen ' + m) : 'leer'))));
+    sel.disabled = !!opened[n];
+    note.textContent = opened[n] ? 'Dieses Türchen wurde schon geöffnet und lässt sich nicht tauschen. Zurücksetzen kannst du den Fortschritt unter „Fertig“.' : 'Titel, Inhalt, Dateien und Minispiel wandern mit. Ist der andere Tag leer, wird nur verschoben.';
+  })();
+  return h('div', { class: 'card' }, h('h3', {}, 'Verschieben / Tauschen'), h('div', { class: 'row' }, h('div', { class: 'grow' }, sel), btn), note);
+}
+
+const shortTime = (iso) =>new Date(iso).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 async function pageDoors(main) {
   let opened = null;   // bei jedem Aufruf frisch: während die Seite offen ist, können Türchen geöffnet werden
@@ -229,16 +270,17 @@ async function pageDoors(main) {
   const filled = [...Array(24)].filter((_, i) => exists(i + 1)).length;
   const count = opened ? Object.keys(opened).length : 0;
   const openedInfo = !opened ? 'Der Öffnungsstand konnte nicht geladen werden.' : `${count} von 24 Türchen ${count === 1 ? 'wurde' : 'wurden'} schon geöffnet.`;
-  main.append(h('h2', {}, 'Türchen 🚪'), h('p', { class: 'lead' }, `${filled} von 24 Türchen sind befüllt. ${openedInfo} Tippe auf ein Türchen, um es zu bearbeiten. Leere Türchen zeigen ihr „wird noch vom Weihnachtsmann gefüllt“.`),
+  main.append(h('h2', {}, 'Türchen 🚪'), h('p', { class: 'lead' }, `${filled} von 24 Türchen sind befüllt. ${openedInfo} Tippe auf ein Türchen, um es zu bearbeiten. Zum Tauschen zweier Tage ziehst du ein Türchen mit der Maus auf ein anderes (am Handy: im Türchen unter „Verschieben / Tauschen“). Leere Türchen zeigen ihr „wird noch vom Weihnachtsmann gefüllt“.`),
     h('div', { class: 'doors' }, [...Array(24)].map((_, i) => {
       const n = i + 1, d = S.doors[n], ex = exists(n), pr = ex ? problems(n).filter((p) => p.lvl === 'err').length : 0;
       const g = !ex ? null : d.minigame === null ? null : (d.minigame || defaultGame(n));
       const at = opened?.[n];
-      return h('button', { class: 'dcard' + (ex ? '' : ' empty') + (at ? ' opened' : ''), onclick: () => go('door/' + n) }, h('span', { class: 'num' }, n), h('span', { class: 'ico' }, ex ? (d.icon || '🎁') : '＋'),
+      const card = h('button', { class: 'dcard'+ (ex ? '' : ' empty') + (at ? ' opened' : ''), onclick: () => go('door/' + n) }, h('span', { class: 'num' }, n), h('span', { class: 'ico' }, ex ? (d.icon || '🎁') : '＋'),
         h('span', { class: 'tt' }, ex ? (d.title || 'Türchen ' + n) : 'leer – befüllen'),
         h('span', { class: 'chips' }, at ? h('span', { class: 'chip opened' }, '📬 geöffnet', h('br'), shortTime(at)) : null,
           ex ? [pr ? h('span', { class: 'chip warn' }, pr + ' Problem' + (pr > 1 ? 'e' : '')) : h('span', { class: 'chip ok' }, '✓ fertig'), g ? h('span', { class: 'chip game' }, GAMES[g.type]?.i || '🎮') : null] : [defaultGame(n) ? h('span', { class: 'chip game' }, (GAMES[defaultGame(n).type]?.i || '🎮') + ' Spiel vorbereitet') : null]));
-    })), bottomNav('start', 'village', 'Weiter zu den Dorfbewohnern ▶'));
+      return opened && !at ? dragSwap(card, n) : card;   // geöffnete Türchen bleiben, wo sie sind
+    })),bottomNav('start', 'village', 'Weiter zu den Dorfbewohnern ▶'));
 }
 
 // ---------- Seite: ein Türchen bearbeiten ----------
@@ -291,6 +333,7 @@ function pageDoor(main) {
     h('h3', { style: 'margin:22px 0 10px' }, 'Inhalt'), h('p', { class: 'hint', style: 'margin:0 0 12px' }, 'Die Blöcke werden von oben nach unten angezeigt. Mische sie, wie du magst.'),
     ...d.blocks.map((b, i) => blockCard(n, d, b, i, t, rerender)),
     h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:10px' }, '＋ Block hinzufügen'), h('div', { class: 'addrow' }, Object.entries(BLOCKS).map(([k, b]) => h('button', { class: 'btn', onclick: () => { d.blocks.push(b.blank()); t(); rerender(); } }, b.i + ' ' + b.l)))),
+    swapCard(n),
     h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: () => previewDoor(n) }, '👁 Im Dorf ansehen'), h('span', { class: 'spacer' }), exists(n) ? h('button', { class: 'btn danger sm', onclick: () => clearDoor(n) }, '🗑 Türchen leeren') : null),
     h('div', { class: 'nav-bottom' }, h('button', { class: 'btn', onclick: () => go(n > 1 ? 'door/' + (n - 1) : 'doors') }, '◀ ' + (n > 1 ? 'Türchen ' + (n - 1) : 'Übersicht')), h('button', { class: 'btn gold', onclick: () => go(n < 24 ? 'door/' + (n + 1) : 'village') }, n < 24 ? `Weiter zu Türchen ${n + 1} ▶` : 'Weiter zu den Dorfbewohnern ▶')));
 }
