@@ -11,6 +11,7 @@ import { mergeStatic } from './geom.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
 import { createSnowfight } from './snowfight.js';
+import { createRace, planRace } from './race.js';
 import { createBakery } from './bakery.js';
 import { planTrainSite, createTrain } from './train.js';
 import { createNorthPole } from './northpole.js';
@@ -710,6 +711,12 @@ export function createWorld(canvas, opts) {
     for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + 1, c = a + N, d = c + 1; idx.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
   })();
+  // Höhe der gezeichneten Bodenfläche (Dreiecke des Gitters) – Auflagen wie das Streckenband sitzen darauf, sonst ragen die Dreiecke durch
+  const meshH = (x, z) => {
+    const f = (v) => { let i = 0, n = gAxis.length - 2; while (i < n && gAxis[i + 1] <= v) i++; return [i, Math.max(0, Math.min(1, (v - gAxis[i]) / (gAxis[i + 1] - gAxis[i])))]; };
+    const [i, fx] = f(x), [j, fz] = f(z), h = (a, b) => heightAt(gAxis[a], gAxis[b]), ha = h(i, j), hb = h(i + 1, j), hc = h(i, j + 1), hd = h(i + 1, j + 1);
+    return fx + fz <= 1 ? ha + (hb - ha) * fx + (hc - ha) * fz : hd + (hc - hd) * (1 - fx) + (hb - hd) * (1 - fz);
+  };
   const ground = new THREE.Mesh(gg, lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
 
   // Berge am Horizont (zwei Reihen, Silhouetten im Dunst)
@@ -1696,8 +1703,11 @@ export function createWorld(canvas, opts) {
   _track = trainSite.ground;
   { const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals(); }
   { const a = trainSite.access; scene.add(trodStrip(a.ax, a.az, a.bx, a.bz, 1.6, { fadeStart: 1.4, fadeEnd: 1.2 })); }   // (nicht in pathSegs: sonst würden Felsen anders verworfen)
-  const featuresFree = (x, z) => snowArena.free(x, z) && bakeSite.free(x, z) && trainSite.free(x, z);
+  // Schneemobil-Rennstrecke (race.js): Bäume, Felsen, Stümpfe und Gras weichen dem Streifen, ebenfalls erst nach dem Würfeln (raceSite.free, mit Radius); was nur der Strecke weicht, merkt sich raceSite.dropped (Rodelhang rechnet damit wie bisher)
+  const raceSite = planRace();
+  const featuresFree = (x, z, r = 0) => snowArena.free(x, z) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, r);
   const trainOnly = (x, z) => snowArena.free(x, z) && bakeSite.free(x, z) && !trainSite.free(x, z);
+  const raceOnly = (x, z, r) => snowArena.free(x, z) && bakeSite.free(x, z) && trainSite.free(x, z) && !raceSite.free(x, z, r);
 
   const rockSpots = [];   // Felsen und Baumstümpfe {x, z, r}: Parkplatzsuche, Absteigen, Kollision großer Brocken
   // Liegt ein Kreis (x, z, Radius m) auf einem Weg (Ringwege samt Schwankung, Haus-/Verbindungswege, Trampelpfad; der Schlittenkurs läuft auf dem äußeren Ringweg)?
@@ -1720,7 +1730,7 @@ export function createWorld(canvas, opts) {
     for (let t = 0; t < 900 && k < GN - 3; t++) {
       const a = rng() * 6.283, r = 9 + rng() * 70, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 3.6) || keepClear.some((c) => Math.hypot(c.x - x, c.z - z) < c.r) || (r < 40 && ROADS.some((rr) => Math.abs(r - rr) < 1.8))) continue;
-      const keep = trainSite.grass(x, z);
+      const keep = trainSite.grass(x, z) && raceSite.free(x, z, 0.1);
       for (let j = 0; j < 3; j++) { o.position.set(x + (rng() - 0.5) * 0.25, heightAt(x, z) + 0.15, z + (rng() - 0.5) * 0.25); o.rotation.set((rng() - 0.5) * 1.1, rng() * 6, (rng() - 0.5) * 1.1); o.scale.setScalar(0.7 + rng() * 0.8); o.updateMatrix(); k++; if (keep) grass.setMatrixAt(kk++, o.matrix); }
     }
     grass.count = kk; scene.add(grass);
@@ -1728,7 +1738,7 @@ export function createWorld(canvas, opts) {
     for (let t = 0; t < 200 && qa < SN; t++) {
       const a = rng() * 6.283, r = 12 + rng() * 60, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 4.5) || keepClear.some((c) => Math.hypot(c.x - x, c.z - z) < c.r) || (r < 40 && ROADS.some((rr) => Math.abs(r - rr) < 2.2))) continue;
-      const y = heightAt(x, z), sc = 0.8 + rng() * 0.7, rot = rng() * 6; qa++; if (spotBlocked(x, z, 0.4 * sc) || !featuresFree(x, z)) { if (!spotBlocked(x, z, 0.4 * sc) && trainOnly(x, z)) trainSite.dropped.rocks.push({ x, z, r: 0.4 * sc, stump: true }); continue; }   // gleicher rng-Verlauf wie zuvor, der Stumpf bleibt aber weg
+      const y = heightAt(x, z), sc = 0.8 + rng() * 0.7, rot = rng() * 6; qa++; if (spotBlocked(x, z, 0.4 * sc) || !featuresFree(x, z, 0.4 * sc)) { if (!spotBlocked(x, z, 0.4 * sc) && trainOnly(x, z)) trainSite.dropped.rocks.push({ x, z, r: 0.4 * sc, stump: true }); else if (!spotBlocked(x, z, 0.4 * sc) && raceOnly(x, z, 0.4 * sc)) raceSite.dropped.rocks.push({ x, z, r: 0.4 * sc, stump: true }); continue; }   // gleicher rng-Verlauf wie zuvor, der Stumpf bleibt aber weg
       o.position.set(x, y + 0.22 * sc, z); o.rotation.set(0, rot, 0); o.scale.setScalar(sc); o.updateMatrix(); stump.setMatrixAt(q, o.matrix); rockSpots.push({ x, z, r: 0.4 * sc, stump: true });
       o.position.y = y + 0.48 * sc; o.updateMatrix(); cap.setMatrixAt(q, o.matrix); q++;
     }
@@ -1758,7 +1768,7 @@ export function createWorld(canvas, opts) {
       const a = rng() * 6.283, r = 10 + rng() * 85, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 4.5) || keepClear.some((c) => Math.hypot(c.x - x, c.z - z) < c.r)) continue;
       const s = 0.35 + rng() * 1.0, y = heightAt(x, z), rot = [rng() * 3, rng() * 3, rng() * 3, rng() * 3]; ka++;   // s und alle Drehungen immer ziehen, auch wenn der Fels verworfen wird
-      if (spotBlocked(x, z, s * 1.05) || !featuresFree(x, z)) { if (!spotBlocked(x, z, s * 1.05) && trainOnly(x, z)) trainSite.dropped.rocks.push({ x, z, r: s * 1.05 }); continue; }   // Felsradius + 0.5 m Rand darf keinen Weg/Platz/Teich/Lampe berühren
+      if (spotBlocked(x, z, s * 1.05) || !featuresFree(x, z, s * 1.05)) { if (!spotBlocked(x, z, s * 1.05) && trainOnly(x, z)) trainSite.dropped.rocks.push({ x, z, r: s * 1.05 }); else if (!spotBlocked(x, z, s * 1.05) && raceOnly(x, z, s * 1.05)) raceSite.dropped.rocks.push({ x, z, r: s * 1.05 }); continue; }   // Felsradius + 0.5 m Rand darf keinen Weg/Platz/Teich/Lampe berühren
       o.position.set(x, y + s * 0.25, z); o.rotation.set(rot[0], rot[1], rot[2]); o.scale.set(s, s * 0.7, s * 0.9); o.updateMatrix(); rockM.setMatrixAt(k, o.matrix); rockSpots.push({ x, z, r: s * 1.05 });
       o.position.y = y + s * 0.5; o.rotation.set(0, rot[3], 0); o.scale.set(s * 0.8, s * 0.35, s * 0.7); o.updateMatrix(); capM.setMatrixAt(k, o.matrix); k++;
     }
@@ -1774,7 +1784,7 @@ export function createWorld(canvas, opts) {
     const p = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r); p.y = heightAt(p.x, p.z);
     if (houseObstacles.some((hp) => hp.distanceTo(p) < 4.8) || keepClear.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r)) continue;
     if (r < 40 && ROADS.some((rr) => Math.abs(r - rr) < 2.2)) continue;
-    const sc = 0.8 + rng() * 0.9, t = buildTree(sc); t.position.copy(p); t.rotation.y = rng() * 6; placed++; const keep = featuresFree(p.x, p.z); if (keep) { scene.add(t); treeObs.push({ x: p.x, z: p.z, r: (t.userData.kind === 'birch' ? 0.3 : 0.7) * sc + 0.25 }); trees.push(t); } else if (trainOnly(p.x, p.z)) trainSite.dropped.trees.push({ x: p.x, z: p.z, r: (t.userData.kind === 'birch' ? 0.3 : 0.7) * sc + 0.25 });
+    const sc = 0.8 + rng() * 0.9, t = buildTree(sc); t.position.copy(p); t.rotation.y = rng() * 6; placed++; const tr = (t.userData.kind === 'birch' ? 0.3 : 0.7) * sc + 0.25, keep = featuresFree(p.x, p.z, tr); if (keep) { scene.add(t); treeObs.push({ x: p.x, z: p.z, r: (t.userData.kind === 'birch' ? 0.3 : 0.7) * sc + 0.25 }); trees.push(t); } else if (trainOnly(p.x, p.z)) trainSite.dropped.trees.push({ x: p.x, z: p.z, r: tr }); else if (raceOnly(p.x, p.z, tr)) raceSite.dropped.trees.push({ x: p.x, z: p.z, r: tr });
     if (r < 40 && rng() > 0.55 && bi < 680) {
       for (let k = 0; k < 14; k++) {
         const tt = k / 14, y = (0.8 + tt * 2.2) * sc, rad = ((1 - tt) * 0.95 + 0.1) * sc, ang = tt * 14 + rng();
@@ -1999,6 +2009,7 @@ export function createWorld(canvas, opts) {
   let snow = null;   // Schneeballschlacht (snowfight.js), dito
   let bake = null;   // Backstube (bakery.js), dito
   let train = null;  // PolarXpress (train.js), dito
+  let race = null;   // Schneemobil-Rennen (race.js), dito
   let np = null;     // Nordpol (northpole.js): Ziel des Zugs ab Heiligabend, eigene Szene
   // Blick ins Iglu: man gleitet hinein (niedrige Augenhöhe), Umschauen geht, Loslaufen führt wieder hinaus
   function startPeek() {
@@ -2171,6 +2182,7 @@ export function createWorld(canvas, opts) {
     if (e.code === 'Escape' && snow.on) { snow.stop(); e.preventDefault(); return; }
     if (e.code === 'Escape' && bake.on) { bake.escape(); e.preventDefault(); return; }
     if (e.code === 'Escape' && train.on) { train.escape(); e.preventDefault(); return; }   // Fahrkarte zu, aufstehen, sonst aussteigen   // Esc verlässt die Station (die Backstube selbst nur durch die Tür)
+    if (e.code === 'Escape' && race.on) { race.stop(); e.preventDefault(); return; }   // Rennen verlassen (man bleibt auf dem Schneemobil)
     if (e.code === 'Escape' && (ride.on || sm.on || skate.on || fish.on)) {   // sofort reagieren, auch wenn die Taste kürzer als ein Bild gedrückt ist
       if (ride.on) hopOffRide(); else if (sm.on) exitSnowmobile(); else if (skate.on) stopSkate(); else stopFishing();
       e.preventDefault(); return;
@@ -2397,7 +2409,7 @@ export function createWorld(canvas, opts) {
 
   // ---- Rodelbahn: Schlitten auf dem Hügel, E = losfahren ----
   const sled = { on: false, v: 0, dx: 0, dz: 0, snd: 0, x: 0, z: 0 };
-  const sledObs = treeObs.concat(trainSite.dropped.trees);   // Rodelhang wie vor der Bahn (die Strecke führt außen um den Start herum)
+  const sledObs = treeObs.concat(trainSite.dropped.trees, raceSite.dropped.trees);   // Rodelhang wie vor der Bahn (die Strecke führt außen um den Start herum)
   { let best = { m: -1, a: 0 };
     for (let a = 0; a < 6.283; a += 0.07) { let m = 99; for (let r = 86; r >= 44; r -= 2) { const x = Math.cos(a) * r, z = Math.sin(a) * r; for (const c of sledObs) m = Math.min(m, Math.hypot(c.x - x, c.z - z) - c.r); m = Math.min(m, pondSd(x, z) - 1); /* Abfahrt endet nicht auf dem Teich */ } if (m > best.m) best = { m, a }; }
     const sx = Math.cos(best.a) * 84, sz = Math.sin(best.a) * 84, sg = new THREE.Group(); sg.position.set(sx, heightAt(sx, sz), sz); sg.rotation.y = Math.atan2(-sx, -sz); scene.add(sg);
@@ -2735,23 +2747,9 @@ export function createWorld(canvas, opts) {
   }
 
   // ---- Schneemobil: frei durchs Dorf und über die Hügel. W/S Gas/Bremse, A/D lenken, Shift = Turbo, E/Esc = absteigen ----
-  const sm = { on: false, x: 0, z: 0, h: 0, v: 0, steer: 0, pitch: 0, roll: 0, g: null, model: null, bar: null, thing: null, blk: null, spray: 0, hitT: 0, pool: null, beam: null };
+  const sm = { on: false, x: 0, z: 0, h: 0, v: 0, steer: 0, pitch: 0, roll: 0, lift: 0, vy: 0, air: false, pitchA: 0, _al: -1, g: null, model: null, bar: null, thing: null, blk: null, spray: 0, hitT: 0, pool: null, beam: null };
   {
-    let best = { c: -1e9, x: 36, z: 0 };
-    const obs = blockers.concat(extraBlockers);
-    for (let r = 34; r <= 44; r += 1) for (let a = 0; a < 6.283; a += 0.05) {
-      const x = Math.cos(a) * r, z = Math.sin(a) * r; let c = 99;
-      for (const hp of houseObstacles) c = Math.min(c, Math.hypot(hp.x - x, hp.z - z) - 5);
-      for (const t of sledObs) c = Math.min(c, Math.hypot(t.x - x, t.z - z) - t.r - 1.6);   // mit den Bäumen, die nur der Bahn weichen: Parkplatz wie bisher
-      for (const b of obs) c = Math.min(c, Math.hypot(b.x - x, b.z - z) - b.r - 2);
-      for (const t of things) c = Math.min(c, Math.hypot(t.x - x, t.z - z) - 4.5);
-      c = Math.min(c, Math.hypot(snowArena.x - x, snowArena.z - z) - 18);   // nicht neben der Schneeballschlacht
-      c = Math.min(c, Math.hypot(bakeSite.x - x, bakeSite.z - z) - 14);     // und nicht vor der Backstube
-      for (const t of rockSpots.concat(trainSite.dropped.rocks)) c = Math.min(c, Math.hypot(t.x - x, t.z - z) - t.r - 3);
-      c = Math.min(c, pondSd(x, z) - 4);
-      if (c > best.c) best = { c, x, z };
-    }
-    sm.x = best.x; sm.z = best.z; sm.h = Math.atan2(-best.x, -best.z);   // parkt mit der Nase zum Dorf
+    const pk = raceSite.slots.player; sm.x = pk.x; sm.z = pk.z; sm.h = pk.h;   // parkt an der Startlinie des Rennens (Platz 1 der Aufstellung; race.js), Nase in Fahrtrichtung
     const g = new THREE.Group(); scene.add(g); sm.g = g;
     if (hasModel('snowmobile')) { sm.model = instance('snowmobile'); sm.bar = sm.model.getObjectByName('bar'); }   // in Blender modelliert (assets/blender/snowmobile.py)
     else { sm.model = new THREE.Group(); const red = lambert(0xc4262e); sm.model.add(box(0.8, 0.45, 2.2, red, 0, 0.45, 0)); sm.model.add(box(0.5, 0.15, 1.1, lambert(0x1d1f26), 0, 0.74, -0.35)); for (const s of [-1, 1]) sm.model.add(box(0.1, 0.06, 1.2, lambert(0x1d1f26), s * 0.44, 0.05, 1.0)); }
@@ -2770,9 +2768,9 @@ export function createWorld(canvas, opts) {
     const gy = heightAt(sm.x, sm.z), hf = heightAt(sm.x + fx * 1.1, sm.z + fz * 1.1), hb = heightAt(sm.x - fx * 1.1, sm.z - fz * 1.1);
     const hr = heightAt(sm.x + rx * 0.5, sm.z + rz * 0.5), hl = heightAt(sm.x - rx * 0.5, sm.z - rz * 0.5);
     const k = Math.min(1, dt * 8);
-    sm.pitch += (Math.atan2(hf - hb, 2.2) - sm.pitch) * k;
+    sm.pitch += ((sm.air ? sm.pitchA : Math.atan2(hf - hb, 2.2)) - sm.pitch) * k;
     sm.roll += (Math.atan2(hl - hr, 1.0) + sm.steer * 0.1 * Math.min(1, Math.abs(sm.v) / 8) - sm.roll) * k;
-    sm.g.position.set(sm.x, Math.max(gy, (hf + hb) / 2), sm.z); sm.g.rotation.order = 'YXZ'; sm.g.rotation.set(-sm.pitch, sm.h, sm.roll); sm.g.updateMatrixWorld(true);
+    sm.g.position.set(sm.x, Math.max(gy, (hf + hb) / 2) + sm.lift, sm.z); sm.g.rotation.order = 'YXZ'; sm.g.rotation.set(-sm.pitch, sm.h, sm.roll); sm.g.updateMatrixWorld(true);
     if (sm.bar) sm.bar.rotation.y = -sm.steer * 0.35;   // Lenker dreht um die Lenksäule (Blender-Z = three-Y)
   }
   // Spuren im Schnee: Kufen vorn (je Seite), breite geriffelte Raupe hinten; Ringpuffer, alle 0.35 m der Strecke ein Stück
@@ -2790,7 +2788,7 @@ export function createWorld(canvas, opts) {
   }
   function updateTracks() {
     const fx = Math.sin(sm.h), fz = Math.cos(sm.h);
-    if (Math.abs(sm.v) < 0.3) { trk.lx = sm.x; trk.lz = sm.z; return; }   // im Stand keine Spuren
+    if (Math.abs(sm.v) < 0.3 || sm.air) { trk.lx = sm.x; trk.lz = sm.z; return; }   // im Stand keine Spuren
     let d = Math.hypot(sm.x - trk.lx, sm.z - trk.lz); if (d > TS * 8) { trk.lx = sm.x; trk.lz = sm.z; d = 0; }
     let dirty = false;
     while (d >= TS) {
@@ -2811,7 +2809,7 @@ export function createWorld(canvas, opts) {
     sm.pool.material.opacity = 0.32; audio?.engine?.(0); opts.onThing?.('snowmobile-start');
   }
   function exitSnowmobile(quiet = false) {
-    if (!sm.on) return; sm.on = false; sm.v = 0; sm.steer = 0; poseSnowmobile(1); audio?.engine?.(null); sm.pool.material.opacity = 0;
+    if (!sm.on) return; race?.stop(true); sm.on = false; sm.v = 0; sm.steer = 0; sm.lift = sm.vy = 0; sm.air = false; poseSnowmobile(1); audio?.engine?.(null); sm.pool.material.opacity = 0;
     const lx = Math.cos(sm.h), lz = -Math.sin(sm.h);   // links absteigen
     const fx = Math.sin(sm.h), fz = Math.cos(sm.h), free = (x, z) => !rockSpots.concat(treeObs, playerBlockers).some((c) => c !== sm.blk && Math.hypot(c.x - x, c.z - z) < c.r + 0.5);
     let ex = sm.x + lx * 1.5, ez = sm.z + lz * 1.5;
@@ -2822,17 +2820,18 @@ export function createWorld(canvas, opts) {
   }
   const _sv = new THREE.Vector3();
   function driveSnowmobile(dt) {
-    if (keys.has('Escape')) { keys.delete('Escape'); exitSnowmobile(); return; }
-    const thr = Math.max(-1, Math.min(1, (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + joy.y));
-    const st = Math.max(-1, Math.min(1, (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x));
-    const turbo = keys.has('ShiftLeft') || keys.has('ShiftRight'), vmax = turbo ? 19 : 13.5;
+    if (keys.has('Escape')) { keys.delete('Escape'); if (race.on) race.stop(); else { exitSnowmobile(); return; } }
+    const ap = race.auto(), hold = race.holding();   // Rennen: die Ampel hält das Mobil fest; ap = Test-Autopilot
+    const thr = hold ? 0 : ap ? ap.thr : Math.max(-1, Math.min(1, (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + joy.y));
+    const st = hold ? 0 : ap ? ap.st : Math.max(-1, Math.min(1, (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x));
+    const turbo = !hold && (ap ? ap.turbo : keys.has('ShiftLeft') || keys.has('ShiftRight')), vmax = turbo ? 19 : 13.5;
     if (thr > 0.05) sm.v += thr * (sm.v < 0 ? 14 : (turbo ? 9 : 6.5)) * dt;   // Gas (aus der Rückwärtsfahrt: erst bremsen)
     else if (thr < -0.05) sm.v += thr * (sm.v > 0 ? 14 : 4) * dt;           // Bremse, im Stand rückwärts
     sm.v *= Math.exp(-(Math.abs(thr) > 0.05 ? 0.1 : 0.7) * dt);               // Schnee bremst
-    const slope = Math.sin(sm.pitch); sm.v -= slope * 9.8 * 0.35 * dt;          // bergauf langsamer, bergab schneller
-    sm.v = Math.max(-4.5, Math.min(vmax, sm.v));
+    const slope = Math.sin(sm.pitch); if (!sm.air) sm.v -= slope * 9.8 * 0.35 * dt;          // bergauf langsamer, bergab schneller
+    sm.v = Math.max(-4.5, Math.min(vmax, sm.v)); if (hold) sm.v = 0;
     sm.steer += (st - sm.steer) * Math.min(1, dt * 6);
-    const dh = -sm.steer * 1.45 * Math.min(1, Math.abs(sm.v) / 4) * Math.sign(sm.v) * dt;
+    const dh = -sm.steer * 1.45 * Math.min(1, Math.abs(sm.v) / 4) * Math.sign(sm.v) * (sm.air ? 0.3 : 1) * dt;
     sm.h += dh; player.yaw += dh;
     const fx = Math.sin(sm.h), fz = Math.cos(sm.h);
     sm.x += fx * sm.v * dt; sm.z += fz * sm.v * dt;
@@ -2848,13 +2847,18 @@ export function createWorld(canvas, opts) {
       if (f.orbit) continue; const d = Math.hypot(f.g.position.x - (sm.x + fx * 1.2), f.g.position.z - (sm.z + fz * 1.2));
       if (d < 1.9 && Math.abs(sm.v) > 2) { if (f.hop <= 0) { f.hop = 1; f.wave = 1; if (rng() < 0.6) say(f, pick(['Hey, langsam!', 'Huch!', 'Fahr vorsichtig!', 'Brumm brumm!', 'Darf ich auch mal?'])); } if (d < 1.1) sm.v *= Math.exp(-8 * dt); }
     }
-    poseSnowmobile(dt); updateTracks();
-    sm.spray -= dt; if (Math.abs(sm.v) > 5 && sm.spray < 0) { sm.spray = 0.09; puff(new THREE.Vector3(sm.x - fx * 1.4, heightAt(sm.x, sm.z) + 0.25, sm.z - fz * 1.4), 2); }
+    { const ev = race.hop(sm, dt);   // Schanze: Absprung, Flug (Parabel), Landung mit Rumms und Schneestaub
+      if (ev?.take) audio?.whoosh?.();
+      if (ev?.land) { race.noteHop(ev); audio?.thud?.(); puff(new THREE.Vector3(sm.x, heightAt(sm.x, sm.z) + 0.3, sm.z), 16); puff(new THREE.Vector3(sm.x - fx * 1.2, heightAt(sm.x, sm.z) + 0.3, sm.z - fz * 1.2), 10); sm.v *= ev.land > 4.5 ? 0.9 : 0.97; } }
+    poseSnowmobile(dt); updateTracks(); race.afterDrive(dt);
+    sm.spray -= dt; if (!sm.air && Math.abs(sm.v) > 5 && sm.spray < 0) { sm.spray = 0.09; puff(new THREE.Vector3(sm.x - fx * 1.4, heightAt(sm.x, sm.z) + 0.25, sm.z - fz * 1.4), 2); }
     audio?.engine?.(Math.min(1, Math.abs(sm.v) / 19), thr);
     _sv.set(0, 1.5, -0.38).applyMatrix4(sm.g.matrixWorld);
     player.x = _sv.x; player.z = _sv.z; player.y = _sv.y + (REDUCED ? 0 : Math.sin(clock.elapsedTime * 31) * 0.006 * Math.min(1, Math.abs(sm.v) / 6));
     camera.position.set(_sv.x, player.y, _sv.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch + sm.pitch, player.yaw, REDUCED ? 0 : -sm.roll * 0.6);
-    if (nearT !== smExit) { nearN = null; nearT = smExit; nearLabel = smExit.label; onNearDoor?.({ kind: 'thing', label: smExit.label }); }
+    if (sm.dbgCam) sm.dbgCam();   // nur für Fotos/Tests (smCam)
+    { const rt = race.prompt(), want = rt === undefined ? smExit : rt;   // Rennen: an der Startlinie „Rennen starten“, im Rennen kein Knopf (Verlassen steht im Spielstand), im Ziel „Nochmal“
+      if (nearT !== want) { nearN = null; nearT = want; nearLabel = want ? want.label : null; onNearDoor?.(want ? { kind: 'thing', label: want.label } : null); } }
   }
   const vehicleBusy = () => sm.on || ride.on || !!train?.on;
 
@@ -2884,6 +2888,15 @@ export function createWorld(canvas, opts) {
     onStart: () => { stopChop(); wtween = null; keys.clear(); },
   });
   tagNew('snowfight', tT0, tB0); tT0 = things.length; tB0 = playerBlockers.length;
+
+  // ---- Schneemobil-Rennen auf der Westschleife (eigenes Modul; frei verfügbar, kein Schlüssel) ----
+  race = createRace({
+    scene, camera, player, sm, plan: raceSite, things, blockers: playerBlockers, audio, puff, say, heightAt, meshH, glowTex, pondSd,
+    pose: (dt) => poseSnowmobile(dt),
+    onThing: (id, v) => opts.onThing?.(id, v),
+    setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
+    canStart: () => mode === 'walk' && !uiBlocked() && sm.on,
+  });
 
   // ---- Backstube: Haus im Dorf, drinnen backen, draußen Plätzchen verschenken (eigenes Modul) ----
   bake = createBakery({
@@ -3383,7 +3396,7 @@ export function createWorld(canvas, opts) {
     updateRide(dt); updatePet(dt); updateFishing(dt); train.update(dt, uiBlocked() || mode !== 'walk'); np.update(dt, uiBlocked() || mode !== 'walk');   // Zug vor der Kamera bewegen (sonst hinkt der Blick aus dem Wagen ein Bild hinterher)
     if (mode === 'orbit') controls.update(); else updateWalk(dt);
     updateGrove(dt);
-    snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk');
+    snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); race.update(dt, uiBlocked() || mode !== 'walk');
     for (const f of figures) updateFigure(f, dt);
     updateBubbles(now);
     auroraMat.uniforms.t.value = t;
@@ -3507,7 +3520,7 @@ export function createWorld(canvas, opts) {
   // Eisstockbahn für Spiele: Abwurflinie start, Daube/Zielkreise house (Radien rings), Bahnachse (ax, az), halbe Breite W, Länge length (Abwurflinie bis Bahnende), Abwurfstelle throw (auf dem Eis),
   // Stand am Ufer stand (zu Fuß erreichbar), Bande divider; Grenzen über rinkSd(x, z) < 0, Bahnkoordinaten über rinkLane(x, z) / rinkXZ(s, q) (Exporte oben)
   const cu = curling, xz = (p) => ({ x: p.x, z: p.z });
-  const features = { train: train.feature, snowfight: snow.place, bakery: bake.place, pond, skateArea, curling: { start: xz(cu.start), house: xz(cu.house), daube: xz(cu.house), end: xz(cu.end), throw: xz(cu.throw), stand: xz(cu.stand), ax: cu.ax, az: cu.az, width: 2 * cu.W, halfWidth: cu.W, length: cu.tE - cu.tS, houseDist: cu.tH - cu.tS, rings: [...cu.rings], board: cu.board, divider: { ...cu.divider } }, fire: { x: fire.x, z: fire.z }, stall, lamps: lampSpots, grove: { x: grove.x, z: grove.z, a: grove.a }, things: things.map((t) => ({ x: t.x, z: t.z, label: t.label })) };
+  const features = { train: train.feature, snowfight: snow.place, race: { start: { x: raceSite.line.x, z: raceSite.line.z }, h: raceSite.line.h, L: raceSite.L, jump: { x: raceSite.jump.ox, z: raceSite.jump.oz }, pts: raceSite.pts.filter((_, i) => i % 3 === 0).map((q) => [+q[0].toFixed(1), +q[1].toFixed(1)]), gates: raceSite.gates.map((g) => ({ n: g.n, x: g.cx, z: g.cz })) }, bakery: bake.place, pond, skateArea, curling: { start: xz(cu.start), house: xz(cu.house), daube: xz(cu.house), end: xz(cu.end), throw: xz(cu.throw), stand: xz(cu.stand), ax: cu.ax, az: cu.az, width: 2 * cu.W, halfWidth: cu.W, length: cu.tE - cu.tS, houseDist: cu.tH - cu.tS, rings: [...cu.rings], board: cu.board, divider: { ...cu.divider } }, fire: { x: fire.x, z: fire.z }, stall, lamps: lampSpots, grove: { x: grove.x, z: grove.z, a: grove.a }, things: things.map((t) => ({ x: t.x, z: t.z, label: t.label })) };
   function lookAtPoint(x, z, dist = 9, height = 5) {
     const inward = new THREE.Vector3(-x, 0, -z).normalize();   // Blick von der Dorfmitte aus auf den Ort
     controls.target.set(x, 1, z); camera.position.set(x + inward.x * dist, height, z + inward.z * dist); controls.autoRotate = false; tween = null; controls.update();
@@ -3592,7 +3605,10 @@ export function createWorld(canvas, opts) {
     treeSpots: () => treeObs.filter((t) => t.r > 0).map((t) => ({ ...t })),
     curlingInfo: () => curl.info(), curlingStart: () => curl.start(), curlingStop: () => curl.stop(), curlingThrow: (p, a) => curl.throwNow(p, a), curlingPlace: (t, i, s, q) => curl.place(t, i, s, q), curlingSpeed: (k) => curl.setSpeed(k),
     simTime: () => simT, skyInfo: () => { const pr = shootHead.visible ? shootHead.position.clone().project(camera) : null; return { catalog: CONSTELLATIONS.map((c) => c[0]), constellations: [...sky.names], stars: sky.stars, lines: sky.lines, polaris: sky.polaris, minY: sky.minY, centers: sky.centers, alpha: sky.alpha, north: sky.north.toArray(), shooting: shoot.t >= 0, shots: shoot.n, head: shootHead.visible ? shootHead.position.toArray() : null, headOnScreen: !!pr && Math.abs(pr.x) < 1 && Math.abs(pr.y) < 1 && pr.z < 1, headOpacity: shootHead.material.opacity }; }, forceShootingStar: () => { if (shoot.t < 0) launchShoot(); }, rideSkipTo: (m) => { ride.s = m; }, startRide, hopOffRide, petInfo: () => ({ count: ride.petN, nodding: ride.pet.some((p) => p.nod), heads: ride.pet.map((p) => p.head.rotation.x), pos: ride.pet.map((p) => p.head.getWorldPosition(new THREE.Vector3()).toArray()), things: ride.pet.map((p) => ({ x: p.thing.x, z: p.thing.z, label: p.thing.label })) }), rideInfo: () => ({ on: ride.on, active: ride.active, s: ride.s, len: ride.len, v: ride.v, x: ride.g.position.x, z: ride.g.position.z, h: ride.h }),
-    smPlace: (x, z, h) => { sm.x = x; sm.z = z; sm.h = h; poseSnowmobile(1); sm.thing.x = sm.blk.x = x; sm.thing.z = sm.blk.z = z; }, enterSnowmobile, exitSnowmobile, smTracks: () => trk.n, rockSpots: () => rockSpots.map((c) => ({ ...c })), onPath, smInfo: () => ({ on: sm.on, x: sm.x, z: sm.z, h: sm.h, v: sm.v, thing: { x: sm.thing.x, z: sm.thing.z } }),
+    raceInfo: () => race.info(), raceBegin: () => race.begin(), raceStop: () => race.stop(), raceAuto: (o) => race.setAuto(o), raceAgain: () => race.again(), raceSite: () => ({ N: raceSite.N, L: raceSite.L, S: raceSite.S, T: raceSite.T, pts: raceSite.pts, cps: raceSite.cps, gates: raceSite.gates, jump: raceSite.jump, line: raceSite.line, slots: raceSite.slots, poles: raceSite.poles.length, dropped: { trees: raceSite.dropped.trees.length, rocks: raceSite.dropped.rocks.length } }),
+    raceSim: (sec, step = 1 / 60) => { for (let t = 0; t < sec; t += step) { updateWalk(step); race.update(step, false); } return race.info(); }, smSpeed: (v) => { sm.v = v; },
+    smCam: (o) => { sm.dbgCam = o ? () => { camera.position.set(sm.x + o.dx, heightAt(sm.x, sm.z) + o.dy, sm.z + o.dz); camera.lookAt(sm.x + (o.lx || 0), sm.g.position.y + (o.ly ?? 0.8), sm.z + (o.lz || 0)); } : null; },
+    smPlace: (x, z, h) => { sm.x = x; sm.z = z; sm.h = h; poseSnowmobile(1); sm.thing.x = sm.blk.x = x; sm.thing.z = sm.blk.z = z; }, enterSnowmobile, exitSnowmobile, smTracks: () => trk.n, rockSpots: () => rockSpots.map((c) => ({ ...c })), onPath, smInfo: () => ({ on: sm.on, x: sm.x, z: sm.z, h: sm.h, v: sm.v, lift: sm.lift, air: sm.air, vy: sm.vy, pitch: sm.pitch, thing: { x: sm.thing.x, z: sm.thing.z } }),
     skateInfo: () => ({ on: skate.on, spins: skate.spins, flips: skate.flips, flipA: flipAngle(), vx: player.vx, vz: player.vz, t: skate.gt }), callSantaGift: () => santaHo(), carolerPos: () => carolers.center, giftsCount: () => gifts.length, disco, getStars: () => ({ found: starFound.size, total: stars.length }), starPos: (i) => ({ x: stars[i].x, z: stars[i].z }), fireworks, throwBall, jump, angel, setCountdown, setAdvent, interact, figureXZ: (i) => ({ x: figures[i].g.position.x, z: figures[i].g.position.z }), hideBeams: () => { let n = 0; scene.traverse((o) => { if (o.isMesh && o.material.side === THREE.DoubleSide && o.material.blending === THREE.AdditiveBlending && o.material.opacity === 0.16) { o.visible = false; n++; } }); return n; }, drawStats: () => { renderer.info.reset(); renderer.render(scene, camera); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, triAudit: () => { const m = new Map(); scene.traverse((o) => { if (!(o.isMesh || o.isPoints) || !o.visible) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); const key = g.type + ":" + Math.round(t / (o.isInstancedMesh ? o.count : 1)) + (o.isInstancedMesh ? "x" + o.count : ""); const e = m.get(key) || { n: 0, t: 0 }; e.n++; e.t += t; m.set(key, e); }); return [...m.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 18).map(([k, v]) => k + " meshes=" + v.n + " tris=" + Math.round(v.t)); }, spriteAudit: () => { const out = [], v = new THREE.Vector3(); scene.traverse((o) => { if (!o.isSprite || !o.visible) return; o.getWorldPosition(v); const sy = o.scale.y * (o.material.rotation ? 1 : 1), bottom = v.y - sy / 2, gh = heightAt(v.x, v.z); if (bottom < gh - 0.02 && v.y > -50) out.push({ x: +v.x.toFixed(1), y: +v.y.toFixed(2), z: +v.z.toFixed(1), sy: +sy.toFixed(2), sx: +o.scale.x.toFixed(2), op: +o.material.opacity.toFixed(2), clip: +(gh - bottom).toFixed(2) }); }); return out; }, stats: () => { let m = 0, sp = 0, inst = 0; scene.traverse((o) => { if (o.isMesh) { m++; if (o.isInstancedMesh) inst++; } else if (o.isSprite) sp++; }); return { meshes: m, instanced: inst, sprites: sp }; }, spriteLoad: () => { let v = 0, z = 0, add = 0, mv = 0, mz = 0; scene.traverse((o) => { if (!o.visible) return; let p = o.parent, hid = false; while (p) { if (!p.visible) { hid = true; break; } p = p.parent; } if (hid) return; if (o.isSprite) { v++; if (o.material.opacity < 0.01) z++; if (o.material.blending === THREE.AdditiveBlending) add++; } else if (o.isMesh && !o.isInstancedMesh) { mv++; if (o.material.transparent && o.material.opacity < 0.01) mz++; } }); return { spritesVisible: v, spritesZeroOpacity: z, additive: add, meshesVisible: mv, meshesZeroOpacity: mz }; }, stats0: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), setMode, getMode: () => mode, setPlayer: (x, z, yaw, pitch = -0.05) => { curl.stop(true); bake.exit(true); np.exit(true); train.exit(true); player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; wtween = null; }, mapPlayer: () => (train.on ? { x: player.x, z: player.z, yaw: player.yaw } : null),   // Karte: im Zug die echte Lage (gemerkt wird der Bahnsteig)
     getPlayer: () => bake.inside ? bake.outsidePose() : train.on || np.active ? train.safePose() : ({ x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch }), nearDoor: () => nearN, houseInfo: (n) => ({ x: houses[n].position.x, z: houses[n].position.z }), houseUp: () => [...Array(24)].map((_, i) => houses[i + 1]).map((h) => { const u = h.userData; return { up: new THREE.Vector3(0, 1, 0).applyQuaternion(h.quaternion).y, q: h.quaternion.toArray(), shake: u.shake, tilt: Math.abs(u.inner.rotation.z) }; }),
     interactHold: (on) => { grove.hold = !!on; },

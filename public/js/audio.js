@@ -349,6 +349,18 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       burst({ freq: 1400, q: 0.5, dur: 0.6, gain: 0.07, attack: 0.08, when: 0.05 });
     },
     pop() { tone(880, { dur: 0.25, gain: 0.04 }); },
+    raceBeep(go = false) {   // Startampel: kurzer tiefer Piepton je rotem Licht, bei Grün ein langer heller
+      if (!ctx || muted) return;
+      if (go) { tone(880, { dur: 0.75, gain: 0.07, type: 'square' }); tone(1320, { dur: 0.6, gain: 0.03, type: 'triangle', when: 0.02 }); } else tone(440, { dur: 0.22, gain: 0.07, type: 'square' });
+    },
+    gate(ok = true) {   // Tor durchfahren: helles Ding; ausgelassen: dumpfes Brummen nach unten
+      if (!ctx || muted) return;
+      if (ok) { tone(1318, { dur: 0.22, gain: 0.04, type: 'triangle' }); tone(1760, { dur: 0.3, gain: 0.035, type: 'triangle', when: 0.08 }); } else tone(190, { dur: 0.4, gain: 0.07, type: 'sawtooth', glide: 0.6 });
+    },
+    fanfare(win = true) {   // Ziel: kleine Fanfare (Sieg) oder zwei freundliche Töne
+      if (!ctx || muted) return;
+      (win ? [523.25, 659.25, 783.99, 1046.5] : [440, 523.25]).forEach((f, i) => tone(f, { dur: 0.5, gain: 0.05, type: 'triangle', when: i * 0.14 }));
+    },
     silverBell(v = 1) {   // silbernes Glöckchen: heller Klöppel-Anschlag, unharmonische Teiltöne einer kleinen Handglocke (leicht schwebend), langes Ausklingen, drei Schläge
       if (!ctx || muted) return; const f0 = rnd(1290, 1330);
       for (const [w, k] of [[0, 1], [0.21, 0.72], [0.44, 0.5]]) {

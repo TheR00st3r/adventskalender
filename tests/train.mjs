@@ -54,7 +54,7 @@ try {
   check('Lichtraum (±1,8 m) der ganzen Runde frei von Häusern, Dingen, Bäumen, Felsen, Laternen, Spielen', !geo.hits.length, geo.n + ' Punkte ' + JSON.stringify(geo.hits));
   check('Lichtraum bleibt vom Teich (Eis) weg', geo.pondMin > 3, 'Abstand ' + geo.pondMin.toFixed(1) + ' m');
   check('Rodelbahn bleibt unberührt (Strecke führt außen um den Start)', geo.sledMin > 1 && Math.abs(geo.sled.x + 30.6) < 0.2 && Math.abs(geo.sled.z + 78.2) < 0.2, 'Abstand ' + geo.sledMin.toFixed(1) + ' m');
-  check('Schneemobil steht wie immer bei (8.2, -43.2)', Math.abs(geo.sm.x - 8.21) < 0.06 && Math.abs(geo.sm.z + 43.23) < 0.06);
+  { const sl = await W(() => window.__advent.world.raceSite().slots.player); check('Schneemobil parkt an der Startlinie des Rennens (nicht mehr bei 8.2 / -43.2)', Math.abs(geo.sm.x - sl.x) < 0.06 && Math.abs(geo.sm.z - sl.z) < 0.06); }
   check('Modelle (Bahnhof, Strecke, Zug) nachgeladen', await built() && Object.values((await info()).models).every(Boolean), JSON.stringify((await info()).models));
   // ---- Wolfswald: weit weg vom Dorf, Wald und Wölfe auf der dorfabgewandten Seite, nichts auf Bäumen/Felsen; Heulen nur im Zug am Wald oder zu Fuß dicht dran ----
   await W(() => { const a = window.__advent.audio, o = a.howl; window.__howls = 0; a.howl = function (...x) { window.__howls++; return o.apply(this, x); }; });

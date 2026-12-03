@@ -16,6 +16,7 @@ const MONTHS_DAYS = (iso, n, year) => {
   return Math.round((b - a) / 86400000);
 };
 
+const raceTime = (s) => { const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); };
 function lockedMessage(n) {
   const days = MONTHS_DAYS(state.today, n, state.year);
   if (days <= 0) return 'Dieses Türchen ist noch verschlossen.';
@@ -126,7 +127,16 @@ function onThing(id, v) {
   else if (id === 'fish') { ui.toast((v.emoji || '❓') + ' ' + v.text + (v.n === 5 ? ' Fünf Fänge – und kein einziger Fisch. Der Teich ist wohl eher ein Schuhgeschäft.' : ''), v.n === 5 ? 8000 : 5000); if (v.n === 5) ui.chime(); }
   else if (id === 'ride-start') ui.toast(TOUCH ? '🦌 Los geht\'s – einmal rund ums Dorf! Lehn dich zurück und schau dich um.' : '🦌 Los geht\'s – einmal rund ums Dorf! Maus = umschauen, E oder Esc = aussteigen.', 6000);
   else if (id === 'ride-end') ui.toast(v ? 'Danke fürs Mitfahren! 🦌✨ Die Rentiere freuen sich schon auf die nächste Runde.' : 'Ausgestiegen. 🦌 Der Schlitten fährt allein zur Haltestelle zurück.', 5000);
-  else if (id === 'snowmobile-start') ui.toast(TOUCH ? '🏍️ Brumm! Joystick = Gas und Lenken. Absteigen mit dem Knopf.' : '🏍️ Brumm! W = Gas, S = Bremse/rückwärts, A/D = lenken, Shift = Turbo, E oder Esc = absteigen.', 6000);
+  else if (id === 'snowmobile-start') ui.toast(TOUCH ? '🏍️ Brumm! Joystick = Gas und Lenken. Absteigen mit dem Knopf; an der Startlinie startet er ein Rennen.' : '🏍️ Brumm! W = Gas, S = Bremse/rückwärts, A/D = lenken, Shift = Turbo, E oder Esc = absteigen. An der Startlinie im Westen startet E ein Rennen.', 6500);
+  else if (id === 'race-start') ui.toast((TOUCH ? '🏁 Joystick = Gas und Lenken. ' : '🏁 W Gas · S Bremse · A/D lenken · Shift Turbo · Esc oder ✕ Verlassen = abbrechen. ') + 'Zwei Runden, durch jedes Tor – ausgelassene geben +3 s.' + (v.best ? ' Dein Rekord: ' + raceTime(v.best) + '.' : ''), 7000);
+  else if (id === 'race-lap') ui.toast('🏁 Runde ' + v.lap + ' geschafft: ' + raceTime(v.time), 3000);
+  else if (id === 'race-miss') ui.toast('🚩 Tor ' + v.n + ' ausgelassen! Zeitstrafe insgesamt: +' + v.pen + ' s', 3500);
+  else if (id === 'race-end') {
+    const sum = ' ' + raceTime(v.total) + (v.pen ? ' (mit +' + v.pen * 3 + ' s Strafe)' : '') + (v.isBest ? ' – neuer Rekord!' : ' · Rekord ' + raceTime(v.record.best));
+    if (v.rank === 1) { ui.chime(); ui.confetti(); ui.toast('🏆 Gewonnen!' + sum, 8000); }
+    else ui.toast('🏁 Platz ' + v.rank + ' von 3.' + sum + ' Sieger: ' + v.winner + '. Revanche?' + (TOUCH ? '' : ' E = nochmal, Esc = verlassen.'), 8000);
+  }
+  else if (id === 'race-quit') ui.toast('🏁 Rennen abgebrochen. Du kannst weiterfahren oder absteigen.', 3500);
   else if (id === 'snowmobile-end') ui.toast('Motor aus. 🏍️ Das Schneemobil wartet hier auf dich.', 3500);
   else if (id === 'pirouette' && v === 3) { ui.chime(); ui.toast('Drei Pirouetten – reif für die Eiskunstlauf-WM! ⛸️✨', 5000); }
   else if (id === 'shootingstar') ui.toast('🌠 Eine Sternschnuppe! Wünsch dir was.', 4500);
@@ -216,8 +226,8 @@ async function boot() {
   const funTimer = setInterval(funTick, 1900);
   const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
   const TIPS = TOUCH
-    ? ['Links der Joystick, rechts wischen zum Umschauen.', 'Mit 📅 siehst du alle Türchen auf einen Blick.', 'Es gibt sieben goldene Sterne im Dorf zu finden.', 'Manchmal fliegt der Weihnachtsmann über das Dorf.']
-    : ['W A S D zum Laufen, Maus zum Umschauen (Klick aktiviert die Maus, Esc gibt sie frei).', 'Mit T siehst du alle Türchen auf einen Blick.', 'Es gibt sieben goldene Sterne im Dorf zu finden.', 'Manchmal fliegt der Weihnachtsmann über das Dorf.'];
+    ? ['Links der Joystick, rechts wischen zum Umschauen.', 'Mit 📅 siehst du alle Türchen auf einen Blick.', 'Es gibt sieben goldene Sterne im Dorf zu finden.', 'Manchmal fliegt der Weihnachtsmann über das Dorf.', 'Im Westen wartet ein Schneemobil-Rennen gegen Schneemann und Wichtel.']
+    : ['W A S D zum Laufen, Maus zum Umschauen (Klick aktiviert die Maus, Esc gibt sie frei).', 'Mit T siehst du alle Türchen auf einen Blick.', 'Es gibt sieben goldene Sterne im Dorf zu finden.', 'Manchmal fliegt der Weihnachtsmann über das Dorf.', 'Im Westen wartet ein Schneemobil-Rennen gegen Schneemann und Wichtel.'];
   if (tipEl) tipEl.textContent = '💡 ' + TIPS[Math.floor(Math.random() * TIPS.length)];
   progress(0.05);
   await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof', 'snowmobile', 'ridesleigh', 'catch', 'tools', 'decor', 'skates', 'bakery'], (d, n) => progress(0.05 + 0.55 * d / n));
@@ -322,6 +332,8 @@ async function boot() {
       + when('skate', '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · ')
       + when('sleigh', '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · ')
       + '🏍️ Am Dorfrand parkt ein Schneemobil: ' + (TOUCH ? 'Joystick = Gas und Lenken' : '<kbd>W</kbd> Gas · <kbd>S</kbd> Bremse · <kbd>A</kbd><kbd>D</kbd> lenken · <kbd>Shift</kbd> Turbo · <kbd>E</kbd>/<kbd>Esc</kbd> absteigen')
+      + '<h3 style="margin-top:14px">Schneemobil-Rennen 🏁</h3>Am Dorfrand im Westen parkt das Schneemobil an der Startlinie (auf der Karte ein Zielflaggen-Zeichen) – daneben warten der Schneemann Frosti und Wichtel Flink auf ihren eigenen Mobilen. Aufsteigen, dann ' + (TOUCH ? 'den Knopf 🏁 drücken' : '<kbd>E</kbd> drücken') + ': Die Ampel zählt herunter, danach zwei Runden durch sieben Slalomtore (rot/blau) über die Westschleife. Ein ausgelassenes Tor gibt <b>+3 s</b> Zeitstrafe, nur der Reihe nach gefahrene Strecke zählt (Abkürzen bringt nichts); die Schanze auf der Gegengerade kann man springen. '
+      + (TOUCH ? 'Joystick = Gas und Lenken · ✕ Verlassen = abbrechen. ' : '<kbd>W</kbd> Gas · <kbd>S</kbd> Bremse · <kbd>A</kbd><kbd>D</kbd> lenken · <kbd>Shift</kbd> Turbo · <kbd>Esc</kbd> oder ✕ Verlassen = abbrechen. ') + 'Rundenzeiten, Platz und dein Rekord stehen oben; am Ende gibt es „Nochmal“.'
       + when('grove', '<h3 style="margin-top:14px">Weihnachtsbaum selbst schlagen</h3>🌲 Im Tannenwäldchen am Dorfrand (Trampelpfad vom äußeren Ringweg) liegen am Hackklotz eine 🪓 Axt und eine 🪚 Handsäge. '
       + (TOUCH ? 'Werkzeug nehmen, an einer Tanne den Knopf drücken: mit der Axt ist jeder Druck ein Hieb, die Säge sägt, solange du den Knopf hältst. ' : 'Werkzeug nehmen, an einer Tanne <kbd>E</kbd>: mit der Axt ist jeder Druck ein Hieb, die Säge sägt, solange du <kbd>E</kbd> hältst. ')
       + 'Loslaufen macht eine Pause. Den gefällten Baum mitnehmen – er steht dann auf dem Dorfplatz (Platz für fünf Bäume; danach wird jeder weitere Baum Brennholz).'
@@ -400,6 +412,8 @@ async function boot() {
         if (op('train')) { const [sx, sz] = P(t.station.x, t.station.z); g.fillStyle = '#8e1d26'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.roundRect(sx - 11, sz - 9, 22, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.fillText('🚂', sx, sz + 1); g.font = 'bold 20px system-ui, sans-serif'; }   // Bahnhof
         const tp = world.trainPos?.(); if (tp) { const [tx, tz] = P(tp.x, tp.z); g.fillStyle = '#ff5a4a'; g.beginPath(); g.arc(tx, tz, 6, 0, 7); g.fill(); } }
       if (feat.snowfight && op('snowfight')) { const [ax, az] = P(feat.snowfight.x, feat.snowfight.z); g.fillStyle = '#eef5ff'; g.beginPath(); g.arc(ax, az, 11, 0, 7); g.fill(); g.strokeStyle = '#3a72d8'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(ax - Math.cos(a) * 8, az - Math.sin(a) * 8); g.lineTo(ax + Math.cos(a) * 8, az + Math.sin(a) * 8); } g.stroke(); }   // Schneeballschlacht: Schneeflocke
+      if (feat.race) { const r = feat.race; g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 3; g.beginPath(); r.pts.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.closePath(); g.stroke();   // Rennstrecke
+        const [rx, rz] = P(r.start.x, r.start.z); g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 2; g.beginPath(); g.arc(rx, rz, 9, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#111'; for (const [dx, dy] of [[-6, -6], [0, -6], [-3, -3], [3, -3], [-6, 0], [0, 0], [-3, 3], [3, 3]]) g.fillRect(rx + dx, rz + dy, 3, 3); }   // Startlinie: Zielflagge (Karo)
       g.restore(); g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 3; g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 10, C + 10); g.lineTo(C, C + 5); g.lineTo(C - 10, C + 10); g.closePath(); g.stroke(); g.fill();
     };
     setInterval(draw, 130);
