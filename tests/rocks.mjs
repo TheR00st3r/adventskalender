@@ -22,6 +22,14 @@ try {
   check('onPath erkennt Ringweg und lässt Wildnis frei', res.probe[0] && res.probe[1] && !res.probe[2]);
   check('Kein Fels/Stumpf (Radius + 0.5 m) überlappt einen Weg', res.bad.length === 0);
   check('Es gibt weiterhin Felsen', res.rocks >= 20, String(res.rocks));
+  // Rodelbahn: entlang der Fahrlinie (Start bis Ende) und am Rand liegt nichts
+  const sl = await p.evaluate(() => { const w = window.__advent.world, ln = w.sledLane(); const dist = (c) => { const t = (c.x - ln.x) * ln.ux + (c.z - ln.z) * ln.uz, d = Math.abs(-(c.x - ln.x) * ln.uz + (c.z - ln.z) * ln.ux); return { t, d }; };
+    const inLane = (c, extra) => { const q = dist(c); return q.t > -5 && q.t < ln.L - 41 && q.d < c.r + extra; };
+    return { lane: ln, rocks: w.rockSpots().filter((c) => inLane(c, ln.edge)).map((c) => ({ x: +c.x.toFixed(1), z: +c.z.toFixed(1), r: +c.r.toFixed(2) })), trees: w.treeSpots().filter((c) => inLane(c, 1.5)).map((c) => ({ x: +c.x.toFixed(1), z: +c.z.toFixed(1), r: +c.r.toFixed(2) })) }; });
+  console.log('Rodelbahn: Felsen/Stümpfe im Streifen ' + sl.rocks.length + ', Bäume nahe der Fahrlinie ' + sl.trees.length, JSON.stringify(sl.rocks.concat(sl.trees)));
+  check('Rodelbahn: keine Felsen oder Stümpfe auf Fahrlinie und Rand', sl.lane && sl.rocks.length === 0);
+  check('Rodelbahn: keine Bäume auf der Fahrlinie (1,5 m Rand)', sl.trees.length === 0);
+  { const ln = sl.lane, mx = ln.x + ln.ux * 40, mz = ln.z + ln.uz * 40; await p.evaluate(([x, z, yaw]) => window.__advent.world.setPlayer(x, z, yaw, -0.12), [ln.x + ln.ux * 22, ln.z + ln.uz * 22, Math.atan2(-ln.ux, -ln.uz)]); await sleep(1500); await p.screenshot({ path: path.join(shots, 'ROCKS2-rodelbahn.png') }); }
   // Blick auf einen Ringweg zur Kontrolle
   await p.evaluate(() => window.__advent.world.setPlayer(27, 0, Math.PI / 2, 0.15)); await sleep(1500);
   await p.screenshot({ path: path.join(shots, 'ROCKS1-ringweg.png') });

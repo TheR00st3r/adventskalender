@@ -128,7 +128,7 @@ function onThing(id, v) {
   else if (id === 'ride-start') ui.toast(TOUCH ? '🦌 Los geht\'s – einmal rund ums Dorf! Lehn dich zurück und schau dich um.' : '🦌 Los geht\'s – einmal rund ums Dorf! Maus = umschauen, E oder Esc = aussteigen.', 6000);
   else if (id === 'ride-end') ui.toast(v ? 'Danke fürs Mitfahren! 🦌✨ Die Rentiere freuen sich schon auf die nächste Runde.' : 'Ausgestiegen. 🦌 Der Schlitten fährt allein zur Haltestelle zurück.', 5000);
   else if (id === 'snowmobile-start') ui.toast(TOUCH ? '🏍️ Brumm! Joystick = Gas und Lenken. Absteigen mit dem Knopf; an der Startlinie startet er ein Rennen.' : '🏍️ Brumm! W = Gas, S = Bremse/rückwärts, A/D = lenken, Shift = Turbo, E oder Esc = absteigen. An der Startlinie im Westen startet E ein Rennen.', 6500);
-  else if (id === 'race-start') ui.toast((TOUCH ? '🏁 Joystick = Gas und Lenken. ' : '🏁 W Gas · S Bremse · A/D lenken · Shift Turbo · Esc oder ✕ Verlassen = abbrechen. ') + 'Zwei Runden, durch jedes Tor – ausgelassene geben +3 s.' + (v.best ? ' Dein Rekord: ' + raceTime(v.best) + '.' : ''), 7000);
+  else if (id === 'race-start') ui.toast((TOUCH ? '🏁 Joystick = Gas und Lenken. ' : '🏁 W Gas · S Bremse · A/D lenken · Shift Turbo · Esc oder ✕ Verlassen = abbrechen. ') + 'Zwei Runden, durch jedes Tor – ausgelassene geben +3 s.' + (v.best ? ' Dein Rekord: ' + raceTime(v.best) + '.' : ''), 3600);   // nur während des Countdowns (Los nach 3,6 s) sichtbar, danach freie Sicht auf Startbogen und Strecke
   else if (id === 'race-lap') ui.toast('🏁 Runde ' + v.lap + ' geschafft: ' + raceTime(v.time), 3000);
   else if (id === 'race-miss') ui.toast('🚩 Tor ' + v.n + ' ausgelassen! Zeitstrafe insgesamt: +' + v.pen + ' s', 3500);
   else if (id === 'race-end') {
@@ -239,6 +239,7 @@ async function boot() {
       onDoorClick,
       onNearDoor: (o) => {
         const b = $('interact');
+        const b2 = $('interact2'); b2.hidden = !(TOUCH && o?.alt); if (o?.alt) b2.textContent = o.alt;   // zweite Aktion (am Rennstart: Absteigen)
         if (!o) { b.hidden = true; return; }
         const label = o.kind === 'door' ? '🚪 Türchen ' + o.n + ' öffnen' : o.label;
         b.textContent = TOUCH ? label : label + '  [E]'; b.hidden = false;
@@ -247,7 +248,7 @@ async function boot() {
       onModeChange: (m) => {
         $('btn-mode').innerHTML = m === 'walk' ? '🦅<span class="l"> Übersicht</span>' : '🚶<span class="l"> Laufen</span>';
         $('actions').hidden = !(m === 'walk' && TOUCH); $('cross').hidden = !(m === 'walk' && !TOUCH);
-        if (m !== 'walk') $('interact').hidden = true;
+        if (m !== 'walk') { $('interact').hidden = true; $('interact2').hidden = true; }
       },
       getHints: () => {
         const t = todayDoor(); const d = t && state.doors.find((x) => x.n === t), out = d && !d.opened ? [`Psst … hinter Türchen ${t} wartet heute etwas auf dich!`] : [];
@@ -429,6 +430,7 @@ async function boot() {
   if (state.admin) ui.showAdmin(state, { reload: refresh });
 
   $('interact').addEventListener('click', () => world.interact());
+  $('interact2').addEventListener('click', () => { $('interact2').hidden = true; world.exitSnowmobile(); });
   { const ib = $('interact'), off = () => world.interactHold(false);   // gedrückt halten (Säge im Tannenwäldchen)
     ib.addEventListener('pointerdown', () => world.interactHold(true)); ib.addEventListener('contextmenu', (e) => e.preventDefault()); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) ib.addEventListener(ev, off); }
   // pointerdown statt click: reagiert sofort und auch, während der andere Daumen den Laufknüppel hält (Mehrfingerbedienung)

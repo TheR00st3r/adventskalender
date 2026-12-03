@@ -197,6 +197,8 @@ button.ghost:hover { background: #ffffff28; }
 #joy-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #ffd25a); box-shadow: 0 4px 14px #0008; pointer-events: none; }
 #interact { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; animation: pop .25s; white-space: nowrap; }
 #interact[hidden] { display: none; }
+#interact2 { background: #16244ee8; color: #fff; border: 1px solid #ffffff55; border-radius: 999px; position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; white-space: nowrap; font-size: 14px; padding: 7px 14px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }   /* zweite Aktion über „Rennen starten“: Absteigen */
+#interact2[hidden], body.race #interact2 { display: none; }
 #help { max-width: 100%; text-align: center; background: #16244de8; border: 1px solid #ffffff30; border-radius: 14px; padding: 10px 16px; font-size: 14px; line-height: 1.45; color: var(--ink); display: none; }
 #help.show { display: block; animation: toastIn .4s; }
 kbd { background: #ffffff22; border: 1px solid #ffffff44; border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; font: inherit; font-size: 12px; }
@@ -211,6 +213,7 @@ kbd { background: #ffffff22; border: 1px solid #ffffff44; border-bottom-width: 2
 @media (max-width: 640px) { #toast { font-size: 13.5px; padding: 7px 13px; border-radius: 12px; } }
 @media (pointer: coarse) {
   #interact { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(184px + env(safe-area-inset-bottom)); }
+  #interact2 { bottom: calc(238px + env(safe-area-inset-bottom)); }
 }
 
 /* Ladebildschirm */
@@ -272,6 +275,7 @@ kbd { background: #ffffff22; border: 1px solid #ffffff44; border-bottom-width: 2
   #actions { bottom: calc(14px + env(safe-area-inset-bottom)); flex-direction: row; right: calc(14px + env(safe-area-inset-right) + 130px); }
   #actions button { width: 52px; height: 52px; font-size: 22px; }
   #interact { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  #interact2 { bottom: calc(130px + env(safe-area-inset-bottom)); }
   #stars { top: calc(52px + env(safe-area-inset-top)); }
   #msgs { top: calc(70px + env(safe-area-inset-top)); max-width: calc(100vw - 260px); }
   #toast { font-size: 13px; padding: 6px 12px; }
@@ -309,6 +313,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   #joy-knob { width: 52px; height: 52px; margin: -26px 0 0 -26px; } #look-knob { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
   #actions { bottom: calc(154px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); } #actions button { width: 52px; height: 52px; font-size: 22px; }
   #interact { font-size: 14.5px; padding: 11px 14px; bottom: calc(160px + env(safe-area-inset-bottom)); }
+  #interact2 { bottom: calc(214px + env(safe-area-inset-bottom)); }
   #minimap { width: 88px; height: 88px; bottom: calc(166px + env(safe-area-inset-bottom)); }
 }
 

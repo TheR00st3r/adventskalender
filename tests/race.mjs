@@ -172,7 +172,14 @@ for (const [name, dev] of [['handy', devices['Pixel 7']], ['handy-quer', devices
     const g = await open({ ...dev }), { p, W, info, sim, sm, shot, site, mount, errs } = g;
     await mount();
     check(name + ': Knopf „Rennen starten“ (Touch)', await poll(async () => (await p.locator('#interact').isVisible()) && /Rennen starten/.test(await p.locator('#interact').innerText()), 8000));
+    check(name + ': zweiter Knopf „Absteigen“ über „Rennen starten“', await poll(async () => (await p.locator('#interact2').isVisible()) && /Absteigen/.test(await p.locator('#interact2').innerText()), 4000));
+    if (name === 'handy') await p.screenshot({ path: path.join(shots, 'race-touch-start.png') });
+    { const r2 = await p.evaluate(() => { const a = document.getElementById('interact').getBoundingClientRect(), c = document.getElementById('interact2').getBoundingClientRect(); return { oy: Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top), ox: Math.min(a.right, c.right) - Math.max(a.left, c.left), t: c.top, b: c.bottom, vh: innerHeight }; });
+      check(name + ': Absteigen überlappt „Rennen starten“ nicht und liegt im Bild', !(r2.oy > 1 && r2.ox > 1) && r2.t >= 0 && r2.b <= r2.vh, JSON.stringify(r2)); }
+    await p.locator('#interact2').tap(); check(name + ': Absteigen per Tippen am Start möglich', await poll(async () => !(await sm()).on, 3000) && !(await p.locator('#interact2').isVisible()));
+    await mount(); check(name + ': wieder aufgestiegen, „Rennen starten“ erscheint erneut', await poll(async () => /Rennen starten/.test(await p.locator('#interact').innerText()) && await p.locator('#interact').isVisible(), 6000));
     await p.locator('#interact').tap(); await poll(async () => (await info()).phase === 'count', 4000);
+    check(name + ': Steuerungs-Hinweis verschwindet nach dem Start („Los“)', await poll(async () => (await info()).phase === 'race' && await p.locator('#toast').isHidden(), 6000));
     await sim(4.0); await W(() => window.__advent.world.raceAuto({ skill: 1.0, turbo: true })); await sim(7.5);
     const m = await p.evaluate(() => { const out = {}; for (const s of ['#rc-hud', '#joy', '#look', '#toast', '#rc-exit', '.hud-buttons', '#hud h1']) { const e = document.querySelector(s); if (!e || e.hidden || getComputedStyle(e).display === 'none') continue; const r = e.getBoundingClientRect(); if (r.width >= 1) out[s] = { l: r.left, r: r.right, t: r.top, b: r.bottom }; } return { els: out, vw: innerWidth, vh: innerHeight }; });
     const n = Object.keys(m.els), bad = []; for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) { const a = m.els[n[i]], c = m.els[n[j]], ox = Math.min(a.r, c.r) - Math.max(a.l, c.l), oy = Math.min(a.b, c.b) - Math.max(a.t, c.t); if (ox > 3 && oy > 3 && !(n[i] === '#rc-hud' && n[j] === '#rc-exit')) bad.push(n[i] + ' × ' + n[j] + ' (' + Math.round(ox) + '×' + Math.round(oy) + ')'); }

@@ -368,7 +368,7 @@ export function createTrain(opts) {
     const server = buildVillager({ coat: 0xffffff, hat: 0xc4262e, scarf: 0x8a5a2a, hair: 0x3a2a20 }); server.position.set(1.22, 0.8, 1.7); server.rotation.y = -Math.PI / 2; cars[1].m.add(server); cars[1].inner.push(server); crew.server = server;
     // Bühnen an den Wagenenden: zwischen den Wagen offen (Durchgang mit Übergangsblechen), an den Zugenden geschlossen (Geländer)
     for (const [ci, front, back] of [[0, 'balcony_front_closed_car', 'balcony_back_open_car'], [1, 'balcony_front_open_choco', 'balcony_back_closed_choco']]) {
-      cars[ci]?.m.traverse((o) => { if (/^balcony_(front|back)_(open|closed)_/.test(o.name)) o.visible = o.name === front || o.name === back; });
+      cars[ci]?.m.traverse((o) => { if (/^balcony_(front|back)_(open|closed)_(car|choco)$/.test(o.name)) o.visible = o.name === front || o.name === back; });
     }
     // Becher
     if (models.train) { mugT = T.getObjectByName('mug').clone(true); mugT.position.set(0, 0, 0); } else { mugT = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.11, 12).translate(0, 0.055, 0), lam(0xc4262e)); }
