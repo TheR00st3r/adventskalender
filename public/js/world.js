@@ -2898,7 +2898,7 @@ export function createWorld(canvas, opts) {
 
   // ---- PolarXpress: Bahnhof, Strecke, Zug, Fahrt rund ums Dorf (eigenes Modul) ----
   train = createTrain({
-    scene, camera, canvas, player, things, blockers: playerBlockers, figBlockers: blockers, audio, say, heightAt, site: trainSite, glowTex, softTex, touch: touchCapable,
+    scene, camera, canvas, player, things, blockers: playerBlockers, figBlockers: blockers, avoid: treeObs.concat(rockSpots), audio, say, heightAt, site: trainSite, glowTex, softTex, touch: touchCapable,
     hearts: (p, n) => spawnHearts(p, n), mode: () => mode, collide: () => collidePlayer(), isOpen: (k) => !shut(k),
     onThing: (id, v) => { np?.trainEvent(id, v); opts.onThing?.(id, v); },
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },

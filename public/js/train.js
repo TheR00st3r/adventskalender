@@ -146,15 +146,22 @@ export function createTrain(opts) {
     const rails = new THREE.Mesh(rg, lam(0xaab2c4, { vertexColors: true, side: THREE.DoubleSide })); rails.frustumCulled = false; root.add(rails);
   }
 
-  // ---------- Wolfswald: dichte junge Tannen beiderseits (eigener Zufall) und Plätze der Wölfe; Kollision sofort (die Liste der Hindernisse steht nach dem ersten Bild fest) ----------
+  // ---------- Wolfswald: dichte Tannen auf der dorfabgewandten Seite (rechts der Fahrtrichtung, außen, bis r ~116 im Dunst), zum Dorf hin nur ein lockerer Saum
+  // am Gleis; die Wölfe stehen draußen auf Felsen, vom Fenster aus gut zu sehen. Eigener Zufall; Kollision sofort (die Liste der Hindernisse steht nach dem ersten Bild fest) ----------
   const besides = (s, q) => { path.at(s, _p); return { x: _p.x + _p.hz * q, z: _p.z - _p.hx * q, y: heightAt(_p.x + _p.hz * q, _p.z - _p.hx * q), yaw: Math.atan2(_p.hx, _p.hz) }; };
-  const wolfSpots = [[255, 11, 'wolfHowl', 0.4], [258.5, 13, 'wolf', -0.3], [272, -10, 'wolfHowl', 2.6], [276.5, -12.5, 'wolf', 3.3]].map(([s, q, kind, turn]) => ({ ...besides(s, q), kind, turn }));
+  const wolfSpots = [[246, -11.5, 'wolfHowl', 2.7], [255, -15.5, 'wolf', 3.5], [271, -12, 'wolfHowl', 0.3], [277.5, -16.5, 'wolf', -0.6]].map(([s, q, kind, turn]) => ({ ...besides(s, q), kind, turn }));
   for (const b of wolfSpots) blockers.push({ x: b.x, z: b.z, r: 1.9 });
+  const firs = [];
   {
-      const rnd = rand(1709), firs = [];
-      for (let s = WOLF[0]; s < WOLF[1]; s += 2.1) for (const side of [1, -1]) {
-        if (rnd() < 0.25) continue; const q = side * (6 + rnd() * 16), b = besides(s + rnd() * 1.5, q), r = Math.hypot(b.x, b.z);
-        if (r > 95 || path.nearest(b.x, b.z).d < 5.5 || wolfSpots.some((w) => Math.hypot(w.x - b.x, w.z - b.z) < 3)) continue; firs.push({ ...b, h: 3 + rnd() * 3.2, rot: rnd() * 6 });
+      const rnd = rand(1709), avoid = blockers.concat(opts.avoid || []);
+      const put = (s, q, h) => { const b = besides(s, q), r = Math.hypot(b.x, b.z), fr = 0.32 * h / 1.35 + 0.15;
+        if (r > 116 || path.nearest(b.x, b.z).d < 5.5 || wolfSpots.some((w) => Math.hypot(w.x - b.x, w.z - b.z) < 3.2) || firs.some((t) => Math.hypot(t.x - b.x, t.z - b.z) < 1.6) || avoid.some((o) => Math.hypot(o.x - b.x, o.z - b.z) < (o.r || 0) + fr + 0.4)) return;
+        firs.push({ ...b, h, rot: rnd() * 6 }); };
+      for (let s = WOLF[0]; s < WOLF[1]; s += 2.1) {
+        // außen: dichter Wald in drei lockeren Reihen, nach hinten höher
+        for (const [q0, q1, h0, h1, skip] of [[-6, -12, 3, 6, 0.2], [-12, -21, 4, 7.5, 0.25], [-21, -31, 5, 8.5, 0.3]]) { const sk = rnd(), q = q0 + rnd() * (q1 - q0), ds = rnd() * 1.8, h = h0 + rnd() * (h1 - h0); if (sk >= skip) put(s + ds, q, h); }
+        // innen (zum Dorf hin): nur ein lockerer Saum dicht am Gleis
+        const sk = rnd(), q = 6 + rnd() * 4, ds = rnd() * 1.8, h = 2.6 + rnd() * 2.4; if (sk < 0.5) put(s + ds, q, h);
       }
       const fg = (() => { const parts = []; const cone = (r, h, y, c) => { const g = new THREE.ConeGeometry(r, h, 8).translate(0, y, 0); const cc = new THREE.Color(c), arr = []; for (let i = 0; i < g.attributes.position.count; i++) { const k = g.attributes.position.getY(i) > y + h * 0.2 ? 1 : 0; const cl = cc.clone().lerp(new THREE.Color(0xf2f6ff), k * 0.55); arr.push(cl.r, cl.g, cl.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3)); return g.toNonIndexed(); };
         parts.push(new THREE.CylinderGeometry(0.06, 0.09, 0.4, 5).translate(0, 0.2, 0).toNonIndexed()); parts.at(-1).setAttribute('color', new THREE.Float32BufferAttribute(new Array(parts.at(-1).attributes.position.count * 3).fill(0.3), 3));
@@ -494,8 +501,9 @@ export function createTrain(opts) {
     for (const g of lanterns) g.material.opacity = 0.62 + Math.sin(t * 7 + g.position.x) * 0.05;
     for (let i = 0; i < smokeSt.length; i++) { const s = smokeSt[i], ph = (t * 0.15 + s.userData.ph) % 1; s.position.set(-4.4 + ph * 0.5, 5.6 + ph * 2.4, -5.35); s.scale.setScalar(0.4 + ph * 1.2); s.material.opacity = (1 - ph) * Math.min(1, ph * 6) * 0.38; }
     if ((R.clk = (R.clk || 0) - dt) < 0 && SN.clock_hour) { R.clk = 10; const d = new Date(), h = d.getHours() % 12 + d.getMinutes() / 60; SN.clock_hour.rotation.z = -h / 12 * Math.PI * 2; SN.clock_minute.rotation.z = -d.getMinutes() / 60 * Math.PI * 2; }
-    // Wölfe: Augen glimmen, Heulen in der Nähe
-    for (const w of wolves) { const d = Math.hypot(camera.position.x - w.x, camera.position.z - w.z); const on = d < 70; for (const e of w.eyes) e.material.opacity = on ? 0.55 + Math.sin(t * 2 + w.x) * 0.15 : 0; if (on && w.howl) { w.t -= dt; if (w.t < 0) { w.t = 7 + Math.random() * 6; howlFrom(w, Math.max(0.25, 1 - d / 70)); } } }
+    // Wölfe: Augen glimmen in der Nähe; heulen nur, wenn man im Zug am Wolfswald vorbeifährt oder zu Fuß dicht am Wald steht – im Dorf ist nichts zu hören
+    for (const w of wolves) { const d = Math.hypot(camera.position.x - w.x, camera.position.z - w.z), on = d < 70; for (const e of w.eyes) e.material.opacity = on ? 0.55 + Math.sin(t * 2 + w.x) * 0.15 : 0;
+      const v = wolfEar(d); if (v > 0 && w.howl) { w.t -= dt; if (w.t < 0) { w.t = 7 + Math.random() * 6; howlFrom(w, v); } } }
     // Signale: Fahrt frei, solange der Zug in der Nähe fährt
     for (const sg of signals) { const near = trainG.visible && R.v > 0.1 && Math.abs(((R.sL - sg.s + L * 1.5) % L) - L / 2) > L / 2 - 70; sg.go += ((near ? 1 : 0) - sg.go) * Math.min(1, dt * 2); if (sg.arm) sg.arm.rotation.z = sg.go * 0.8; const c = near ? 0x3aff6a : 0xff3a2a; if (sg.lamp && sg.lamp.material.userData.c !== c) { sg.lamp.material.color.set(c).multiplyScalar(1.6); sg.lamp.material.userData.c = c; sg.gl.material.color.set(c); } }
     if (ticketT > 0 && (ticketT -= dt) <= 0) hideTicket();
@@ -559,12 +567,15 @@ export function createTrain(opts) {
     if (sing) tickSong(dt);
     else if (IN.on && R.state === 'ride' && (R.songT = (R.songT ?? 18) - dt) < 0) { R.songT = 45; startSong(); }
   }
+  // Hörweite der Wölfe: im Zug bis 55 m (der Wald zieht am Fenster vorbei), zu Fuß nur dicht am Wald (28 m); Rückgabe Lautstärke 0 (nichts) .. 1
+  const WOLF_EAR = { ride: 55, walk: 28 };
+  function wolfEar(d) { const r = IN.on ? WOLF_EAR.ride : WOLF_EAR.walk; return d < r ? clamp(1.1 - d / r, IN.on ? 0.35 : 0.25, 1) : 0; }
   // Heulen aus der Richtung des Wolfs (Stereo: rechts/links vom Blick)
   function howlFrom(w, v) { const dx = w.x - camera.position.x, dz = w.z - camera.position.z, d = Math.hypot(dx, dz) || 1, yaw = camera.rotation.y; audio?.howl?.(v, { pan: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d, n: 2 + (Math.random() < 0.6 ? 1 : 0) }); }
   function idlePuff() { const lo = vehicles[0]; lo.g.localToWorld(_v.set((Math.random() - 0.5) * 2.2, 0.4, 3.2)); puff(_v, (Math.random() - 0.5) * 1.2, 0.3, 0.6, 0.6, 1.6); }
   function sights() {
     const SG = R.route?.sights || SIGHTS, tl = (R.route?.track || baseTrack).len, s = ((R.sL - 14) % tl + tl) % tl;
-    for (let i = 0; i < SG.length; i++) { const g = SG[i]; if (i > R.lastSight && s >= g.s && s < g.s + 30) { const text = sightText(g, isOpen); R.lastSight = i; R.ann = { text, t: 9 }; if (IN.on) onThing?.('train-sight', { id: g.id, text }); if (g.id === 'wolves') { const w = wolves.filter((x) => x.howl).sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z))[0]; if (w) { howlFrom(w, 1); w.t = Math.max(w.t, 5); } else audio?.howl?.(1); } } }
+    for (let i = 0; i < SG.length; i++) { const g = SG[i]; if (i > R.lastSight && s >= g.s && s < g.s + 30) { const text = sightText(g, isOpen); R.lastSight = i; R.ann = { text, t: 9 }; if (IN.on) onThing?.('train-sight', { id: g.id, text }); if (g.id === 'wolves' && IN.on) { const w = wolves.filter((x) => x.howl).sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z))[0]; if (w) { howlFrom(w, 1); w.t = Math.max(w.t, 5); } else audio?.howl?.(1); } } }
     if (R.route === routes.dorf && s > 485 && s < 500 && R.lastSight < 99) { R.lastSight = 99; R.ann = { text: '🚉 Nächster Halt: Dorfbahnhof. Bitte die Fahrkarten bereithalten!', t: 8 }; if (IN.on) onThing?.('train-sight', { id: 'station', text: R.ann.text }); }
   }
 
@@ -844,7 +855,8 @@ export function createTrain(opts) {
       depart: () => { if (R.state === 'boarding') R.t = 99; }, skip: () => { if (R.state === 'ride') { const rt = R.route, tl = rt.track.len; R.u = Math.min(rt.len - 0.5, v); R.sL = ((rt.start + R.u) % tl + tl) % tl; placeTrain(R.sL); const cs = ((R.sL - 14) % tl + tl) % tl; R.lastSight = (rt.sights || []).reduce((k, g, i) => (g.s + 30 <= cs ? i : k), -1); } },
       at: () => { IN.x = v.x; IN.z = v.z; IN.vx = IN.vz = 0; IN.car = v.car ?? IN.car; IN.seat = null; document.body.classList.remove('tr-sit'); collideIn(); if (cars[IN.car]) IN.lastYaw = cars[IN.car].yaw; return { x: IN.x, z: IN.z, car: IN.car }; }, look: () => { const o = typeof v === 'object' ? v : { yaw: v }; player.yaw = cars[IN.car].yaw + o.yaw; player.pitch = o.pitch ?? -0.05; }, sit: () => sitDown(v != null ? cars[IN.car].seats[v] : nearSeat()), stand: () => standUp(), order: () => order(), sip: () => sip(), mug: () => mugKey(), whistle: () => whistle(),
       sing: () => joinSong(), song: () => startSong(v), off: () => getOff(), again: () => { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; } }, ticket: () => showTicket(-1, 0), hideTicket: () => hideTicket(), near: () => chooseAct()?.label || null, reset: () => { for (const k of Object.keys(S)) S[k] = 0; save(); },
-      setHoles: () => { S.holes = clamp(v | 0, 0, WORD.length); save(); }, floor: () => fl, setFloor: () => { fl = flS = +v || 0; }, sweep: () => api.sweep(), vehicles: () => vehicles.map((x) => ({ n: x.n, x: x.g.position.x, y: x.g.position.y, z: x.g.position.z, yaw: x.yaw })) })[k]?.(),
+      setHoles: () => { S.holes = clamp(v | 0, 0, WORD.length); save(); }, floor: () => fl, setFloor: () => { fl = flS = +v || 0; }, sweep: () => api.sweep(), vehicles: () => vehicles.map((x) => ({ n: x.n, x: x.g.position.x, y: x.g.position.y, z: x.g.position.z, yaw: x.yaw })),
+      wolves: () => ({ ear: { ...WOLF_EAR }, list: wolves.map((w) => ({ x: w.x, z: w.z, y: w.g.position.y, howl: w.howl })), firs: firs.map((f) => ({ x: f.x, z: f.z, h: f.h })) }) })[k]?.(),
     screen: (wx, wy, wz) => { const p = new THREE.Vector3(wx, wy, wz).project(camera); return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, on: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 }; },
     sweep: (cx = 1.48, cz = 5.43) => {   // äußerste Ecken der Wagenbühnen über die ganze Runde: größter seitlicher Abstand zur Gleismitte (für Prüfungen)
       const out = { all: 0, viaduct: 0, tunnel: 0, sAll: 0 };

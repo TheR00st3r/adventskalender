@@ -61,70 +61,103 @@ export function createFire(ctx, out) {
   };
 }
 
-// ---- Dampfpfeife (PolarXpress): Akkord aus mehreren leicht verstimmten Pfeifenkammern mit weichem Obertonspektrum, dazu hauchiges Rauschen um jeden Ton
-// und das Zischen des Dampfventils. Das Ventil öffnet zuerst (Zischen), die Töne schwellen weich an und steigen dabei etwas (Dampfdruck baut sich auf);
-// beim Schließen sackt die Tonhöhe ab und das Zischen klingt nach. Eigene Funktion, damit sie sich offline vermessen lässt (tests/trainsound.mjs).
-let whistleWave = null, howlWave = null;
+// ---- Gemeinsame Bausteine für Dampfpfeife und Wolfsgeheul: Rauschen, glatte Zufallskurven (unruhig, aber ohne festen Takt), Verläufe als Kurven, Hall ----
+const ss01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+const easeOut = (x) => { const t = Math.max(0, Math.min(1, x)); return 1 - (1 - t) * (1 - t); };
 const noiseOf = (ctx, seconds, color = 'white') => {
   const n = Math.floor(ctx.sampleRate * seconds), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); let y = 0;
   for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; d[i] = color === 'white' ? w * 0.5 : (y = 0.97 * y + 0.03 * w * 6) * 0.5; }
   return b;
 };
-export function steamWhistle(ctx, out, { when = 0, v = 1, dur = 1.9, pipes = null } = {}) {   // pipes: nur für Messungen (einzelne Kammern)
-  const t0 = ctx.currentTime + when, t1 = t0 + dur, end = t1 + 0.8;
-  whistleWave ||= new WeakMap(); let wave = whistleWave.get(ctx);
-  if (!wave) { const h = [0, 1, 0.42, 0.2, 0.11, 0.05, 0.025], re = new Float32Array(h.length), im = Float32Array.from(h); wave = ctx.createPeriodicWave(re, im); whistleWave.set(ctx, wave); }
-  const bus = ctx.createGain(); bus.gain.value = v; bus.connect(out);
-  const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 3600; soft.Q.value = 0.5; soft.connect(bus);
-  const wn = noiseOf(ctx, dur + 1.2);
-  // Pfeifenkammern (Akkord wie bei amerikanischen Glockenpfeifen): Fis-moll mit Sexte, tiefe Kammern etwas lauter und langsamer
-  const PIPES = [[277, 0.36, 0.07], [330, 0.3, 0.05], [370, 0.27, 0.0], [440, 0.22, 0.03], [554, 0.15, 0.06]];
-  for (const [f, a, lag] of pipes ? PIPES.filter((q) => pipes.includes(q[0])) : PIPES) {
-    const ta = t0 + 0.06 + lag, rise = 0.32 + lag * 2, g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t0); g.gain.setValueAtTime(0.0001, ta); g.gain.exponentialRampToValueAtTime(a * 0.5, ta + rise * 0.45); g.gain.linearRampToValueAtTime(a, ta + rise);
-    g.gain.setValueAtTime(a, t1 - 0.05); g.gain.exponentialRampToValueAtTime(a * 0.25, t1 + 0.18); g.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.5);
-    g.connect(soft);
-    for (const cents of [-7, 6]) {
-      const o = ctx.createOscillator(); o.setPeriodicWave(wave); o.detune.value = cents;
-      o.frequency.setValueAtTime(f * 0.86, t0); o.frequency.setValueAtTime(f * 0.86, ta); o.frequency.exponentialRampToValueAtTime(f * 1.004, ta + rise + 0.1); o.frequency.exponentialRampToValueAtTime(f, ta + rise + 0.4);
-      o.frequency.setValueAtTime(f, t1 - 0.05); o.frequency.exponentialRampToValueAtTime(f * 0.93, t1 + 0.4);
-      const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 4.5 + Math.random() * 1.8; lg.gain.value = f * 0.003; lfo.connect(lg).connect(o.frequency);
-      const og = ctx.createGain(); og.gain.value = 0.5; o.connect(og).connect(g); o.start(t0); lfo.start(t0); o.stop(end); lfo.stop(end);
-    }
-    // Hauch: schmalbandiges Rauschen genau auf dem Pfeifenton
-    const n = ctx.createBufferSource(); n.buffer = wn; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 6;
-    const ng = ctx.createGain(); ng.gain.value = 0.55; n.connect(bp).connect(ng).connect(g); n.start(t0, Math.random() * 0.3); n.stop(end);
+// Zufallskurve um 0 (etwa -1..1): Stützpunkte in zufälligen Abständen step0..step1 s, dazwischen weich übergeblendet. Kein Vibrato: keine feste Periode.
+function drift(secs, step0, step1) {
+  const pts = [[0, Math.random() * 2 - 1]]; for (let t = 0; t <= secs + step1;) { t += step0 + Math.random() * (step1 - step0); pts.push([t, Math.random() * 2 - 1]); }
+  return (u) => { let k = 0; while (k < pts.length - 2 && pts[k + 1][0] <= u) k++; const [ta, a] = pts[k], [tb, b] = pts[k + 1], q = Math.max(0, Math.min(1, (u - ta) / (tb - ta))); return a + (b - a) * (0.5 - 0.5 * Math.cos(Math.PI * q)); };
+}
+// Verlauf eines Parameters (Tonhöhe, Lautstärke, Filter) ab t über secs Sekunden als Kurve fn(u), 200 Stützwerte je Sekunde
+function curve(param, t, secs, fn) { const n = Math.max(2, Math.ceil(secs * 200) + 1), c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = fn(secs * i / (n - 1)); param.setValueCurveAtTime(c, t, secs); }
+const src = (ctx, buf, t, stop, offset = 0) => { const s = ctx.createBufferSource(); s.buffer = buf; s.start(t, offset); s.stop(stop); return s; };
+const biquad = (ctx, type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+// Hall: Impulsantwort aus abklingendem Stereo-Rauschen (tau = Abklingzeit), das mit der Zeit dumpfer wird (damp); auf Energie 1 normiert, je Kontext und Art einmal berechnet
+let irs = null;
+function reverb(ctx, key, secs, tau, damp) {
+  irs ||= new WeakMap(); let m = irs.get(ctx); if (!m) irs.set(ctx, (m = new Map())); let b = m.get(key);
+  if (!b) {
+    const sr = ctx.sampleRate, n = Math.floor(sr * secs); b = ctx.createBuffer(2, n, sr); let e = 0;
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const t = i / sr, k = Math.min(0.97, 0.15 + damp * t); y = y * k + (Math.random() * 2 - 1) * (1 - k); d[i] = y * Math.min(1, t / 0.006) * Math.exp(-t / tau) * Math.min(1, (n - i) / (sr * 0.05)); e += d[i] * d[i]; } }
+    const s = 1 / Math.sqrt(e / 2); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] *= s; }
+    m.set(key, b);
   }
-  // Ventil: Zischen vorweg und hinterher
-  const hs = ctx.createBufferSource(); hs.buffer = wn; const hp = ctx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 4200; hp.Q.value = 0.5; const hg = ctx.createGain();
-  hg.gain.setValueAtTime(0.0001, t0); hg.gain.exponentialRampToValueAtTime(0.14, t0 + 0.05); hg.gain.exponentialRampToValueAtTime(0.1, t0 + 0.4); hg.gain.setValueAtTime(0.1, t1 - 0.05);
-  hg.gain.linearRampToValueAtTime(0.14, t1 + 0.08); hg.gain.exponentialRampToValueAtTime(0.0001, end);
-  hs.connect(hp).connect(hg).connect(bus); hs.start(t0); hs.stop(end);
+  const cv = ctx.createConvolver(); cv.normalize = false; cv.buffer = b; return cv;
+}
+
+// ---- Dampfpfeife (PolarXpress): angeblasene Pfeifen, keine Hupe. Drei Pfeifen als Dreiklang (698/880/1047 Hz), jede nahezu sinusförmig (Obertöne < -20 dB)
+// und umhüllt von behauchtem Rauschen genau auf ihrem Ton. Ablauf: das Ventil öffnet (Zischen), dann „schöpft“ jeder Ton von unten an: Tonhöhe (ab 80 %) und
+// Lautstärke steigen in 0,2-0,3 s, weil sich der Dampfdruck aufbaut; danach schwankt die Tonhöhe leicht und unregelmäßig mit dem Druck (keine Vibrato-Periode).
+// Beim Schließen fällt der Ton um ~9 % ab und das Dampfzischen klingt nach; kurzer Hall dazu. Offline vermessen in tests/trainsound.mjs.
+let whistleWave = null, howlWave = null;
+const WHISTLE_PIPES = [[698, 0.25, 0], [880, 0.2, 0.025], [1047, 0.16, 0.05]];   // [Hz, Pegel, Verzögerung s]: die höheren Pfeifen sprechen etwas später an
+export function steamWhistle(ctx, out, { when = 0, v = 1, dur = 1.9, pipes = null } = {}) {   // pipes: nur für Messungen (einzelne Pfeifen nach Frequenz)
+  const t0 = ctx.currentTime + when, ta = t0 + 0.12, t1 = t0 + dur, REL = 0.3, end = t1 + 1.2;
+  whistleWave ||= new WeakMap(); let wave = whistleWave.get(ctx);
+  if (!wave) { const h = [0, 1, 0.06, 0.025, 0.01]; wave = ctx.createPeriodicWave(new Float32Array(h.length), Float32Array.from(h)); whistleWave.set(ctx, wave); }
+  const bus = ctx.createGain(); bus.gain.value = v; bus.connect(out);
+  const wet = ctx.createGain(); wet.gain.value = 0.32; bus.connect(reverb(ctx, 'whistle', 1.4, 0.3, 2.5)).connect(wet).connect(out);
+  const wn = noiseOf(ctx, dur + 2.2), press = drift(dur + 1, 0.2, 0.45);   // Dampfdruck: gemeinsam für alle Pfeifen
+  for (const [f, a, lag] of pipes ? WHISTLE_PIPES.filter((q) => pipes.includes(q[0])) : WHISTLE_PIPES) {
+    const ts = ta + lag, secs = t1 + REL - ts, endU = t1 - ts, scoop = 0.25 + lag * 1.4 + Math.random() * 0.06, own = drift(secs, 0.15, 0.4);
+    const pitch = (u) => f * (0.8 + 0.2 * ss01(u / scoop)) * (1 + 0.005 * press(u + lag) + 0.0025 * own(u)) * (1 - 0.09 * ss01((u - endU) / REL));
+    const level = (u) => a * Math.pow(ss01(u / (scoop * 0.9)), 1.2) * (1 + 0.07 * press(u + lag)) * (1 - ss01((u - endU) / REL));
+    const o = ctx.createOscillator(); o.setPeriodicWave(wave); curve(o.frequency, ts, secs, pitch);
+    const g = ctx.createGain(); g.gain.value = 0; curve(g.gain, ts, secs, level); o.connect(g).connect(bus); o.start(ts); o.stop(ts + secs + 0.02);
+    // Hauch: schmalbandiges Rauschen auf dem Pfeifenton, beim Anblasen stärker (der Ton wächst aus dem Rauschen)
+    const bp = biquad(ctx, 'bandpass', f, 8); curve(bp.frequency, ts, secs, pitch);
+    const ng = ctx.createGain(); ng.gain.value = 0; curve(ng.gain, ts, secs, (u) => a * 14 * ss01(u / 0.04) * (1 + 1.6 * (1 - ss01(u / scoop))) * (1 + 0.1 * own(u)) * (1 - ss01((u - endU) / REL)));
+    src(ctx, wn, ts, ts + secs + 0.02, Math.random() * 0.5).connect(bp).connect(ng).connect(bus);
+  }
+  // Ventil: breites Dampfzischen vorweg, leise unter dem Ton, beim Schließen kurz stärker und dann ausklingend
+  const hg = ctx.createGain(); hg.gain.setValueAtTime(0.0001, t0); hg.gain.exponentialRampToValueAtTime(0.16, t0 + 0.03); hg.gain.setValueAtTime(0.16, ta + 0.06);
+  hg.gain.exponentialRampToValueAtTime(0.07, ta + 0.45); hg.gain.setValueAtTime(0.07, t1); hg.gain.exponentialRampToValueAtTime(0.15, t1 + 0.07); hg.gain.exponentialRampToValueAtTime(0.05, t1 + 0.55); hg.gain.exponentialRampToValueAtTime(0.0001, end - 0.05);
+  src(ctx, wn, t0, end, 0.7).connect(biquad(ctx, 'highpass', 1600, 0.6)).connect(biquad(ctx, 'bandpass', 4800, 0.55)).connect(hg).connect(bus);
   return end;
 }
 
-// ---- Wolfsgeheul: einige Wölfe heulen versetzt durcheinander (Gleitton hinauf, langes Halten mit Vibrato, Abfall), hauchig, aus der Richtung der Wölfe (pan -1 links .. 1 rechts)
-export function wolfHowl(ctx, out, { when = 0, v = 1, pan = 0, n = 3 } = {}) {
+// ---- Wolfsgeheul: jeder Wolf ein fast reiner Ton (eigene Stimmlage 330-600 Hz, Obertöne schwach) mit behauchtem Einsatz. Ein Ruf dauert 3-5 s: weich ansetzen,
+// in 0,5-1 s nach oben gleiten, dann halten mit nur langsamer zufälliger Drift (kein LFO, kein gleichmäßiges Auf und Ab), am Ende abfallen, mit kurzem Brechen
+// der Stimme. Die Wölfe setzen versetzt ein, manche mit kurzem Vorruf, nie im Gleichtakt. Aus der Richtung der Wölfe (pan -1 links .. 1 rechts);
+// far 0..1 (Entfernung): mehr Waldhall, weniger Direktschall, dumpfer.
+export function wolfHowl(ctx, out, { when = 0, v = 1, pan = 0, n = 3, far = 0 } = {}) {
   howlWave ||= new WeakMap(); let wave = howlWave.get(ctx);
-  if (!wave) { const h = [0, 1, 0.55, 0.3, 0.14, 0.07, 0.03], wv = ctx.createPeriodicWave(new Float32Array(h.length), Float32Array.from(h)); howlWave.set(ctx, wv); wave = wv; }
-  const wn = noiseOf(ctx, 4.5); let end = 0;
-  for (let i = 0; i < n; i++) {
-    const t = ctx.currentTime + when + (i === 0 ? 0 : 0.5 + (i - 1) * 0.9 + Math.random() * 0.5), f0 = (i === 0 ? 380 : 300 + Math.random() * 140), up = 1.45 + Math.random() * 0.2;
-    const hold = 1.4 + Math.random() * 0.9, len = 0.7 + hold + 1.0, k = i === 0 ? 1 : 0.62 + Math.random() * 0.25;
-    const o = ctx.createOscillator(); o.setPeriodicWave(wave);
-    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * up, t + 0.7); o.frequency.linearRampToValueAtTime(f0 * up * 0.97, t + 0.7 + hold); o.frequency.exponentialRampToValueAtTime(f0 * up * 0.7, t + len);
-    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5 + Math.random() * 1.5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f0 * 0.018, t + 1.2); lfo.connect(lg).connect(o.frequency);
-    const fm = ctx.createBiquadFilter(); fm.type = 'bandpass'; fm.frequency.value = 900 + i * 120; fm.Q.value = 0.9;   // „Uuu“-Formant
-    const g = ctx.createGain(), a = 0.5 * k;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(a, t + 0.45); g.gain.setValueAtTime(a, t + 0.7 + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (p) p.pan.value = Math.max(-1, Math.min(1, pan * 0.85 + (Math.random() - 0.5) * 0.3));
-    const vg = ctx.createGain(); vg.gain.value = v;
-    o.connect(fm).connect(g); g.connect(vg); if (p) vg.connect(p).connect(out); else vg.connect(out);
-    const nz = ctx.createBufferSource(); nz.buffer = wn; const nb = ctx.createBiquadFilter(); nb.type = 'bandpass'; nb.frequency.value = f0 * up; nb.Q.value = 3; const ng = ctx.createGain(); ng.gain.value = 0.35;
-    nz.connect(nb).connect(ng).connect(g);
-    o.start(t); lfo.start(t); nz.start(t); o.stop(t + len + 0.05); lfo.stop(t + len + 0.05); nz.stop(t + len + 0.05);
+  if (!wave) { const h = [0, 1, 0.12, 0.045, 0.015]; wave = ctx.createPeriodicWave(new Float32Array(h.length), Float32Array.from(h)); howlWave.set(ctx, wave); }
+  const t0 = ctx.currentTime + when, fr = Math.max(0, Math.min(1, far));
+  const lp = biquad(ctx, 'lowpass', 5200 - fr * 3700, 0.5), dry = ctx.createGain(), wet = ctx.createGain(); dry.gain.value = v * (1 - fr * 0.5); wet.gain.value = v * (0.3 + fr * 0.35);
+  lp.connect(dry).connect(out); lp.connect(reverb(ctx, 'forest', 3.4, 0.75, 2.2)).connect(wet).connect(out);
+  const wn = noiseOf(ctx, 6.5), voices = [370, 430, 490, 550, 330, 600].sort(() => Math.random() - 0.5);
+  let end = 0;
+  function call(t, f, len, k, p, short) {   // ein Ruf: Gleiten nach oben, Halten mit Drift, Abfall mit Brechen
+    const rise = short ? 0.3 + Math.random() * 0.15 : 0.7 + Math.random() * 0.5, fall = short ? 0.3 : 0.6 + Math.random() * 0.4, hold = Math.max(0.1, len - rise - fall);
+    const from = 0.66 + Math.random() * 0.08, dr = drift(len, 0.35, 0.8), da = drift(len, 0.3, 0.7), brk = len - fall * (0.45 + Math.random() * 0.25), drop = 0.05 + Math.random() * 0.06;
+    const pitch = (u) => f * (from + (1 - from) * (easeOut(u / rise) + ss01(u / rise)) / 2 - 0.03 * ss01((u - rise) / hold)) * (1 + 0.016 * dr(u) * ss01(u / rise)) * (1 - 0.16 * ss01((u - len + fall) / fall)) * (1 - drop * ss01((u - brk) / 0.04));
+    const env = (u) => Math.pow(ss01(u / (rise * 0.75)), 1.3) * (1 - ss01((u - len + fall * 0.9) / (fall * 0.9)));
+    const level = (u) => k * env(u) * (1 + 0.12 * da(u)) * (1 - 0.3 * ss01((u - brk) / 0.05));
+    const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (pn) { pn.pan.value = p; pn.connect(lp); }
+    const dst = pn || lp;
+    const o = ctx.createOscillator(); o.setPeriodicWave(wave); curve(o.frequency, t, len, pitch);
+    const g = ctx.createGain(); g.gain.value = 0; curve(g.gain, t, len, level); o.connect(g).connect(dst); o.start(t); o.stop(t + len + 0.02);
+    // Atem: Rauschen auf dem Ton, beim Einsatz deutlich (behauchter Beginn), danach leise
+    const bp = biquad(ctx, 'bandpass', f, 6); curve(bp.frequency, t, len, pitch);
+    const ng = ctx.createGain(); ng.gain.value = 0; curve(ng.gain, t, len, (u) => k * (4 * env(u) + 14 * ss01(u / 0.08) * (1 - ss01(u / (rise * 0.9)))) * (1 - ss01((u - len + fall * 0.8) / (fall * 0.8))));
+    src(ctx, wn, t, t + len + 0.02, Math.random() * Math.max(0, wn.duration - len - 0.1)).connect(bp).connect(ng).connect(dst);
     end = Math.max(end, t + len);
   }
+  let t = t0;
+  voices.slice(0, n).forEach((f0, i) => {
+    const f = f0 * (0.97 + Math.random() * 0.06), k = (i === 0 ? 1 : 0.6 + Math.random() * 0.3) * 0.3, p = Math.max(-1, Math.min(1, pan * 0.85 + (Math.random() - 0.5) * 0.35));
+    let ts = t;
+    if (i > 0 && Math.random() < 0.45) { const l = 0.9 + Math.random() * 0.5; call(ts, f * 0.93, l, k * 0.7, p, true); ts += l + 0.3 + Math.random() * 0.4; }   // kurzer Vorruf
+    call(ts, f, (i === 0 ? 3.6 : 2.8) + Math.random() * 1.6, k, p, false);
+    t += 0.6 + Math.random() * 1.1;   // der nächste Wolf setzt versetzt ein
+  });
   return end;
 }
 
@@ -339,16 +372,16 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     // ---- PolarXpress ----
     whistle(v = 1) {   // Dampfpfeife (Einfahrt, Abfahrt, Pfeife ziehen): siehe steamWhistle oben
       if (!ctx || muted || v < 0.02) return;
-      steamWhistle(ctx, master, { v: 0.45 * v });
+      steamWhistle(ctx, master, { v: 0.4 * v });
     },
     chuff(v = 1) { if (!ctx || muted || v < 0.02) return; burst({ freq: rnd(300, 420), q: 0.7, dur: 0.2, gain: 0.22 * v, type: 'lowpass', attack: 0.01 }); burst({ freq: 2600, q: 0.5, dur: 0.16, gain: 0.04 * v, type: 'highpass', attack: 0.02, when: 0.02 }); },   // Auspuffschlag der Dampflok
     clack(v = 1) { if (!ctx || muted || v < 0.02) return; for (const w of [0, 0.11, 0.62, 0.73]) burst({ freq: rnd(1700, 2300), q: 2.5, dur: 0.035, gain: 0.09 * v, attack: 0.002, when: w }); },   // Ta-tamm an den Schienenstößen
     brake(v = 1) { if (!ctx || muted) return; tone(2300, { dur: 1.3, gain: 0.012 * v, type: 'triangle', glide: 0.88 }); burst({ freq: 4200, q: 0.5, dur: 1.6, gain: 0.05 * v, type: 'highpass', attack: 0.2 }); },   // Bremsen quietschen leise, Dampf zischt
     hiss(v = 1) { if (!ctx || muted) return; burst({ freq: 3400, q: 0.4, dur: 1.4, gain: 0.07 * v, type: 'highpass', attack: 0.05 }); },
     trill() { if (!ctx || muted) return; for (let i = 0; i < 9; i++) tone(i % 2 ? 2950 : 3150, { dur: 0.06, gain: 0.03, type: 'sine', when: i * 0.055 }); },   // Trillerpfeife des Schaffners
-    howl(v = 1, { pan = 0, n = 3 } = {}) {   // Wolfsgeheul: einige Wölfe durcheinander, aus ihrer Richtung (siehe wolfHowl oben)
+    howl(v = 1, { pan = 0, n = 3 } = {}) {   // Wolfsgeheul: einige Wölfe durcheinander, aus ihrer Richtung (siehe wolfHowl oben); kleines v = weiter weg (mehr Hall, dumpfer)
       if (!ctx || muted || v < 0.03) return;
-      wolfHowl(ctx, master, { v: 0.66 * v, pan, n });
+      wolfHowl(ctx, master, { v: 0.66 * v, pan, n, far: (1 - Math.min(1, v)) / 0.75 });
     },
     cup() { if (!ctx || muted) return; tone(rnd(1750, 1950), { dur: 0.18, gain: 0.03, type: 'triangle' }); burst({ freq: 900, q: 2, dur: 0.05, gain: 0.08, attack: 0.002 }); },   // Becher auf Holz abgestellt: kurzes Klonk
     punch() { if (!ctx || muted) return; burst({ freq: 3200, q: 3, dur: 0.03, gain: 0.25, attack: 0.001 }); tone(820, { dur: 0.06, gain: 0.03, type: 'square', when: 0.01 }); },   // Fahrkartenzange: Knips!

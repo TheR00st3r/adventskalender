@@ -56,6 +56,17 @@ try {
   check('Rodelbahn bleibt unberührt (Strecke führt außen um den Start)', geo.sledMin > 1 && Math.abs(geo.sled.x + 30.6) < 0.2 && Math.abs(geo.sled.z + 78.2) < 0.2, 'Abstand ' + geo.sledMin.toFixed(1) + ' m');
   check('Schneemobil steht wie immer bei (8.2, -43.2)', Math.abs(geo.sm.x - 8.21) < 0.06 && Math.abs(geo.sm.z + 43.23) < 0.06);
   check('Modelle (Bahnhof, Strecke, Zug) nachgeladen', await built() && Object.values((await info()).models).every(Boolean), JSON.stringify((await info()).models));
+  // ---- Wolfswald: weit weg vom Dorf, Wald und Wölfe auf der dorfabgewandten Seite, nichts auf Bäumen/Felsen; Heulen nur im Zug am Wald oder zu Fuß dicht dran ----
+  await W(() => { const a = window.__advent.audio, o = a.howl; window.__howls = 0; a.howl = function (...x) { window.__howls++; return o.apply(this, x); }; });
+  const howls = () => W(() => window.__howls);
+  { const wf = await W(() => { const w = window.__advent.world, wo = w.trainAct('wolves'), hs = [...Array(24)].map((_, i) => w.houseInfo(i + 1)), obs = w.treeSpots().concat(w.rockSpots()), r = (q) => Math.hypot(q.x, q.z);
+      const mh = (q) => Math.min(...hs.map((h) => Math.hypot(h.x - q.x, h.z - q.z))), near = hs.reduce((a, h) => (Math.min(...wo.list.map((q) => Math.hypot(h.x - q.x, h.z - q.z))) < Math.min(...wo.list.map((q) => Math.hypot(a.x - q.x, a.z - q.z))) ? h : a));
+      return { n: wo.firs.length, nw: wo.list.length, wolf: Math.min(...wo.list.map(mh)), fir: Math.min(...wo.firs.map(mh)), outer: wo.firs.filter((q) => r(q) > 86).length, rW: wo.list.map(r), rMax: Math.max(...wo.firs.map(r)),
+        clash: wo.firs.filter((q) => obs.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 0.3)).length + wo.list.filter((q) => obs.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 1.2)).length, near: { x: near.x, z: near.z } }; });
+    check('Wolfswald: Wölfe draußen hinter dem Gleis (r 92-106), > 55 m vom nächsten Haus', wf.nw === 4 && wf.rW.every((x) => x > 92 && x < 106) && wf.wolf > 55, wf.rW.map((x) => x.toFixed(0)).join('/') + ', Haus ' + wf.wolf.toFixed(1) + ' m');
+    check('Wolfswald: Tannen vor allem dorfabgewandt (≥ 75 %), > 38 m vom nächsten Haus, im Dunst (r ≤ 116), nicht auf Bäumen/Felsen', wf.outer / wf.n >= 0.75 && wf.fir > 38 && wf.rMax <= 116.5 && !wf.clash, `${wf.outer}/${wf.n} außen, Haus ${wf.fir.toFixed(1)} m, r bis ${wf.rMax.toFixed(0)}, Überschneidungen ${wf.clash}`);
+    const h0 = await howls(); await W(([x, z]) => window.__advent.world.setPlayer(x * 0.9, z * 0.9, 0, 0), [wf.near.x, wf.near.z]); await wait(4); await W(() => window.__advent.world.setPlayer(0, 6, 0, 0)); await wait(4);
+    check('Im Dorf (Dorfmitte und Haus am nächsten zum Wald) heulen keine Wölfe', (await howls()) === h0, ((await howls()) - h0) + ' Aufrufe'); }
   // ---- Schneemobil und Rodeln weiter benutzbar ----
   await W(() => { const w = window.__advent.world, s = w.smInfo(); w.setPlayer(s.x + 1.2, s.z, 0); }); await wait(0.3); await W(() => window.__advent.world.enterSnowmobile());
   check('Schneemobil: aufsteigen', (await W(() => window.__advent.world.smInfo())).on);
@@ -187,8 +198,9 @@ try {
   { const i = await info(); check('Auf der offenen Bühne stehen (Viadukt)', i.car === 0 && i.z < -4.7, JSON.stringify([i.car, i.x, i.z])); } await shot('PY7-buehne-viadukt');
   await act('at', { car: 0, x: 0, z: 4.95 }); await act('look', { yaw: 0.35, pitch: -0.12 }); await wait(0.4); await shot('PY8-buehne-vorn-zum-tender');
   await act('at', { car: 0, x: 0, z: 0.6 }); await act('sit', 9);
-  await act('skip', 200); await wait(0.5); check('Ansage im Wolfswald', /Wolf/.test(await p.locator('#tr-status').innerText()));
-  await act('skip', 208); await act('look', { yaw: -2.25, pitch: -0.08 }); await wait(0.4); await shot('PX10-woelfe');
+  { const h0 = await howls(); await act('skip', 200); await wait(0.5); check('Ansage im Wolfswald', /Wolf/.test(await p.locator('#tr-status').innerText()));
+    check('Im Zug am Wolfswald heulen die Wölfe', await poll(async () => (await howls()) > h0, 4000), ((await howls()) - h0) + ' Aufrufe'); }
+  await act('skip', 212); await act('look', { yaw: 1.6, pitch: -0.06 }); await wait(0.4); await shot('PX10-woelfe');   // Wald und Wölfe draußen (dorfabgewandt), über den Gang hinweg
   await act('stand'); await act('at', { car: 0, x: 0, z: 0 }); await act('skip', 370); await wait(1.0);
   check('Im Tunnel ist es dunkel', await poll(async () => (await info()).tunnel > 0.6, 20000), 'k ' + (await info()).tunnel.toFixed(2)); await shot('PX11-tunnel');
   await act('at', { car: 1, x: 0.2, z: 5.1 }); await act('look', { yaw: -Math.PI / 2 + 0.2, pitch: 0.05 }); await wait(0.5); await shot('PY9-buehne-im-tunnel');
