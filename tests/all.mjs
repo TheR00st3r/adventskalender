@@ -18,7 +18,7 @@ const port = (n) => /PORT\s*=\s*(?:process\.env\.PORT\s*\|\|\s*)?(\d{4})/.exec(f
 const sec = (ms) => Math.round(ms / 1000) + ' s';
 
 // Läuft auf dem Port noch ein alter Server, würde der Test unbemerkt gegen dessen Stand prüfen
-const occupied = (p) => new Promise((done) => { if (!/^d+$/.test(p)) return done(false); const s = net.createServer(); s.once('error', () => done(true)); s.listen(Number(p), () => s.close(() => done(false))); });
+const occupied = (p) => new Promise((done) => { if (!/^\d+$/.test(p)) return done(false); const s = net.createServer(); s.once('error', () => done(true)); s.listen(Number(p), () => s.close(() => done(false))); });
 
 async function run(name) {
   if (await occupied(port(name))) return { name, ok: false, ms: 0, bad: [`Port ${port(name)} ist schon belegt (alter Testserver?)`] };

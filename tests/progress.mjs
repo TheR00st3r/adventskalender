@@ -53,6 +53,16 @@ try {
   check('Sonstiges (Start, Abbruch, Schneemobil) zählt nicht: 15 neue + Engel', Object.keys(pr.events).length === 16, Object.keys(pr.events).join(','));
   await send({ type: 'event', id: 'racewin' }, TOKEN); check('Admin-Besuch zählt neue Ereignisse nicht', cnt('racewin') === 1);
 
+  // ---- Neues Gerät: Was der Server schon weiß, steht sofort im Sammelheft
+  await send({ type: 'event', id: 'cabin' });
+  { const fresh = await b.newContext({ viewport: { width: 900, height: 650 } }), q = await fresh.newPage(); q.on('pageerror', (e) => errs.push(e.message));
+    await q.goto(BASE + '/?skipintro'); await q.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 90000 }); await sleep(800);
+    const got = await q.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('album') || '{}')));
+    check('Neues Gerät: früher verdiente Sticker sind wieder da', ['angel', 'train', 'np', 'bell', 'tree', 'felled', 'home'].every((k) => got.includes(k)) && !got.includes('heart'), got.join(','));
+    const sent = await (await api('GET', '/api/state')).json();
+    check('Dorf bekommt nur Zähler, keine Zeiten oder Texte', Object.values(sent.progress.events).every((e) => Object.keys(e).join() === 'count') && !sent.progress.gifts);
+    await fresh.close(); }
+
   // ---- Adminpanel
   const a = await ctx.newPage(); a.on('pageerror', (e) => errs.push(e.message));
   await a.goto(BASE + '/admin'); await a.fill('input[type=password]', TOKEN); await a.press('input[type=password]', 'Enter'); await a.waitForSelector('main h2');

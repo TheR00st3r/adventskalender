@@ -288,7 +288,8 @@ const server = http.createServer(async (req, res) => {
           ...(admin ? { hasContent: (d || await loadDoor(n)).exists } : {}),
         });
       }
-      const progress = { stars: Object.keys(state.progress.stars).map(Number), snowman: { stage: state.progress.snowman.stage, name: state.progress.snowman.name }, greetings: state.progress.events.npgruss?.count || 0 };   // gelesene Grüße aus dem Norden
+      const progress = { stars: Object.keys(state.progress.stars).map(Number), snowman: { stage: state.progress.snowman.stage, name: state.progress.snowman.name }, greetings: state.progress.events.npgruss?.count || 0,   // gelesene Grüße aus dem Norden
+        events: Object.fromEntries(Object.entries(state.progress.events).map(([k, e]) => [k, { count: e.count }])) };   // nur Zähler, für Sticker auf einem neuen Gerät
       return send(res, 200, { config: cfg, year, today, unlockedUpTo, doors, admin, override: admin ? state.override : undefined, resetId: state.resetId, progress, mail: { unread: unreadWishes(today) } });
     }
 
