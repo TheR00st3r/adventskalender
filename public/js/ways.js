@@ -1,6 +1,7 @@
 // Gestaltete Wege vom Dorf zum Blockhaus und zum Bahnhof: geschwungen statt schnurgerade, mit eigenem Belag, Schneewällen,
 // Laternen mit Lichtkegel und etwas Schmuck je Ziel. Eigener Zufall (fester Startwert): das übrige Dorf verschiebt sich nicht.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic } from './geom.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -202,12 +203,35 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       put(ball, snow, -0.34, 0.47, 0, 0.26, 0.055, 0.18, g); put(ball, snow, 0, 0.9, -0.23, 0.6, 0.045, 0.06, g); put(box, red, 0.32, 0.5, 0.02, 0.34, 0.1, 0.3, g).rotation.y = 0.2;
       claim(bench, 0.9, 0.65);
     }
-  } else {   // Eislichter: kleine Kuppeln aus Schneebällen mit Kerze darin
+  } else {   // Schneeball-Laternen: dicht gestapelte Kuppeln, innen brennt eine Kerze und der Schnee leuchtet warm durch
+    const snowGlow = new THREE.MeshBasicMaterial({ vertexColors: true }), core = new THREE.MeshBasicMaterial({ color: hot(0xffc46a, 1.7) });
+    // Außen matter Schnee im Mondlicht wie die Wälle ringsum, warm wird es nur dort, wo die Kerze hinscheint (Ritzen und Ränder)
+    const outer = new THREE.Color(0.27, 0.32, 0.56), mid = new THREE.Color(0.78, 0.42, 0.27), inner = new THREE.Color(1.9, 0.92, 0.27), c = new THREE.Color(), unit = new THREE.SphereGeometry(1, 16, 12);
     for (const [f, o] of [[0.48, 1.45], [0.7, -1.5], [0.14, -1.6]]) {
-      const q = spot([f, f + 0.06, f - 0.06], o, 0.3); if (!q) continue;
-      const ice = lam(0xc2dcff, { emissive: 0x7a5a40, emissiveIntensity: 0.55 });
-      for (const [n, r, y] of [[9, 0.18, 0.04], [7, 0.14, 0.12], [5, 0.095, 0.2]]) for (let i = 0; i < n; i++) { const a = i / n * 6.283 + y * 9; put(box, ice, q.x + Math.cos(a) * r, q.y + y, q.z + Math.sin(a) * r, 0.062, 0.062, 0.062).rotation.set(a * 0.3, -a, 0.2); }
-      put(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 8), lam(0xf4ead2), q.x, q.y + 0.1, q.z); put(ball, warm, q.x, q.y + 0.22, q.z, 0.03, 0.06, 0.03); glow(q.x, q.y + 0.22, q.z, 0.75, 0.48); pool(q.x, q.z, 1.5); claim(q, 0.32, 0.25);
+      const q = spot([f, f + 0.06, f - 0.06], o, 0.34); if (!q) continue;
+      const balls = [];
+      const ballAt = (x, y, z, r) => {
+        const g = unit.clone(), P = g.attributes.position, N = g.attributes.normal, col = new Float32Array(N.count * 3), to = new THREE.Vector3(-x, 0.13 - y, -z).normalize(), low = 1 - Math.min(1, y / 0.42);
+        const ph = rnd() * 6, tone = 0.9 + rnd() * 0.18, through = 0.04 + rnd() * 0.13;                     // jeder Ball etwas anders: Form, Helligkeit, Durchscheinen
+        for (let i = 0; i < N.count; i++) {
+          const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), k = nx * to.x + ny * to.y + nz * to.z;      // 1 = zur Kerze gewandt, -1 = Außenseite
+          const bump = Math.sin(3.3 * nx + ph) * Math.sin(3.9 * nz + ph * 2) * 0.09 + Math.sin(5.7 * ny + 4.1 * nx - ph) * 0.06 + Math.sin(9 * nz - 7 * ny + ph) * 0.025;
+          P.setXYZ(i, P.getX(i) * (1 + bump), P.getY(i) * (1 + bump), P.getZ(i) * (1 + bump));
+          c.copy(outer).multiplyScalar(tone * (0.9 + 0.42 * ny + 0.12 * nx + bump * 1.1)).lerp(mid, Math.min(1, smooth(-0.45, 0.55, k) * (0.5 + 0.5 * low) + through * low)).lerp(inner, smooth(0.42, 0.97, k));
+          col.set([c.r, c.g, c.b], i * 3);
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.scale(r, r * 0.9, r); g.rotateY(rnd() * 0.3 - 0.15); g.translate(x, y, z); balls.push(g);
+      };
+      for (const [n, r, y, s, shift] of [[10, 0.235, 0.058, 0.08, 0], [8, 0.185, 0.168, 0.078, 0.5], [6, 0.125, 0.265, 0.074, 0.1], [3, 0.065, 0.348, 0.068, 0.55]]) for (let i = 0; i < n; i++) {
+        const a = (i + shift) / n * 6.283 + (rnd() - 0.5) * 0.2, k = s * (0.86 + rnd() * 0.24), d = r * (0.95 + rnd() * 0.1);
+        ballAt(Math.cos(a) * d, y + (rnd() - 0.5) * 0.028, Math.sin(a) * d, k);
+      }
+      ballAt((rnd() - 0.5) * 0.03, 0.412, (rnd() - 0.5) * 0.03, 0.062);
+      for (const a of [rnd() * 6.283, rnd() * 6.283]) { const r = 0.05 + rnd() * 0.015; put(lumps[0], snow, q.x + Math.cos(a) * 0.41, q.y + 0.03, q.z + Math.sin(a) * 0.41, r, r * 0.9, r); }   // zwei Bälle, die noch danebenliegen
+      const dome = new THREE.Mesh(mergeGeometries(balls, false), snowGlow); dome.position.set(q.x, q.y, q.z); root.add(dome);
+      put(ball, core, q.x, q.y + 0.12, q.z, 0.12, 0.15, 0.12, root);
+      put(ball, snow, q.x, q.y - 0.035, q.z, 0.4, 0.07, 0.4);
+      glow(q.x, q.y + 0.18, q.z, 0.85, 0.22, 0xffa040); pool(q.x, q.z, 2.1); claim(q, 0.36, 0.3);
     }
   }
   // kleine Tannen und Stechpalmen, locker abwechselnd
