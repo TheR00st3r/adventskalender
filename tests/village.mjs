@@ -27,6 +27,10 @@ try {
     const a = L.pts.map(([x, z]) => Math.atan2(z, x)); let turn = 0; a.forEach((v, k) => { const d = a[(k + 1) % a.length] - v; turn += Math.atan2(Math.sin(d), Math.cos(d)); }); return { len: L.len, house, step, turns: turn / 6.283, trees: L.pts.filter(([x, z]) => w.treeSpots().some((t) => Math.hypot(t.x - x, t.z - z) < t.r)).length }; });
   check('Loipe: geschlossene Runde einmal ums Dorf', !!lp && Math.abs(Math.abs(lp.turns) - 1) < 0.01 && lp.len > 180 && lp.step < 2.2, JSON.stringify(lp));
   check('Loipe: hält Abstand zu Häusern, führt (fast) durch keinen Baum', !!lp && lp.house > 3 && lp.trees <= 3, JSON.stringify(lp));
+  { let sharp = 0; const P = i.loop.pts, n = P.length; for (let k = 0; k < n; k++) { const a = P[(k - 4 + n) % n], c = P[k], d = P[(k + 4) % n], u = [c[0] - a[0], c[1] - a[1]], v = [d[0] - c[0], d[1] - c[1]]; sharp = Math.max(sharp, Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])) * 180 / Math.PI); }
+    check('Loipe: keine spitzen Kehren', sharp < 75, sharp.toFixed(0) + '°'); }
+  { const m = i.market, near = m && i.stalls.map((s) => Math.hypot(s.x - m.x, s.z - m.z));
+    check('Weihnachtsmarkt: Stände rund um die Marktmitte, mit zwei Bögen und Stehtischen', !!m && near.every((d) => Math.abs(d - 4.75) < 0.15) && m.arches.length === 2 && m.tables.length === 2, JSON.stringify(near && near.map((d) => d.toFixed(1)))); }
   const d0 = (await info()).dist; await W(() => window.__advent.world.setPlayer(0, 12, 0)); await sleep(2500);
   check('Skilangläufer sind unterwegs', (await info()).dist > d0 + 1);
   const look = async (x, z, tx, tz, name, pitch = 0) => { await W(([x, z, yaw, pitch]) => window.__advent.world.setPlayer(x, z, yaw, pitch), [x, z, Math.atan2(-(tx - x), -(tz - z)), pitch]); await sleep(900); await p.screenshot({ path: path.join(shots, name + '.png') }); };
@@ -75,6 +79,26 @@ try {
     check('Krippe: Weihnachtsgeschichte', /Weihnachtsgeschichte/.test(l) && (await info()).crib.story.n === 1 && /1\/8/.test(await W(() => document.getElementById('toast').textContent)), l);
     for (const [kind, at, to] of [['ox', [1.65, 0.75], [1.65, -1.2]], ['donkey', [-1.6, 0.75], [-1.45, -1.2]], ['sheep', [-1.75, 2.4], [-2, 1.55]]]) { await look(...L(...at), ...L(...to), 'DORF-krippe-' + kind, -0.2); const lb = await label(); await p.keyboard.press('KeyE'); await sleep(350);
       check('Krippe: ' + kind + ' streicheln', /streicheln/.test(lb) && (await info()).crib.animals.some((a) => a.kind === kind && a.pets > 0), lb); } }
+  // Wege: durch die Marktbögen und über den Laternenweg zur Krippe, Dorfwegweiser auf dem Platz
+  { await W(() => window.__advent.world.setMode('walk'));
+    const stays = async (x, z) => { await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [x, z]); await sleep(350); const q = await W(() => window.__advent.world.getPlayer()); return Math.hypot(q.x - x, q.z - z); };
+    const m = (await info()).market, through = []; for (const a of m.arches) through.push(await stays(a.x, a.z));
+    check('Weihnachtsmarkt: Bögen sind begehbar', through.every((d) => d < 0.1), through.map((d) => d.toFixed(2)).join());
+    const doorD = await W(() => { const w = window.__advent.world; let m = 99, who = 0; for (const a of w.villageInfo().market.arches) for (const p of a.posts) for (let n = 1; n <= 24; n++) { const h = w.houseInfo(n), L = Math.hypot(h.x, h.z), d = Math.hypot(h.x - h.x / L * 2 - p.x, h.z - h.z / L * 2 - p.z); if (d < m) { m = d; who = n; } } return [m, who]; });
+    check('Weihnachtsmarkt: kein Bogenpfosten steht vor einem Türchen', doorD[0] > 1.8, 'Türchen ' + doorD[1] + ': ' + doorD[0].toFixed(2) + ' m');
+    const way = (await info()).cribWay, c = way.pts, rest = [];
+    await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [c[0].x, c[0].z]);
+    for (let k = 1; k < c.length; k++) { let d = 99; for (let n = 0; n < 30; n++) { const q = await W(() => window.__advent.world.getPlayer()); d = Math.hypot(c[k].x - q.x, c[k].z - q.z); if (d < 0.7) break; await W(([tx, tz]) => { const w = window.__advent.world, q = w.getPlayer(); w.setPlayer(q.x, q.z, Math.atan2(-(tx - q.x), -(tz - q.z))); }, [c[k].x, c[k].z]); await p.keyboard.down('KeyW'); await sleep(Math.min(350, d * 180)); await p.keyboard.up('KeyW'); } rest.push(d); }
+    check('Krippenweg: zu Fuß vom Platz bis vor den Stall', way.visible && rest.every((d) => d < 0.9), rest.map((d) => d.toFixed(2)).join());
+    const lampD = await W(() => { const w = window.__advent.world, c = w.villageInfo().cribWay.pts; let m = 99; for (const L of w.features.lamps) for (let i = 0; i + 1 < c.length; i++) { const a = c[i], b = c[i + 1], dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((L.x - a.x) * dx + (L.z - a.z) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(a.x + dx * t - L.x, a.z + dz * t - L.z)); } return m; });
+    check('Krippenweg: keine Straßenlaterne mitten im Weg', lampD > 0.9, lampD.toFixed(2));
+    const boards = async (d) => { await W((d) => window.__advent.world.setDay(d), d); const j = await info(); return { names: j.ways.boards, way: j.cribWay.visible }; };
+    const nov = await boards('2026-11-30'), eve = await boards('2026-12-24');
+    check('Dorfwegweiser: zeigt nur offene Orte, Krippenweg erst mit der Krippe', !nov.names.includes('Krippe') && !nov.way && nov.names.includes('Weihnachtsmarkt') && eve.way && eve.names.length === 8, nov.names.join() + ' | ' + eve.names.join());
+    const s = (await info()).ways; check('Dorfwegweiser: steht abseits vom großen Baum', Math.hypot(s.x, s.z) > 9.8, Math.hypot(s.x, s.z).toFixed(1)); await look(s.x * 0.4, s.z * 0.4 + 3, s.x, s.z, 'DORF-wegweiser', 0.12);
+    const q = [s.x - s.x / Math.hypot(s.x, s.z) * 1.3, s.z - s.z / Math.hypot(s.x, s.z) * 1.3]; await look(q[0], q[1], s.x, s.z, 'DORF-wegweiser-nah', 0.3); const l = await label(); await p.keyboard.press('KeyE'); await sleep(400); const t = await W(() => document.getElementById('toast').textContent);
+    check('Dorfwegweiser lesen: Orte mit Entfernung', /Dorfwegweiser/.test(l) && /Weihnachtsmarkt \d+ m/.test(t), l + ' | ' + t);
+    const mk = (await info()).market, a = Math.atan2(mk.z, mk.x); await look(Math.cos(a + 0.72) * 17, Math.sin(a + 0.72) * 17, Math.cos(a + 0.2) * 17, Math.sin(a + 0.2) * 17, 'DORF-markt', 0.02); }
   // Sammelheft
   { await p.keyboard.press('KeyJ'); await sleep(500); const t = await W(() => document.getElementById('modal-body').textContent), got = await W(() => Object.keys(JSON.parse(localStorage.getItem('album') || '{}')));
     check('Sammelheft: Sticker gesammelt und angezeigt', ['fox', 'cafesit', 'ox', 'donkey', 'sheep'].every((k) => got.includes(k)) && /Stickern gesammelt/.test(t), got.join()); await p.screenshot({ path: path.join(shots, 'DORF-sammelheft.png') }); await p.locator('#modal-close').click(); }

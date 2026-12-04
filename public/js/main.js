@@ -239,6 +239,7 @@ function onThing(id, v) {
   else if (id === 'bookshop') ui.toast(v, 12000);
   else if (id === 'stall') ui.toast(v.text, 4000);
   else if (id === 'fox') { if (v.n === 1) ui.toast('🦊 Ganz vorsichtig … der Schneefuchs lässt sich streicheln!', 4000); }
+  else if (id === 'ways') ui.toast('🧭 ' + v.map((b) => b.name + ' ' + b.dist + ' m').join(' · '), 7000);
   else if (id === 'mailbox') { ui.chime(); ui.toast('Dein Brief ist unterwegs zum Nordpol. ✉️ Der Weihnachtsmann liest ihn ganz bestimmt.', 6000); }
   // Freischaltung der Aktivitäten
   else if (id === 'locked-sign') ui.toast(signToast(v.day), 4500);
@@ -424,7 +425,7 @@ async function boot() {
       + 'Kugeln (3×), Zuckerstangen und Lebkuchen (je 2×) kommen rundenweise dazu; Lichterkette, Lametta und Spitze je einmal. Dasselbe Teil an einem vollen Baum nimmt es wieder ab. '
       + '🥒 Die Weihnachtsgurke gibt es nur ein einziges Mal – versteck sie gut!')
       + (Object.entries(world.unlocks().open).some(([k, o]) => !o && k !== 'nordpol') ? '<h3 style="margin-top:14px">Bald im Dorf</h3>⏳ Manches öffnet erst im Lauf des Dezembers. Wo ein kleines Schild hängt, schau später wieder vorbei! ❄️' : '')
-      + '<h3 style="margin-top:14px">Leben im Dorf</h3>☕ Im Café Zimtstern gibt es etwas Warmes – am Tischchen davor kannst du dich hinsetzen, Kakao trinken und dem Dorf zuschauen, in der Buchhandlung 📖 Wintergedichte, an den Marktständen darf man probieren und stöbern. 🦊 Schneefüchse lassen sich streicheln, wenn man langsam kommt. ⛷️ Die Skilangläufer drehen ihre Runde um das Dorf. Füchse und Läufer reagieren auch aufs Antippen, auf Schneebälle, Fahrzeuge und das Glöckchen – und die Läufer freuen sich über ein Plätzchen.'
+      + '<h3 style="margin-top:14px">Leben im Dorf</h3>☕ Im Café Zimtstern gibt es etwas Warmes – am Tischchen davor kannst du dich hinsetzen, Kakao trinken und dem Dorf zuschauen, in der Buchhandlung 📖 Wintergedichte, auf dem Weihnachtsmarkt darf man probieren und stöbern. 🧭 Der Dorfwegweiser auf dem Platz zeigt, wo was liegt. 🦊 Schneefüchse lassen sich streicheln, wenn man langsam kommt. ⛷️ Die Skilangläufer drehen ihre Runde um das Dorf. Füchse und Läufer reagieren auch aufs Antippen, auf Schneebälle, Fahrzeuge und das Glöckchen – und die Läufer freuen sich über ein Plätzchen.'
       + when('krippe', '<h3 style="margin-top:14px">Lebende Krippe ⭐</h3>Am Stall (auf der Karte ★) kommt alle paar Tage etwas dazu – bis an Heiligabend das Kind in der Krippe liegt. Tiere lassen sich streicheln, an der Krippe hörst du die Weihnachtsgeschichte.')
       + '<h3 style="margin-top:14px">Sammelheft 📔</h3>Für vieles, was du erlebst, gibt es einen Sticker. ' + (TOUCH ? 'Der 📔-Knopf' : '<kbd>J</kbd> oder der 📔-Knopf') + ' oben links öffnet das Heft.'
       + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d">'

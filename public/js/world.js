@@ -814,8 +814,8 @@ export function createWorld(canvas, opts) {
   // Laternen im Rund: neben dem inneren Ringweg, nicht mitten auf dem Pflaster
   const lamps = [], lampSpots = [];
   for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.26, x = Math.cos(a) * 10.6, z = Math.sin(a) * 10.6;
-    const L = buildLamp(); L.position.set(x, 0, z); L.rotation.y = -a + Math.PI; scene.add(L); lamps.push(L); lampSpots.push({ x, z });   // Arm zeigt zum Platz
+    const ring = (i / 6) * Math.PI * 2 + 0.26, a = i === 5 ? -0.23 : i === 2 ? 2.6 : ring, x = Math.cos(a) * 10.6, z = Math.sin(a) * 10.6;   // zwei sind versetzt: neben das Café (Gasse zur Krippe frei) und neben den Spielzeugstand am Markt
+    const L = buildLamp(); L.position.set(x, 0, z); L.rotation.y = -a + Math.PI; scene.add(L); lamps.push(L); lampSpots.push({ x, z, ring: { x: Math.cos(ring) * 10.6, z: Math.sin(ring) * 10.6 } });   // Arm zeigt zum Platz
   }
 
   // Häuser
@@ -1052,12 +1052,12 @@ export function createWorld(canvas, opts) {
     sg.add(box(2.6, 2.2, 0.08, wood, 0, 1.15, -0.28));
     for (let i = 0; i < 9; i++) { const slat = box(0.3, 0.07, 1.6, lambert(i % 2 ? 0xffffff : 0xd43a3f), -1.2 + i * 0.3, 2.45 - 0.0, 0.25); slat.rotation.x = 0.32; sg.add(slat); }
     sg.add(box(2.8, 0.1, 1.7, lambert(0xffffff), 0, 2.72, 0.2).rotateX(0.32));
-    for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: hot(BULB_COLORS[i % 5], 2.0) })); b.position.set(-1.3 + i * 0.236, 2.3 - Math.abs(Math.sin(i * 0.9)) * 0.08, 1.0); sg.add(b); }
+    for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: hot(BULB_COLORS[i % 5], 1.45) })); b.position.set(-1.3 + i * 0.236, 2.34 - Math.abs(Math.sin(i * 0.9)) * 0.05, 1.04); sg.add(b); }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.38), new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 150; const g = c.getContext('2d'); g.fillStyle = '#5a3a22'; g.fillRect(0, 0, 512, 150); g.strokeStyle = '#d9b56a'; g.lineWidth = 6; g.strokeRect(5, 5, 502, 140); g.fillStyle = '#ffe9b0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 62px Georgia, serif'; g.fillText('Glühwein ☕', 256, 52); g.font = '40px Georgia, serif'; g.fillText('& Plätzchen', 256, 112); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }));
-    sign.position.set(0, 2.1, 1.0); sg.add(sign);   // hängt als flaches Schild an der Dachkante: Tresen und Ware bleiben sichtbar
+    sign.position.set(0, 1.99, 1.0); sg.add(sign);   // hängt als flaches Schild an der Dachkante: Tresen und Ware bleiben sichtbar
     for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.17, 8), lambert(pick([0xd43a3f, 0xffffff, 0x4a8bff]))); c.position.set(-0.8 + i * 0.5, 1.1, 0.35); sg.add(c); }
     for (let i = 0; i < 5; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), lambert(0xc98a4a)); p.position.set(0.1 + i * 0.16, 1.06, 0.5); p.scale.y = 0.5; sg.add(p); }
-    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb25a, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(6, 4, 1); gl.position.set(0, 1.4, 1.6); sg.add(gl);
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb25a, transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(4.6, 3.0, 1); gl.position.set(0, 1.35, 0.7); sg.add(gl);
     mergeStatic(sg);
     blockers.push({ x: stall.x, z: stall.z, r: 2.4 }); keepClear.push({ x: stall.x, z: stall.z, r: 4 });
   }
@@ -1667,7 +1667,7 @@ export function createWorld(canvas, opts) {
   const strings = { mesh: null, n: 0, cols: [] };
   {
     const pairs = [], P = lampSpots.map((l) => ({ ...l, r: Math.hypot(l.x, l.z) }));
-    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const d = Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z); if (d > 3.5 && d < 11.2 && Math.abs(P[i].r - P[j].r) < 0.9) pairs.push([P[i], P[j]]); }
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const p = P[i].ring || P[i], q = P[j].ring || P[j], d = Math.hypot(p.x - q.x, p.z - q.z); if   /* Paare nach dem Rundplatz: auch die versetzte Laterne behält ihre Ketten */ (d > 3.5 && d < 11.2 && Math.abs(P[i].r - P[j].r) < 0.9) pairs.push([P[i], P[j]]); }
     const B = 10, bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }), pairs.length * B), o = new THREE.Object3D(), wire = [];
     let k = 0;
     pairs.forEach(([a, b]) => {
@@ -3606,6 +3606,7 @@ export function createWorld(canvas, opts) {
     const riding = train.on || np.active;
     const prevUp = LK.upTo; village?.setCribDay(upTo);
     LK.iso = iso; LK.upTo = upTo; LK.open = openMap(LK.days, upTo); ended.length = 0;
+    village?.setWays((k) => !shut(k));   // Wegweiser zeigt nur offene Orte
     if (!LK.open.nordpol) np.setOpen(false);   // erst den Nordpol schließen (holt zurück ins Dorf), dann den Zug
     train.setUnlock({ iso, village: LK.days.train, northPole: LK.days.nordpol, villageOpen: LK.open.train, npOpen: LK.open.nordpol });
     if (LK.open.nordpol) np.setOpen(true, /-12-24$/.test(iso));
@@ -3637,12 +3638,16 @@ export function createWorld(canvas, opts) {
   }
   village = createVillage({
     scene, camera, player, things, playerBlockers, figBlockers: blockers, colliders: () => colliders, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, heightAt, glowTex, softTex,
-    onThing: (id, v) => opts.onThing?.(id, v), mode: () => mode, onPath, pondSd, houses: houseObstacles, lamps: lampSpots, trees: treeObs, rocks: rockSpots, sledLane: sled.lane, stall, clearArea,
+    onThing: (id, v) => opts.onThing?.(id, v), mode: () => mode, onPath, cobbleTex,
+    trod: (x1, z1, x2, z2, w, o) => trodStrip(x1, z1, x2, z2, w, o),
+    ways: [{ name: 'Bahnhof', key: 'train', ...train.feature.station }, { name: 'Backstube', key: 'bakery', x: bake.place.x, z: bake.place.z }, { name: 'Eisbahn', key: 'skate', x: pond.x0, z: pond.z0 },
+      { name: 'Wäldchen', key: 'grove', x: grove.x, z: grove.z }, { name: 'Schneeballschlacht', key: 'snowfight', x: snow.place.x, z: snow.place.z }, { name: 'Rennstrecke', x: raceSite.line.x, z: raceSite.line.z }], pondSd, houses: houseObstacles, lamps: lampSpots, trees: treeObs, rocks: rockSpots, sledLane: sled.lane, stall, clearArea,
     // feste Hindernisse und freizuhaltende Plätze (ohne die Felsen: die dürfen weichen)
     circles: blockers.concat(extraBlockers, playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z)), keepClear.filter((c) => c.r > 2), stars.map((s) => ({ x: s.x, z: s.z, r: 1.5 }))),
     zonesFree: (x, z, m) => snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m) && (m < 1 || (bakeSite.free(x + m, z) && bakeSite.free(x - m, z) && trainSite.free(x + m, z) && trainSite.free(x - m, z) && trainSite.free(x, z + m) && trainSite.free(x, z - m))), things,
   });
   features.village = village.place;
+  village.setWays((k) => !shut(k));
   if (village.cribSign) {   // Krippe: gesperrt steht dort nur das Hinweisschild
     APPLY.krippe = (open) => village.setCrib(open);
     village.setCribDay(LK.upTo);
