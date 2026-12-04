@@ -95,10 +95,18 @@ try {
     const boards = async (d) => { await W((d) => window.__advent.world.setDay(d), d); const j = await info(); return { names: j.ways.boards, way: j.cribWay.visible }; };
     const nov = await boards('2026-11-30'), eve = await boards('2026-12-24');
     check('Dorfwegweiser: zeigt nur offene Orte, Krippenweg erst mit der Krippe', !nov.names.includes('Krippe') && !nov.way && nov.names.includes('Weihnachtsmarkt') && eve.way && nov.names.includes('Unser Häuschen') && eve.names.length === 9, nov.names.join() + ' | ' + eve.names.join());
+    const posts = (await info()).ways.posts; check('Dorfwegweiser: drei Pfosten mit höchstens drei Schildern', posts.length === 3 && posts.every((p) => p.boards.length >= 1 && p.boards.length <= 3), posts.map((p) => p.boards.join('+')).join(' | '));
+    for (const [i, p] of posts.entries()) { const r = Math.hypot(p.x, p.z); await look(p.x - p.x / r * 2.6, p.z - p.z / r * 2.6, p.x, p.z, 'DORF-pfosten' + i, 0.05); }
     const s = (await info()).ways; check('Dorfwegweiser: steht abseits vom großen Baum', Math.hypot(s.x, s.z) > 9.8, Math.hypot(s.x, s.z).toFixed(1)); await look(s.x * 0.4, s.z * 0.4 + 3, s.x, s.z, 'DORF-wegweiser', 0.12);
-    const q = [s.x - s.x / Math.hypot(s.x, s.z) * 1.3, s.z - s.z / Math.hypot(s.x, s.z) * 1.3]; await look(q[0], q[1], s.x, s.z, 'DORF-wegweiser-nah', 0.3); const l = await label(); await p.keyboard.press('KeyE'); await sleep(400); const t = await W(() => document.getElementById('toast').textContent);
+    const q = [s.x - s.x / Math.hypot(s.x, s.z) * 1.3, s.z - s.z / Math.hypot(s.x, s.z) * 1.3]; await look(q[0], q[1], s.x, s.z, 'DORF-wegweiser-nah', 0.3); const l = await label(); await W(() => { const e = document.getElementById('toast'); window.__toasts = []; new MutationObserver(() => window.__toasts.push(e.textContent)).observe(e, { childList: true, characterData: true, subtree: true }); });   // andere Meldungen (Sternschnuppe) dürfen dazwischenfunken
+    await p.keyboard.press('KeyE'); await sleep(400); const t = await W(() => window.__toasts.join(' / '));
     check('Dorfwegweiser lesen: Orte mit Entfernung', /Dorfwegweiser/.test(l) && /Weihnachtsmarkt \d+ m/.test(t), l + ' | ' + t);
     const mk = (await info()).market, a = Math.atan2(mk.z, mk.x); await look(Math.cos(a + 0.72) * 17, Math.sin(a + 0.72) * 17, Math.cos(a + 0.2) * 17, Math.sin(a + 0.2) * 17, 'DORF-markt', 0.02); }
+  { const f = (await info()).fire, bn = f.benches[0], fx = f.benches.reduce((s, q) => s + q.x, 0) / 3, fz = f.benches.reduce((s, q) => s + q.z, 0) / 3, L = Math.hypot(bn.x - fx, bn.z - fz);
+    await look(bn.x + (bn.x - fx) / L * 0.8, bn.z + (bn.z - fz) / L * 0.8, fx, fz, 'DORF-feuer', -0.2); const l = await label(); await p.keyboard.press('KeyE'); await sleep(900);
+    check('Lagerfeuer: hinsetzen', /Lagerfeuer/.test(l) && (await info()).fire.on, l);
+    await p.keyboard.press('KeyE'); await sleep(500); await p.screenshot({ path: path.join(shots, 'DORF-feuer-sitzen.png') }); check('Lagerfeuer: Hände wärmen', (await info()).fire.warms === 1);
+    await p.keyboard.down('KeyS'); await sleep(900); await p.keyboard.up('KeyS'); await sleep(300); check('Lagerfeuer: loslaufen steht auf', !(await info()).fire.on); }
   // Sammelheft
   { await p.keyboard.press('KeyJ'); await sleep(500); const t = await W(() => document.getElementById('modal-body').textContent), got = await W(() => Object.keys(JSON.parse(localStorage.getItem('album') || '{}')));
     check('Sammelheft: Sticker gesammelt und angezeigt', ['fox', 'cafesit', 'ox', 'donkey', 'sheep'].every((k) => got.includes(k)) && /Stickern gesammelt/.test(t), got.join()); await p.screenshot({ path: path.join(shots, 'DORF-sammelheft.png') }); await p.locator('#modal-close').click(); }

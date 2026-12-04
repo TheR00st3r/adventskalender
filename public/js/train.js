@@ -10,6 +10,7 @@
 // ein weiteres Ziel (z. B. Nordpol) kann als weitere Route mit eigener Strecke/Szene ergänzt werden (siehe ROUTE-Kommentar unten).
 // Der Zufallsstrom der Welt wird hier nie benutzt (eigener Zufall bzw. Math.random für Effekte).
 import * as THREE from 'three';
+import { lookScore, pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { SONGS, songLines } from './songs.js';
@@ -164,6 +165,8 @@ export function createTrain(opts) {
         // innen (zum Dorf hin): nur ein lockerer Saum dicht am Gleis
         const sk = rnd(), q = 6 + rnd() * 4, ds = rnd() * 1.8, h = 2.6 + rnd() * 2.4; if (sk < 0.5) put(s + ds, q, h);
       }
+      // Die Rennstrecke bleibt frei, samt Platz für die Kronen (erst nach dem Würfeln: der übrige Wald steht wie bisher)
+      if (opts.trackFree) for (let i = firs.length - 1; i >= 0; i--) if (!opts.trackFree(firs[i].x, firs[i].z, 0.31 * firs[i].h)) firs.splice(i, 1);
       const fg = (() => { const parts = []; const cone = (r, h, y, c) => { const g = new THREE.ConeGeometry(r, h, 8).translate(0, y, 0); const cc = new THREE.Color(c), arr = []; for (let i = 0; i < g.attributes.position.count; i++) { const k = g.attributes.position.getY(i) > y + h * 0.2 ? 1 : 0; const cl = cc.clone().lerp(new THREE.Color(0xf2f6ff), k * 0.55); arr.push(cl.r, cl.g, cl.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3)); return g.toNonIndexed(); };
         parts.push(new THREE.CylinderGeometry(0.06, 0.09, 0.4, 5).translate(0, 0.2, 0).toNonIndexed()); parts.at(-1).setAttribute('color', new THREE.Float32BufferAttribute(new Array(parts.at(-1).attributes.position.count * 3).fill(0.3), 3));
         parts.push(cone(0.42, 0.55, 0.55, 0x1d4f36), cone(0.33, 0.48, 0.85, 0x22583c), cone(0.22, 0.42, 1.12, 0x266040));
@@ -417,10 +420,10 @@ export function createTrain(opts) {
   const stationXZ = STA.world(0, -1.7);
   const distStation = () => Math.hypot(player.x - stationXZ.x, player.z - stationXZ.z);
   const busyOther = () => !canStart();
-  const boardThings = [0, 1].map((ci) => { const t = { x: 1e5, z: 1e5, r: 1.5, label: '🚂 Einsteigen', action: () => board(ci) }; things.push(t); return t; });
+  const boardThings = [0, 1].map((ci) => { const t = { x: 1e5, z: 1e5, see: { x: 1e5, z: 1e5 }, w: 1.2, r: 1.5, label: '🚂 Einsteigen', action: () => board(ci) }; things.push(t); return t; });
   function doorWorld(ci) { const v = cars[ci], z = ci === 0 ? -3.91 : 3.91; return v.g.localToWorld(_v.set(1.7, 0.8, z)); }
   function setBoardThings(on) {
-    for (const [ci, t] of boardThings.entries()) { if (!on || !cars[ci] || at !== villageStop) { t.x = t.z = 1e5; continue; } const w = at.board(doorWorld(ci)); t.x = w.x; t.z = w.z; }
+    for (const [ci, t] of boardThings.entries()) { if (!on || !cars[ci] || at !== villageStop) { t.x = t.z = 1e5; continue; } const d = doorWorld(ci); t.see.x = d.x; t.see.z = d.z; const w = at.board(d); t.x = w.x; t.z = w.z; }
   }
 
   // Halt: wo der Zug gerade steht. Der Dorfbahnhof ist der Normalfall; ein anderes Ziel (Nordpol) bringt seinen eigenen Halt mit (api.halt):
@@ -622,11 +625,11 @@ export function createTrain(opts) {
   function whistle() { if (!trainG.visible) return; audio?.whistle?.(1); S.whistles++; if (S.whistles % 5 === 1) save(); const lo = vehicles[0]; lo.g.localToWorld(_v.set(0, 3.3, -1.0)); for (let i = 0; i < 3; i++) puff(_v, (Math.random() - 0.5) * 0.6, 1.4 + i * 0.3, (Math.random() - 0.5) * 0.6, 0.5, 1.4); R.whistleT = 0.6; onThing?.('train-whistle', S.whistles); }
   const acts = {
     whistle: { label: '📣 Pfeife ziehen', action: () => whistle() },
-    sit: { label: '🪑 Hinsetzen', action: () => sitDown(nearSeat()) },
+    sit: { label: '🪑 Hinsetzen', action: () => sitDown(IN.aim || nearSeat()) },
     order: { label: '☕ Heiße Schokolade bestellen', action: () => order() },
     giveBack: { label: '☕ Becher zurückgeben', action: () => giveBack() },
-    put: { label: '☕ Becher abstellen', action: () => putMug(placeNear()) },
-    take: { label: '☕ Becher nehmen', action: () => takeMug(mugNear()) },
+    put: { label: '☕ Becher abstellen', action: () => putMug((!IN.seat && IN.aimPl) || placeNear()) },
+    take: { label: '☕ Becher nehmen', action: () => takeMug((!IN.seat && IN.aimMug) || mugNear()) },
     sip: { label: '☕ Schluck trinken', action: () => sip() },
     door: { label: '🚪 Aussteigen', action: () => getOff() },
   };
@@ -634,12 +637,18 @@ export function createTrain(opts) {
   function setP(a) { if (a === prompt) return; prompt = a; setPrompt(a); }
   function chooseAct() {
     if (IN.seat) return IN.mug ? acts.sip : mugNear() ? acts.take : acts.whistle;   // sitzend: E = Schluck; abstellen mit B bzw. 🍽️
-    if (atDoor()) return acts.door;
-    if (atCounter()) return IN.mug ? acts.giveBack : mugNear() ? acts.take : acts.order;
-    if (IN.mug && placeNear()) return acts.put;
-    if (!IN.mug && mugNear()) return acts.take;
-    if (nearSeat()) return acts.sit;
-    return IN.mug ? acts.sip : acts.whistle;
+    const me = { x: IN.x, z: IN.z, yaw: player.yaw - cars[IN.car].yaw, pitch: player.pitch };   // im Wagen: in Reichweite und angeschaut
+    const around = (list, at) => pickLooked(me, list.filter((o) => Math.hypot(at(o).x - IN.x, at(o).z - IN.z) < 0.95).map((o) => [o, at(o).x, at(o).z, 0.4]));
+    const pl = IN.aimPl = IN.mug ? around((PLACES[IN.car] || []).filter((q) => !placed.some((m) => m.pl === q)), (q) => q) : null;
+    const mug = atCounter() ? mugNear() : (IN.aimMug = IN.mug ? null : around(placed.filter((m) => m.car === IN.car && !m.clearT), (m) => m.pl));
+    IN.aim = pickLooked(me, cars[IN.car].seats.filter((st) => !st.who && Math.hypot(st.x - IN.x, st.z - IN.z) < 1.05).map((st) => [st, st.x, st.z, 0.45]), IN.aim);
+    return pickLooked(me, [
+      [atDoor() && acts.door, 1.7, IN.car === 0 ? -3.91 : 3.91, 0.8],
+      [atCounter() && (IN.mug ? acts.giveBack : mug ? acts.take : acts.order), COUNTER.x, COUNTER.z, 0.8],
+      [!atCounter() && pl && acts.put, pl?.x, pl?.z, 0.4],
+      [!atCounter() && mug && acts.take, mug?.pl.x, mug?.pl.z, 0.4],
+      [IN.aim && acts.sit, IN.aim?.x, IN.aim?.z, 0.45],
+    ], prompt) || (IN.mug ? acts.sip : acts.whistle);   // sonst das, was man immer tun kann
   }
 
   // ---------- Becher abstellen und wieder nehmen: Fenstertische (je ein Platz an der Gangseite), Stehtisch im Kakaowagen; Theke = zurückgeben ----------

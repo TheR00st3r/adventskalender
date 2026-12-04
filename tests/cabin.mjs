@@ -80,7 +80,9 @@ try {
   check('Sammelheft merkt sich Häuschen, Katze und Sofa', ['home', 'cat', 'sofa'].every((k) => album.includes(k)), album.join(', '));
   await spot('Tür', [0.2, 2.4, 0, 3], 'draußen');
   await p.keyboard.press('KeyE'); await p.waitForFunction(() => !window.__advent.world.cabinInfo().on, null, { timeout: 20000 }); await sleep(600);
-  check('Wieder draußen vor der Tür', (await p.locator('#interact').textContent()).includes('Häuschen'));
+  check('Wieder draußen, Blick vom Haus weg: kein Knopf', await p.locator('#interact').isHidden());
+  await W(() => window.__advent.world.lookAtThing('Häuschen', -0.05)); await sleep(500);
+  check('Wieder draußen vor der Tür (umgedreht)', (await p.locator('#interact').textContent()).includes('Häuschen'));
 
   // ---- Zustand bleibt; „Türchen ansteuern“ holt sauber heraus
   const lights = (await info()).lights;

@@ -5,6 +5,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const day = (iso) => { const [, m, d] = iso.split('-').map(Number); return d + '.' + m + '.'; };
 const draft = (v) => { try { if (v === undefined) return localStorage.getItem('wishdraft') || ''; if (v) localStorage.setItem('wishdraft', v); else localStorage.removeItem('wishdraft'); } catch { /* egal */ } return ''; };
 const $ = (id) => document.getElementById(id);
+const START = 'Lieber Weihnachtsmann,\n\nin diesem Jahr wünsche ich mir ';   // steht schon im Brief, man schreibt einfach weiter
 
 function letter(w) {   // Antwort des Weihnachtsmanns auf Pergament
   const d = el('div', 'text-block santa-letter');
@@ -23,11 +24,12 @@ export async function showMailbox(opts) {
   const fresh = wishes.filter((w) => w.unread).reverse(), older = wishes.filter((w) => !w.unread).reverse();
 
   const form = el('div', 'input-block'), ta = el('textarea'), btn = el('button', 'primary', '✉️ Brief einwerfen'), note = el('p', 'mail-note');
-  ta.rows = 6; ta.maxLength = 1500; ta.placeholder = 'Lieber Weihnachtsmann, in diesem Jahr wünsche ich mir …'; ta.setAttribute('aria-label', 'Brief an den Weihnachtsmann'); ta.value = draft();
-  ta.addEventListener('input', () => { draft(ta.value); note.textContent = ''; });
+  ta.rows = 6; ta.maxLength = 1500; ta.setAttribute('aria-label', 'Brief an den Weihnachtsmann'); ta.value = draft() || START;
+  ta.addEventListener('focus', () => { if (ta.value === START) setTimeout(() => ta.setSelectionRange(START.length, START.length), 0); });   // Schreibmarke hinter den Satzanfang
+  ta.addEventListener('input', () => { draft(ta.value === START ? '' : ta.value); note.textContent = ''; });
   btn.addEventListener('click', async () => {
     const text = ta.value.trim();
-    if (!text) { note.textContent = 'Schreib erst ein paar Zeilen. ✍️'; ta.focus(); return; }
+    if (!text || text === START.trim()) { note.textContent = 'Schreib erst ein paar Zeilen. ✍️'; ta.focus(); return; }
     btn.disabled = true;
     try {
       const r = await api.wish(text);

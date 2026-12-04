@@ -514,7 +514,8 @@ function pageSpecial(main) {
   const gifts = h('textarea', { rows: 8 }); gifts.value = lines(sp.gifts); gifts.addEventListener('input', () => { sp.gifts = fromLines(gifts.value); t(); });
   main.append(h('h2', {}, 'Überraschung 💝'), h('p', { class: 'lead' }, 'Im Dorf gibt es einen besonderen Ort („Für dich“) mit einer Nachricht am Himmel und kleinen Geschenken, die sie sammeln kann.'),
     h('div', { class: 'card' }, field('Name des besonderen Ortes', txt(sp, 'name', t, { ph: 'Für dich' })), field('Nachricht', txt(sp, 'message', t, { area: true, rows: 3 }), 'Erscheint, wenn sie die Überraschung findet.'),
-      field('Kleine Geschenke (eines pro Zeile)', gifts, 'Zum Beispiel Gutscheine, Komplimente oder Aufgaben für zwischendurch.')), bottomNav('village', 'finish', 'Weiter zur Prüfung ▶'));
+      field('Kleine Geschenke (eines pro Zeile)', gifts, 'Zum Beispiel Gutscheine, Komplimente oder Aufgaben für zwischendurch.'),
+      field('Widmung im Goldenen Buch (Nordpol)', txt(sp, 'goldenBook', t, { area: true, rows: 4, ph: 'Was der Weihnachtsmann (also du) am Ende der Seite geschrieben hat …' }), 'Steht ab Heiligabend im Goldenen Buch unter dem, was im Dezember alles erlebt wurde.')), bottomNav('village', 'finish', 'Weiter zur Prüfung ▶'));
 }
 
 // ---------- Seite: Fertig ----------
@@ -551,7 +552,7 @@ const STAR_SPOTS = ['Auf einem Dachfirst', 'Auf dem höchsten Baum', 'Hinter dem
 const ACTIONS = [['heart', '❤️ Himmelsherz', 'höchstens 1× pro Besuch'], ['snowhit', '❄️ Schneeball-Treffer'], ['snowking', '👑 Schneeball-Champion', '7 Treffer in einem Besuch'], ['angel', '👼 Schneeengel'], ['angels', '🎶 Engelschor', '3 Engel in einem Besuch'],
   ['gift', '🎁 Weihnachtsmann-Geschenke'], ['cocoa', '☕ Heiße Schokolade'], ['mailbox', '✉️ Brief an den Weihnachtsmann'], ['sled', '🛷 Schlittenfahrten'], ['fireworks', '🎆 Feuerwerk'], ['igloo', '🏠 Blick ins Iglu'], ['snowpet', '⛄ Schneemann gestreichelt'],
   ['race', '🏁 Schneemobil-Rennen gefahren'], ['racewin', '🏆 Schneemobil-Rennen gewonnen'], ['snowfight', '☃️ Schneeballschlacht gespielt'], ['snowfightwin', '🎯 Schneeballschlacht gewonnen'], ['curling', '🥌 Eisstockspiel gespielt'],
-  ['bake', '🍪 Plätzchen gebacken', 'pro fertigem Beutel'], ['bakegift', '🎁 Plätzchen verschenkt'], ['train', '🚂 Fahrt mit dem PolarXpress'], ['nordpol', '🧭 Am Nordpol angekommen'], ['bell', '🔔 Glöckchen vom Weihnachtsmann'], ['cafesit', '🪑 Am Café-Tisch gesessen'], ['crib', '⭐ Besuch an der Krippe'], ['cabin', '🏡 Im Blockhaus gewesen'], ['cabinsip', '☕ Kakao auf dem Sofa getrunken'], ['huskyrun', '🛷 Husky-Schlitten gelenkt', 'bis ins Ziel'], ['icerace', '🐧 Wettrutschen mit den Pinguinen'],
+  ['bake', '🍪 Plätzchen gebacken', 'pro fertigem Beutel'], ['bakegift', '🎁 Plätzchen verschenkt'], ['train', '🚂 Fahrt mit dem PolarXpress'], ['nordpol', '🧭 Am Nordpol angekommen'], ['bell', '🔔 Glöckchen vom Weihnachtsmann'], ['cafesit', '🪑 Am Café-Tisch gesessen'], ['crib', '⭐ Besuch an der Krippe'], ['cabin', '🏡 Im Blockhaus gewesen'], ['cabinsip', '☕ Kakao auf dem Sofa getrunken'], ['huskyrun', '🛷 Husky-Schlitten gelenkt', 'bis ins Ziel'], ['icerace', '🐧 Wettrutschen mit den Pinguinen'], ['npbook', '📖 Ins Goldene Buch geschaut'], ['nppost', '📮 Brief im Postamt gestempelt'], ['pack', '🎁 Geschenke gepackt', 'alle fünf'], ['sleighfly', '🛷 Mit dem Weihnachtsmann geflogen'],
   ['reindeer', '🦌 Rentierschlitten-Runde'], ['fish', '🎣 Eisangeln-Fang'], ['skate', '⛸️ Schlittschuhe angezogen'], ['felled', '🪓 Tannenbaum gefällt'], ['tree', '🌟 Prachtbaum geschmückt']];
 async function pageProgress(main) {
   const body = h('div', {}, h('p', { class: 'hint' }, 'Lade …'));

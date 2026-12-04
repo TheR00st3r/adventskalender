@@ -13,7 +13,7 @@ await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-toke
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const b = await chromium.launch({ args: GL });
 const SCREENS = [['hoch', { ...devices['Pixel 7'] }, true], ['klein', { ...devices['iPhone SE'] }, true], ['quer', { ...devices['Pixel 7 landscape'] }, true], ['klein-quer', { ...devices['iPhone SE landscape'] }, true], ['desktop', { viewport: { width: 1280, height: 800 } }, false]];
-const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#album-chip', '#minimap', '#goal', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#rc-hud', '#bk-hud', '#bk-bag', '#tr-hud', '#bell'];
+const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#album-chip', '#minimap', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#rc-hud', '#bk-hud', '#bk-bag', '#tr-hud', '#bell'];
 const BAKE = JSON.stringify({ stage: 'deco', roll: 1, shape: 'star', cuts: [0, 1, 2, 3, 4, 5].map((i) => ({ s: ['star', 'tree', 'heart', 'moon', 'ginger', 'star'][i], i })), p: 1, grade: 'golden', deco: [0, 1, 2, 3, 4, 5].map(() => ({ c: -1, t: -1, done: false })), bag: [0, 1, 2, 3, 4, 5].map(() => ({ s: 'star', g: 'golden', d: 1 })), given: 0, batches: 1 });   // Backstube: Verziertisch, 6 im Beutel
 for (const [name, opts, touch] of SCREENS) {
   const ctx = await b.newContext(opts); await ctx.addInitScript((s) => { localStorage.setItem('bakery', s); localStorage.setItem('bell', JSON.stringify({ got: '2026-12-24', rings: 0 })); }, BAKE);   /* mit Glöckchen-Knopf */ const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
@@ -30,7 +30,7 @@ for (const [name, opts, touch] of SCREENS) {
   }, ELEMS);
   const names = Object.keys(info.els), pairs = [];
   for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) { const a = info.els[names[i]], c = info.els[names[j]]; const ox = Math.min(a.r, c.r) - Math.max(a.l, c.l), oy = Math.min(a.b, c.b) - Math.max(a.t, c.t); if (ox > 3 && oy > 3) pairs.push(`${names[i]} × ${names[j]} (${Math.round(ox)}×${Math.round(oy)}px)`); }
-  const ignore = (x) => /#cross|#goal/.test(x);   // Fadenkreuz/Wegweiser sind absichtlich mittig/frei beweglich
+  const ignore = (x) => /#cross/.test(x);   // das Fadenkreuz sitzt absichtlich mittig
   const bad = pairs.filter((x) => !ignore(x));
   check(`${name} (${info.vw}×${info.vh}): keine Überlappungen`, !bad.length, bad.join('; '));
   const off = names.filter((s) => { const e = info.els[s]; return e.l < -1 || e.t < -1 || e.r > info.vw + 1 || e.b > info.vh + 1; });

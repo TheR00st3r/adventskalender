@@ -1,4 +1,6 @@
 import { showMailbox } from './mail.js';
+import { showGoldenBook } from './npbook.js';
+import { showPostOffice } from './nppost.js';
 import { api } from './api.js';
 import { createWorld } from './world.js';
 import * as ui from './ui.js';
@@ -37,7 +39,7 @@ const unlockArg = () => ({ upTo: state.unlockedUpTo, days: state.config.freischa
 
 // Fortschritt an den Server melden (fürs Adminpanel). Ohne Warten: offline geht höchstens ein Zähler verloren.
 const report = (body) => { api.progress(body).catch(() => {}); };
-const COUNTED = { heart: 'heart', snowhit: 'snowhit', snowking: 'snowking', angel: 'angel', angels: 'angels', gift: 'gift', cocoa: 'cocoa', mailbox: 'mailbox', 'sled-start': 'sled', fireworks: 'fireworks', igloo: 'igloo', 'snowman-done': 'snowpet', 'curling-end': 'curling', 'bake-packed': 'bake', 'bake-gift': 'bakegift', 'train-depart': 'train', 'np-arrive': 'nordpol', 'np-bell': 'bell', fish: 'fish', 'skate-start': 'skate', 'cabin-enter': 'cabin', 'cabin-sip': 'cabinsip', 'grove-felled': 'felled', 'cafe-sit': 'cafesit', 'crib-visit': 'crib', 'husky-end': 'huskyrun', 'ice-end': 'icerace' };
+const COUNTED = { heart: 'heart', snowhit: 'snowhit', snowking: 'snowking', angel: 'angel', angels: 'angels', gift: 'gift', cocoa: 'cocoa', mailbox: 'mailbox', 'sled-start': 'sled', fireworks: 'fireworks', igloo: 'igloo', 'snowman-done': 'snowpet', 'curling-end': 'curling', 'bake-packed': 'bake', 'bake-gift': 'bakegift', 'train-depart': 'train', 'np-arrive': 'nordpol', 'np-bell': 'bell', fish: 'fish', 'skate-start': 'skate', 'cabin-enter': 'cabin', 'cabin-sip': 'cabinsip', 'grove-felled': 'felled', 'cafe-sit': 'cafesit', 'crib-visit': 'crib', 'husky-end': 'huskyrun', 'ice-end': 'icerace', 'np-book': 'npbook', 'np-stamp': 'nppost', 'pack-end': 'pack', 'fly-end': 'sleighfly' };
 function track(id, v) {
   if (id === 'star') report({ type: 'star', i: v.i });
   else if (id === 'snowman-step') report({ type: 'snowman', stage: v.stage, name: v.name });
@@ -119,6 +121,8 @@ function nextSticker() {
   stickerTimer = setTimeout(nextSticker, 3200);
 }
 function newSticker(s, info) { stickerQueue.push({ s, info }); if (!stickerTimer) stickerTimer = setTimeout(nextSticker, 250); }
+const openMail = () => showMailbox({ admin: state.admin, onSent: () => { onThing('mailbox'); world.npAct('loadLetters'); }, onRead: () => { state.mail = { unread: 0 }; world.setMail(0); } });
+const openPost = () => showPostOffice({ count: (n) => world.npAct('letters', n), onWrite: openMail, onStamp: () => { world.npAct('stamp'); onThing('np-stamp'); } });
 const MAIL_NEWS = '💌 Im Briefkasten liegt Post vom Weihnachtsmann!';
 const paintMail = () => world?.setMail(state.admin ? 0 : state.mail?.unread || 0);
 let news = '';   // zuletzt gemeldete Freischaltung (die Mitternachtsprüfung hängt sie an „neues Türchen“ an)
@@ -237,9 +241,18 @@ function onThing(id, v) {
   else if (id === 'husky-quit') ui.toast(v.done ? '🐕 Brav, ihr Huskys! Das Gespann dreht jetzt wieder seine Runde.' : '🐕 Fahrt beendet. Der Schlittenwichtel übernimmt wieder.', 3500);
   else if (id === 'ice-start') ui.toast(TOUCH ? '🐧 Auf den Bauch! Joystick vor = schieben, zur Seite = gegenlenken. Fische geben Schwung.' : '🐧 Auf den Bauch! W = schieben, D = nach innen lenken, A = nach außen. Fische geben Schwung.', 4200);
   else if (id === 'ice-end') { ui.chime(); if (v.rank === 1) ui.confetti(); ui.toast((v.rank === 1 ? '🏆 Gewonnen! Die Pinguine staunen. ' : '🐧 Platz ' + v.rank + ' von 3. Die Pinguine rutschen eben jeden Tag. ') + v.time.toFixed(1) + ' s' + (v.record ? ' – neue Bestzeit!' : '') + (v.fish ? ' · ' + v.fish + ' 🐟' : ''), 7000); }
+  else if (id === 'np-book-open') { onThing('np-book'); showGoldenBook({ stickers: album.list(), snowman: world.getProgress().snowman >= 3 ? state.progress?.snowman?.name : null, dedication: state.config.special?.goldenBook || '' }); }
+  else if (id === 'np-post-open') openPost();
+  else if (id === 'np-stamp') ui.chime();
+  else if (id === 'pack-end') { ui.chime(); if (v.stars === 3) ui.confetti(); ui.toast('🎁 Fünf Geschenke verpackt! ' + '⭐'.repeat(v.stars) + ' · ' + fmtTime(v.time) + (v.record ? ' – neue Bestzeit!' : ' · Bestzeit ' + fmtTime(v.best)), 7000); }
+  else if (id === 'pack-quit') ui.toast('🎁 Pause am Packtisch. Die Wichtel machen weiter.', 3000);
+  else if (id === 'fly-end') { ui.chime(); ui.confetti(); ui.toast('🛷 Was für ein Flug!' + (v.drops ? ' ' + (v.drops === 1 ? 'Ein Päckchen ist' : v.drops + ' Päckchen sind') + ' im Dorf gelandet. 🎁' : ''), 7000); }
+  else if (id === 'fly-quit') ui.toast('🛷 Früher gelandet. Der Schlitten steht wieder am Platz.', 3500);
   else if (id === 'np-ice') ui.toast('🧊 Huch, ist das glatt!', 2500);
   else if (id === 'cafe-sit') ui.toast('🪑 Ein Platz am Fenster. ' + (TOUCH ? 'Knopf = trinken · wischen = umschauen · Joystick = aufstehen.' : 'E = trinken · Maus = umschauen · loslaufen oder Esc = aufstehen.'), 5500);
   else if (id === 'cafe-sip') ui.toast(v.text, 2800);
+  else if (id === 'fire-sit') ui.toast('🪵 Ein warmer Platz am Feuer. ' + (TOUCH ? 'Knopf = Hände wärmen · wischen = umschauen · Joystick = aufstehen.' : 'E = Hände wärmen · Maus = umschauen · loslaufen oder Esc = aufstehen.'), 5500);
+  else if (id === 'fire-warm') ui.toast(v.text, 2800);
   else if (id === 'bookshop') ui.toast(v, 12000);
   else if (id === 'stall') ui.toast(v.text, 4000);
   else if (id === 'fox') { if (v.n === 1) ui.toast('🦊 Ganz vorsichtig … der Schneefuchs lässt sich streicheln!', 4000); }
@@ -252,10 +265,11 @@ function onThing(id, v) {
   else if (id === 'cabin-sip') ui.toast(v.left ? '☕ Mmmh, warm und schokoladig. ❤️' : '☕ Der letzte Schluck … in der Küche gibt es Nachschub.', 3000);
   else if (id === 'cabin-cat') ui.toast('🐈 ' + v, 3500);
   else if (id === 'cabin-music') ui.toast('🎶 Auf dem Grammophon: „' + v + '“', 4000);
-  else if (id === 'mailbox-open') showMailbox({ admin: state.admin, onSent: () => onThing('mailbox'), onRead: () => { state.mail = { unread: 0 }; world.setMail(0); } });
+  else if (id === 'mailbox-open') openMail();
   else if (id === 'mailbox') { ui.chime(); ui.toast('Dein Brief ist unterwegs zum Nordpol. ✉️ Schau morgen wieder in den Briefkasten.', 6000); }
   // Freischaltung der Aktivitäten
   else if (id === 'locked-sign') ui.toast(signToast(v.day), 4500);
+  else if (id === 'door-side') ui.toast('🚪 Stell dich vor die Tür von Türchen ' + v + ', dann geht es auf.', 3500);
   else if (id === 'unlocked') { ui.chime(); news = '✨ Neu im Dorf: ' + v.keys.map((k) => UNLOCK[k].emoji + ' ' + UNLOCK[k].name).join(' · ') + '!'; ui.toast(news, 7000); }
   else if (id === 'locked-end') { $('act-flip').hidden = true; ui.toast('⏪ Das gibt es erst wieder ab dem ' + longDate(v.day) + ' – schau dann wieder vorbei!', 5000); }
   // PolarXpress
@@ -362,20 +376,6 @@ async function boot() {
   let posReady = false; window.__posReady = () => { posReady = true; };   // erst nach der Wiederherstellung speichern, sonst überschreibt der Startwert die gemerkte Position
   const savePos = () => { try { if (posReady && world.getMode() === 'walk' && $('intro').hidden) localStorage.setItem('pos', JSON.stringify(world.getPlayer())); } catch { /* egal */ } };
   setInterval(savePos, 2000); addEventListener('pagehide', savePos); document.addEventListener('visibilitychange', () => { if (document.hidden) savePos(); });
-  // Wegweiser: Pfeil zum heutigen Türchen (am Bildschirmrand, wenn es nicht im Blick ist; als Pin über dem Haus, wenn doch)
-  { const goal = $('goal'), gi = goal.querySelector('i'), gb = goal.querySelector('b'), gs = goal.querySelector('small');
-    setInterval(() => {
-      if (document.hidden) return;
-      const t = todayDoor(), d = t && state.doors.find((x) => x.n === t);
-      if (!t || d.opened || world.getMode() !== 'walk' || !$('modal').hidden || !$('intro').hidden) { goal.hidden = true; return; }
-      const pl = world.getPlayer(), h = world.houseInfo(t), dx = h.x - pl.x, dz = h.z - pl.z, dist = Math.hypot(dx, dz);
-      if (dist < 6) { goal.hidden = true; return; }
-      const fwd = dx * -Math.sin(pl.yaw) + dz * -Math.cos(pl.yaw), side = dx * Math.cos(pl.yaw) - dz * Math.sin(pl.yaw), a = Math.atan2(side, fwd), sp = world.screenPos(t);
-      const W = innerWidth, H = innerHeight; let x, y, rot;
-      if (sp.visible && sp.x > 50 && sp.x < W - 50 && sp.y > 110 && sp.y < H - 90) { x = sp.x; y = sp.y - 78; rot = 180; }   // Pin über dem Haus
-      else { x = W / 2 + Math.sin(a) * (W / 2 - (TOUCH ? 70 : 50)); y = H / 2 - Math.cos(a) * (H / 2 - 120); rot = a * 180 / Math.PI; }
-      goal.style.left = x + 'px'; goal.style.top = Math.max(110, Math.min(TOUCH ? H * 0.5 : H - 90, y)) + 'px'; gi.style.transform = 'rotate(' + rot + 'deg)'; gb.textContent = t; gs.textContent = 'Türchen ' + t + ' · ' + Math.round(dist) + ' m'; goal.hidden = false;
-    }, 120); }
   // Kopfzeile blendet sich in Ruhe dezent aus (mehr Dorf, weniger Knöpfe)
   { let last = performance.now(); const act = () => { last = performance.now(); document.body.classList.remove('idle'); };
     for (const ev of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEventListener(ev, act, { passive: true });
@@ -405,6 +405,7 @@ async function boot() {
     $('modal-icon').textContent = '❓'; $('modal-day').textContent = 'Hilfe'; $('modal-title').textContent = 'Steuerung & Geheimnisse';
     $('modal-body').innerHTML = '<div class="text-block" style="font-size:16px;line-height:1.6">'
       + '<h3>So bewegst du dich</h3>'
+      + '👀 <b>Knöpfe folgen deinem Blick:</b> Stell dich nah heran und schau an, was du benutzen möchtest. Ein Türchen öffnet sich, wenn du vor der Tür stehst und sie ansiehst.<br>'
       + (TOUCH ? '<b>Links</b> den Daumen auflegen und ziehen = laufen · <b>rechter Steuerknüppel</b> (oder wischen) = umschauen · <b>zwei Finger</b> = Ansicht weiter/näher · <b>Boden antippen</b> = dorthin gehen · ❄️ Schneeball · ⤴️ hüpfen · 👼 Schneeengel · Haus/Figur <b>antippen</b> · ⛶ Vollbild'
                : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus = umschauen (Klick ins Leere fängt sie, <kbd>Esc</kbd> gibt sie frei) · <kbd>E</kbd> benutzen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>T</kbd> Türchen · <kbd>H</kbd> Hilfe · <kbd>P</kbd> Foto')
       + when('skate', '<h3 style="margin-top:14px">Schlittschuhlaufen</h3>Am Teich liegen auf einer Bank Schlittschuhe. '
@@ -426,7 +427,7 @@ async function boot() {
                : 'Drinnen: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> gehen, Maus = umschauen, <kbd>E</kbd> = hinsetzen / Kakao bestellen / Schluck trinken / pfeifen, <kbd>B</kbd> Becher abstellen / nehmen, <kbd>Q</kbd> Pfeife, <kbd>L</kbd> mitsingen (🎶 schaltet die Lieder der Fahrgäste aus und an), <kbd>K</kbd> Fahrkarte, <kbd>Esc</kbd> aufstehen bzw. aussteigen. ')
       + 'Nach jeder ganzen Runde locht der Schaffner einen Buchstaben in deine Fahrkarte – welches Wort kommt heraus?')
       + when('nordpol', '<h3 style="margin-top:14px">Zum Nordpol 🎅</h3>Jetzt (bis Jahresende) kannst du im Zug ein zweites Ziel wählen: 🎅 <b>Zum Nordpol</b>. Im Eisberg-Tunnel biegt der Zug ab; am Nordpol steigst du aus und gehst herum: Werkstatt mit Wichteln, Rentiere, großer Baum – und am rot-weißen Pfahl wartet der Weihnachtsmann. '
-      + 'Zum Heimfahren an der Zugtür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + '. Das silberne Glöckchen läutest du danach überall mit 🔔' + (TOUCH ? '.' : ' oder <kbd>G</kbd>.') + '<br>🐻‍❄️ Eisbären, 🦭 Walross und 🐧 Pinguine lassen sich streicheln, ebenso die 🐕 Huskys – das Gespann hält an, sobald du näher kommst. 🛷 Beim Schlittenwichtel darfst du das Gespann selbst lenken (' + (TOUCH ? 'Joystick: lenken, vor = schneller' : '<kbd>A</kbd><kbd>D</kbd> lenken, <kbd>W</kbd> schneller, <kbd>S</kbd> bremsen') + '): durch alle Fähnchentore auf Zeit. 🐧 Am Schild beim Eis startet das Wettrutschen gegen die Pinguine – und auch zu Fuß ist das Eis ganz schön glatt. Oben ziehen Rentiere mit Schlitten ihre Kreise, und das Nordlicht wechselt ständig seine Form.')
+      + 'Zum Heimfahren an der Zugtür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + '. Das silberne Glöckchen läutest du danach überall mit 🔔' + (TOUCH ? '.' : ' oder <kbd>G</kbd>.') + '<br>🐻‍❄️ Eisbären, 🦭 Walross und 🐧 Pinguine lassen sich streicheln, ebenso die 🐕 Huskys – das Gespann hält an, sobald du näher kommst. 🛷 Beim Schlittenwichtel darfst du das Gespann selbst lenken (' + (TOUCH ? 'Joystick: lenken, vor = schneller' : '<kbd>A</kbd><kbd>D</kbd> lenken, <kbd>W</kbd> schneller, <kbd>S</kbd> bremsen') + '): durch alle Fähnchentore auf Zeit. 🐧 Am Schild beim Eis startet das Wettrutschen gegen die Pinguine – und auch zu Fuß ist das Eis ganz schön glatt. Oben ziehen Rentiere mit Schlitten ihre Kreise, und das Nordlicht wechselt ständig seine Form.<br>📖 Am Pult neben dem Pfahl liegt das Goldene Buch: Darin steht, was du in diesem Dezember erlebt hast. 📮 Im Postamt liegen deine Wunschzettel – zum Abstempeln. 🎁 In der Werkstatt hilfst du am Packtisch: fünf Päckchen nach Wunschzettel – Spielzeug, Papier und Band im Regal anvisieren und ' + (TOUCH ? 'den Knopf drücken (oder direkt antippen)' : 'mit <kbd>E</kbd> oder Klick nehmen') + ', dann dreimal an der Schleife ziehen. 🛷 Und nach dem Glöckchen darfst du mitfliegen: Steig beim Weihnachtsmann in den Schlitten – es geht über euer Dorf. ' + (TOUCH ? 'Knopf = Päckchen abwerfen, wischen = umschauen.' : '<kbd>E</kbd> wirft Päckchen ab, Maus = umschauen, <kbd>Esc</kbd> landet.'))
       + '<h3 style="margin-top:14px">' + [on('skate') && 'Eisfischen', on('sleigh') && 'Rentierschlitten', 'Schneemobil'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/, ' und ') + '</h3>'
       + when('skate', '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · ')
       + when('sleigh', '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · ')
@@ -440,7 +441,7 @@ async function boot() {
       + 'Kugeln (3×), Zuckerstangen und Lebkuchen (je 2×) kommen rundenweise dazu; Lichterkette, Lametta und Spitze je einmal. Dasselbe Teil an einem vollen Baum nimmt es wieder ab. '
       + '🥒 Die Weihnachtsgurke gibt es nur ein einziges Mal – versteck sie gut!')
       + (Object.entries(world.unlocks().open).some(([k, o]) => !o && k !== 'nordpol') ? '<h3 style="margin-top:14px">Bald im Dorf</h3>⏳ Manches öffnet erst im Lauf des Dezembers. Wo ein kleines Schild hängt, schau später wieder vorbei! ❄️' : '')
-      + '<h3 style="margin-top:14px">Leben im Dorf</h3>☕ Im Café Zimtstern gibt es etwas Warmes – am Tischchen davor kannst du dich hinsetzen, Kakao trinken und dem Dorf zuschauen, in der Buchhandlung 📖 Wintergedichte, auf dem Weihnachtsmarkt darf man probieren und stöbern. 🧭 Der Dorfwegweiser auf dem Platz zeigt, wo was liegt. ✉️ In den Briefkasten kommt dein Wunschzettel – am nächsten Tag liegt die Antwort vom Weihnachtsmann darin. 🦊 Schneefüchse lassen sich streicheln, wenn man langsam kommt. ⛷️ Die Skilangläufer drehen ihre Runde um das Dorf. Füchse und Läufer reagieren auch aufs Antippen, auf Schneebälle, Fahrzeuge und das Glöckchen – und die Läufer freuen sich über ein Plätzchen.'
+      + '<h3 style="margin-top:14px">Leben im Dorf</h3>☕ Im Café Zimtstern gibt es etwas Warmes – am Tischchen davor kannst du dich hinsetzen, Kakao trinken und dem Dorf zuschauen, 🪵 auf die Baumstämme am Lagerfeuer ebenso (und die Hände wärmen), in der Buchhandlung 📖 Wintergedichte, auf dem Weihnachtsmarkt darf man probieren und stöbern. 🧭 Rund um den Platz stehen drei kleine Wegweiser, jeder zeigt in seine Richtung. ✉️ In den Briefkasten kommt dein Wunschzettel – am nächsten Tag liegt die Antwort vom Weihnachtsmann darin. 🦊 Schneefüchse lassen sich streicheln, wenn man langsam kommt. ⛷️ Die Skilangläufer drehen ihre Runde um das Dorf. Füchse und Läufer reagieren auch aufs Antippen, auf Schneebälle, Fahrzeuge und das Glöckchen – und die Läufer freuen sich über ein Plätzchen.'
       + '<h3 style="margin-top:14px">Unser Häuschen 🏡</h3>Etwas außerhalb, hinter dem großen Baum, steht ein Blockhaus nur für euch (auf der Karte ein Häuschen, auch der Dorfwegweiser zeigt hin). An der Tür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = hinein. Drinnen: 🔥 Holz nachlegen · ☕ Kakao für zwei kochen und auf dem 🛋️ Sofa trinken (loslaufen' + (TOUCH ? '' : ' oder <kbd>Esc</kbd>') + ' = aufstehen) · 🐈 Katze kraulen · 🎄 Baumlichter umschalten · 🎶 Schallplatte auflegen · 🪟 aus dem Fenster schauen · 📖 im Regal stöbern.'
       + when('krippe', '<h3 style="margin-top:14px">Lebende Krippe ⭐</h3>Am Stall (auf der Karte ★) kommt alle paar Tage etwas dazu – bis an Heiligabend das Kind in der Krippe liegt. Tiere lassen sich streicheln, an der Krippe hörst du die Weihnachtsgeschichte.')
       + '<h3 style="margin-top:14px">Sammelheft 📔</h3>Für vieles, was du erlebst, gibt es einen Sticker. ' + (TOUCH ? 'Der 📔-Knopf' : '<kbd>J</kbd> oder der 📔-Knopf') + ' oben links öffnet das Heft.'
@@ -549,8 +550,8 @@ async function boot() {
   const showHelp = () => {
     const h = $('help');
     h.innerHTML = TOUCH
-      ? '🚶 Links den Daumen auflegen und ziehen = laufen · rechter Steuerknüppel oder wischen = umschauen · Boden antippen = dorthin gehen · Haus oder Figur antippen'
-      : '🚶 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus ziehen = umschauen (Klick ins Leere fängt die Maus, <kbd>Esc</kbd> gibt sie frei) · <kbd>E</kbd> oder Klick auf ein Haus = Türchen öffnen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>P</kbd> Foto';
+      ? '🚶 Links den Daumen auflegen und ziehen = laufen · rechter Steuerknüppel oder wischen = umschauen · Boden antippen = dorthin gehen · vor eine Tür stellen und hinschauen = Türchen öffnen'
+      : '🚶 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus ziehen = umschauen (Klick ins Leere fängt die Maus, <kbd>Esc</kbd> gibt sie frei) · vor eine Tür stellen, hinschauen und <kbd>E</kbd> oder Klick = Türchen öffnen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>P</kbd> Foto';
     h.classList.add('show'); setTimeout(() => h.classList.remove('show'), 11000);
   };
 

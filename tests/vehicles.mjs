@@ -31,7 +31,7 @@ try {
   { const fi = await W(() => window.__advent.world.fishInfo()), th = thing(/Eisfischen/);
     const ht = Math.max(0, Math.min(pond.len, (fi.hole.x - pond.x0) * pond.ax + (fi.hole.z - pond.z0) * pond.az)), hsd = Math.hypot(fi.hole.x - pond.x0 - pond.ax * ht, fi.hole.z - pond.z0 - pond.az * ht) - pond.r;   // Abstand zum Ufer (Stadionform)
     check('Eisloch liegt auf dem Teich', hsd < -0.6, 'Abstand zum Ufer ' + (-hsd).toFixed(2) + ' m');
-    await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [th.x + 0.6, th.z]); await game(0.3);
+    await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [th.x + 0.6, th.z]); await W(() => window.__advent.world.lookAtThing('Eisfisch', -0.5)); await game(0.3);
     check('Knopf „Eisfischen“ erscheint', await poll(async () => /Eisfischen/.test(await btn()), 15000));
     await p.keyboard.press('KeyE'); check('Angel ausgeworfen', await poll(() => W(() => window.__advent.world.fishInfo().on), 5000));
     await game(1.0); await shot('V1-eisfischen');
@@ -78,7 +78,7 @@ try {
       for (let k = 0; k < 4; k++) { await game(1.4); await p.keyboard.press('KeyE'); }   // Nicken vorbei, dann weiter streicheln
       check('Fünfmal gestreichelt: Sondermeldung', await poll(async () => /Fünfmal/.test(await W(() => document.getElementById('toast')?.textContent || '')), 3000) && (await W(() => window.__advent.world.petInfo())).count === c0 + 5);
       await game(1.4); }
-    await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [th.x, th.z]); await game(0.3);
+    await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [th.x, th.z]); await W(() => window.__advent.world.lookAtThing('Rundfahrt', -0.1)); await game(0.3);
     check('Knopf „Rundfahrt“ erscheint', await poll(async () => /Rundfahrt/.test(await btn()), 15000));
     await p.keyboard.press('KeyE'); check('Fahrt startet', await poll(() => W(() => window.__advent.world.rideInfo().on), 5000));
     await game(3.0); const r1 = await W(() => window.__advent.world.rideInfo()), pl = await getP();
@@ -98,7 +98,7 @@ try {
     const rocks = await W(() => window.__advent.world.rockSpots()), rd = Math.min(...rocks.map((c) => Math.hypot(c.x - s0.x, c.z - s0.z) - c.r));
     check('Parkplatz hält Abstand zu Felsen und Stümpfen (>= 2.5 m)', rocks.length > 10 && rd >= 2.5, rocks.length + ' Brocken, Abstand ' + rd.toFixed(2) + ' m');
     check('Im Stand keine Spuren', (await W(() => window.__advent.world.smTracks())) === 0);
-    await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [s0.x + Math.cos(s0.h) * 1.8, s0.z - Math.sin(s0.h) * 1.8]); await game(0.3);
+    await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [s0.x + Math.cos(s0.h) * 1.8, s0.z - Math.sin(s0.h) * 1.8]); await W(() => window.__advent.world.lookAtThing('Schneemobil')); await game(0.3);
     await shot('V6-schneemobil-geparkt');
     check('Knopf „Schneemobil fahren“ erscheint', await poll(async () => /Schneemobil/.test(await btn()), 15000));
     await p.keyboard.press('KeyE'); check('Aufgestiegen', await poll(() => W(() => window.__advent.world.smInfo().on), 5000));

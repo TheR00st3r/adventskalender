@@ -189,97 +189,40 @@ def station():
 #  Weihnachtswerkstatt: Halle mit großem Tor, innen Förderband, Spielzeugmaschine, Werkbänke, Regale
 # =====================================================================================================================
 def workshop():
+    """Werkstatt unter der Glaskuppel (die Kuppel selbst: npdome.py): runder Dielenboden, freie Rückwand mit Galerie,
+    Förderband, Werkbänke, Regale und die große Spielzeugmaschine."""
     ws = root('np_workshop')
-    b = B()
-    X, Y, EAV, RID, TH = 11.0, 6.5, 5.5, 9.0, 0.35
-    GX, GZ = 4.0, 4.6
-    reds = [REDW, '#b22f33', '#9e2329', '#a92c30']
-    # Fundament
-    span_box(b, -X - 0.15, X + 0.15, -Y - 0.15, Y + 0.15, 0, 0.3, '#6d7280', noise=0.04)
-    # Vorderwand (Blender -Y): Tor und zwei Fenster ausgespart
-    holes = [(-GX, GX, 0.3, GZ), (-9.2, -6.2, 1.9, 3.7), (6.2, 9.2, 1.9, 3.7)]
-    for f0, f1, z0, z1 in wall_cells(-X, X, 0.3, EAV, holes):
-        boards_x(b, f0, f1, z0, z1, -Y, TH, reds)
-    # Torbogen (halbrund über dem Tor) als Füllung, Torrahmen weiß
-    arc = [(-GX, GZ)] + [(-GX * math.cos(math.pi * i / 12), GZ + 0.9 * math.sin(math.pi * i / 12)) for i in range(1, 12)] + [(GX, GZ)]
-    for (xa, za), (xb, zb) in zip(arc, arc[1:]):
-        b.add([(xa, -Y - 0.02, za), (xb, -Y - 0.02, zb), (xb, -Y - 0.02, EAV), (xa, -Y - 0.02, EAV)], [(0, 1, 2, 3)], CREAM_W)
-    for s in (-1, 1):
-        span_box(b, s * GX - 0.2, s * GX + 0.2, -Y - 0.08, -Y + TH + 0.05, 0.3, GZ, CREAM_W, noise=0.02)
-    b.tube([(-GX - 0.1, -Y - 0.06, GZ)] + [(-(GX + 0.1) * math.cos(math.pi * i / 16), -Y - 0.06, GZ + 1.0 * math.sin(math.pi * i / 16)) for i in range(1, 16)] + [(GX + 0.1, -Y - 0.06, GZ)], 0.13, CREAM_W, seg=6)
-    # offene Torflügel (nach außen aufgeklappt)
-    for s in (-1, 1):
-        x0 = s * GX
-        M = T(x0, -Y - 0.1, 0.3) @ R(s * -100, 'Z')
-        for k in range(6):
-            b.box((s * (k + 0.5) * GX / 6 * 0.98, 0, GZ / 2), (GX / 6 - 0.04, 0.1, GZ - 0.1), random.choice([GREEN_W, '#2a6446']), M=M, noise=0.04)
-        b.box((s * GX / 2, -0.07, GZ * 0.3), (GX * 0.95, 0.06, 0.14), CREAM_W, M=M)
-        b.box((s * GX / 2, -0.07, GZ * 0.75), (GX * 0.95, 0.06, 0.14), CREAM_W, M=M)
-        b.ell((s * GX * 0.5, -0.12, GZ * 0.55), (0.45, 0.06, 0.45), '#1d4f36', M=M, seg=10, rings=4)   # Kranz
-        b.ell((s * GX * 0.5, -0.15, GZ * 0.4), (0.12, 0.05, 0.1), RED, M=M, seg=6, rings=4)
-    # Fenster vorn (leuchtend, mit Sprossen und Rahmen)
-    for x0, x1 in ((-9.2, -6.2), (6.2, 9.2)):
-        span_box(b, x0, x1, -Y + 0.12, -Y + 0.16, 1.9, 3.7, '#ffcf7a', m='window')
-        span_box(b, x0 - 0.12, x1 + 0.12, -Y - 0.06, -Y + 0.02, 1.78, 1.9, CREAM_W)
-        span_box(b, x0 - 0.12, x1 + 0.12, -Y - 0.06, -Y + 0.02, 3.7, 3.82, CREAM_W)
-        span_box(b, x0 - 0.12, x0, -Y - 0.06, -Y + 0.02, 1.9, 3.7, CREAM_W); span_box(b, x1, x1 + 0.12, -Y - 0.06, -Y + 0.02, 1.9, 3.7, CREAM_W)
-        span_box(b, (x0 + x1) / 2 - 0.04, (x0 + x1) / 2 + 0.04, -Y + 0.08, -Y + 0.12, 1.9, 3.7, CREAM_W)
-        span_box(b, x0, x1, -Y + 0.08, -Y + 0.12, 2.76, 2.84, CREAM_W)
-        span_box(b, x0 - 0.2, x1 + 0.2, -Y - 0.35, -Y + 0.02, 1.62, 1.78, CREAM_W)
-        span_box(b, x0 - 0.18, x1 + 0.18, -Y - 0.34, -Y - 0.02, 1.78, 1.92, SNOW, ch=0.04)
-    # Rückwand, Seitenwände mit Fenstern, Giebel
-    for f0, f1, z0, z1 in wall_cells(-X, X, 0.3, EAV, [(-7, -4, 2.2, 4.0), (4, 7, 2.2, 4.0)]):
-        boards_x(b, f0, f1, z0, z1, Y - TH, TH, reds)
-    for x0, x1 in ((-7, -4), (4, 7)):
-        span_box(b, x0, x1, Y - TH / 2 - 0.02, Y - TH / 2 + 0.02, 2.2, 4.0, '#ffcf7a', m='window')
-    for s in (-1, 1):
-        for f0, f1, z0, z1 in wall_cells(-Y, Y, 0.3, EAV, [(-2.0, 2.0, 2.0, 3.8)]):
-            boards_y(b, f0, f1, z0, z1, s * X, TH, reds)
-        span_box(b, s * X - 0.2, s * X + 0.2, -2.0, 2.0, 2.0, 3.8, '#ffcf7a', m='window')
-        gable(b, s * X - (TH if s > 0 else 0), s * X + (0 if s > 0 else TH), Y, EAV, RID, REDW)
-        b.ell((s * (X + 0.05), 0, 7.0), (0.06, 0.9, 0.9), CREAM_W, seg=12, rings=6)   # Rundfenster im Giebel (Rahmen)
-        b.ell((s * (X + 0.08), 0, 7.0), (0.05, 0.7, 0.7), '#ffcf7a', m='window', seg=12, rings=6)
-    # Ecken weiß
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            b.box((sx * X, sy * Y, EAV / 2), (0.5, 0.5, EAV), CREAM_W, noise=0.02)
-    roof(b, -X, X, Y, EAV, RID, over=0.8, th=0.3, snow=0.38, icicles=26)
-    # Schornstein
-    b.box((6.5, 2.4, RID + 0.2), (1.1, 1.1, 3.4), '#8c3a2c', noise=0.05)
-    b.box((6.5, 2.4, RID + 1.95), (1.35, 1.35, 0.25), '#6d7280')
-    b.box((6.5, 2.4, RID + 2.12), (1.3, 1.3, 0.12), SNOW, ch=0.05)
-    empty('ws_smoke', (6.5, 2.4, RID + 2.3), ws)
-    # Schild über dem Tor: steht auf der Traufe vor dem Dach
-    SZ = EAV + 1.3
-    b.box((0, -Y - 0.35, SZ), (8.6, 0.18, 1.5), GREEN_W, ch=0.06)
-    b.box((0, -Y - 0.3, SZ), (8.9, 0.14, 1.72), GOLD, ch=0.05)
-    for x in (-3.6, 3.6):
-        b.box((x, -Y - 0.2, SZ - 0.9), (0.14, 0.14, 0.9), '#5a3420')
-    text(b, 'WERKSTATT', 0.72, (0, -Y - 0.45, SZ + 0.2), col='#ffd25a', face='-y', maxw=7.8, bold=0.02)
-    text(b, 'des Weihnachtsmanns', 0.36, (0, -Y - 0.45, SZ - 0.45), col='#fff3dc', face='-y', maxw=7.4, bold=0.01)
-    fairy_line(b, [(-X - 0.8, -Y - 1.15, EAV - 0.1)] + [(-X - 0.8 + (2 * X + 1.6) * k / 10, -Y - 1.1, EAV - 0.1 - (0.35 if k % 2 else 0)) for k in range(1, 10)] + [(X + 0.8, -Y - 1.15, EAV - 0.1)], 60)
-    o = b.obj('np_workshop_shell', parent=ws)
-
+    X, Y, EAV, TH = 11.0, 6.5, 5.5, 0.35
     # ---------- innen ----------
     ib = B()
-    # Dielenboden
-    n = 44
-    for i in range(n):
-        x = -X + TH + (2 * X - 2 * TH) * (i + 0.5) / n
-        ib.box((x, 0, 0.32), ((2 * X - 2 * TH) / n - 0.02, 2 * Y - 2 * TH, 0.04), random.choice(['#a77a4a', '#9a6e40', '#b08452', '#966a3c']), noise=0.05)
-    # Innenverkleidung: helles Holz (Rückwand, Seitenwände, Vorderwand), Fenster ausgespart
+    # Dielenboden: runde Scheibe unter der Kuppel (Kuppelmitte liegt bei Blender y = +1)
+    FR, FY, x = 13.05, 1.0, -13.05
+    while x < FR - 0.05:
+        xm = min(x + 0.5, FR); half = math.sqrt(max(0.0, FR * FR - max(abs(x), abs(xm)) ** 2))
+        if half > 0.2: ib.box(((x + xm) / 2, FY, 0.32), (xm - x - 0.02, 2 * half, 0.04), random.choice(['#a77a4a', '#9a6e40', '#b08452', '#966a3c']), noise=0.05)
+        x = xm
+    for i in range(72):                      # Sockelrand
+        a0, a1 = 2 * math.pi * i / 72, 2 * math.pi * (i + 1) / 72
+        ib.tube([(FR * math.cos(a0), FY + FR * math.sin(a0), 0.2), (FR * math.cos(a1), FY + FR * math.sin(a1), 0.2)], 0.17, '#6d7280', seg=5, caps=False)
+    for k, r in enumerate((3.4, 3.0)):       # runder Teppich vorn in der Mitte
+        ib.cyl((0, -2.2, 0.342 + k * 0.004), r, 0.004, ('#8e1d26', '#a8282e')[k], seg=36)
+    # freie Rückwand mit Galerie
     LIN = ['#c89a64', '#bf9058', '#d0a46e']
-    for f0, f1, z0, z1 in wall_cells(-X + TH, X - TH, 0.34, EAV, [(-7, -4, 2.2, 4.0), (4, 7, 2.2, 4.0)]):
-        boards_x(ib, f0, f1, z0, z1, Y - TH - 0.03, 0.03, LIN, w=0.7, seam='#7a5230')
-    for f0, f1, z0, z1 in wall_cells(-X + TH, X - TH, 0.34, EAV, [(-GX - 0.2, GX + 0.2, 0.3, GZ), (-9.2, -6.2, 1.9, 3.7), (6.2, 9.2, 1.9, 3.7)]):
-        boards_x(ib, f0, f1, z0, z1, -Y + TH, 0.03, LIN, w=0.7, seam='#7a5230')
-    for s in (-1, 1):
-        for f0, f1, z0, z1 in wall_cells(-Y + TH, Y - TH, 0.34, EAV, [(-2.0, 2.0, 2.0, 3.8)]):
-            boards_y(ib, f0, f1, z0, z1, s * (X - TH), 0.03, LIN, w=0.7, seam='#7a5230')
-    # Deckenbalken und Pfosten
-    for x in (-7.3, -3.6, 0, 3.6, 7.3):
-        span_box(ib, x - 0.15, x + 0.15, -Y + TH, Y - TH, EAV - 0.3, EAV, '#5a3420', noise=0.05)
-    span_box(ib, -X + TH, X - TH, -0.15, 0.15, RID - 0.6, RID - 0.3, '#5a3420')
+    BW = 9.6
+    boards_x(ib, -BW, BW, 0.34, 4.5, Y - TH - 0.03, 0.25, LIN, w=0.7, seam='#7a5230')
+    span_box(ib, -BW - 0.15, BW + 0.15, Y - TH - 0.75, Y - TH + 0.4, 4.5, 4.66, '#8a5a32', noise=0.05)
+    for k in range(25):
+        x = -BW + k * 2 * BW / 24
+        span_box(ib, x - 0.05, x + 0.05, Y - TH - 0.72, Y - TH - 0.62, 4.66, 5.4, '#e8b13a' if k % 4 == 0 else '#f3e6c8')
+    span_box(ib, -BW - 0.1, BW + 0.1, Y - TH - 0.75, Y - TH - 0.59, 5.4, 5.52, '#a8282e')
+    for x in (-BW, -BW / 2, 0, BW / 2, BW):
+        span_box(ib, x - 0.16, x + 0.16, Y - TH - 0.2, Y - TH + 0.36, 0.34, 4.5, '#5a3420', noise=0.05)
+    x = -9.0
+    while x < 9.0:                           # Päckchen auf der Galerie
+        w = random.uniform(0.35, 0.7)
+        ib.box((x + w / 2, Y - TH - 0.15, 4.66 + w * 0.45), (w, 0.5, w * 0.9), random.choice([RED, '#2f6fb3', GOLD, '#2d8a5a', '#c2587a']), ch=0.03)
+        span_box(ib, x + w / 2 - 0.04, x + w / 2 + 0.04, Y - TH - 0.41, Y - TH + 0.11, 4.66, 4.66 + w * 0.92, '#fff3dc')
+        x += w + random.uniform(0.15, 0.9)
     # Förderband an der Rückwand (Blender y = +3.5 -> three z = -3.5), Oberkante 0.95
     BY, BZ = 3.4, 0.95
     span_box(ib, -8.2, 8.2, BY - 0.5, BY + 0.5, BZ - 0.1, BZ - 0.02, '#2a2a33')
@@ -291,7 +234,6 @@ def workshop():
     for x in (-7.8, -4, 0, 4, 7.8):
         for s in (-1, 1):
             span_box(ib, x - 0.06, x + 0.06, BY + s * 0.42 - 0.06, BY + s * 0.42 + 0.06, 0.3, BZ - 0.1, '#5a3420')
-    empty('ws_belt', (-8.0, BY, BZ), ws)
     # Spielzeugmaschine am Westende: Kasten, Trichter, Zahnräder, Lämpchen, Rohr
     MX = -9.4
     ib.box((MX, BY - 0.2, 1.5), (1.8, 1.8, 2.4), '#2f6fb3', ch=0.08, noise=0.03)
@@ -338,13 +280,13 @@ def workshop():
             else: ib.cyl((x + w / 2, Y - TH - 0.22, z + 0.06 + w * 0.35), w * 0.4, w * 0.7, c, seg=8)
             x += w + 0.08
     for k in range(18):
-        x = random.uniform(-3.5, 3.5); z = random.uniform(2.4, 4.6)
+        x = random.uniform(-3.5, 3.5); z = random.uniform(2.4, 3.75)
         ib.box((x, Y - TH - 0.04 - k * 0.0006, z), (0.32, 0.01, 0.42), random.choice(['#fffdf4', '#f6efdc', '#eef4ff']), rot=R(random.uniform(-12, 12), 'Y'))
-    ib.box((0, Y - TH - 0.045, 5.0), (2.6, 0.02, 0.36), '#1d4f36')   # Band „Wunschzettel“
-    text(ib, 'Wunschzettel', 0.24, (0, Y - TH - 0.056, 5.0), col='#ffd25a', face='-y', maxw=2.4)
+    ib.box((0, Y - TH - 0.045, 4.15), (2.6, 0.02, 0.36), '#1d4f36')   # Band „Wunschzettel“
+    text(ib, 'Wunschzettel', 0.24, (0, Y - TH - 0.056, 4.15), col='#ffd25a', face='-y', maxw=2.4)
     # Hängelampen
     for i, x in enumerate((-5.5, 0, 5.5)):
-        ib.cyl((x, 0, EAV - 0.6), 0.015, 1.0, IRON, seg=4)
+        ib.cyl((x, 0, EAV + 1.2), 0.015, 4.8, IRON, seg=4)
         ib.lathe([(0.02, EAV - 1.1), (0.45, EAV - 1.35), (0.5, EAV - 1.4)], '#2d6e4a', seg=12, M=T(x, 0, 0))
         ib.ell((x, 0, EAV - 1.42), (0.16, 0.16, 0.1), '#fff3c4', m='shine', seg=8, rings=4)
         empty('ws_light_%d' % (i + 1), (x, 0, EAV - 1.5), ws)
@@ -352,7 +294,46 @@ def workshop():
     ib.ell((2.6 - 9.0, -4.6, 0.9), (0.8, 0.7, 0.75), '#b08a5a', seg=12, rings=8)
     for k in range(4):
         ib.box((2.6 - 9.0 + random.uniform(-0.3, 0.3), -4.6 + random.uniform(-0.2, 0.2), 1.6 + k * 0.05), (0.3, 0.3, 0.3), random.choice([RED, GOLD, '#2f6fb3']), ch=0.02, rot=R(random.uniform(0, 90), 'Z'))
+    for cx, cy in ((-10.6, 3.4), (10.8, 2.2), (-8.6, 8.4), (8.9, 8.0), (11.3, -1.6), (-11.4, -1.0)):   # Geschenkestapel
+        z = 0.34
+        for k in range(3):
+            w = 1.1 - k * 0.27
+            ib.box((cx + random.uniform(-0.15, 0.15), cy + random.uniform(-0.15, 0.15), z + w * 0.4), (w, w, w * 0.8), random.choice([RED, '#2f6fb3', GOLD, '#2d8a5a', '#c2587a']), ch=0.04, rot=R(random.uniform(0, 45), 'Z'))
+            z += w * 0.8
+    # große Spielzeugmaschine hinter der Rückwand: Kessel, Rohre, Trichter
+    MY = 8.6
+    ib.cyl((0, MY, 3.3), 1.9, 6.0, '#2f6fb3', seg=20)
+    for z in (1.2, 3.4, 5.6):
+        ib.cyl((0, MY, z), 2.02, 0.22, GOLD, seg=20)
+    ib.ell((0, MY, 6.3), (1.9, 1.9, 0.9), '#c0703e', seg=20, rings=8)
+    ib.lathe([(0.35, 6.9), (0.45, 7.5), (1.25, 8.2), (1.3, 8.35), (0.4, 7.55)], '#d9a12e', seg=16, M=T(0, MY, 0))
+    for s in (-1, 1):
+        ib.cyl((s * 4.3, MY - 0.4, 2.6), 1.05, 4.6, '#a8282e', seg=16)
+        for z in (1.6, 3.6):
+            ib.cyl((s * 4.3, MY - 0.4, z), 1.12, 0.18, GOLD, seg=16)
+        ib.ell((s * 4.3, MY - 0.4, 4.9), (1.05, 1.05, 0.55), '#c0703e', seg=16, rings=6)
+        ib.tube([(s * 4.3, MY - 0.4, 5.3), (s * 4.3, MY - 0.4, 6.3), (s * 3.2, MY - 0.2, 6.8), (s * 1.7, MY, 6.3)], 0.24, '#c0703e', seg=8)
+        ib.tube([(s * 5.3, MY - 0.4, 1.4), (s * 6.8, MY - 0.6, 1.4), (s * 7.2, MY - 1.1, 2.4), (s * 7.2, MY - 1.7, 3.2)], 0.3, '#9aa3b2', seg=8)
+    pipe = [(2.6, MY - 1.2, 0.4), (2.6, MY - 1.5, 3.0), (2.6, MY - 1.7, 5.6), (2.1, MY - 1.2, 6.4), (1.2, MY - 0.8, 6.6)]   # Zuckerstangen-Rohr
+    for k, (a, c) in enumerate(zip(pipe, pipe[1:])):
+        for j in range(5):
+            p0 = tuple(a[i] + (c[i] - a[i]) * j / 5 for i in range(3)); p1 = tuple(a[i] + (c[i] - a[i]) * (j + 1) / 5 for i in range(3))
+            ib.tube([p0, p1], 0.22, '#c4262e' if (k * 5 + j) % 2 else '#f6f2ea', seg=8)
+    for k, c in enumerate(('#ff5a4a', '#ffd25a', '#7dff8a', '#5ad2ff', '#ff8ad8')):
+        ib.ell((-0.8 + k * 0.4, MY - 1.9, 5.9), (0.13, 0.09, 0.13), c, m='fairy', seg=8, rings=5)
+    ib.ell((0, MY - 1.88, 5.1), (0.5, 0.08, 0.5), '#f4f1e8', seg=16, rings=6)      # Druckanzeige
+    ib.box((0.14, MY - 1.97, 5.22), (0.06, 0.03, 0.42), '#c4262e', rot=R(-48, 'Y'))
+    for i, (gx, gz, gr, col) in enumerate(((-2.35, 5.75, 0.95, '#e8b13a'), (-3.55, 6.65, 0.6, '#c4262e'), (2.5, 5.9, 0.8, '#2d8a5a'))):   # Zahnräder (drehen sich)
+        g = B(); n = 12
+        poly = [(math.cos(2 * math.pi * k / (4 * n)) * (gr if k % 4 < 2 else gr * 0.8), math.sin(2 * math.pi * k / (4 * n)) * (gr if k % 4 < 2 else gr * 0.8)) for k in range(4 * n)]
+        gy = MY - 2.05 - i * 0.03
+        g.prism(poly, -0.09, 0.09, col, M=T(gx, gy, gz) @ R(90, 'X'))
+        g.cyl((gx, gy - 0.13, gz), gr * 0.22, 0.1, STEEL, seg=10, rot=R(90, 'X'))
+        for a in (0, 60, 120):
+            g.box((gx, gy - 0.1, gz), (gr * 1.2, 0.04, 0.09), STEEL, rot=R(a, 'Y'))
+        g.obj('ws_gear_%d' % (i + 1), pivot=(gx, gy, gz), parent=ws)
     ib.obj('np_workshop_inside', parent=ws)
+    empty('ws_belt', (-8.0, BY, BZ), ws)
 
 
 # =====================================================================================================================
@@ -633,6 +614,6 @@ if os.environ.get('PREVIEW'):   # nur Vorschau: Teile nebeneinander stellen (nac
     if which == 'toys':
         preview('nordpol-toys', cam=(-4.4, -26.2, 0.9), target=(-4.4, -24, 0.12), views=1, size=700)
     elif which == 'inside':
-        preview('nordpol-inside', cam=(0, -9, 3.0), target=(0, 3, 1.2), views=1, size=900)
+        preview('nordpol-inside', cam=(0, -19, 8.0), target=(0, 4, 2.6), views=1, size=1100)
     else:
         preview('nordpol', cam=(30, -52, 22), target=(0, -6, 3), views=1, size=1000)

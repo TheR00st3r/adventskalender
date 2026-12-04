@@ -101,7 +101,7 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
 
   const S = { on: false, phase: 'off', t: 0, left: ROUND, hits: 0, hearts: HEARTS, inv: 0, cool: 0, spawn: 0, last: -1, saved: null, result: null, speed: 1, ai: true, god: false, wallStops: 0, throws: 0, mine: 0, hurt: 0, lobs: 0 };
   const startThing = { label: '❄️ Schneeballschlacht', action: () => start() }, againThing = { label: '❄️ Nochmal', action: () => { if (S.phase === 'done' && S.t > 0.8) newRound(); } };
-  things.push({ x: SIGN.x, z: SIGN.z, r: 2.8, ...startThing });
+  things.push({ x: SIGN.x, z: SIGN.z, w: 1.4, r: 2.8, ...startThing });
 
   // ---- Anzeige ----
   const $ = (id) => document.getElementById(id);

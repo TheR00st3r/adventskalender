@@ -83,7 +83,7 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
   const C = { on: false, phase: 'off', n: 0, t: 0, aim: 0, setYaw: 0, power: 0, charge: 0, charging: false, armed: false, cur: null, saved: null, result: null, rollT: 0, snd: 0, speed: 1, plan: null, clacks: 0, last: null };
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
   const startThing = { label: '🥌 Eisstockschießen', action: () => start() };
-  things.push({ x: st.x, z: st.z, r: 2.8, ...startThing }, { x: geo.throw.x, z: geo.throw.z, r: 1.8, ...startThing });
+  things.push({ x: st.x, z: st.z, w: 1.4, r: 2.8, ...startThing }, { x: geo.throw.x, z: geo.throw.z, see: geo.house, w: 2.5, r: 1.8, ...startThing });
   const throwThing = { label: '🥌 Halten, dann loslassen', action: () => {} }, againThing = { label: '🥌 Nochmal spielen', action: () => { if (C.phase === 'done' && C.t > 0.6) newRound(); } };
 
   const $ = (id) => document.getElementById(id);

@@ -4,6 +4,7 @@
 // Modelle: assets/blender/blockhaus.py (außen), blockstube.py (innen, erst beim ersten Betreten geladen).
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt; Bäume und Felsen auf dem Bauplatz werden nachträglich weggeräumt (env.clearArea).
 import * as THREE from 'three';
+import { lookScore, pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { mergeStatic } from './geom.js';
 import { SONGS, hz } from './songs.js';
@@ -138,7 +139,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
   }
   mergeStatic(yard);
   figBlockers.push({ x: HX, z: HZ, r: 6.5 });
-  const enterThing = { x: DOOR.x, z: DOOR.z, r: 1.8, label: '🏡 Ins Häuschen gehen', action: () => enter() }; things.push(enterThing);
+  const enterThing = { x: DOOR.x, z: DOOR.z, see: { x: HX, z: HZ }, w: 2.5, r: 1.8, label: '🏡 Ins Häuschen gehen', action: () => enter() }; things.push(enterThing);
   function collide() {   // draußen: Kasten um Haus, Veranda, Holzstapel und Kamin
     const dx = player.x - HX, dz = player.z - HZ; if (dx * dx + dz * dz > 40) return;
     const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR, x0 = -3.95, x1 = 3.75, z0 = -2.45, z1 = 3.62;
@@ -259,14 +260,20 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     sip: { label: '☕ Einen Schluck Kakao', action: () => sip() },
     seatFire: { label: '🔥 Holz nachlegen', action: () => addLog() },
   };
-  function nearSpot() {   // nächstgelegenes Ziel zu Fuß
-    const { x, z } = P;
-    if (z > 2.25 && Math.abs(x) < 0.8) return acts.exit;
-    const spots = [[acts.sofa, Math.hypot(x - clamp(x, -1.36, 1.36), z - clamp(z, -0.05, 0.88)), 0.6],
-      [acts.fire, Math.hypot(x - clamp(x, -0.8, 0.8), z + 1.75), 0.55], [acts.cat, Math.hypot(x - 1.65, z + 1.85), 0.7], [acts.tree, Math.hypot(x + 2.1, z + 1.3), 0.85],
-      [acts.cocoa, Math.hypot(x - 2.55, z - 1.2), 0.95], [song ? acts.stop : acts.play, Math.hypot(x + 2.55, z - 1.15), 0.7], [acts.window, Math.hypot(x + 2.7, z + 0.35), 0.8], [acts.shelf, Math.hypot(x + 2.75, z - 2.25), 0.65]];
-    let best = null, bs = 1; for (const [a, d, r] of spots) if (d / r < bs) { bs = d / r; best = a; }
-    return best;
+  const me = () => ({ x: P.x, z: P.z, yaw: player.yaw, pitch: player.pitch });
+  function nearSpot() {   // zu Fuß: in Reichweite und angeschaut
+    const { x, z } = P, d = (px, pz) => Math.hypot(x - px, z - pz);
+    return pickLooked(me(), [
+      [z > 2.0 && Math.abs(x) < 1.2 && acts.exit, 0, 3.0, 0.9],
+      [d(clamp(x, -1.36, 1.36), clamp(z, -0.05, 0.88)) < 0.85 && acts.sofa, 0, 0.45, 1.4],
+      [d(clamp(x, -0.8, 0.8), -1.75) < 0.9 && acts.fire, 0, -2.4, 1.0],
+      [d(1.65, -1.85) < 1.1 && acts.cat, 1.65, -1.95, 0.5],
+      [d(-2.1, -1.3) < 1.3 && acts.tree, -2.3, -1.75, 0.8],
+      [d(2.55, 1.2) < 1.35 && acts.cocoa, 3.15, 1.2, 0.9],
+      [d(-2.55, 1.15) < 1.15 && (song ? acts.stop : acts.play), -3.1, 1.15, 0.6],
+      [d(-2.7, -0.35) < 1.25 && acts.window, -3.5, -0.35, 0.8],
+      [d(-2.75, 2.25) < 1.1 && acts.shelf, -3.3, 2.35, 0.7],
+    ], prompt);
   }
 
   // ---------- Betreten / Verlassen ----------
@@ -325,7 +332,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     if (seated) {   // auf dem Sofa: umschauen; Loslaufen oder Esc steht auf
       if (!blocked && (Math.abs(kf) > 0 || Math.abs(ks) > 0 || Math.hypot(joy.x, joy.y) > 0.35)) { standUp(); return; }
       camera.position.set(SEAT.x, SEAT.y + Math.sin(performance.now() / 1400) * 0.004, SEAT.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
-      setP(blocked ? null : S.sips > 0 ? acts.sip : acts.seatFire); return;
+      setP(blocked ? null : S.sips > 0 ? acts.sip : lookScore({ x: SEAT.x, z: SEAT.z, yaw: player.yaw, pitch: player.pitch }, 0, -2.4, { w: 1.1 }) !== null ? acts.seatFire : null); return;
     }
     const kb = Math.hypot(kf, ks), useKb = kb > 0, len = useKb ? kb : Math.hypot(joy.x, joy.y);
     const speed = blocked ? 0 : useKb ? (run ? 3.2 : 2.2) : (len > 0.08 ? 0.7 + Math.min(1, len) * 2.4 : 0);

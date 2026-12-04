@@ -126,7 +126,7 @@ export function createIceRace(env) {
     start, stop, update, hud,
     get on() { return S.on; },
     prompt: { label: '🛑 Wettrutschen beenden', action: () => stop() },
-    offer: () => (!S.on && Math.hypot(player.x - OX - ENTRY.x, player.z - ENTRY.z) < 2.1 ? startAct : null),
+    targets: () => (!S.on && Math.hypot(player.x - OX - ENTRY.x, player.z - ENTRY.z) < 2.1 ? [[startAct, ENTRY.x, ENTRY.z, 1.4]] : []),
     entry: ENTRY,
     info: () => ({ on: S.on, a: S.a - A0, r: S.r, v: S.v, t: S.t, count: S.count, done: S.done, rank: S.rank, fish: S.fish, laps: LAPS, entry: ENTRY, pinguine: S.p.map((P) => ({ a: P.a, r: P.r, done: P.done })) }),
   };

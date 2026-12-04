@@ -176,7 +176,7 @@ try {
   await poll(async () => (await np()).fade === null, 30000); await wait(0.5); await shot('NP14-zurueck-im-tunnel');
   await speed(5); check('Ankunft am Dorfbahnhof', await poll(async () => (await info()).state === 'arrived' && (await info()).stop === 'dorf', 120000)); await speed(1);
   check('Wieder in der Dorfszene', !(await np()).active && !(await W(() => document.body.classList.contains('nordpol'))));
-  await act('stand'); await act('at', { car: 0, x: 1.1, z: -3.9 }); await wait(0.3); await p.keyboard.press('KeyE'); await wait(0.3);
+  await act('stand'); await act('at', { car: 0, x: 1.1, z: -3.9 }); await act('look', { yaw: -Math.PI / 2, pitch: -0.1 }); await wait(0.3); await p.keyboard.press('KeyE'); await wait(0.3);
   check('Ausgestiegen auf dem Dorfbahnsteig', !(await info()).on && (await act('floor')) === 1);
   // ---- Läuten im Dorf ----
   { const f = await W(() => window.__advent.world.figureXZ(0)); await W(([x, z]) => { const w = window.__advent.world; w.setPlayer(x + 2.5, z + 0.5, Math.atan2(2.5, 0.5)); }, [f.x, f.z]); await wait(0.5);

@@ -65,10 +65,14 @@ const LIST = [
   ['husky', 'nordpol', '🐕', 'Husky', 'Wartet am Schlitten.', [['np-animal', kind('husky')]], 'nordpol'],
   ['musher', 'nordpol', '🏔️', 'Schlittenführer', 'Mit dem Gespann durch alle Tore.', 'husky-end', 'nordpol'],
   ['slider', 'nordpol', '🧊', 'Wettrutschen', 'Auf dem Bauch gegen die Pinguine.', 'ice-end', 'nordpol'],
+  ['gold', 'nordpol', '📖', 'Goldenes Buch', 'Neben dem Weihnachtsmann liegt es.', 'np-book', 'nordpol'],
+  ['stamp', 'nordpol', '📮', 'Abgestempelt', 'Ein Brief im Postamt am Nordpol.', 'np-stamp', 'nordpol'],
+  ['packer', 'nordpol', '🎁', 'Meisterpacker', 'Fünf Geschenke mit den Wichteln.', 'pack-end', 'nordpol'],
+  ['flyer', 'nordpol', '🛷', 'Über den Wolken', 'Mit dem Weihnachtsmann fliegen.', 'fly-end', 'nordpol'],
 ];
 export const STICKERS = LIST.map(([id, group, emoji, title, hint, on, lock]) => ({ id, group, emoji, title, hint, lock, on: typeof on === 'string' ? [[on]] : on }));
 // Was der Server schon über frühere Besuche weiß (state.progress.events), zählt rückwirkend
-const FROM_PROGRESS = { heart: 'heart', angel: 'angel', angels: 'choir', gift: 'gift', cocoa: 'cocoa', mailbox: 'mail', sled: 'sled', fireworks: 'fireworks', igloo: 'igloo', snowpet: 'snowman', snowking: 'king', race: 'race', snowfight: 'fight', curling: 'curl', bake: 'bake', bakegift: 'bakegift', train: 'train', nordpol: 'np', bell: 'bell', reindeer: 'ride', fish: 'fish', skate: 'skate', felled: 'felled', tree: 'tree', cafesit: 'cafesit', huskyrun: 'musher', icerace: 'slider' };
+const FROM_PROGRESS = { heart: 'heart', angel: 'angel', angels: 'choir', gift: 'gift', cocoa: 'cocoa', mailbox: 'mail', sled: 'sled', fireworks: 'fireworks', igloo: 'igloo', snowpet: 'snowman', snowking: 'king', race: 'race', snowfight: 'fight', curling: 'curl', bake: 'bake', bakegift: 'bakegift', train: 'train', nordpol: 'np', bell: 'bell', reindeer: 'ride', fish: 'fish', skate: 'skate', felled: 'felled', tree: 'tree', cafesit: 'cafesit', huskyrun: 'musher', icerace: 'slider', npbook: 'gold', nppost: 'stamp', pack: 'packer', sleighfly: 'flyer' };
 
 export function createAlbum({ isOpen, days, onNew }) {
   const rd = () => { try { return JSON.parse(localStorage.getItem('album') || 'null') || {}; } catch { return {}; } };
@@ -108,5 +112,6 @@ export function createAlbum({ isOpen, days, onNew }) {
     }
     return out;
   }
-  return { note, prefill, html, count, total: STICKERS.length, has: (id) => !!got[id] };
+  const list = () => STICKERS.filter((s) => got[s.id]).map((s) => ({ id: s.id, emoji: s.emoji, title: s.title, t: got[s.id] }));
+  return { note, prefill, html, list, count, total: STICKERS.length, has: (id) => !!got[id] };
 }

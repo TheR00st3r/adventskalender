@@ -2,6 +2,7 @@
 // kleinen Runde und eine Rentierherde mit Schlitten, die hoch am Himmel kreist. Modelle aus assets/blender/arctic.py (Rückfall: schlichte Körper).
 // Lokale Koordinaten wie in northpole.js (x + OX in der Welt). Zufall nur über Math.random – das Dorf bleibt unberührt.
 import * as THREE from 'three';
+import { pickLooked } from './look.js';
 import { hasModel, instance } from './models.js';
 import { buildVillager, buildReindeer } from './characters.js';
 import { mergeStatic } from './geom.js';
@@ -280,11 +281,10 @@ export function createArctic(env) {
     const a = animals.find((x) => under(x.g)); if (a) { if (dist < 7) pet(a); else { a.hop = 1; a.pet = 1; a.fig.g.position.set(a.g.position.x, a.g.position.y + SAY_Y[a.kind], a.g.position.z); say(a.fig, pick(LINES[a.kind])); } return true; }
     return team && under(team.elf) ? talkElf() : false;
   }
-  const reach = { bear: 2.3, walrus: 2.4, penguin: 1.4, husky: 1.5 };
+  const reach = { bear: 2.3, walrus: 2.4, penguin: 1.4, husky: 1.5 }, wide = { bear: 0.9, walrus: 1.0, penguin: 0.35, husky: 0.45 };
   function nearest() {
-    const q = { x: player.x - OX, z: player.z }; let best = null, bd = 1;
-    for (const a of animals) { const d = Math.hypot(a.x - q.x, a.z - q.z) / reach[a.kind]; if (d < bd) { bd = d; best = a; } }
-    return best;
+    const q = { x: player.x - OX, z: player.z, yaw: player.yaw, pitch: player.pitch };   // in Reichweite und angeschaut
+    return pickLooked(q, animals.map((a) => [Math.hypot(a.x - q.x, a.z - q.z) < reach[a.kind] * 1.1 && a, a.x, a.z, wide[a.kind]]));
   }
   function pet(a = nearest()) {
     if (!a) return false;
@@ -300,8 +300,11 @@ export function createArctic(env) {
   const driveAct = { label: ELF_DRIVE, action: () => env.drive?.() };
   return {
     build, update, pet, roots, tap, rig, racers,
-    chooseAct: () => { const a = nearest(); return a ? acts[a.kind] : null; },
-    sledOffer: () => (team && !team.manual && elfDist() < 2.2 ? driveAct : null),
+    targets: () => {   // angeschaute Tiere und der Schlitten-Wichtel als [Knopf, x, z, Breite] (Nordpol-Koordinaten)
+      const a = nearest(), out = a ? [[acts[a.kind], a.x, a.z, wide[a.kind]]] : [];
+      if (team && !team.manual && elfDist() < 2.2) { team.elf.getWorldPosition(_a); out.push([driveAct, _a.x - OX, _a.z, 0.5]); }
+      return out;
+    },
     ring: () => { for (const a of animals) { a.pet = Math.max(a.pet, 1.2); a.hop = 1; } dipLeft = 9; audio?.bells?.(0.5); },
     collide: (q, circ) => { for (const a of animals) if (a.rad && !(a.kind === 'husky' && team.manual) && !a.racing && !a.watching) circ(q, a.x, a.z, a.rad); if (team && !team.manual) circ(q, team.x, team.z, 0.75); },
     info: () => ({ animals: animals.map((a) => ({ kind: a.kind, name: a.name, x: a.x, z: a.z, pets: a.pets, state: a.state, area: a.area || null, model: hasModel(a.kind === 'bear' ? 'polarbear' : a.kind) })),
