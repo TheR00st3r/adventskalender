@@ -4,6 +4,7 @@
 // bis zum Bahnhof „Nordpol“) -> Halt. Heim: 'np-heim' (weiter um den Platz herum ins Nordportal) -> Überblendung -> 'heim' (aus dem Eisberg-Tunnel zum Dorfbahnhof).
 // Am Nordpol: Platz mit dem rot-weißen Pfahl, großer Baum, begehbare Werkstatt (Förderband, Werkbänke, Wichtel bei der Arbeit), Schlitten mit Rentieren.
 // Der Weihnachtsmann wartet am Pfahl und schenkt das erste Geschenk von Weihnachten: das silberne Glöckchen (localStorage 'bell'); danach startet sein Schlitten.
+// Tiere (Eisbären, Walross, Pinguine, Husky-Gespann, fliegende Rentiere) in arctic.js, die wechselnden Nordlichter in aurora.js.
 // Das Glöckchen lässt sich überall läuten (Knopf 🔔, Taste G); Dorfbewohner und Rentiere in der Nähe reagieren.
 // Der Zufallsstrom der Welt wird hier nie benutzt (Math.random bzw. eigener Zufall).
 import * as THREE from 'three';
@@ -11,6 +12,8 @@ import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { buildVillager, buildReindeer } from './characters.js';
 import { mergeStatic } from './geom.js';
+import { createArctic, ARCTIC_MODELS } from './arctic.js';
+import { createAurora } from './aurora.js';
 
 const OX = 3000;   // Ursprung des Nordpols (lokal: +z = Süden zum Bahnhof, Platz bei 0/0)
 const ss = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -92,7 +95,7 @@ export function createNorthPole(opts) {
   // ---------- Laden und Aufbauen (erst bei Bedarf) ----------
   function ensure() {
     return loading ||= (async () => {
-      try { await loadModels(['nordpol', 'trackside', 'villager', 'reindeer'].filter((n) => !hasModel(n))); } catch { /* Rückfall */ }
+      try { await loadModels(['nordpol', 'trackside', 'villager', 'reindeer', ...ARCTIC_MODELS].filter((n) => !hasModel(n))); } catch { /* Rückfall */ }
       build(); ready = true;
       try { await Promise.race([compile?.(scene), new Promise((r) => setTimeout(r, 4000))]); } catch { /* dann eben beim ersten Bild */ }
       return true;
@@ -121,7 +124,7 @@ export function createNorthPole(opts) {
   // Kollision (lokal): Kreise [x, z, r], Kästen [x0, x1, z0, z1], gedrehte Kästen [cx, cz, hx, hz, rot]
   const CIRC = [], BOXES = [], OBOX = [];
   const lamps = [], smokes = [], fairyGlows = [], elves = [], belt = [], deer = [], sparks = [];
-  let santa = null, sleighG = null, bellObj = null, sky = null, snow = null, aurora = null, hallLight = null;
+  let santa = null, sleighG = null, bellObj = null, sky = null, snow = null, aurora = null, hallLight = null, arctic = null;
   const SL = { state: 'parked', t: 0, curve: null, len: 1, box: [SLEIGH.x - 1.9, SLEIGH.x + 8.8, SLEIGH.z - 1.1, SLEIGH.z + 1.1] };
 
   function build() {
@@ -139,12 +142,7 @@ export function createNorthPole(opts) {
     { const n = 1400, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, e = 0.06 + Math.asin(rnd()) * 0.98, R = 480; p[i * 3] = Math.cos(a) * Math.cos(e) * R; p[i * 3 + 1] = Math.sin(e) * R; p[i * 3 + 2] = Math.sin(a) * Math.cos(e) * R; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
       sky.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd6e0ff, size: 1.7, sizeAttenuation: false, fog: false, map: glowTex(), transparent: true, opacity: 0.85, depthWrite: false }))); }
-    aurora = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, uniforms: { t: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; uniform float t; void main(){ vUv = uv; vec3 p = position; p.z += sin(p.x*0.02 + t*0.22)*22.0 + sin(p.x*0.053 - t*0.31)*8.0; p.y += sin(p.x*0.045 + t*0.35)*7.0*uv.y; gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.0); }',
-      fragmentShader: 'varying vec2 vUv; uniform float t; void main(){ float yy = clamp(vUv.y,0.0,1.0); float v = smoothstep(0.0,0.15,yy)*pow(max(1.0-yy,0.0001),1.25); float b = 0.5+0.5*sin(vUv.x*42.0 + t*0.7 + sin(vUv.x*11.0 + t*0.9)*2.6); b *= 0.75+0.25*sin(vUv.x*7.0 - t*0.4); float e = smoothstep(0.0,0.1,vUv.x)*(1.0-smoothstep(0.9,1.0,vUv.x)); vec3 c = mix(vec3(0.12,1.0,0.5), vec3(0.55,0.3,1.0), smoothstep(0.25,0.95,yy)); c = mix(c, vec3(1.0,0.35,0.6), 0.25*smoothstep(0.6,1.0,yy)*b); gl_FragColor = vec4(clamp(c*v*b*e*0.95, 0.0, 4.0), 1.0); }' });
-    for (const [x, y, z, ry, sc] of [[0, 120, -300, 0.1, 1.2], [-260, 110, -80, Math.PI / 2 - 0.3, 0.9], [240, 115, -140, -Math.PI / 2 + 0.5, 0.9], [60, 140, -180, 0.35, 0.8]]) {
-      const a = new THREE.Mesh(new THREE.PlaneGeometry(380 * sc, 120, 90, 1), aurora); a.position.set(x, y, z); a.rotation.y = ry; sky.add(a);
-    }
+    aurora = createAurora(sky);
     // Licht
     scene.add(new THREE.HemisphereLight(0x9ab6ff, 0x3b4670, 1.15));
     const moon = new THREE.DirectionalLight(0xc8dcff, 1.1); moon.position.set(-30, 45, 25); scene.add(moon);
@@ -181,7 +179,7 @@ export function createNorthPole(opts) {
       const e = c.getObjectByName('ct_smoke'); c.updateMatrixWorld(true); if (e) smokeAt(e.getWorldPosition(new THREE.Vector3()), 4);
       const wgl = glow(0xffc070, 0.32, 3.2); wgl.position.set(OX + x + Math.sin(ry) * 2.6, 1.3, z + Math.cos(ry) * 2.6); scene.add(wgl);
     }
-    for (const [x, z] of [[-3.4, 34], [3.4, 34], [-3.4, 25], [3.4, 25], [-3.4, 16], [3.4, 16], [10, -10], [-10.5, -9.5], [9.5, 9], [-9.5, 9], [-6.5, -16.5], [6.5, -16.5], [14, -2]]) {
+    for (const [x, z] of [[-3.4, 34], [3.4, 34], [-3.4, 25], [3.4, 25], [-3.4, 16], [3.4, 16], [10, -10], [-10.5, -9.5], [9.5, 9], [-9.5, 9], [-6.5, -16.5], [6.5, -16.5], [14, -2], [-24, 25], [-26.5, -18], [16, 21.5], [29.5, 19.5]]) {   // die letzten vier: Husky-Runde, Eisbären, Eisfläche
       const l = part('np_lamp') || fbLamp(); put(l, x, 0, z); const gl = glow(0xffd090, 0.62, 2.2); gl.position.set(OX + x, 3.42, z); scene.add(gl); lamps.push(gl);
       const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffb860, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(OX + x, 0.04, z); scene.add(pool);
       CIRC.push([x, z, 0.3]);
@@ -190,6 +188,8 @@ export function createNorthPole(opts) {
     // Rentiere an der Krippe
     for (const [x, z, ry] of [[24.2, -14.6, Math.PI + 0.1], [26.6, -17.6, 0.3]]) { const d = buildReindeer(false); put(d, x, 0, z, ry); deer.push({ g: d, x, z, ph: Math.random() * 6, eat: true, P: d.userData.parts }); CIRC.push([x, z, 0.75]); }
     buildSleigh(); buildCharacters(); buildBelt();
+    arctic = createArctic({ scene, OX, player, audio, say, onThing, glow, softTex, CIRC, part });
+    arctic.build();
     // Schneefall
     { const n = touch ? 500 : 900, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = OX + (Math.random() - 0.5) * 70; p[i * 3 + 1] = Math.random() * 24; p[i * 3 + 2] = (Math.random() - 0.5) * 70; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
@@ -320,6 +320,7 @@ export function createNorthPole(opts) {
       if (SL.state === 'parked') pushBox(q, ...SL.box);
       for (const [cx, cz, hx, hz, r] of OBOX) { const c = Math.cos(r), s = Math.sin(r), dx = q.x - cx, dz = q.z - cz, l = { x: dx * c - dz * s, z: dx * s + dz * c }; pushBox(l, -hx, hx, -hz, hz); q.x = cx + l.x * c + l.z * s; q.z = cz - l.x * s + l.z * c; }
       for (const c of CIRC) pushCirc(q, ...c);
+      arctic?.collide(q, pushCirc);
       for (const e of elves) pushCirc(q, e.g.position.x - OX, e.g.position.z, 0.32);
       if (santa && (santa.state === 'wait' || santa.state === 'talk' || santa.state === 'walk')) pushCirc(q, santa.g.position.x - OX, santa.g.position.z, 0.45);
       q.x = clamp(q.x, -45, 48); q.z = clamp(q.z, -44, PLAT.z1 - 0.35);
@@ -355,6 +356,7 @@ export function createNorthPole(opts) {
     if (Math.hypot(q.x, q.z) < 1.9) return acts.pole;
     if (nearElf()) return acts.elf;
     if (nearDeer()) return acts.deer;
+    const pet = arctic?.chooseAct(); if (pet) return pet;
     return null;
   }
   function walk(dt, kf, ks, run, joy, blocked) {
@@ -371,6 +373,20 @@ export function createNorthPole(opts) {
     setP(blocked ? null : chooseAct());
     if (!greeted && q.z < 41) { greeted = true; const g = elves.find((e) => e.role === 'greet'); if (g) say(elfFig(g), 'Willkommen am Nordpol! Der Weihnachtsmann wartet am rot-weißen Pfahl! 🎅'); }
     if (!santaHello && santa?.state === 'wait' && Math.hypot(q.x - santa.x, q.z - santa.z) < 13) { santaHello = true; santa.wave = 2; say(santaFig(), hasBell() && V.cer ? 'Ho ho ho! Schön, dass du wieder da bist!' : 'Ho ho ho! Komm nur her!'); }
+  }
+
+  // ---------- Antippen / Anklicken (ray: Blickstrahl) ----------
+  function tap(ray) {
+    if (!active || cer) return false;
+    const roots = [...(arctic?.roots() || []), ...elves.map((e) => e.g), ...(santa?.g.visible ? [santa.g] : []), ...deer.map((d) => d.g)];
+    scene.updateMatrixWorld();
+    const hit = ray.intersectObjects(roots, true).find((h) => h.object.isMesh); if (!hit) return false;
+    const under = (g) => { for (let o = hit.object; o; o = o.parent) if (o === g) return true; return false; };
+    if (arctic?.tap(under, hit.distance)) return true;
+    const e = elves.find((x) => under(x.g)); if (e) { say(elfFig(e), pick(ELF_LINES)); audio?.pop?.(); return true; }
+    if (santa && under(santa.g) && santa.state === 'wait') { if (hit.distance < 5) (hasBell() && V.cer ? acts.chat : acts.talk).action(); else { santa.wave = 1.5; say(santaFig(), 'Ho ho ho! Komm nur näher!'); } return true; }
+    const d = deer.find((x) => under(x.g)); if (d) { d.nod = 1.2; audio?.grunt?.(0.8); if (hit.distance < 5) onThing?.('np-deer'); return true; }
+    return false;
   }
 
   // ---------- Zeremonie: das erste Geschenk von Weihnachten ----------
@@ -431,10 +447,13 @@ export function createNorthPole(opts) {
     if (active) {
       for (const e of elves) { const d = Math.hypot(e.g.position.x - player.x, e.g.position.z - player.z); if (d < 22) { e.hop = 1; if (n++ < 2) setTimeout(() => say(elfFig(e), pick(['Hach, wie schön es klingt! 🔔', 'Das Glöckchen! Jetzt kann Weihnachten kommen!', 'Kling, klang – hör nur!'])), 150 + n * 400); } }
       for (const d of deer) d.nod = 1.4;
+      arctic?.ring();
+      if (santa?.state === 'wait' && Math.hypot(santa.g.position.x - player.x, santa.g.position.z - player.z) < 22) { santa.wave = 1.5; setTimeout(() => say(santaFig(), 'Ho ho ho! Dein Glöckchen klingt wunderbar! 🔔'), 900); }
     } else {
       const near = figures.filter((f) => !f.orbit && Math.hypot(f.g.position.x - player.x, f.g.position.z - player.z) < 22).sort((a, b) => Math.hypot(a.g.position.x - player.x, a.g.position.z - player.z) - Math.hypot(b.g.position.x - player.x, b.g.position.z - player.z));
+      n = opts.villageRing?.(player.x, player.z) || 0;
       near.slice(0, 3).forEach((f, i) => setTimeout(() => { say(f, f.deer ? pick(RING_DEER) : f.snowman ? 'Brrr, das klingt ja himmlisch! ⛄' : pick(RING_LINES)); hearts?.(new THREE.Vector3(f.g.position.x, f.g.position.y + (f.deer ? 1.8 : 1.9), f.g.position.z), f.deer ? 2 : 3); }, 200 + i * 450));
-      n = near.length;
+      n += near.length;
       if (B.rings % 3 === 1 && now - lastCall > 90000) { lastCall = now; setTimeout(() => callSleigh?.(), 2500); }
     }
     onThing?.('bell-ring', { n: B.rings, near: n, pole: active });
@@ -461,7 +480,7 @@ export function createNorthPole(opts) {
     if (fade.phase === 'out') {
       fade.k = Math.min(1, fade.k + dt / 0.9);
       if (fade.k >= 1) {
-        if (fade.kind === 'to') { if (!ready && fade.wait < 3) { fade.wait += dt; } else { enterNP(); fade.phase = 'hold'; fade.t = 0; } }
+        if (fade.kind === 'to') { if (!ready && fade.wait < 12) { fade.wait += dt; } else { enterNP(); fade.phase = 'hold'; fade.t = 0; } }
         else { leaveNP(); fade.phase = 'hold'; fade.t = 0; }
       }
     } else if (fade.phase === 'hold') { fade.t += dt; if (fade.t > (fade.kind === 'to' ? 1.9 : 1.2)) fade.phase = 'in'; }
@@ -489,7 +508,7 @@ export function createNorthPole(opts) {
     if (!active) return;
     for (let i = 0; i < k; i++) step(dt, blocked);
     const t = performance.now() / 1000;
-    sky.position.set(camera.position.x, 0, camera.position.z); aurora.uniforms.t.value = t;
+    sky.position.set(camera.position.x, 0, camera.position.z); aurora.update(t);
     if (M.fairy) M.fairy.color.setScalar(1.15 + 0.35 * Math.sin(t * 2.6));
     for (const [i, g] of lamps.entries()) g.material.opacity = 0.58 + Math.sin(t * 6 + i) * 0.05;
     for (const g of fairyGlows) g.material.opacity = 0.75 + Math.sin(t * 2.2) * 0.15;
@@ -504,6 +523,7 @@ export function createNorthPole(opts) {
   function step(dt, blocked) {
     const t = performance.now() / 1000;
     if (!blocked) tickCeremony(dt);
+    arctic.update(t, dt);
     // Förderband: Spielzeug wandert von der Maschine zur Kiste
     for (const b of belt) { b.x += dt * 0.55; if (b.x > 8.2) b.x -= 16.6; b.o.position.x = OX + b.x; const g = b.x < -7.4 ? ss(b.x, -8.2, -7.4) : b.x > 7.9 ? 1 - ss(b.x, 7.9, 8.2) : 1; b.o.scale.setScalar(1.25 * Math.max(0.01, g)); b.o.rotation.y += dt * 0.2; }
     const ear = (x, z) => Math.max(0, 1 - Math.hypot(x - player.x, z - player.z) / 14);
@@ -587,19 +607,21 @@ export function createNorthPole(opts) {
   paintBell();
 
   const api = {
-    scene, speed: 1, update, walk, exit, setOpen, ring, trainEvent, ensure,
+    scene, speed: 1, update, walk, exit, setOpen, ring, trainEvent, ensure, tap,
     get active() { return active; }, get here() { return active && !train.on; }, get open() { return open; },
     key: (code) => { if (code === 'KeyG') return ring(); if (code === 'Escape' && cardOpen) { closeCard(); return true; } if (code === 'Escape' && cer) { while (cer && cer.gift === 0) { cer.next = 0; cer.i = Math.max(cer.i, GIFT_LINE); tickCeremony(0); } return true; } return false; },
     escape: () => { if (cardOpen) { closeCard(); return true; } return false; },
     sleighDist: () => (active && sleighG?.visible && SL.state === 'fly' ? camera.position.distanceTo(sleighG.position) : null),
     info: () => ({ open, active, here: active && !train.on, ready, models: hasModel('nordpol'), fade: fade ? fade.phase + ':' + fade.kind : null, cer: cer ? { i: cer.i, gift: cer.gift } : null, card: cardOpen, bell: hasBell(), rings: B.rings | 0, visits: V.visits | 0,
       santa: santa?.state || null, sleigh: SL.state, sleighAt: sleighG ? { x: sleighG.position.x - OX, y: sleighG.position.y, z: sleighG.position.z } : null, elves: elves.length, prompt: prompt?.label || null, pos: { x: player.x - OX, z: player.z, y: player.y }, hud: hudEl && !hudEl.hidden ? hudEl.textContent : null,
+      arctic: arctic?.info() || null, aurora: aurora?.info() || null,
       s: { stop: NP_STOP, start: NP_START, exit: S_EXIT, entry: S_ENTRY, st: S_ST, len: NL }, bellBtn: bellBtn ? !bellBtn.hidden : false }),
     act: (k, v) => ({
       ensure: () => ensure(), talk: () => startCeremony(), next: () => nextLine(), closeCard: () => closeCard(), ring: () => ring(), near: () => chooseAct()?.label || null, board: () => boardHome(),
       at: () => { const q = { x: v.x, z: v.z }; collide(q); player.x = OX + q.x; player.z = q.z; if (v.yaw !== undefined) player.yaw = v.yaw; player.pitch = v.pitch ?? -0.05; W_.vx = W_.vz = 0; return q; },
       look: () => { const dx = v.x - (player.x - OX), dz = v.z - player.z; player.yaw = Math.atan2(-dx, -dz); player.pitch = v.pitch ?? 0; },
       fly: () => { if (SL.state === 'fly') SL.t = v ?? 20; }, reset: () => { for (const o of [B, V]) for (const key of Object.keys(o)) delete o[key]; wr('bell', B); wr('nordpol', V); paintBell(); },
+      aurora: () => { aurora?.force(v); }, auroraSkip: () => { aurora?.skip(v); }, animals: () => arctic?.step(v), sledRest: () => arctic?.rest(v),
       enter: () => { enterNP(); },   // nur für Tests: direkt hin (ohne Fahrt)
       dump: () => scene.children.map((o) => (o.name || o.type) + '@' + o.position.x.toFixed(0) + ',' + o.position.z.toFixed(0) + (o.visible ? '' : ' (aus)')).join(' | '),
       give: () => { B.got = '2026-12-24'; B.rings |= 0; wr('bell', B); paintBell(); }, floor: () => floorAt(player.x - OX, player.z), collideAt: () => { const q = { x: v.x, z: v.z }; collide(q); return q; },

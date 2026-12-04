@@ -233,6 +233,7 @@ function onThing(id, v) {
   else if (id === 'np-bell') { ui.chime(); ui.confetti(); }
   else if (id === 'np-takeoff') ui.toast('🛷 Der Weihnachtsmann startet! Schau nach oben!', 5000);
   else if (id === 'np-pole') ui.toast('🧭 Brrr! Du stehst genau auf dem Nordpol – von hier aus geht jeder Weg nach Süden.', 5000);
+  else if (id === 'np-animal') { if (v.n === 1) ui.toast({ bear: '🐻‍❄️ ' + v.name + ' lässt sich tatsächlich streicheln – ganz weiches Fell!', walrus: '🦭 ' + v.name + ' genießt jede Streicheleinheit.', penguin: '🐧 ' + v.name + ' ist ganz entzückt!', husky: '🐕 ' + v.name + ' freut sich riesig!' }[v.kind], 3500); }
   else if (id === 'np-deer') ui.toast('🦌 Das Rentier schnaubt zufrieden. Gleich muss es den Schlitten ziehen!', 3000);
   else if (id === 'np-home') ui.toast('🏠 Zurück im Dorf!' + (v.bell ? ' Läute dein Glöckchen mit 🔔' + (TOUCH ? '' : ' oder G') + ' – mal sehen, wer es hört.' : ''), 7000);
   else if (id === 'bell-ring' && v.n === 1 && !v.pole) ui.toast('🔔 Kling, kling! Wer in der Nähe ist, hört es – und vielleicht hört es noch jemand ganz weit oben …', 6000);
@@ -366,7 +367,7 @@ async function boot() {
                : 'Drinnen: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> gehen, Maus = umschauen, <kbd>E</kbd> = hinsetzen / Kakao bestellen / Schluck trinken / pfeifen, <kbd>B</kbd> Becher abstellen / nehmen, <kbd>Q</kbd> Pfeife, <kbd>L</kbd> mitsingen (🎶 schaltet die Lieder der Fahrgäste aus und an), <kbd>K</kbd> Fahrkarte, <kbd>Esc</kbd> aufstehen bzw. aussteigen. ')
       + 'Nach jeder ganzen Runde locht der Schaffner einen Buchstaben in deine Fahrkarte – welches Wort kommt heraus?')
       + when('nordpol', '<h3 style="margin-top:14px">Zum Nordpol 🎅</h3>Jetzt (bis Jahresende) kannst du im Zug ein zweites Ziel wählen: 🎅 <b>Zum Nordpol</b>. Im Eisberg-Tunnel biegt der Zug ab; am Nordpol steigst du aus und gehst herum: Werkstatt mit Wichteln, Rentiere, großer Baum – und am rot-weißen Pfahl wartet der Weihnachtsmann. '
-      + 'Zum Heimfahren an der Zugtür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + '. Das silberne Glöckchen läutest du danach überall mit 🔔' + (TOUCH ? '.' : ' oder <kbd>G</kbd>.'))
+      + 'Zum Heimfahren an der Zugtür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + '. Das silberne Glöckchen läutest du danach überall mit 🔔' + (TOUCH ? '.' : ' oder <kbd>G</kbd>.') + '<br>🐻‍❄️ Eisbären, 🦭 Walross und 🐧 Pinguine lassen sich streicheln, ebenso die 🐕 Huskys – das Gespann hält an, sobald du näher kommst. Oben ziehen Rentiere mit Schlitten ihre Kreise, und das Nordlicht wechselt ständig seine Form.')
       + '<h3 style="margin-top:14px">' + [on('skate') && 'Eisfischen', on('sleigh') && 'Rentierschlitten', 'Schneemobil'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/, ' und ') + '</h3>'
       + when('skate', '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · ')
       + when('sleigh', '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · ')
@@ -380,7 +381,7 @@ async function boot() {
       + 'Kugeln (3×), Zuckerstangen und Lebkuchen (je 2×) kommen rundenweise dazu; Lichterkette, Lametta und Spitze je einmal. Dasselbe Teil an einem vollen Baum nimmt es wieder ab. '
       + '🥒 Die Weihnachtsgurke gibt es nur ein einziges Mal – versteck sie gut!')
       + (Object.entries(world.unlocks().open).some(([k, o]) => !o && k !== 'nordpol') ? '<h3 style="margin-top:14px">Bald im Dorf</h3>⏳ Manches öffnet erst im Lauf des Dezembers. Wo ein kleines Schild hängt, schau später wieder vorbei! ❄️' : '')
-      + '<h3 style="margin-top:14px">Leben im Dorf</h3>☕ Im Café Zimtstern gibt es etwas Warmes, in der Buchhandlung 📖 Wintergedichte, an den Marktständen darf man probieren und stöbern. 🦊 Schneefüchse lassen sich streicheln, wenn man langsam kommt. ⛷️ Die Skilangläufer drehen ihre Runde um das Dorf.'
+      + '<h3 style="margin-top:14px">Leben im Dorf</h3>☕ Im Café Zimtstern gibt es etwas Warmes, in der Buchhandlung 📖 Wintergedichte, an den Marktständen darf man probieren und stöbern. 🦊 Schneefüchse lassen sich streicheln, wenn man langsam kommt. ⛷️ Die Skilangläufer drehen ihre Runde um das Dorf. Füchse und Läufer reagieren auch aufs Antippen, auf Schneebälle, Fahrzeuge und das Glöckchen – und die Läufer freuen sich über ein Plätzchen.'
       + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d">'
       + '<h3 style="margin-top:14px">Türchen</h3>Nur das heutige und die vergangenen Türchen lassen sich öffnen. Auf der Karte leuchten sie gelb.'
       + '<h3 style="margin-top:14px">Geheimnisse</h3><ul style="margin:6px 0 0 18px;padding:0">'

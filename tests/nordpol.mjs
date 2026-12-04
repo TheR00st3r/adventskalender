@@ -103,6 +103,31 @@ try {
   await npAct('at', { x: 1, z: -21.5, yaw: 0 }); await npAct('look', { x: -2, z: -29, pitch: -0.12 }); await wait(0.6); await shot('NP7-werkstatt-innen');
   { const f = await npAct('floor'); check('In der Halle: Dielenboden', Math.abs(f - 0.34) < 0.01, f); }
   { await npAct('at', { x: -5.8, z: -23.2, yaw: Math.PI / 2 }); await wait(0.3); check('Wichtel ansprechen', /Wichtel/.test(await label()), await label()); await p.keyboard.press('KeyE'); check('Wichtel antwortet', await poll(async () => /Wichtel/.test(await W(() => document.getElementById('bubbles').innerText)), 8000)); }
+  // ---- Tiere, Husky-Gespann, fliegende Herde, wechselnde Nordlichter ----
+  { const A = (await np()).arctic, kinds = A.animals.map((a) => a.kind).sort().join();
+    check('Tiere da: 2 Eisbären, 1 Walross, 4 Pinguine, 4 Huskys (mit Modellen)', kinds === 'bear,bear,husky,husky,husky,husky,penguin,penguin,penguin,penguin,walrus' && A.animals.every((a) => a.model), kinds);
+    // Beim Tier danebenstellen (von der Platzseite her), ansehen, streicheln
+    const visit = async (kind, d, name) => { const a = (await np()).arctic.animals.find((x) => x.kind === kind), L = Math.hypot(a.x, a.z); await npAct('at', { x: a.x - a.x / L * d, z: a.z - a.z / L * d }); await npAct('look', { x: a.x, z: a.z, pitch: -0.22 }); await wait(0.7);
+      const l = await label(), n0 = (await np()).arctic.animals.reduce((s, x) => s + x.pets, 0); await p.keyboard.press('KeyE'); await wait(0.45); await shot(name);
+      check(kind + ': Streicheln', /streicheln/.test(l) && (await np()).arctic.animals.reduce((s, x) => s + x.pets, 0) === n0 + 1, l); };
+    await visit('bear', 2.1, 'NP17-eisbaer'); await visit('walrus', 2.2, 'NP18-walross'); await visit('penguin', 1.2, 'NP19-pinguin');
+    await npAct('at', { x: 14, z: 17 }); await npAct('look', { x: 23, z: 26, pitch: -0.18 }); await wait(0.6); await shot('NP20-eisflaeche');
+    await npAct('at', { x: -7, z: 12 }); await npAct('sledRest', 0); await wait(0.5); const s0 = (await np()).arctic.team.s; await wait(2.5); check('Husky-Gespann läuft', (await np()).arctic.team.s > s0 + 2, JSON.stringify((await np()).arctic.team));
+    await npAct('look', { x: -24, z: 25, pitch: -0.1 }); await wait(0.4); await shot('NP21-gespann');
+    { const T = (await np()).arctic.team; await npAct('at', { x: T.x + (-24 - T.x) * 0.2, z: T.z + (25 - T.z) * 0.2 }); await wait(2); const T2 = (await np()).arctic.team; check('Gespann hält an, wenn man nah steht', T2.speed < 0.05, JSON.stringify(T2)); }
+    await visit('husky', 1.1, 'NP22-husky');
+    { const q = (await np()).arctic.animals.find((x) => x.kind === 'walrus'), c = await npAct('collideAt', { x: q.x + 0.05, z: q.z }); check('Kollision: Walross', Math.hypot(c.x - q.x, c.z - q.z) > 0.6, JSON.stringify(c)); }
+    { await npAct('sledRest', 40); await wait(2.5); const T = (await np()).arctic.team, a = T.s / 8, ex = -24 + Math.cos((T.s - 0.95) / 8) * 8, ez = 25 + Math.sin((T.s - 0.95) / 8) * 8; await npAct('at', { x: ex + Math.cos(a) * 1.5, z: ez + Math.sin(a) * 1.5 }); await npAct('look', { x: ex, z: ez, pitch: -0.25 }); await wait(0.6);
+      const l = await label(); check('Schlittenwichtel ansprechbar', /Schlittenwichtel|Husky/.test(l), l); }
+    { const a = (await np()).arctic.animals.find((x) => x.kind === 'walrus'), L = Math.hypot(a.x, a.z); await npAct('at', { x: a.x - a.x / L * 3.2, z: a.z - a.z / L * 3.2 }); await npAct('look', { x: a.x, z: a.z, pitch: -0.28 }); await wait(0.6);
+      const n0 = (await np()).arctic.animals.find((x) => x.kind === 'walrus').pets; await p.mouse.click(500, 330); await wait(0.5); const n1 = (await np()).arctic.animals.find((x) => x.kind === 'walrus').pets; check('Walross antippen', n1 === n0 + 1, n0 + ' -> ' + n1); }
+    await npAct('animals', 90);
+    { const B2 = (await np()).arctic.animals.filter((a) => a.area); check('Eisbären und Pinguine bleiben in ihrem Gebiet', B2.every((a) => Math.hypot(a.x - a.area.x, a.z - a.area.z) < a.area.r + 0.2), JSON.stringify(B2.map((a) => [a.kind, +a.x.toFixed(1), +a.z.toFixed(1)]))); }
+    const h0 = (await np()).arctic.herd; await npAct('at', { x: 0, z: 14 }); await wait(2); const h = (await np()).arctic.herd; check('Fliegende Rentiere kreisen hoch am Himmel', h.y > 15 && Math.hypot(h.x - h0.x, h.z - h0.z) > 5, JSON.stringify(h));
+    await npAct('look', { x: h.x, z: h.z, pitch: Math.atan2(h.y - 1.6, Math.hypot(h.x, h.z - 14)) }); await wait(0.2); await shot('NP23-rentiere-am-himmel');
+    await npAct('at', { x: 0, z: 20, yaw: 0 }); await npAct('look', { x: 0, z: -26, pitch: 0.55 });
+    for (let i = 0; i < 4; i++) { await npAct('aurora', i); await wait(0.5); await shot('NP24-nordlicht-' + i); check('Nordlichtform ' + i, (await np()).aurora.form === i, JSON.stringify((await np()).aurora)); }
+    await npAct('aurora', null); await wait(0.2); const f0 = (await np()).aurora.form; await npAct('auroraSkip', 40); await wait(0.2); check('Nordlicht wechselt von selbst die Form', (await np()).aurora.form === (f0 + 1) % 4, f0 + ' -> ' + (await np()).aurora.form); }
   // ---- Weihnachtsmann und Glöckchen ----
   check('Noch kein Glöckchen', !(await np()).bell && !(await p.locator('#bell').isVisible()));
   await npAct('at', { x: 1.9, z: 1.0 }); await npAct('look', { x: 1.9, z: -1.7, pitch: 0.1 }); await wait(0.4);
@@ -124,6 +149,7 @@ try {
   { const s = (await np()).sleighAt, d = Math.hypot(s.x - 6, s.z - 6); await npAct('look', { x: s.x, z: s.z, pitch: Math.atan2(s.y - 1.6, d) }); await wait(0.4); check('Schlitten fliegt (in der Luft)', s.y > 3, JSON.stringify(s)); await shot('NP12-schlitten-fliegt'); }
   check('Glöckchen-Knopf sichtbar', await p.locator('#bell').isVisible());
   { const r0 = (await np()).rings; await p.keyboard.press('KeyG'); await wait(0.3); check('G läutet am Nordpol', (await np()).rings === r0 + 1); }
+  await wait(5); check('Glöckchen: die Rentierherde taucht herab', (await np()).arctic.herd.dip > 0.7, JSON.stringify((await np()).arctic.herd));
   await npAct('at', { x: -6, z: 14 }); await npAct('look', { x: -17, z: -2, pitch: 0.28 }); await wait(0.5); await shot('NP13-baum-und-platz');
   // ---- Heimfahrt ----
   { const r = await info(); check('Zug wartet am Nordpol (fährt nicht leer davon)', r.state === 'waiting' && r.stop === 'nordpol', r.state + ' ' + r.stop); }

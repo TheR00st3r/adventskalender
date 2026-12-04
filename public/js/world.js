@@ -2291,6 +2291,7 @@ export function createWorld(canvas, opts) {
       const arenaHit = snow.playerBall(b, dt); if (arenaHit) { if (arenaHit === 'wall') { puff(b.position, 8); audio?.splat?.(); } b.visible = false; continue; }   // Schneeballschlacht: Kind oder Schneemauer
       let hit = null;
       for (const f of figures) { const g = f.g.position; if (Math.hypot(b.position.x - g.x, b.position.z - g.z) < 0.55 && b.position.y > g.y && b.position.y < g.y + (f.deer ? 1.9 : 1.8)) { hit = f; break; } }
+      if (!hit && village.ball(b.position)) { puff(b.position, 14); b.visible = false; audio?.splat?.(); hits++; opts.onThing?.('snowhit'); if (hits === 7) opts.onThing?.('snowking'); continue; }
       const ground = heightAt(b.position.x, b.position.z) + 0.1;
       let blocked = false; for (let n = 1; n <= 24 && !blocked; n++) { const h = houses[n], u = h.userData, dx = b.position.x - h.position.x, dz = b.position.z - h.position.z; if (dx * dx + dz * dz > 12) continue; _v.set(dx, 0, dz).applyQuaternion(u.invQ); if (Math.abs(_v.x) < u.w / 2 && _v.z > -u.d / 2 && _v.z < u.d / 2 && b.position.y < u.h + 1) blocked = true; }
       if (hit || blocked || b.position.y < ground || d.life <= 0) {
@@ -2856,6 +2857,7 @@ export function createWorld(canvas, opts) {
     }
     sm.hitT -= dt;
     if (hit) { if (Math.abs(sm.v) > 3.5 && sm.hitT <= 0) { audio?.splat?.(); puff(new THREE.Vector3(sm.x + fx * 1.4, heightAt(sm.x, sm.z) + 0.6, sm.z + fz * 1.4), 12); sm.hitT = 0.6; } sm.v *= Math.exp(-6 * dt); }
+    if (Math.abs(sm.v) > 2) village.scare(sm.x + fx * 1.2, sm.z + fz * 1.2);
     for (const f of figures) {   // Dorfbewohner springen erschrocken zur Seite
       if (f.orbit) continue; const d = Math.hypot(f.g.position.x - (sm.x + fx * 1.2), f.g.position.z - (sm.z + fz * 1.2));
       if (d < 1.9 && Math.abs(sm.v) > 2) { if (f.hop <= 0) { f.hop = 1; f.wave = 1; if (rng() < 0.6) say(f, pick(['Hey, langsam!', 'Huch!', 'Fahr vorsichtig!', 'Brumm brumm!', 'Darf ich auch mal?'])); } if (d < 1.1) sm.v *= Math.exp(-8 * dt); }
@@ -2934,7 +2936,7 @@ export function createWorld(canvas, opts) {
   tagNew('train', tT0, playerBlockers.length);   // Bahnhof, Strecke und Tunnel bleiben; gesperrt fährt nur kein Zug
   // ---- Nordpol: Ziel des PolarXpress ab Heiligabend, eigene Szene; Glöckchen (eigenes Modul) ----
   np = createNorthPole({
-    camera, player, train, audio, say, glowTex, softTex, touch: touchCapable, figures, hearts: (p, n) => spawnHearts(p, n), callSleigh: () => { nextSleigh = clock.elapsedTime; },
+    camera, player, train, audio, say, glowTex, softTex, touch: touchCapable, figures, hearts: (p, n) => spawnHearts(p, n), callSleigh: () => { nextSleigh = clock.elapsedTime; }, villageRing: (x, z) => village.ring(x, z),
     compile: (sc) => renderer.compileAsync(sc, camera), onThing: (id, v) => opts.onThing?.(id, v),
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
     canStart: () => mode === 'walk' && !uiBlocked(), onStart: () => { wtween = null; keys.clear(); },
@@ -3216,7 +3218,7 @@ export function createWorld(canvas, opts) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObjects(pickables, true).find((h) => h.object.userData.fig || h.object.userData.doorN || h.object.userData.moon);
-    return hit ? (hit.object.userData.doorN ? { ...hit.object.userData, dist: hit.distance } : hit.object.userData) : null;
+    return hit ? (hit.object.userData.doorN || hit.object.userData.fig?.tap ? { ...hit.object.userData, dist: hit.distance } : hit.object.userData) : null;
   }
   let down = null;
   canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
@@ -3232,6 +3234,11 @@ export function createWorld(canvas, opts) {
       if (locked()) throwBall(); else { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); throwBall(ray.ray.direction.clone()); }
       return;
     }
+    if (np.here && mode === 'walk' && !uiBlocked()) {   // Nordpol (eigene Szene): Tiere, Wichtel und Weihnachtsmann antippen
+      const r = canvas.getBoundingClientRect(); if (locked()) ndc.set(0, 0); else ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+      if (!np.tap(ray) && e.pointerType === 'mouse' && !locked()) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } }
+      return;
+    }
     const u = locked() ? pick3d(innerWidth / 2, innerHeight / 2) : pick3d(e.clientX, e.clientY);
     if (!u) {
       if (sleigh.visible && ray.intersectObject(sleigh, true).length) { santaHo(); return; }
@@ -3245,7 +3252,7 @@ export function createWorld(canvas, opts) {
       if (mode === 'walk' && e.pointerType === 'mouse' && !locked() && !uiBlocked()) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } }   // Klick ins Leere: Maus fangen
       return;
     }
-    if (u.fig) { if (u.fig.owl) audio?.hoot?.(0.9); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) { if (mode !== 'walk' || u.dist < 5.5) onDoorClick(u.doorN); } else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
+    if (u.fig?.tap) { u.fig.tap(u.dist ?? 0); } else if (u.fig) { if (u.fig.owl) audio?.hoot?.(0.9); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) { if (mode !== 'walk' || u.dist < 5.5) onDoorClick(u.doorN); } else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
   });
   let hoverN = null, lastMove = 0;
   canvas.addEventListener('pointermove', (e) => {
@@ -3622,6 +3629,7 @@ export function createWorld(canvas, opts) {
     zonesFree: (x, z, m) => snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m) && (m < 1 || (bakeSite.free(x + m, z) && bakeSite.free(x - m, z) && trainSite.free(x + m, z) && trainSite.free(x - m, z) && trainSite.free(x, z + m) && trainSite.free(x, z - m))), things,
   });
   features.village = village.place;
+  pickables.push(...village.pick); for (const f of village.skierFigs) bake.addGiftTarget(f);
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
   return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, callSleigh, sleighPos: () => sleigh.position.clone(),

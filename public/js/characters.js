@@ -228,10 +228,13 @@ export function buildReindeer(rudolf) {
 }
 
 // ---------- Schneefuchs ----------
+let foxFur;
 export function buildFox() {
   if (hasModel('fox')) {   // in Blender modelliert (assets/blender/fox.py)
     const g = new THREE.Group(), m = instance('fox'); g.add(m); g.updateMatrixWorld(true);
     const head = m.getObjectByName('head'); for (const n of ['nose', 'eyes', 'shine']) head.attach(m.getObjectByName(n));
+    // weißes Fell leuchtet ganz leicht von selbst, sonst wird der Fuchs in der blauen Nacht grau
+    g.traverse((o) => { if (o.isMesh && o.material.name === 'fur') o.material = foxFur ||= Object.assign(o.material.clone(), { emissive: new THREE.Color(0x6c6872) }); });
     g.userData.parts = { head, tail: m.getObjectByName('tail'), legs: ['legFL', 'legFR', 'legBL', 'legBR'].map((n) => m.getObjectByName(n)) }; return g;
   }
   const g = new THREE.Group(), parts = { legs: [] }, fur = lam(0xf4f2ee, { map: furTex() });

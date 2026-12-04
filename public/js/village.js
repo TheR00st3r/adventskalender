@@ -93,7 +93,7 @@ export function createVillage(env) {
       for (const s of [-1, 1]) { const mx = s * (0.975 + Math.cos(ang) * 0.15), my = 3.375 - Math.sin(ang) * 0.15; box(g, len, 0.14, 3.6, wood, mx, my + 0.06, 0).rotation.z = -s * ang; box(g, len, 0.16, 3.55, snow, mx + s * 0.05, my + 0.2, 0).rotation.z = -s * ang; }
       box(g, 0.22, 0.2, 3.6, snow, 0, 4.24, 0); }
     // Tür, Schaufenster, Markise, Schild
-    box(g, 0.9, 1.75, 0.08, wood, 1.1, 1.07, 1.58); box(g, 0.5, 0.5, 0.04, lit(0xffd27a, 1.1), 1.1, 1.52, 1.63); box(g, 0.08, 0.08, 0.06, lam(0xe8b13a), 0.8, 1.0, 1.65);
+    box(g, 0.9, 1.75, 0.08, wood, 1.1, 1.07, 1.58); box(g, 0.5, 0.5, 0.04, lit(0xffd27a, 1.1), 1.1, 1.62, 1.63); box(g, 0.08, 0.08, 0.06, lam(0xe8b13a), 0.8, 1.0, 1.65);
     board(g, windowTex(cafe ? 'cups' : 'books'), 1.85, 1.25, -0.62, 1.32, 1.575); box(g, 2.0, 0.1, 0.22, snow, -0.62, 0.64, 1.62);
     for (let i = 0; i < 8; i++) { const s = box(g, 0.26, 0.06, 0.62, lam(i % 2 ? 0xf4f1e8 : cafe ? 0xc4262e : 0x1f3f6e), -1.53 + i * 0.26, 2.1, 1.82); s.rotation.x = 0.42; }
     board(g, signTex(cafe ? 'Café Zimtstern' : 'Buchhandlung', cafe ? 'Kakao & Kuchen' : 'Eulenfeder', cafe ? '#6e2a1c' : '#1d3550'), 2.3, 0.67, 0, 2.62, 1.6);
@@ -107,7 +107,21 @@ export function createVillage(env) {
       box(g, 1.1, 0.09, 0.35, wood, -0.1, 0.45, 1.9); for (const x of [-0.55, 0.35]) box(g, 0.08, 0.42, 0.3, wood, x, 0.21, 1.9);
     }
     for (let i = 0; i < 13; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), lit([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5], 1.8)); b.position.set(-1.8 + i * 0.3, 2.3 - Math.abs(Math.sin(i * 1.05)) * 0.07, 2.12); g.add(b); }
+    // Rückseite: zwei Fenster mit Läden, Holzstapel (Café) bzw. Kisten (Buchhandlung)
+    const back = windowTex(cafe ? 'cups' : 'books');
+    for (const x of [-0.95, 0.95]) { const w = board(g, back, 0.85, 0.75, x, 1.55, -1.575); w.rotation.y = Math.PI; box(g, 1.0, 0.09, 0.18, snow, x, 1.12, -1.62); for (const s of [-1, 1]) box(g, 0.17, 0.8, 0.07, lam(cafe ? 0x2f6e4c : 0xa8442f), x + s * 0.54, 1.55, -1.6); }
+    { const w = board(g, back, 0.55, 0.42, 0, 3.15, -1.575); w.rotation.y = Math.PI; }
+    if (cafe) for (let r = 0; r < 3; r++) for (let i = 0; i < 6 - r; i++) { const x = -0.75 + i * 0.27 + r * 0.135, y = 0.14 + r * 0.23; const l = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.6, 9), lam(0x6b4527)); l.rotation.x = Math.PI / 2; l.position.set(x, y, -1.95); g.add(l); const e = new THREE.Mesh(new THREE.CircleGeometry(0.095, 9), lam(0xd9a86a)); e.rotation.y = Math.PI; e.position.set(x, y, -2.26); g.add(e); }
+    else for (const [x, y, s, ry] of [[-0.45, 0.27, 0.54, 0.1], [0.18, 0.22, 0.44, -0.2], [-0.3, 0.72, 0.36, 0.45]]) { box(g, s, s, s, lam(0x8a6236), x, y, -1.92).rotation.y = ry; box(g, s + 0.02, 0.07, s + 0.02, wood, x, y, -1.92).rotation.y = ry; }
+    // Fensterläden an den Seiten, Eiszapfen an den Traufen, Schneewehen am Sockel
+    for (const s of [-1, 1]) for (const z of [-0.57, 0.57]) box(g, 0.07, 0.86, 0.17, lam(cafe ? 0x2f6e4c : 0xa8442f), s * 1.985, 1.45, z);
+    const ice = lam(0xdcefff, { emissive: 0x24425c });
+    for (const s of [-1, 1]) for (let i = 0; i < 17; i++) { const h = 0.1 + ((i * 7 + (s > 0 ? 3 : 0)) % 5) * 0.045, c = new THREE.Mesh(new THREE.ConeGeometry(0.028, h, 5), ice); c.rotation.x = Math.PI; c.position.set(s * 2.2, 2.55 - h / 2, -1.7 + i * 0.212); g.add(c); }
+    for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.max(Math.abs(c) / 2.1, Math.abs(s) / 1.7), x = c * k, z = s * k; if (z > 1.2 && x > -1.75) continue;
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26 + (i % 3) * 0.07, 1), snow); m.position.set(x, 0.02, z); m.scale.set(1, 0.5, 1); g.add(m); }
+    { const k = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.055, 8, 20), lam(0x1f6a40, { emissive: 0x0a2414 })); k.position.set(1.1, 1.1, 1.68); g.add(k); box(g, 0.14, 0.08, 0.05, lam(0xd43a3f, { emissive: 0x3a0c0e }), 1.1, 0.94, 1.73); for (const a of [0.7, 2.3, 4.4]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), lit(0xff5a4a, 1.2)); b.position.set(1.1 + Math.cos(a) * 0.17, 1.1 + Math.sin(a) * 0.17, 1.74); g.add(b); } }
     mergeStatic(g);
+    glow(g, 0xffb860, 0.16, 3.0, 1.9, 0, 1.5, -2.0);
     glows.push(glow(g, 0xffb860, 0.24, 4.2, 2.8, -0.4, 1.4, 2.0)); glow(g, 0xffc070, 0.4, 1.6, 1.6, 1.1, 2.2, 1.8);
     g.updateMatrixWorld(true);
     const at = (x, z) => g.localToWorld(new THREE.Vector3(x, 0, z));
@@ -180,10 +194,11 @@ export function createVillage(env) {
     g.traverse((o) => { o.userData.fig = fig; });
     const f = { g, fig, home, state: 'sit', t: 1 + R() * 3, tx: home.x, tz: home.z, ph: R() * 6, pets: 0, thing: null };
     f.thing = { x: home.x, z: home.z, r: 2.0, label: '🦊 Schneefuchs streicheln', action: () => { f.state = 'sit'; f.t = 4; f.fig.hop = 1; const p = f.g.position; say(f.fig, pick(FOX_LINES)); hearts?.(new THREE.Vector3(p.x, p.y + 0.8, p.z), 3); audio?.pop?.(); f.pets++; onThing?.('fox', { n: f.pets }); } };
+    fig.tap = (dist) => { if (dist < 6) f.thing.action(); else say(fig, pick(FOX_LINES)); };
     things.push(f.thing); foxes.push(f);
   }
   function tickFox(f, t, dt) {
-    const g = f.g, P = g.userData.parts, dx = g.position.x - camera.position.x, dz = g.position.z - camera.position.z, dp = Math.hypot(dx, dz), sp = Math.hypot(player.vx || 0, player.vz || 0);
+    const g = f.g, P = g.userData.parts, dx = g.position.x - camera.position.x, dz = g.position.z - camera.position.z, dp = Math.hypot(dx, dz), sp = camSpeed;   // zu Fuß wie im Fahrzeug
     if (mode() === 'walk' && dp < 4 && sp > 3.2 && f.state !== 'flee') { const k = 8 / (dp || 1); f.state = 'flee'; f.tx = g.position.x + dx * k; f.tz = g.position.z + dz * k; f.t = 3; }   // nur vor Rennenden; wer langsam kommt, darf streicheln
     let moving = false;
     f.t -= dt; f.fig.hop = Math.max(0, f.fig.hop - dt * 2.2);
@@ -279,6 +294,7 @@ export function createVillage(env) {
       g.traverse((o) => { o.userData.fig = fig; });
       const sk = { g, fig, skis, off: -i * 1.9, thing: null };
       sk.thing = { x: 1e5, z: 1e5, r: 1.7, label: '⛷️ ' + SKI_NAMES[i] + ' grüßen', action: () => { say(fig, pick(SKI_LINES)); audio?.pop?.(); fig.wave = 1.6; wait = 3; onThing?.('skier', { name: SKI_NAMES[i] }); } };
+      fig.tap = (dist) => { if (dist < 7) sk.thing.action(); else say(fig, pick(SKI_LINES)); };
       things.push(sk.thing); skiers.push(sk);
     }
   }
@@ -304,16 +320,39 @@ export function createVillage(env) {
     }
   }
 
+  let camSpeed = 0; const camLast = new THREE.Vector3().copy(camera.position);
   function update(t, dt) {
+    { const d = Math.hypot(camera.position.x - camLast.x, camera.position.z - camLast.z); camSpeed += ((d < 2 && dt > 0 ? d / dt : 0) - camSpeed) * Math.min(1, dt * 8); camLast.copy(camera.position); }   // Sprünge (Teleport) zählen nicht
     for (const f of foxes) tickFox(f, t, dt);
     tickSkiers(t, dt);
     for (const s of smokes) { const u = s.userData, ph = (t * 0.17 + u.ph) % 1; s.position.set(u.p.x + ph * 0.6 + Math.sin(t + u.ph * 9) * 0.1, u.p.y + ph * 2.2, u.p.z); s.scale.setScalar(0.35 + ph * 1.1); s.material.opacity = (1 - ph) * Math.min(1, ph * 6) * 0.38; }
     for (const [i, g] of glows.entries()) g.material.opacity = 0.24 + Math.sin(t * 2.4 + i * 1.7) * 0.03;
   }
+  const at = (g, x, z, r) => Math.hypot(g.position.x - x, g.position.z - z) < r;
+  // Schneeball bei p: trifft er einen Fuchs oder Skiläufer?
+  function ball(p) {
+    for (const f of foxes) if (at(f.g, p.x, p.z, 0.55) && p.y > f.g.position.y && p.y < f.g.position.y + 0.9) { const d = Math.atan2(f.g.position.x - camera.position.x, f.g.position.z - camera.position.z); f.state = 'flee'; f.tx = f.g.position.x + Math.sin(d) * 6; f.tz = f.g.position.z + Math.cos(d) * 6; f.t = 2.5; say(f.fig, '*schüttelt sich den Schnee aus dem Pelz*'); return true; }
+    for (const s of skiers) if (at(s.g, p.x, p.z, 0.55) && p.y > s.g.position.y && p.y < s.g.position.y + 1.8) { say(s.fig, pick(['He! Ich bin im Rennen!', 'Treffer in voller Fahrt!', 'Brrr, direkt in den Kragen!'])); s.fig.wave = 1.2; wait = 2; return true; }
+    return false;
+  }
+  // Glöckchen: Füchse in Hörweite laufen herbei, die Skigruppe hält an und winkt
+  function ring(x, z) {
+    let n = 0;
+    for (const f of foxes) { const dx = f.g.position.x - x, dz = f.g.position.z - z, d = Math.hypot(dx, dz); if (d > 24) continue; n++; f.fig.hop = 1; if (d > 2.4) { f.state = 'trot'; f.tx = x + dx / d * 1.7; f.tz = z + dz / d * 1.7; f.t = 14; } else { f.state = 'sit'; f.t = 6; } }
+    const near = skiers.filter((s) => at(s.g, x, z, 24));
+    if (near.length) { wait = 4; for (const s of near) s.fig.wave = 2; say(near[0].fig, 'Ein Glöckchen! Kurze Pause, Freunde! 🔔'); n += near.length; }
+    return n;
+  }
+  // Fahrzeug bei (x, z): wer im Weg steht, springt erschrocken auf
+  let scared = 0;
+  function scare(x, z) { const now = performance.now(); const s = skiers.find((k) => at(k.g, x, z, 2.2)); if (s) { wait = Math.max(wait, 1.5); if (now - scared > 4000) { scared = now; s.fig.wave = 1.2; say(s.fig, pick(['Hey, das ist eine Loipe!', 'Huch! Fahr vorsichtig!'])); } }
+    for (const f of foxes) if (at(f.g, x, z, 3) && f.state !== 'flee') { const d = Math.atan2(f.g.position.x - x, f.g.position.z - z); f.state = 'flee'; f.tx = f.g.position.x + Math.sin(d) * 7; f.tz = f.g.position.z + Math.cos(d) * 7; f.t = 3; } }
+
   update(0, 0.001);
 
   return {
-    update,
+    update, ball, ring, scare,
+    pick: [...foxes, ...skiers].map((o) => o.g), skierFigs: skiers.map((s) => s.fig),
     place: { cafe, bookshop, stalls, loop: loop && loop.pts.filter((_, i) => i % 3 === 0).map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)]) },
     info: () => ({ cafe, bookshop, stalls, loop: loop && { len: loop.len, pts: loop.pts }, dist, speed,
       foxes: foxes.map((f) => ({ x: f.g.position.x, z: f.g.position.z, state: f.state, pets: f.pets, walkable: walkable(f.g.position.x, f.g.position.z) })),

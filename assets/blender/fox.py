@@ -14,7 +14,7 @@ def fur(w, n):
     if n.z > 0.75 and w.z > 0.34: c = lerp3(c, GREY, 0.55)   # Rücken etwas grauer
     return c
 
-body = join([ellipsoid('t', (0, 0.0, 0.31), (0.128, 0.27, 0.132)), ellipsoid('mid', (0, -0.08, 0.31), (0.128, 0.16, 0.135)), ellipsoid('ch', (0, -0.16, 0.31), (0.125, 0.14, 0.14)), ellipsoid('ha', (0, 0.17, 0.31), (0.12, 0.13, 0.13)),
+body = join([ellipsoid('t', (0, 0.0, 0.31), (0.128, 0.27, 0.132)), ellipsoid('mid', (0, -0.08, 0.31), (0.128, 0.16, 0.135)), ellipsoid('ch', (0, -0.16, 0.31), (0.125, 0.14, 0.14)), ellipsoid('ha', (0, 0.17, 0.31), (0.12, 0.13, 0.13)), ellipsoid('r1', (0.05, -0.23, 0.31), (0.085, 0.085, 0.115)), ellipsoid('r2', (-0.05, -0.23, 0.31), (0.085, 0.085, 0.115)),
              ellipsoid('n', (0, -0.25, 0.39), (0.085, 0.1, 0.11), rot=(math.radians(-30), 0, 0))], 'body')
 blend_smooth(body, voxel=0.007, smooth_iters=34, target_faces=5000); body.data.materials.append(neutral); paint_world(body, fur, noise=0.05)
 

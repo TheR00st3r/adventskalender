@@ -90,6 +90,7 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
 
   // ---------- Geschenke verteilen: Dorfbewohner und Schneemänner in der Nähe ----------
   const giftThings = figures.filter((f) => !f.deer && !f.orbit).map((f) => { const t = { x: 1e5, z: 1e5, r: 1.7, label: '🍪 Plätzchen schenken', f, action: () => give(f) }; things.push(t); return t; });
+  function addGiftTarget(f) { const t = { x: 1e5, z: 1e5, r: 1.7, label: '🍪 Plätzchen schenken', f, action: () => give(f) }; things.push(t); giftThings.push(t); }   // auch für später dazugekommene Figuren (Skiläufer)
   function give(f) {
     if (!S.bag.length || api.on || locked || !canStart()) return;
     const c = S.bag.pop(); S.given++; save();
@@ -492,6 +493,7 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
   }
 
   const api = {
+    addGiftTarget,
     on: false, speed: 1, interior: I, enter, exit, walk, update, collide, tap, place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW }, house,
     setLocked: (on) => { locked = !!on; if (locked && api.on) { exit(true); if (extDoor) extDoor.userData.open = 0; } paintBag(); }, get locked() { return locked; },
     get inside() { return !!S.inside; }, station: () => st, escape: () => leaveStation(),
