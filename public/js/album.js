@@ -13,8 +13,11 @@ const LIST = [
   ['taenzer', 'tiere', '🦌', 'Tänzer', 'Und sein Nachbar am Schlitten.', [['pet', name('Tänzer')]], 'sleigh'],
   ['ox', 'tiere', '🐂', 'Ochse', 'Zieht ab dem 5.12. in den Stall ein.', [['crib-pet', kind('ox')]], 'krippe'],
   ['donkey', 'tiere', '🫏', 'Esel', 'Lange Ohren, ab dem 15.12. an der Krippe.', [['crib-pet', kind('donkey')]], 'krippe'],
+  ['cat', 'tiere', '🐈', 'Hauskatze', 'Zu Hause schläft jemand im Korb.', 'cabin-cat'],
   ['sheep', 'tiere', '🐑', 'Schäfchen', 'Weiche Wolle, ab dem 7.12. an der Krippe.', [['crib-pet', kind('sheep')]], 'krippe'],
 
+  ['home', 'dorf', '🏡', 'Unser Häuschen', 'Etwas außerhalb brennt Licht.', 'cabin-enter'],
+  ['sofa', 'dorf', '🛋️', 'Kakao am Kamin', 'Aufs Sofa kuscheln und trinken.', 'cabin-sip'],
   ['cafe', 'dorf', '🥐', 'Café Zimtstern', 'An der Tür etwas bestellen.', 'cafe'],
   ['cafesit', 'dorf', '☕', 'Platz am Fenster', 'Setz dich und trink einen Schluck.', 'cafe-sip'],
   ['books', 'dorf', '📖', 'Wintergedicht', 'Stöbern bei der Eule.', 'bookshop'],

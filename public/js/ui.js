@@ -176,13 +176,13 @@ export function showAdmin(state, { reload }) {
   box.innerHTML = `<button id="adm-tog" title="Admin ein-/ausklappen">⚙ Admin · ${state.today}${state.override ? ' (simuliert)' : ''}</button><div id="adm-body">
     <div class="row"><input type="date" id="adm-date" value="${state.today}">
     <button id="adm-set">Setzen</button><button id="adm-real">Echtzeit</button><button id="adm-all">24.12.</button></div>
-    <div class="row"><a id="adm-edit" href="/admin" target="_blank" rel="noopener" class="btn-link">⚙ Einrichten</a><button id="adm-resp">Antworten</button><button id="adm-reset">Fortschritt zurücksetzen</button><button id="adm-hide">×</button></div></div>`;
+    <div class="row"><a id="adm-edit" href="/admin" target="_blank" rel="noopener" class="btn-link">⚙ Einrichten</a><a id="adm-post" href="/admin#wishes" target="_blank" rel="noopener" class="btn-link" title="Wunschpost: Wunschzettel lesen und beantworten">✉️ Post</a><button id="adm-resp">Antworten</button><button id="adm-reset" title="Fortschritt zurücksetzen">Zurücksetzen</button><button id="adm-hide">×</button></div></div>`;
   $('adm-tog').onclick = () => { box.classList.toggle('min'); box.dataset.min = box.classList.contains('min') ? '1' : '0'; };
   const run = async (fn) => { try { await fn(); await reload(); } catch (e) { toast('Fehler: ' + e.message); } };
   $('adm-set').onclick = () => run(() => api.setDate($('adm-date').value));
   $('adm-real').onclick = () => run(() => api.setDate(null));
   $('adm-all').onclick = () => run(() => api.setDate(`${state.year}-12-24`));
-  $('adm-reset').onclick = () => { if (confirm('Alle geöffneten Türchen, Antworten, Sterne, den Schneemann und die gezählten Aktionen zurücksetzen?')) run(() => api.reset()); };
+  $('adm-reset').onclick = () => { if (confirm('Alle geöffneten Türchen, Antworten, Wunschzettel, Sterne, den Schneemann und die gezählten Aktionen zurücksetzen?')) run(() => api.reset()); };
   $('adm-resp').onclick = async () => { const r = await api.responses(); alert(Object.keys(r).length ? JSON.stringify(r, null, 2) : 'Noch keine Antworten.'); };
   $('adm-hide').onclick = () => { box.hidden = true; };
 }

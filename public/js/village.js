@@ -54,21 +54,21 @@ export function createVillage(env) {
     return env.trees.filter((t) => Math.hypot(t.x - x, t.z - z) < t.r + rad + 0.4).length * 2 + env.rocks.filter((c) => Math.hypot(c.x - x, c.z - z) < c.r + rad).length;
   }
   // Bester Platz mit Vorderseite zur Dorfmitte; davor (front m) muss man stehen können
-  function findSite(rad, front, want, cost) {
+  function findSite(rad, front, want, cost, out = false) {   // out: Vorderseite zeigt von der Mitte weg
     let best = null;
     for (let r = 10; r <= 52; r += 0.5) for (let a = 0; a < 6.283; a += 0.025) {
       const x = Math.cos(a) * r, z = Math.sin(a) * r, c = cost(x, z, r, a); if (best && c >= best.s) continue;   // kann nicht mehr gewinnen: teure Prüfung sparen
       const n = room(x, z, rad); if (n === false) continue;
-      const fx = x - Math.cos(a) * front, fz = z - Math.sin(a) * front;
+      const fx = x - Math.cos(a) * front * (out ? -1 : 1), fz = z - Math.sin(a) * front * (out ? -1 : 1);
       if (env.pondSd(fx, fz) < 0.8 || env.houses.some((h) => Math.hypot(h.x - fx, h.z - fz) < 2.8) || env.circles.some((c) => Math.hypot(c.x - fx, c.z - fz) < c.r + 0.3) || taken.some((c) => Math.hypot(c.x - fx, c.z - fz) < c.r + 0.6) || !env.zonesFree(fx, fz, 0.5)) continue;
       if (env.lamps.some((l) => [0.45, 0.75, 1, 1.35].some((k) => Math.hypot(l.x - x - (fx - x) * k, l.z - z - (fz - z) * k) < 1.5))) continue;   // keine Laterne vor der Auslage
       const s = c + n * 1.5;
       if (!best || s < best.s) best = { s, x, z, r, a, fx, fz };
     }
-    if (!best) { console.warn('Kein Platz im Dorf für', want); return null; }
+    if (!best || best.s > 1e8) { if (!out) console.warn('Kein Platz im Dorf für', want); return null; }
     taken.push({ x: best.x, z: best.z, r: rad }, { x: best.fx, z: best.fz, r: 0.9 });
     env.clearArea(best.x, best.z, rad + 0.5); env.clearArea(best.fx, best.fz, 1.1);
-    best.y = heightAt(best.x, best.z); best.rot = Math.atan2(-best.x, -best.z);
+    best.y = heightAt(best.x, best.z); best.rot = out ? Math.atan2(best.x, best.z) : Math.atan2(-best.x, -best.z);
     return best;
   }
   const block = (x, z, r, lock) => { const c = { x, z, r, lock }; env.playerBlockers.push(c); env.colliders()?.push(c); return c; };
@@ -220,6 +220,13 @@ export function createVillage(env) {
       else if (k % 2) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.22, 8), warm(0x2f7d4f)); t.position.set(x, y + 0.11, -0.17); g.add(t); }
       else { box(g, 0.14, 0.14, 0.12, warm(c), x, y + 0.07, -0.17); box(g, 0.09, 0.09, 0.09, warm(0xd9a03a), x, y + 0.185, -0.17).rotation.y = 0.7; } }
     for (let i = 0; i < 17; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 0), warm(i % 2 ? 0x1f5a38 : 0x2a6e44)); m.position.set(-1.04 + i * 0.13, 0.86 - Math.abs(Math.sin(i * 0.393)) * 0.14, 0.6); m.rotation.set(i, i * 2, 0); g.add(m); if (i % 4 === 2) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), warm(0xd43a3f)); b.position.set(m.position.x, m.position.y - 0.02, 0.69); g.add(b); } }
+    // Rückseite: Bretterwand mit Namensschild, Kranz und Tannengirlande (man kommt auch von hinten auf den Markt zu)
+    box(g, 2.2, 1.3, 0.04, wood, 0, 1.65, -0.34); for (let i = 0; i < 9; i++) box(g, 0.025, 2.28, 0.02, lam(0x4a2f1c), -1.0 + i * 0.25, 1.15, -0.365);
+    const back = board(g, signTex(S.name, '', '#4a2f1c'), 1.35, 0.34, 0, 1.78, -0.385); back.rotation.y = Math.PI;
+    for (let i = 0; i < 19; i++) { const x = -1.08 + i * 0.12, y = 2.2 - Math.abs(Math.sin(i * 0.349)) * 0.15; const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 0), warm(i % 2 ? 0x1f5a38 : 0x2a6e44)); m.position.set(x, y, -0.39); m.rotation.set(i, i * 2, 0); g.add(m); if (i % 3 === 1) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), lit([0xff5a5a, 0xffd35a, 0x6cc0ff][i % 9 < 3 ? 0 : i % 9 < 6 ? 1 : 2], 1.5)); b.position.set(x, y - 0.06, -0.45); g.add(b); } }
+    const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.075, 8, 20), warm(0x226040)); wreath.position.set(0, 1.12, -0.39); g.add(wreath);
+    for (const k of [-1, 1]) box(g, 0.17, 0.09, 0.05, warm(0xc4262e), k * 0.085, 0.88, -0.45).rotation.z = k * 0.5;
+    for (let i = 0; i < 5; i++) { const a = 0.6 + i * 1.256, b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), warm(0xd43a3f)); b.position.set(Math.cos(a) * 0.24, 1.12 + Math.sin(a) * 0.24, -0.47); g.add(b); }
     mergeStatic(g);
     glow(g, 0xffb25a, 0.2, 3.4, 2.4, 0, 1.5, 0.5);
     g.updateMatrixWorld(true);
@@ -237,7 +244,87 @@ export function createVillage(env) {
   const bookSite = findSite(2.7, 3.4, 'Buchhandlung', (x, z, r) => r + (cafe ? Math.min(14, Math.hypot(x - cafe.x, z - cafe.z)) * 0.5 : 0));
   const bookshop = bookSite && shop('book', bookSite);
   const stalls = [];
-  for (const S of STALLS) { const s = findSite(1.55, 2.0, S.name, (x, z, r) => Math.hypot(x - env.stall.x, z - env.stall.z) + r * 0.25); if (s) stalls.push(stall(S, s)); }
+  // Weihnachtsmarkt: feste, spiegelgleiche Anordnung. Der Glühweinstand bildet den Kopf, die drei anderen stehen
+  // mit ihm auf einem Kreis um die Marktmitte (auf dem Ringweg) und schauen alle dorthin.
+  const MR = 4.8, stallA = Math.atan2(env.stall.z, env.stall.x), mr = Math.hypot(env.stall.x, env.stall.z) - MR;
+  const onMarket = (u, v) => ({ x: Math.cos(stallA) * u - Math.sin(stallA) * v, z: Math.sin(stallA) * u + Math.cos(stallA) * v });   // u: vom Dorf weg, v: den Ringweg entlang
+  const mid = onMarket(mr, 0), flank = 62 * Math.PI / 180;
+  const SPOTS = {
+    nuts: onMarket(mr + MR * Math.cos(flank), -MR * Math.sin(flank)),
+    candles: onMarket(mr + MR * Math.cos(flank), MR * Math.sin(flank)),
+    toys: onMarket(mr - 4.7, 0.45),   // dem Glühwein gegenüber (eine Spur versetzt, weg vom Nachbarhaus)
+  };
+  for (const S of STALLS) {
+    const p = SPOTS[S.id], rot = Math.atan2(mid.x - p.x, mid.z - p.z), site = { x: p.x, z: p.z, y: heightAt(p.x, p.z), rot }, fx = p.x + Math.sin(rot) * 2, fz = p.z + Math.cos(rot) * 2;
+    taken.push({ x: p.x, z: p.z, r: 1.55 }, { x: fx, z: fz, r: 0.9 }); env.clearArea(p.x, p.z, 2.05); env.clearArea(fx, fz, 1.1);
+    stalls.push(stall(S, site));
+  }
+  taken.push({ x: mid.x, z: mid.z, r: 2.6 }); env.clearArea(mid.x, mid.z, 5);
+
+  // ---------- Wege, Pflaster, Lichter ----------
+  const BULBS = [0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6];
+  // Pflaster in geraden Reihen (ohne die Ringe des Dorfplatzes), rund mit weichem Rand und Schneeresten
+  const paveTex = (r) => canvas(1024, 1024, (c, s) => {
+    const rnd = rand(23), px = s / (2 * r), bh = 0.42 * px, bw = 0.62 * px;
+    c.fillStyle = '#5f6b8c'; c.fillRect(0, 0, s, s);
+    for (let row = 0, y = 0; y < s; row++, y += bh) for (let x = -bw * (row % 2 ? 0.5 : 0) - rnd() * 4; x < s;) { const w = bw * (0.8 + rnd() * 0.4), t = 150 + rnd() * 44; c.fillStyle = `rgb(${t - 12 | 0},${t + 2 | 0},${t + 30 | 0})`; c.beginPath(); c.roundRect(x + 2, y + 2, w - 4, bh - 4, bh * 0.28); c.fill(); x += w; }
+    for (let i = 0; i < 700; i++) { const a = rnd() * 6.2832, edge = Math.sqrt(rnd()), p = rnd(); if (p > 0.15 + edge * edge * 0.85) continue;
+      const x = s / 2 + Math.cos(a) * edge * s / 2, y = s / 2 + Math.sin(a) * edge * s / 2, R = (0.08 + rnd() * 0.22) * px, g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, 'rgba(245,249,255,0.62)'); g.addColorStop(1, 'rgba(245,249,255,0)'); c.fillStyle = g; c.fillRect(x - R, y - R, R * 2, R * 2); }
+    c.globalCompositeOperation = 'destination-in';
+    const m = c.createRadialGradient(s / 2, s / 2, s * 0.4, s / 2, s / 2, s * 0.5); m.addColorStop(0, '#fff'); m.addColorStop(1, '#fff0'); c.fillStyle = m; c.fillRect(0, 0, s, s);
+  });
+  const paveTexs = new Map();
+  function paving(g, x, z, r, rot = 0, y = 0.047) {
+    if (!paveTexs.has(r)) { const t = paveTex(r); t.anisotropy = 8; paveTexs.set(r, t); }
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 56), new THREE.MeshLambertMaterial({ map: paveTexs.get(r), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(x, heightAt(x, z) + y, z); g.add(m); return m;
+  }
+  function garland(g, a, b, sag = 0.35) {   // durchhängende Lichterkette von a nach b ({x, y, z})
+    const n = Math.max(3, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 0.42)), pts = [];
+    for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * sag, a.z + (b.z - a.z) * t)); }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, 0.012, 4), lam(0x20242c)));
+    for (let i = 1; i < n; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), lit(BULBS[i % 5], 1.5)); m.position.copy(pts[i]); m.position.y -= 0.05; g.add(m); }
+  }
+  let market = null;
+  if (stalls.length) {
+    const all = [env.stall, ...stalls], cx = mid.x, cz = mid.z, ac = stallA;
+    market = { x: cx, z: cz, arches: [], tables: [] };
+    const g = new THREE.Group(); scene.add(g);
+    paving(g, cx, cz, 6.6, Math.atan2(-Math.cos(ac), -Math.sin(ac)));   // Reihen längs zum Ringweg
+    const wood = lam(0x4a2f1c), snow = lam(0xf6f9ff), red = lam(0xc6303a), white = lam(0xf4efe6);
+    const polar = (a, r) => ({ x: Math.cos(a) * r, z: Math.sin(a) * r });
+    const tops = [];
+    for (const side of [-1, 1]) {   // zwei Eingangsbögen über dem Ringweg, dicht an den Ständen: die Türchen der Nachbarhäuser bleiben frei
+      const a = ac + side * 0.295, inner = polar(a, 15.1), outer = polar(a, 18.7), mid = polar(a, 16.9), arch = new THREE.Group(); arch.position.set(mid.x, heightAt(mid.x, mid.z), mid.z); arch.rotation.y = Math.atan2(side * Math.sin(a), -side * Math.cos(a)); g.add(arch);   // Schild schaut nach außen, dem Ankommenden entgegen
+      for (const p of [inner, outer]) { const post = new THREE.Group(); post.position.set(p.x, heightAt(p.x, p.z), p.z); g.add(post);
+        for (let i = 0; i < 10; i++) box(post, 0.17, 0.32, 0.17, i % 2 ? white : red, 0, 0.16 + i * 0.32, 0); box(post, 0.26, 0.1, 0.26, snow, 0, 3.25, 0); block(p.x, p.z, 0.2); env.figBlockers.push({ x: p.x, z: p.z, r: 0.45 }); }
+      box(arch, 3.75, 0.13, 0.15, wood, 0, 3.12, 0); box(arch, 3.8, 0.07, 0.2, snow, 0, 3.22, 0);
+      const tex = signTex('Weihnachtsmarkt', '', '#6e2a1c');
+      for (const f of [1, -1]) { const b = board(arch, tex, 2.3, 0.67, 0, 2.7, f * 0.09); if (f < 0) b.rotation.y = Math.PI; }
+      box(arch, 2.42, 0.78, 0.14, wood, 0, 2.7, 0);
+      for (let i = 0; i < 15; i++) for (const f of [1, -1]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), lit(BULBS[i % 5], 1.5)); m.position.set(-1.54 + i * 0.22, 2.24 - Math.abs(Math.sin(i * 0.9)) * 0.04, f * 0.08); arch.add(m); }
+      tops.push({ a, outer: { x: outer.x, y: 3.15, z: outer.z } });
+      market.arches.push({ x: mid.x, z: mid.z, posts: [inner, outer] });
+    }
+    // Lichterketten im Bogen: von Eingang zu Eingang über die drei Stände rund um den Glühwein (innen steht das Nachbarhaus zu nah)
+    const ang = (p) => angDiff(ac, Math.atan2(p.z, p.x)), roof = (p) => ({ x: p.x, y: 2.95, z: p.z });
+    const chain = [tops[0].outer, ...all.filter((p) => Math.hypot(p.x, p.z) >= mr).sort((p, q) => ang(p) - ang(q)).map(roof), tops[1].outer];
+    for (let i = 0; i + 1 < chain.length; i++) garland(g, chain[i], chain[i + 1]);
+    // zwei Stehtische mit Bechern, links und rechts der Marktmitte
+    for (const d of [-1.75, 1.75]) {
+      const p = onMarket(mr, d), t = new THREE.Group(); t.position.set(p.x, heightAt(p.x, p.z), p.z); g.add(t);
+      box(t, 0.1, 1.0, 0.1, wood, 0, 0.5, 0); box(t, 0.55, 0.06, 0.55, wood, 0, 0.03, 0);
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 18), wood); top.position.y = 1.02; t.add(top);
+      for (const [dx, dz, c] of [[0.15, 0.08, 0xd43a3f], [-0.13, -0.1, 0x2f6fb3]]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.12, 10), lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.3) })); cup.position.set(dx, 1.11, dz); t.add(cup); }
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8), lam(0xf3ead6)); c.position.set(0.02, 1.1, 0.16); t.add(c); const fl = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), lit(0xffc860, 2.2)); fl.position.set(0.02, 1.18, 0.16); t.add(fl);
+      block(p.x, p.z, 0.42); env.figBlockers.push({ x: p.x, z: p.z, r: 0.7 }); market.tables.push(p);
+    }
+    mergeStatic(g);
+    glow(scene, 0xffb860, 0.16, 11, 4.5, cx, 1.6, cz);
+  }
+
+  // ---------- Vorplätze vor Café und Buchhandlung ----------
+  for (const s of [cafe, bookshop]) if (s) { const x = s.x + Math.sin(s.rot) * 2.55, z = s.z + Math.cos(s.rot) * 2.55; paving(scene, x, z, 2.5, s.rot, 0.049); }
 
   // ---------- Schneefüchse ----------
   const foxes = [];
@@ -310,6 +397,8 @@ export function createVillage(env) {
     if (!Number.isFinite(dist[to])) return null;
     const out = []; for (let u = to; u !== from; u = prev[u]) out.push(u); return out.reverse();
   }
+  const base = cost.slice();   // vor der Wegsuche, die befahrene Zellen verteuert
+  const clearAt = (x, z) => { const i = Math.round(x) + HALF, j = Math.round(z) + HALF; return i >= 0 && j >= 0 && i < N && j < N && base[j * N + i] > 0 && base[j * N + i] < 12; };   // frei von Häusern, Bäumen, Felsen, Laternen
   function planLoop() {
     const marks = []; for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, c = cellNear(Math.cos(a) * 44, Math.sin(a) * 44); if (c >= 0) marks.push(c); }
     const cells = [];
@@ -321,7 +410,18 @@ export function createVillage(env) {
     if (cells.length < 60) return null;
     let pts = cells.map((c) => [c % N - HALF, Math.floor(c / N) - HALF]);
     const open = (x, z) => cost[(Math.round(z) + HALF) * N + Math.round(x) + HALF] > 0;
-    for (let it = 0; it < 6; it++) pts = pts.map((p, i) => { const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length], x = (a[0] + 2 * p[0] + b[0]) / 4, z = (a[1] + 2 * p[1] + b[1]) / 4; return open(x, z) ? [x, z] : p; });   // glätten, ohne in Gesperrtes zu rutschen
+    const smoothen = (n) => { for (let it = 0; it < n; it++) pts = pts.map((p, i) => { const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length], x = (a[0] + 2 * p[0] + b[0]) / 4, z = (a[1] + 2 * p[1] + b[1]) / 4; return open(x, z) && (clearAt(x, z) || !clearAt(p[0], p[1])) ? [x, z] : p; }); };   // glätten, ohne in Gesperrtes zu rutschen
+    const even = () => { const s = [0]; for (let i = 1; i <= pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1])); const n = Math.round(s.at(-1)), out = []; for (let k = 0, i = 0; k < n; k++) { const d = k / n * s.at(-1); while (s[i + 1] < d) i++; const a = pts[i], b = pts[(i + 1) % pts.length], t = (d - s[i]) / (s[i + 1] - s[i] || 1); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } pts = out; };
+    // Zacken und Stichwege abschneiden: Wo die Spur einen großen Umweg macht und die Abkürzung frei ist, geradeaus
+    const cut = () => { even(); const n = pts.length;
+      for (const L of [60, 44, 32, 24, 16, 10, 7]) for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + L) % n], chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        let arc = 0; for (let k = 0; k < L; k++) { const p = pts[(i + k) % n], q = pts[(i + k + 1) % n]; arc += Math.hypot(q[0] - p[0], q[1] - p[1]); }
+        if (arc < chord * 1.4 || arc < chord + 2.5) continue;
+        let ok = true; for (let d = 0; d <= chord && ok; d += 0.4) ok = clearAt(a[0] + (b[0] - a[0]) * d / (chord || 1), a[1] + (b[1] - a[1]) * d / (chord || 1));
+        if (ok) for (let k = 1; k < L; k++) pts[(i + k) % n] = [a[0] + (b[0] - a[0]) * k / L, a[1] + (b[1] - a[1]) * k / L];
+      } };
+    smoothen(6); cut(); even(); smoothen(14); cut(); even(); smoothen(10);
     const s = [0]; for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; s.push(s[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
     return { pts, s, len: s.at(-1) };
   }
@@ -360,6 +460,75 @@ export function createVillage(env) {
   const cribSite = findSite(3.4, 4.4, 'Krippe', cribCost) || findSite(3.0, 3.8, 'Krippe (eng)', cribCost);
   const crib = cribSite && createCrib({ scene, site: cribSite, things, block, audio, say, hearts, camera, heightAt, glowTex, onThing, mode });
   if (cribSite) env.figBlockers.push({ x: cribSite.x, z: cribSite.z, r: 3.2 });
+  // Laternenweg vom Dorfplatz zum Stall: durch die Lücke neben dem Café, über den Ringweg bis vor die Krippe
+  let cribWay = null; const cribWayG = new THREE.Group(); scene.add(cribWayG);
+  if (cribSite) {
+    const ac = Math.atan2(cribSite.z, cribSite.x), hs = env.houses;
+    let gap = null;
+    if (cafe) { const ca = Math.atan2(cafe.z, cafe.x), side = Math.sign(angDiff(ca, ac)); const h = hs.filter((q) => { const d = angDiff(ca, Math.atan2(q.z, q.x)) * side; return d > 0 && d < 0.8 && Math.hypot(q.x, q.z) < 16; }).sort((p, q) => Math.hypot(p.x - cafe.x, p.z - cafe.z) - Math.hypot(q.x - cafe.x, q.z - cafe.z))[0]; if (h) gap = { x: (cafe.x + h.x) / 2, z: (cafe.z + h.z) / 2 }; }
+    const ga = gap ? Math.atan2(gap.z, gap.x) : ac, at = (r) => ({ x: Math.cos(ga) * r, z: Math.sin(ga) * r });
+    const front = { x: cribSite.fx + (cribSite.x - cribSite.fx) * 0.25, z: cribSite.fz + (cribSite.z - cribSite.fz) * 0.25 };
+    cribWay = [at(7.4), at(12.4), at(16.6), front];
+    for (const L of env.lamps) for (let i = 0; i + 1 < cribWay.length; i++) {   // steht eine Straßenlaterne im Weg, macht er einen Bogen darum
+      const a = cribWay[i], b = cribWay[i + 1], dx = b.x - a.x, dz = b.z - a.z, t = ((L.x - a.x) * dx + (L.z - a.z) * dz) / (dx * dx + dz * dz);
+      if (t <= 0.05 || t >= 0.95) continue;
+      const ox = a.x + dx * t - L.x, oz = a.z + dz * t - L.z, d = Math.hypot(ox, oz);
+      if (d >= 1.15) continue;
+      const k = 1.25 / (d || 1); cribWay.splice(i + 1, 0, { x: L.x + ox * k, z: L.z + oz * k }); break;
+    }
+    for (let i = 0; i + 1 < cribWay.length; i++) { const a = cribWay[i], b = cribWay[i + 1], end = i === cribWay.length - 2; cribWayG.add(env.trod(a.x, a.z, b.x, b.z, end ? 2.0 : 1.5, { fadeStart: i ? 0 : 0.8, fadeEnd: end ? 1.2 : 0 })); }
+    paving(cribWayG, front.x, front.z, 2.4, cribSite.rot, 0.05);
+    const wood = lam(0x4a2f1c), lamps = new THREE.Group(); cribWayG.add(lamps);
+    let side = 1, left = 0.5;
+    for (let i = 0; i + 1 < cribWay.length; i++) {
+      const a = cribWay[i], b = cribWay[i + 1], len = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+      for (; left < len; left += 1.7) {
+        side = -side; const x = a.x + ux * left - uz * side * 0.92, z = a.z + uz * left + ux * side * 0.92, r = Math.hypot(x, z);
+        if (hs.some((q) => Math.hypot(q.x - x, q.z - z) < 2.3) || [cafe, bookshop].some((q) => q && Math.hypot(q.x - x, q.z - z) < 2.4) || Math.abs(r - 8.6) < 1.5 || Math.abs(r - 16.9) < 1.6 || env.lamps.some((q) => Math.hypot(q.x - x, q.z - z) < 0.8) || Math.hypot(x - cribSite.x, z - cribSite.z) < 3.2) continue;
+        const y = heightAt(x, z); box(lamps, 0.07, 0.62, 0.07, wood, x, y + 0.31, z); box(lamps, 0.15, 0.17, 0.15, lit(0xffc860, 1.5), x, y + 0.7, z); box(lamps, 0.2, 0.05, 0.2, lam(0xf6f9ff), x, y + 0.82, z);
+        glow(cribWayG, 0xffb860, 0.3, 0.8, 0.8, x, y + 0.72, z);
+      }
+      left -= len;
+    }
+    mergeStatic(lamps);
+    // Schild am Anfang des Wegs, dem Platz zugewandt
+    const a0 = at(7.7), sx = a0.x + Math.sin(ga) * 1.15, sz = a0.z - Math.cos(ga) * 1.15, s = new THREE.Group(); s.position.set(sx, heightAt(sx, sz), sz); s.rotation.y = Math.atan2(-sx, -sz); cribWayG.add(s);
+    box(s, 0.09, 1.25, 0.09, wood, 0, 0.62, 0); box(s, 1.12, 0.44, 0.08, wood, 0, 1.38, 0); box(s, 1.18, 0.07, 0.14, lam(0xf6f9ff), 0, 1.63, 0);
+    board(s, signTex('★ Zur Krippe', '', '#1d2f63'), 1.04, 0.31, 0, 1.38, 0.045);
+    block(sx, sz, 0.16, 'krippe');
+  }
+  // Dorfwegweiser jenseits des inneren Ringwegs: Bretter zeigen zu den Orten, die schon offen sind
+  const ways = { x: 0, z: 0, boards: [], thing: null };
+  {
+    const free = (x, z) => !env.circles.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.45) && !env.things.some((t) => t.r < 4 && Math.hypot(t.x - x, t.z - z) < 1.5) && !env.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.4)
+      && !env.onPath(x, z, 0.35) && !env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 3.4) && !(cribWay && Math.hypot(cribWay[0].x - x, cribWay[0].z - z) < 2);
+    let spot = null, bd = 1e9;   // Wunschplatz: schräg rechts vom Startpunkt, weg vom Baum und neben den Wegen
+    for (let r = 10.2; r <= 11.6; r += 0.2) for (let a = 0; a < 6.283; a += 0.02) { const x = Math.cos(a) * r, z = Math.sin(a) * r, d = Math.hypot(x - 8.6, z - 5.8); if (d < bd && free(x, z)) { bd = d; spot = { x, z }; } }
+    if (spot) {
+      Object.assign(ways, spot);
+      const g = new THREE.Group(); g.position.set(spot.x, heightAt(spot.x, spot.z), spot.z); scene.add(g);
+      const wood = lam(0x5a3a22), pole = new THREE.Group(); g.add(pole);
+      box(pole, 0.14, 2.95, 0.14, wood, 0, 1.47, 0); box(pole, 0.24, 0.1, 0.24, lam(0xf6f9ff), 0, 3.0, 0);
+      for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), lam(0xf6f9ff)); m.position.set(Math.cos(i * 0.7) * 0.2, 0.02, Math.sin(i * 0.7) * 0.2); m.scale.y = 0.5; pole.add(m); }
+      mergeStatic(pole);
+      const shape = new THREE.Shape(); shape.moveTo(0.02, -0.125); shape.lineTo(1.28, -0.125); shape.lineTo(1.46, 0); shape.lineTo(1.28, 0.125); shape.lineTo(0.02, 0.125); shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025), plankM = lam(0x7a5030, { emissive: 0x1c1008 });
+      const plank = (w, target) => {
+        const b = new THREE.Group(); b.add(new THREE.Mesh(geo, plankM));
+        const tex = canvas(448, 80, (c, cw, ch) => { c.fillStyle = '#6a4326'; c.fillRect(0, 0, cw, ch); c.fillStyle = '#ffeec2'; c.textAlign = 'center'; c.textBaseline = 'middle'; let px = 54; do { c.font = 'bold ' + px + 'px Georgia, serif'; px -= 2; } while (c.measureText(w).width > cw - 20); c.fillText(w, cw / 2, ch / 2 + 2); });
+        for (const f of [1, -1]) { const m = board(b, tex, 1.16, 0.21, 0.66, 0, f * 0.028); if (f < 0) m.rotation.y = Math.PI; }
+        b.rotation.y = Math.atan2(-(target.z - spot.z), target.x - spot.x); g.add(b); return b;
+      };
+      const list = [market && { name: 'Weihnachtsmarkt', x: market.x, z: market.z }, cribSite && { name: 'Krippe', key: 'krippe', x: cribSite.x, z: cribSite.z }, ...env.ways].filter(Boolean);
+      ways.boards = list.map((t) => ({ name: t.name, key: t.key, dist: Math.round(Math.hypot(t.x - spot.x, t.z - spot.z)), g: plank(t.name, t), on: true }));
+      ways.add = (t) => ways.boards.unshift({ name: t.name, key: t.key, dist: Math.round(Math.hypot(t.x - spot.x, t.z - spot.z)), g: plank(t.name, t), on: true });   // später dazugekommene Orte (Blockhaus) stehen obenan
+      block(spot.x, spot.z, 0.2); env.figBlockers.push({ x: spot.x, z: spot.z, r: 0.5 });
+      ways.thing = { x: spot.x, z: spot.z, r: 1.5, label: '🧭 Dorfwegweiser lesen', action: () => onThing?.('ways', ways.boards.filter((b) => b.on).map((b) => ({ name: b.name, dist: b.dist }))) };
+      things.push(ways.thing);
+    }
+  }
+  function setWays(isOpen) { let i = 0; for (const b of ways.boards) { b.on = !b.key || isOpen(b.key); b.g.visible = b.on; if (b.on) b.g.position.y = 2.76 - i++ * 0.28; } }
+  setWays(() => true);
 
   let dist = 0, wait = 0, speed = 0;
   const _p = {}, _q = {};
@@ -418,11 +587,11 @@ export function createVillage(env) {
 
   return {
     update, ball, ring, scare, sitView, stand,
-    setCrib: (open) => crib?.setOpen(open), setCribDay: (d) => crib?.setDay(d), cribSign: crib?.sign,
+    setWays, addWay: (t) => ways.add?.(t), setCrib: (open) => { crib?.setOpen(open); cribWayG.visible = open; }, setCribDay: (d) => crib?.setDay(d), cribSign: crib?.sign,
     get sitting() { return seat.on; }, sipThing: () => seat.sipThing,
     pick: [...foxes.map((o) => o.g), ...skiers.map((o) => o.g), ...(crib?.pick || [])], skierFigs: skiers.map((s) => s.fig),
-    place: { cafe, bookshop, stalls, crib: crib?.place, loop: loop && loop.pts.filter((_, i) => i % 3 === 0).map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)]) },
-    info: () => ({ crib: crib?.info() || null, seat: seat.ready ? { on: seat.on, sips: seat.sips, sits: seat.sits, x: seat.x, z: seat.z, yaw: seat.yaw, out: seat.out } : null, cafe, bookshop, stalls, loop: loop && { len: loop.len, pts: loop.pts }, dist, speed,
+    place: { cafe, bookshop, stalls, market, cribWay, ways: { x: ways.x, z: ways.z }, crib: crib?.place, loop: loop && loop.pts.filter((_, i) => i % 3 === 0).map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)]) },
+    info: () => ({ market, cribWay: cribWay && { pts: cribWay, visible: cribWayG.visible }, ways: { x: ways.x, z: ways.z, boards: ways.boards.filter((b) => b.on).map((b) => b.name) }, crib: crib?.info() || null, seat: seat.ready ? { on: seat.on, sips: seat.sips, sits: seat.sits, x: seat.x, z: seat.z, yaw: seat.yaw, out: seat.out } : null, cafe, bookshop, stalls, loop: loop && { len: loop.len, pts: loop.pts }, dist, speed,
       foxes: foxes.map((f) => ({ x: f.g.position.x, z: f.g.position.z, state: f.state, pets: f.pets, walkable: walkable(f.g.position.x, f.g.position.z) })),
       skiers: skiers.map((s) => ({ x: s.g.position.x, z: s.g.position.z, name: s.fig.name })) }),
     step: (sec, dt = 0.05) => { for (let s = 0; s < sec; s += dt) update(performance.now() / 1000 + s, dt); },

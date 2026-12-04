@@ -30,6 +30,9 @@ export const api = {
   setDate: (date) => call('POST', '/api/admin/date', { date }),
   reset: () => call('POST', '/api/admin/reset', {}),
   responses: () => call('GET', '/api/admin/responses'),
+  wishes: () => call('GET', '/api/wishes'),
+  wish: (text) => call('POST', '/api/wishes', { text }),
+  wishesSeen: () => call('POST', '/api/wishes/seen', {}),
 };
 
 // Medien-URL für ein Türchen: "foto.jpg" -> /media/3/foto.jpg, "shared/x.mp3" -> /shared/x.mp3

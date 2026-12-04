@@ -359,7 +359,7 @@ def station():
         for i in range(10):
             a = i * 2.4; k = i / 10; r = h * (0.27 - 0.2 * k)
             lt.ell((x + math.cos(a) * r, y + math.sin(a) * r, PH + 0.22 + h * (0.24 + 0.55 * k)), (0.028, 0.028, 0.028), C(LIGHTS[i % 5]), 'fairy', seg=6, rings=3)
-    for x, y, h in ((6.3, 5.4, 2.6), (6.0, 6.7, 2.0), (-6.25, 6.1, 2.3), (-0.8, 7.0, 1.7)):
+    for x, y, h in ((9.5, 5.3, 2.6), (9.2, 7.1, 2.0), (-6.25, 6.1, 2.3), (-0.8, 7.0, 1.7)):   # x 6 .. 8 bleibt frei: dort läuft der Weg vom Dorf (ways.js)
         fir(b, x, y, 0.0, h)
 
     for i, (x, y) in enumerate(((-4.2, 1.2), (-2.4, 1.0), (0.9, 0.95), (3.4, 1.05))):
