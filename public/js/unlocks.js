@@ -5,6 +5,7 @@
 // Wird auch vom Server (Prüfung beim Speichern) und von admin.js importiert: deshalb ohne three.js und ohne DOM auf oberster Ebene.
 
 export const UNLOCKS = [
+  { key: 'krippe', day: 1, name: 'Lebende Krippe (wächst bis Heiligabend)', emoji: '⭐', hint: 'Am Dorfrand steht ein Stall mit Laternen: Bis Heiligabend zieht dort nach und nach die Krippe ein! ⭐' },
   { key: 'skate', day: 4, name: 'Schlittschuhlaufen & Eisfischen', emoji: '⛸️', hint: 'Am Teich liegen jetzt Schlittschuhe auf der Bank – und im Eis ist ein Loch zum Angeln! ⛸️' },
   { key: 'train', day: 6, name: 'PolarXpress: Rundfahrten ums Dorf', emoji: '🚂', hint: 'Hast du es schon gehört? Der PolarXpress dreht ab heute seine Runden ums Dorf! 🚂' },
   { key: 'bakery', day: 8, name: 'Backstube & Plätzchen verschenken', emoji: '🍪', hint: 'Die Backstube hat aufgemacht – drinnen darf man selbst Plätzchen backen! 🍪' },

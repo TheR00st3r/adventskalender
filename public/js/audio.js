@@ -319,6 +319,20 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       }
       burst({ freq: 180, q: 0.8, dur: 0.9, gain: 0.04 * v, type: 'lowpass', attack: 0.15, when: 0.1 });   // leises tiefes Schnauben
     },
+    animal(kind) {   // Tiere an der Krippe: Schaf meckert, Ochse muht tief, Esel ruft I-ah
+      if (!ctx || muted) return;
+      const voice = (f0, f1, when, dur, cut, gain, vib = 0) => {
+        const t = ctx.currentTime + when, o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+        if (vib) { const l = ctx.createOscillator(), a = ctx.createGain(); l.frequency.value = vib; a.gain.value = f0 * 0.06; l.connect(a).connect(o.frequency); l.start(t); l.stop(t + dur); }
+        lp.type = 'lowpass'; lp.frequency.value = cut; lp.Q.value = 4;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.07); g.gain.setValueAtTime(gain, t + dur * 0.65); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(lp).connect(g).connect(master); o.start(t); o.stop(t + dur + 0.05);
+      };
+      if (kind === 'sheep') voice(rnd(330, 370), 300, 0, 0.7, 1500, 0.05, 11);
+      else if (kind === 'ox') voice(rnd(105, 120), 86, 0, 1.2, 480, 0.11);
+      else { voice(520, 600, 0, 0.35, 1700, 0.045, 7); voice(250, 190, 0.42, 0.75, 900, 0.07, 6); }
+    },
     carol(v = 0.6) {   // "Stille Nacht" (Anfang) als weiche Glockenklänge, solange man beim Chor steht
       if (!ctx || muted || performance.now() < carolUntil) return;
       const N = { G4: 392, A4: 440, B4: 494, C5: 523, D5: 587, E4: 330, D4: 294, F4: 349 };

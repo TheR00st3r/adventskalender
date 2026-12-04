@@ -20,6 +20,7 @@ const LINES = {
   husky: ['Wuff! *wedelt wie verrückt*', '*leckt dir über den Handschuh*', 'Auuuu-huuu! 🐺', '*lehnt sich fest an dein Bein*'],
 };
 const NAMES = { bear: ['Eisbär Bruno', 'Eisbär Flocke'], walrus: ['Walross Waldemar'], penguin: ['Pinguin Pip', 'Pinguin Fine', 'Pinguin Oskar', 'Pinguin Mimi'], husky: ['Husky Balto', 'Husky Nanuk', 'Husky Luna', 'Husky Yuki'] };
+const ELF_DRIVE = '🛷 Husky-Schlitten selbst lenken';
 const ELF_SLED = ['Mush, mush! … ach, sie wollen lieber schmusen.', 'Balto läuft vorne links, der weiß immer den Weg.', 'Diese Pakete müssen heute noch in die Werkstatt!', 'Halt dich gut fest … nein, heute nehmen wir noch niemanden mit.'];
 const PET = { bear: '🐻‍❄️ Eisbär streicheln', walrus: '🦭 Walross streicheln', penguin: '🐧 Pinguin streicheln', husky: '🐕 Husky streicheln' };
 const SAY_Y = { bear: -0.35, walrus: -0.55, penguin: -1.05, husky: -0.9 };   // Höhe der Sprechblase gegenüber der eines Dorfbewohners
@@ -111,7 +112,7 @@ export function createArctic(env) {
     });
     for (const off of [-0.4, 0.4]) { const tr = new THREE.Mesh(new THREE.RingGeometry(SLED_LOOP.r + off - 0.07, SLED_LOOP.r + off + 0.07, 90).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x97a8d4, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); tr.position.set(OX + SLED_LOOP.x, 0.02, SLED_LOOP.z); scene.add(tr); }
     const lines = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 1), line); m.frustumCulled = false; scene.add(m); return m; });
-    team = { sled, elf, dogs, lines, s: 0, speed: 0, rest: 6, run: 24, x: 0, z: 0 };
+    team = { sled, elf, dogs, lines, manual: false, s: 0, speed: 0, rest: 6, run: 24, x: 0, z: 0 };
     placeTeam(0);
   }
   // Punkt auf der Runde: s = Bogenlänge, side = Versatz nach außen
@@ -124,7 +125,38 @@ export function createArctic(env) {
     const mid = (s, out) => { loopPt(s, 0, _p); return out.set(OX + _p.x, 0.5, _p.z); };
     stretch(T.lines[0], mid(T.s + 1.05, _a), mid(T.s + 1.75, _b)); stretch(T.lines[1], mid(T.s + 1.75, _a), mid(T.s + 3.15, _b));
   }
+  function animDogs(t, dt, speed) {
+    const k = Math.min(1, speed / 1.6);
+    for (const [i, d] of team.dogs.entries()) {
+      const P = d.P; d.ph += dt * (k > 0.05 ? 5 + speed * 3.4 : 1.5);
+      const s = Math.sin(d.ph + (i % 2) * 0.9) * 0.75 * k;
+      if (P.legs.length === 4) { P.legs[0].rotation.x = s; P.legs[1].rotation.x = s * 0.7; P.legs[2].rotation.x = -s; P.legs[3].rotation.x = -s * 0.7; }
+      d.g.position.y = Math.abs(Math.sin(d.ph)) * 0.05 * k + (d.hop > 0 ? Math.sin((1 - d.hop) * Math.PI) * 0.25 : 0);
+      if (P.tail) P.tail.rotation.z = Math.sin(t * (d.pet > 0 ? 17 : k > 0.05 ? 6 : 2.4) + i) * (d.pet > 0 ? 0.55 : 0.2);
+      if (P.head) { P.head.rotation.x = d.pet > 0 ? -0.35 : k > 0.05 ? 0.12 + Math.sin(d.ph) * 0.05 : Math.sin(t * 0.7 + i * 2) * 0.12; P.head.rotation.y = k > 0.05 || d.pet > 0 ? 0 : Math.sin(t * 0.45 + i * 1.7) * 0.45; }
+    }
+  }
+  // Selbst lenken (huskyrun.js): das Gespann folgt dem Fahrer statt der Runde, der Wichtel schaut vom Rand zu
+  const rig = {
+    manual(on) {
+      const T = team; T.manual = on;
+      if (on) { T.back = T.s; scene.add(T.elf); T.elf.position.set(OX - 13.2, 0, 27.6); T.elf.rotation.set(0, -2.0, 0); }
+      else { T.s = T.back ?? T.s; T.rest = 6; T.run = 24; T.speed = 0; T.sled.add(T.elf); T.elf.position.set(0, 0.13, -0.95); T.elf.rotation.set(0, 0, 0); placeTeam(); }
+      const P = T.elf.userData.parts; if (P.armL) { P.armL.rotation.x = P.armR.rotation.x = on ? 0 : -1.15; }
+    },
+    place(x, z, h, speed, dt = 0, steer = 0) {
+      const T = team; T.x = x; T.z = z; T.speed = speed; T.sled.position.set(OX + x, 0, z); T.sled.rotation.y = h;
+      const pos = (ahead, side, out) => { const a = h - steer * 0.28 * (ahead / 3.15); return out.set(OX + x + Math.sin(a) * ahead + Math.cos(a) * side, 0.5, z + Math.cos(a) * ahead - Math.sin(a) * side); };
+      for (const d of T.dogs) { pos(d.ahead, d.side, _a); d.x = _a.x - OX; d.z = _a.z; d.yaw = h - steer * 0.35; d.g.position.x = _a.x; d.g.position.z = _a.z; d.g.rotation.y = d.yaw; }
+      stretch(T.lines[0], pos(1.05, 0, _a), pos(1.75, 0, _b)); stretch(T.lines[1], pos(1.75, 0, _a), pos(3.15, 0, _b));
+      animDogs(performance.now() / 1000, dt, speed);
+      const P = T.elf.userData.parts; if (P.armR) P.armR.rotation.z = -2.4 + Math.sin(performance.now() / 90) * 0.35;
+    },
+    say(text) { const T = team; T.elfFig ||= elfFigure(); T.elf.getWorldPosition(T.elfFig.g.position); T.elfFig.g.position.y -= 0.7; say(T.elfFig, text); },
+    bark() { const d = pick(team.dogs); d.fig.g.position.set(d.g.position.x, d.g.position.y + SAY_Y.husky, d.g.position.z); say(d.fig, pick(['Wuff!', 'Wuff wuff!', 'Auuu! 🐺'])); },
+  };
   function tickTeam(t, dt) {
+    if (team.manual) return;
     const T = team, q = { x: player.x - OX, z: player.z };
     // Steht man nah beim Gespann, hält es an (und lässt sich streicheln); ohnehin macht es ab und zu Pause
     const near = [...T.dogs, T].some((d) => Math.hypot(d.x - q.x, d.z - q.z) < 2.7);
@@ -132,20 +164,13 @@ export function createArctic(env) {
     const want = near || T.rest > 0 ? 0 : 2.6;
     T.speed += (want - T.speed) * Math.min(1, dt * (want ? 1.2 : 4)); if (T.speed < 0.02) T.speed = 0;
     T.s += T.speed * dt; placeTeam();
-    const k = Math.min(1, T.speed / 1.6);
-    for (const [i, d] of T.dogs.entries()) {
-      const P = d.P; d.ph += dt * (k > 0.05 ? 5 + T.speed * 3.4 : 1.5);
-      const s = Math.sin(d.ph + (i % 2) * 0.9) * 0.75 * k;
-      if (P.legs.length === 4) { P.legs[0].rotation.x = s; P.legs[1].rotation.x = s * 0.7; P.legs[2].rotation.x = -s; P.legs[3].rotation.x = -s * 0.7; }
-      d.g.position.y = Math.abs(Math.sin(d.ph)) * 0.05 * k + (d.hop > 0 ? Math.sin((1 - d.hop) * Math.PI) * 0.25 : 0);
-      if (P.tail) P.tail.rotation.z = Math.sin(t * (d.pet > 0 ? 17 : k > 0.05 ? 6 : 2.4) + i) * (d.pet > 0 ? 0.55 : 0.2);
-      if (P.head) { P.head.rotation.x = d.pet > 0 ? -0.35 : k > 0.05 ? 0.12 + Math.sin(d.ph) * 0.05 : Math.sin(t * 0.7 + i * 2) * 0.12; P.head.rotation.y = k > 0.05 || d.pet > 0 ? 0 : Math.sin(t * 0.45 + i * 1.7) * 0.45; }
-    }
+    animDogs(t, dt, T.speed);
     const P = T.elf.userData.parts; if (P.head) P.head.rotation.y = near ? angDiff(T.sled.rotation.y, Math.atan2(player.x - T.sled.position.x, player.z - T.sled.position.z)) * 0.6 : Math.sin(t * 0.6) * 0.15;
   }
 
+  const elfFigure = () => ({ name: 'Schlittenwichtel Pelle', g: { position: new THREE.Vector3() }, snowman: false, set hop(v) {}, set wave(v) {} });
   function talkElf() {
-    const T = team; T.elfFig ||= { name: 'Schlittenwichtel Pelle', g: { position: new THREE.Vector3() }, snowman: false, set hop(v) {}, set wave(v) {} };
+    const T = team; T.elfFig ||= elfFigure();
     T.elf.getWorldPosition(T.elfFig.g.position); T.elfFig.g.position.y -= 0.7; say(T.elfFig, pick(ELF_SLED)); audio?.pop?.(); return true;
   }
   const elfDist = () => { if (!team) return 99; team.elf.getWorldPosition(_a); return Math.hypot(_a.x - player.x, _a.z - player.z); };
@@ -226,10 +251,25 @@ export function createArctic(env) {
     P.head.rotation.x = a.pet > 0 ? -0.28 + Math.sin(t * 6) * 0.12 : near ? -0.06 : 0.12 + Math.sin(a.ph * 0.55) * 0.14;
   }
 
+  const racers = {
+    begin(n) {
+      const P = animals.filter((a) => a.kind === 'penguin');
+      P.forEach((a, i) => { a.home = { x: a.x, z: a.z }; a.racing = i < n; a.watching = i >= n; a.state = 'idle'; a.slide = 0; a.pet = 0;
+        if (a.watching) { const w = 3.9 + (i === n ? -0.62 : 0.72); a.x = ICE.x + Math.cos(w) * 7.35; a.z = ICE.z + Math.sin(w) * 7.35; a.g.position.set(OX + a.x, 0.02, a.z); a.g.rotation.set(0, Math.atan2(ICE.x - a.x, ICE.z - a.z), 0); } });
+    },
+    place(i, x, z, yaw, v, t) {
+      const a = animals.filter((o) => o.kind === 'penguin')[i]; a.x = x; a.z = z;
+      const k = Math.min(1, v / 1.5); a.g.rotation.order = 'YXZ'; a.g.rotation.set(1.38 * k, yaw, 0); a.g.position.set(OX + x, 0.02 + 0.166 * k, z);
+      const P = a.P; if (P.wingL) { P.wingL.rotation.z = 0.7 + Math.sin(t * 17 + i) * 0.45 * k; P.wingR.rotation.z = -P.wingL.rotation.z; } if (P.head) P.head.rotation.set(-1.0 * k, 0, 0);
+    },
+    end() { for (const a of animals) if (a.kind === 'penguin' && a.home) { a.x = a.home.x; a.z = a.home.z; a.racing = a.watching = false; a.tilt = 0; a.g.rotation.set(0, a.g.rotation.y, 0); a.g.position.set(OX + a.x, 0.02, a.z); a.t = 1; delete a.home; } },
+  };
+  function cheer(a, t) { const P = a.P; if (P.wingL) { P.wingL.rotation.z = 0.8 + Math.sin(t * 14 + a.ph) * 0.6; P.wingR.rotation.z = -P.wingL.rotation.z; } a.g.position.y = 0.02 + Math.max(0, Math.sin(t * 6 + a.ph)) * 0.12; }
+
   function update(t, dt) {
     if (!team) return;
     tickTeam(t, dt);
-    for (const a of animals) { a.pet = Math.max(0, a.pet - dt); a.hop = Math.max(0, a.hop - dt * 2); if (a.kind === 'bear' || a.kind === 'penguin') tickWalker(a, t, dt); else if (a.kind === 'walrus') tickWalrus(a, t, dt); }
+    for (const a of animals) { a.pet = Math.max(0, a.pet - dt); a.hop = Math.max(0, a.hop - dt * 2); if (a.racing) continue; if (a.watching) cheer(a, t); else if (a.kind === 'bear' || a.kind === 'penguin') tickWalker(a, t, dt); else if (a.kind === 'walrus') tickWalrus(a, t, dt); }
     tickHerd(t, dt);
     for (const s of hearts) { if (!s.visible) continue; const u = s.userData; u.life -= dt; if (u.life <= 0) { s.visible = false; continue; } s.position.addScaledVector(u.v, dt); s.material.opacity = Math.min(1, u.life * 1.5); }
   }
@@ -257,11 +297,13 @@ export function createArctic(env) {
   }
   const act = { label: '', action: () => pet() };
   const acts = Object.fromEntries(Object.entries(PET).map(([k, label]) => [k, { ...act, label }]));
+  const driveAct = { label: ELF_DRIVE, action: () => env.drive?.() };
   return {
-    build, update, pet, roots, tap,
-    chooseAct: () => { const a = nearest(); if (a) return acts[a.kind]; return elfDist() < 1.9 ? { label: '🧝 Schlittenwichtel ansprechen', action: talkElf } : null; },
+    build, update, pet, roots, tap, rig, racers,
+    chooseAct: () => { const a = nearest(); return a ? acts[a.kind] : null; },
+    sledOffer: () => (team && !team.manual && elfDist() < 2.2 ? driveAct : null),
     ring: () => { for (const a of animals) { a.pet = Math.max(a.pet, 1.2); a.hop = 1; } dipLeft = 9; audio?.bells?.(0.5); },
-    collide: (q, circ) => { for (const a of animals) if (a.rad) circ(q, a.x, a.z, a.rad); if (team) circ(q, team.x, team.z, 0.75); },
+    collide: (q, circ) => { for (const a of animals) if (a.rad && !(a.kind === 'husky' && team.manual) && !a.racing && !a.watching) circ(q, a.x, a.z, a.rad); if (team && !team.manual) circ(q, team.x, team.z, 0.75); },
     info: () => ({ animals: animals.map((a) => ({ kind: a.kind, name: a.name, x: a.x, z: a.z, pets: a.pets, state: a.state, area: a.area || null, model: hasModel(a.kind === 'bear' ? 'polarbear' : a.kind) })),
       team: team && { x: team.x, z: team.z, s: team.s, speed: team.speed, rest: team.rest }, herd: herd && { dip, x: herd.g.position.x - OX, y: herd.g.position.y, z: herd.g.position.z } }),
     step: (sec, dt = 0.05) => { for (let s = 0; s < sec; s += dt) update(performance.now() / 1000 + s, dt); },

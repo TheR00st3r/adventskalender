@@ -551,7 +551,7 @@ const STAR_SPOTS = ['Auf einem Dachfirst', 'Auf dem höchsten Baum', 'Hinter dem
 const ACTIONS = [['heart', '❤️ Himmelsherz', 'höchstens 1× pro Besuch'], ['snowhit', '❄️ Schneeball-Treffer'], ['snowking', '👑 Schneeball-Champion', '7 Treffer in einem Besuch'], ['angel', '👼 Schneeengel'], ['angels', '🎶 Engelschor', '3 Engel in einem Besuch'],
   ['gift', '🎁 Weihnachtsmann-Geschenke'], ['cocoa', '☕ Heiße Schokolade'], ['mailbox', '✉️ Brief an den Weihnachtsmann'], ['sled', '🛷 Schlittenfahrten'], ['fireworks', '🎆 Feuerwerk'], ['igloo', '🏠 Blick ins Iglu'], ['snowpet', '⛄ Schneemann gestreichelt'],
   ['race', '🏁 Schneemobil-Rennen gefahren'], ['racewin', '🏆 Schneemobil-Rennen gewonnen'], ['snowfight', '☃️ Schneeballschlacht gespielt'], ['snowfightwin', '🎯 Schneeballschlacht gewonnen'], ['curling', '🥌 Eisstockspiel gespielt'],
-  ['bake', '🍪 Plätzchen gebacken', 'pro fertigem Beutel'], ['bakegift', '🎁 Plätzchen verschenkt'], ['train', '🚂 Fahrt mit dem PolarXpress'], ['nordpol', '🧭 Am Nordpol angekommen'], ['bell', '🔔 Glöckchen vom Weihnachtsmann'],
+  ['bake', '🍪 Plätzchen gebacken', 'pro fertigem Beutel'], ['bakegift', '🎁 Plätzchen verschenkt'], ['train', '🚂 Fahrt mit dem PolarXpress'], ['nordpol', '🧭 Am Nordpol angekommen'], ['bell', '🔔 Glöckchen vom Weihnachtsmann'], ['cafesit', '🪑 Am Café-Tisch gesessen'], ['crib', '⭐ Besuch an der Krippe'], ['huskyrun', '🛷 Husky-Schlitten gelenkt', 'bis ins Ziel'], ['icerace', '🐧 Wettrutschen mit den Pinguinen'],
   ['reindeer', '🦌 Rentierschlitten-Runde'], ['fish', '🎣 Eisangeln-Fang'], ['skate', '⛸️ Schlittschuhe angezogen'], ['felled', '🪓 Tannenbaum gefällt'], ['tree', '🌟 Prachtbaum geschmückt']];
 async function pageProgress(main) {
   const body = h('div', {}, h('p', { class: 'hint' }, 'Lade …'));

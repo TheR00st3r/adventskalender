@@ -51,7 +51,7 @@ function saveState() {
 }
 
 // ---------- Fortschritt im Dorf (Sterne, Schneemann, Spaß-Aktionen) ----------
-const EVENTS = new Set(['heart', 'snowhit', 'snowking', 'angel', 'angels', 'gift', 'cocoa', 'mailbox', 'sled', 'fireworks', 'igloo', 'snowpet', 'race', 'racewin', 'snowfight', 'snowfightwin', 'curling', 'bake', 'bakegift', 'train', 'nordpol', 'bell', 'reindeer', 'fish', 'skate', 'felled', 'tree']);   // jede Kennung hat ihren eigenen Zähler
+const EVENTS = new Set(['heart', 'snowhit', 'snowking', 'angel', 'angels', 'gift', 'cocoa', 'mailbox', 'sled', 'fireworks', 'igloo', 'snowpet', 'race', 'racewin', 'snowfight', 'snowfightwin', 'curling', 'bake', 'bakegift', 'train', 'nordpol', 'bell', 'cafesit', 'crib', 'huskyrun', 'icerace', 'reindeer', 'fish', 'skate', 'felled', 'tree']);   // jede Kennung hat ihren eigenen Zähler
 const STARS = 7;
 // Übernimmt eine Meldung aus dem Dorf; false = ungültig
 function addProgress(b) {

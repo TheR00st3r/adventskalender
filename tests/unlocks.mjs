@@ -18,7 +18,7 @@ const H = { 'x-admin-token': TOKEN, 'Content-Type': 'application/json' };
 const setDate = (d) => fetch(BASE + '/api/admin/date', { method: 'POST', headers: H, body: JSON.stringify({ date: d }) });
 const readCfg = () => JSON.parse(fs.readFileSync(path.join(content, 'config.json'), 'utf8'));
 const putCfg = (c) => fetch(BASE + '/api/admin/config', { method: 'PUT', headers: H, body: JSON.stringify(c) });
-const DAYS = { skate: 4, train: 6, bakery: 8, curling: 10, snowfight: 12, grove: 13, sleigh: 16, nordpol: 24 };
+const DAYS = { krippe: 1, skate: 4, train: 6, bakery: 8, curling: 10, snowfight: 12, grove: 13, sleigh: 16, nordpol: 24 };
 const SIGNED = ['skate', 'bakery', 'curling', 'snowfight', 'grove', 'sleigh'];
 
 // ---- Server: Prüfung beim Speichern ----
@@ -69,10 +69,10 @@ try {
   // vor das Schild stellen (bzw. dorthin, wo es bei Sperre steht), Blick darauf
   const faceSign = async (k, dist = 3.0, pitch = -0.14) => { const s = await sign(k); await W(([x, z, yaw, pi]) => { const w = window.__advent.world; w.setMode('walk'); w.setPlayer(x, z, yaw, pi); }, [s.x + s.nx * dist, s.z + s.nz * dist, Math.atan2(s.nx, s.nz), pitch]); await sleep(400); return s; };
 
-  check('3.12.: alle gelisteten Aktivitäten gesperrt', Object.values((await info()).open).every((o) => o === false), JSON.stringify((await info()).open));
+  check('3.12.: alle gelisteten Aktivitäten gesperrt', Object.entries((await info()).open).every(([k, o]) => o === (k === 'krippe')), JSON.stringify((await info()).open));
   { const i = await info(); check('3.12.: Schlittschuhe, Eisloch, Schlitten, Wäldchen-Tisch/Ständer/Schild weg', !i.skates && !i.fishing && !i.sleigh && i.grove.every((v) => !v)); check('3.12.: Module gesperrt', Object.values(i.mods).every(Boolean), JSON.stringify(i.mods));
     check('3.12.: alle sechs Schilder stehen', SIGNED.every((k) => i.signs.find((s) => s.key === k)?.visible), i.signs.map((s) => s.key + ':' + s.visible).join(' '));
-    check('3.12.: kein Ding einer gesperrten Aktivität ansprechbar', i.things.every((t) => t.off), i.things.filter((t) => !t.off).map((t) => t.label).join(', '));
+    check('3.12.: kein Ding einer gesperrten Aktivität ansprechbar', i.things.every((t) => t.off || t.lock === 'krippe'), i.things.filter((t) => !t.off && t.lock !== 'krippe').map((t) => t.label).join(', '));
     check('3.12.: Plätzchen-Zähler ausgeblendet (Beutel bleibt gespeichert)', !i.bag && (await W(() => JSON.parse(localStorage.getItem('bakery')).bag.length)) === 2); }
   // Hilfe zeigt Gesperrtes nicht
   { await p.locator('#btn-help').click(); await sleep(300); const t = await p.locator('#modal-body').innerText();
@@ -108,7 +108,7 @@ try {
       return { p0: sightText(P, only()), p1: sightText(P, only('skate')), p2: sightText(P, only('skate', 'curling')), b0: sightText(B, only()), b1: sightText(B, only('bakery')) }; });
     check('Zugansagen nennen nur Freigeschaltetes (Teich, Backstube)', !/Schlittschuh|Eisstock/.test(r.p0) && /Schlittschuh/.test(r.p1) && !/Eisstock/.test(r.p1) && /Eisstock/.test(r.p2) && !/Backstube/.test(r.b0) && /Backstube/.test(r.b1), JSON.stringify(r)); }
   // ---- je Schlüssel: Tag davor und am Tag, vorwärts und rückwärts, ohne Neuladen ----
-  const dates = [...new Set(Object.values(DAYS).flatMap((d) => [d - 1, d]))].sort((a, b) => a - b);
+  const dates = [...new Set(Object.values(DAYS).flatMap((d) => [d - 1, d]))].filter((d) => d > 0).sort((a, b) => a - b);
   const expect = (d) => Object.fromEntries(Object.entries(DAYS).map(([k, v]) => [k, d >= v]));
   for (const dir of ['vorwärts', 'rückwärts']) {
     let bad = [];
@@ -141,7 +141,8 @@ try {
   // Dorfbewohner erzählen am Öffnungstag davon (Klick auf Figuren in der Übersicht, bis die Sprechblase den Hinweis enthält); am Tag danach nicht mehr
   const villagerSays = async (re, tries) => { await W(() => window.__advent.world.setMode('orbit')); let hit = false;
     for (let n = 0; n < tries && !hit; n++) { const i = n % 9, { x, z } = await W((i) => window.__advent.world.figureXZ(i), i); await W(([x, z]) => window.__advent.world.lookAtPoint(x, z, 5, 2.5), [x, z]); await sleep(80);
-      const fp = await W((i) => window.__advent.world.figurePos(i), i); await p.mouse.click(fp.x, fp.y); await sleep(100); hit = (await p.evaluate(() => [...document.querySelectorAll('.bubble span')].map((e) => e.textContent))).some((t) => re.test(t)); }
+      const fp = await W((i) => window.__advent.world.figurePos(i), i); await p.mouse.click(fp.x, fp.y); await sleep(100); if (await p.locator('#modal').isVisible()) await p.locator('#modal-close').click();   // Klick traf ein Türchen dahinter
+      hit = (await p.evaluate(() => [...document.querySelectorAll('.bubble span')].map((e) => e.textContent))).some((t) => re.test(t)); }
     await W(() => window.__advent.world.setMode('walk')); return hit; };
   await day(8); check('Am 8.12.: ein Dorfbewohner erzählt von der Backstube', await villagerSays(/Backstube/, 150));
   await day(9); { const h = await W(() => window.__advent.hints()); check('Am 9.12.: kein Hinweis auf die Backstube mehr', !h.some((t) => /Backstube/.test(t)), h.join(' | ')); }
@@ -233,7 +234,7 @@ try {
     const ctx = await b.newContext({ viewport: { width: 1000, height: 900 } }); await ctx.addInitScript((t) => sessionStorage.setItem('adv-token', t), TOKEN);
     const a = await ctx.newPage(); a.on('pageerror', (e) => errs.push('admin: ' + e.message));
     await a.goto(BASE + '/admin#start'); await a.waitForSelector('#unlock-card');
-    check('Admin: Abschnitt mit einem Feld je Aktivität', (await a.locator('#unlock-card input').count()) === 8);
+    check('Admin: Abschnitt mit einem Feld je Aktivität', (await a.locator('#unlock-card input').count()) === 9);
     await a.locator('#unlock-card input[data-key="skate"]').fill('7'); await a.locator('#unlock-card input[data-key="nordpol"]').fill('0');
     check('Admin: Hinweis, wenn der Nordpol vor dem Zug läge', /braucht den Zug/.test(await a.locator('#unlock-card').innerText()));
     await poll(async () => readCfg().freischaltung?.skate === 7, 8000);

@@ -51,6 +51,33 @@ try {
   await W(() => window.__advent.world.villageStep(60)); { const j = await info(); check('Füchse bleiben auf freiem Gelände', j.foxes.length === 3 && j.foxes.every((f) => f.walkable), JSON.stringify(j.foxes.map((f) => [f.x.toFixed(0), f.z.toFixed(0), f.walkable]))); }
   { const s = (await info()).skiers; await look(s[0].x * 0.82, s[0].z * 0.82, s[1].x, s[1].z, 'DORF-ski', -0.08); }
   await W(() => { const w = window.__advent.world; w.setMode('orbit'); w.controls.target.set(0, 0, 0); w.lookAtPoint(0.1, 0.1, 70, 75); }); await sleep(1500); await p.screenshot({ path: path.join(shots, 'DORF-uebersicht.png') });
+  // Am Café-Tisch sitzen
+  { const press = async () => { await p.keyboard.press('KeyE'); await sleep(500); };
+    await W(() => window.__advent.world.setMode('walk')); const s = (await info()).seat; await look(s.out.x, s.out.z, s.x, s.z, 'DORF-cafe-platz', -0.3);
+    const l = await label(); await press(); check('Café: hinsetzen', /Tisch setzen/.test(l) && (await info()).seat.on, l); await p.screenshot({ path: path.join(shots, 'DORF-cafe-sitzt.png') });
+    const l2 = await label(); await press(); check('Café: einen Schluck trinken', /Schluck/.test(l2) && (await info()).seat.sips === 1, l2);
+    await p.keyboard.down('KeyW'); await sleep(600); await p.keyboard.up('KeyW'); check('Café: loslaufen steht auf', !(await info()).seat.on); }
+  // Lebende Krippe: wächst vom leeren Stall bis zum Kind an Heiligabend
+  { const at = async (d) => { await W((d) => window.__advent.world.setDay(d), d); return (await info()).crib; };
+    const shut = await at('2026-11-30'); check('Krippe: vor dem Dezember nur das Schild', !!shut && !shut.visible);
+    const d1 = await at('2026-12-01'); check('Krippe am 1.12.: leerer Stall', d1.visible && !d1.parts.length && !d1.animals.length, d1.parts.join());
+    const d4 = await at('2026-12-04'); check('Krippe am 4.12.: mit Futterkrippe', d4.parts.join() === 'manger', d4.parts.join());
+    const d15 = await at('2026-12-15'); check('Krippe am 15.12.: Tiere und Hirten, noch ohne Josef und Maria', d15.animals.length === 5 && d15.parts.includes('s2') && !d15.parts.includes('josef'), d15.parts.join());
+    const d23 = await at('2026-12-23'); check('Krippe am 23.12.: alles außer dem Kind', d23.parts.length === 11 && !d23.born, d23.parts.join());
+    { const L = (x, z) => [d23.x + x * Math.cos(d23.rot) + z * Math.sin(d23.rot), d23.z - x * Math.sin(d23.rot) + z * Math.cos(d23.rot)];
+      for (const [d, name] of [['2026-12-04', '04'], ['2026-12-15', '15'], ['2026-12-23', '23']]) { await at(d); await look(...L(0.4, 5.2), ...L(0, -0.5), 'DORF-krippe-' + name, 0.02); }
+      await look(...L(0, 1.9), ...L(0, -0.5), 'DORF-krippe-vorher', -0.2); const seen = []; for (let k = 0; k < 4; k++) { await p.keyboard.press('KeyE'); await sleep(250); seen.push(await W(() => document.getElementById('toast').textContent)); }
+      check('Krippe vor Heiligabend: Geschichte endet vor der Geburt', !seen.some((s) => /Sohn|Heiland/.test(s)) && /Heiligabend/.test(seen[3]), seen[3]); }
+    const c = await at('2026-12-24'); check('Krippe am 24.12.: das Kind ist da (mit Modellen)', c.born && c.parts.length === 12 && c.models.length === 3, c.parts.join());
+    const L = (x, z) => [c.x + x * Math.cos(c.rot) + z * Math.sin(c.rot), c.z - x * Math.sin(c.rot) + z * Math.cos(c.rot)];
+    await look(...L(0.4, 5.2), ...L(0, -0.5), 'DORF-krippe', 0.02);
+    await look(...L(0, 1.9), ...L(0, -0.5), 'DORF-krippe-nah', -0.2); const l = await label(); await p.keyboard.press('KeyE'); await sleep(400);
+    check('Krippe: Weihnachtsgeschichte', /Weihnachtsgeschichte/.test(l) && (await info()).crib.story.n === 1 && /1\/8/.test(await W(() => document.getElementById('toast').textContent)), l);
+    for (const [kind, at, to] of [['ox', [1.65, 0.75], [1.65, -1.2]], ['donkey', [-1.6, 0.75], [-1.45, -1.2]], ['sheep', [-1.75, 2.4], [-2, 1.55]]]) { await look(...L(...at), ...L(...to), 'DORF-krippe-' + kind, -0.2); const lb = await label(); await p.keyboard.press('KeyE'); await sleep(350);
+      check('Krippe: ' + kind + ' streicheln', /streicheln/.test(lb) && (await info()).crib.animals.some((a) => a.kind === kind && a.pets > 0), lb); } }
+  // Sammelheft
+  { await p.keyboard.press('KeyJ'); await sleep(500); const t = await W(() => document.getElementById('modal-body').textContent), got = await W(() => Object.keys(JSON.parse(localStorage.getItem('album') || '{}')));
+    check('Sammelheft: Sticker gesammelt und angezeigt', ['fox', 'cafesit', 'ox', 'donkey', 'sheep'].every((k) => got.includes(k)) && /Stickern gesammelt/.test(t), got.join()); await p.screenshot({ path: path.join(shots, 'DORF-sammelheft.png') }); await p.locator('#modal-close').click(); }
   check('Keine Skriptfehler', errs.length === 0 && !warns.length, errs.concat(warns).join(' | '));
 } catch (e) { console.log('FAIL Ausnahme', e.stack); fails++; }
 await b.close(); srv.kill(); console.log(fails ? fails + ' Fehler' : 'Alles bestanden'); process.exit(fails ? 1 : 0);
