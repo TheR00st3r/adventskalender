@@ -1,12 +1,13 @@
 // Feinschliff: Server-Header/Throttle, Fokus im Dialog, Übersicht, Foto-Vergrößerung, Quiz-Rückmeldung, Tab-Titel
 //   node tests/polish.mjs
+import { GL } from './gl.mjs';
 import { chromium, devices } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 3992, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-p-')) }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-p-')) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const adm = (d) => fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-token': 't', 'Content-Type': 'application/json' }, body: JSON.stringify({ date: d }) });
@@ -20,12 +21,12 @@ const locked = await adm('2026-12-05');
 check('Token-Raten wird nach 10 Fehlversuchen gebremst', locked.status === 401, 'Status ' + locked.status);
 srv.kill();
 // neuer Server (Sperre ist nur im Speicher) für den Browser-Teil
-const srv2 = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-p-')) }, stdio: 'ignore' });
+const srv2 = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-p-')) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
 check('Datum setzen nach Neustart klappt', (await adm('2026-12-05')).ok);
 
 // --- Browser
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await chromium.launch({ args: GL });
 const ctx = await b.newContext({ viewport: { width: 1100, height: 760 } }), p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(1500);
 await p.evaluate(() => document.getElementById('admin')?.remove());

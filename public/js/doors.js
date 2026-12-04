@@ -140,7 +140,7 @@ const renderers = {
     const btn = el('button', 'primary', 'Jetzt einlösen 🎁');
     btn.addEventListener('click', async () => {
       btn.disabled = true;
-      try { await api.respond(ctx.n, key, 'eingelöst'); showStamp(); ctx.confetti?.(); } catch { btn.disabled = false; }
+      try { await (ctx.respond || api.respond)(ctx.n, key, 'eingelöst'); showStamp(); ctx.confetti?.(); } catch { btn.disabled = false; }
     });
     d.append(btn);
     if (redeemed) showStamp();
@@ -187,7 +187,7 @@ const renderers = {
     btn.addEventListener('click', async () => {
       if (!field.value.trim()) return;
       btn.disabled = true;
-      try { await api.respond(ctx.n, key, field.value.trim()); saved.textContent = '✔ Gespeichert'; } catch { saved.textContent = 'Das hat nicht geklappt.'; }
+      try { const r = await (ctx.respond || api.respond)(ctx.n, key, field.value.trim()); saved.textContent = r?.ignored ? '✔ Test – nicht gespeichert' : '✔ Gespeichert'; } catch { saved.textContent = 'Das hat nicht geklappt.'; }
       btn.disabled = false;
     });
     d.append(field, btn, saved);

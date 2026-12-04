@@ -1,6 +1,7 @@
 // Öffnet alle 24 Türchen im echten Dorf (Haus anklicken → Spiel lösen → Inhalt prüfen).
 // Türchen 7–24 bekommen dafür in einer temporären Content-Kopie je einen Textblock; ihr Standard-Spiel kommt aus config.json.
 //   node tests/all-doors.mjs
+import { GL } from './gl.mjs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { players } from './players.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), shots = path.join(root, 'screenshots'); fs.mkdirSync(shots, { recursive: true });
 const PORT = 3992, BASE = `http://localhost:${PORT}`, TOKEN = 'alle-tuerchen', sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adv-all-')), content = path.join(tmp, 'content'); fs.cpSync(path.join(root, 'content'), content, { recursive: true });
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adv-all-')), content = path.join(tmp, 'content'); fs.cpSync(path.join(root, 'content.example'), content, { recursive: true });
 for (let n = 7; n <= 24; n++) { const d = path.join(content, 'door' + String(n).padStart(2, '0')); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'door.json'), JSON.stringify({ title: 'Testtürchen ' + n, icon: '🎁', blocks: [{ type: 'text', text: 'Inhalt von Türchen ' + n }] })); }
 const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: TOKEN, CONTENT_DIR: content, DATA_DIR: path.join(tmp, 'data') }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
@@ -18,7 +19,7 @@ let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'F
 const SEL = { catch: '.arena', memory: '.mem-grid', sequence: '.simon', slide: '.slide-board', word: '.word-pool', odd: '.odd-grid', numbers: '.num-grid', lightsout: '.lo-grid', timing: '.tm-bar', maze: '.maze', hangman: '.hm-keys', stack: '.stack-arena', runner: '.run-arena', whack: '.whack-grid' };
 const CONTENT = '.modal-card .text-block, .modal-card .poem, .modal-card .coupon, .modal-card .quiz, .modal-card .photo, .modal-card .hint-block, .modal-card .input-block';
 
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ args: GL });
 const MOBILE = !!process.env.MOBILE, PFX = MOBILE ? 'mdoor' : 'door';
 const page = await (await b.newContext(MOBILE ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } })).newPage();
 const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
@@ -57,10 +58,10 @@ for (let n = 1; n <= 24; n++) {
   check(`Türchen ${n}: „${title}“ · ${note} → Inhalt sichtbar`, ok, ok ? '' : body.slice(0, 120).replace(/\n/g, ' '));
   await page.click('#modal-close'); await sleep(400);
   const st = await (await fetch(BASE + '/api/state', { headers: H })).json();
-  if (!st.doors[n - 1].opened) check(`Türchen ${n}: als geöffnet gespeichert`, false);
+  if (st.doors[n - 1].opened) check(`Türchen ${n}: Öffnen mit Admin-Link markiert nicht`, false);
 }
 const st = await (await fetch(BASE + '/api/state', { headers: H })).json();
-if (!ONLY.length) check('Alle 24 Türchen sind als geöffnet gespeichert', st.doors.every((d) => d.opened));
-await page.screenshot({ path: path.join(shots, 'door-alle-geoeffnet.png') });
+check('Nach dem Admin-Durchlauf ist kein Türchen als geöffnet gespeichert', st.doors.every((d) => !d.opened));
+await page.screenshot({ path: path.join(shots, 'door-nach-durchlauf.png') });
 check('Keine JS-Fehler', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close(); srv.kill(); console.log(fails ? fails + ' FEHLER' : 'alles ok'); process.exit(fails ? 1 : 0);

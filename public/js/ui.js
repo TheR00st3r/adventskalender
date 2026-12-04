@@ -182,7 +182,7 @@ export function showAdmin(state, { reload }) {
   $('adm-set').onclick = () => run(() => api.setDate($('adm-date').value));
   $('adm-real').onclick = () => run(() => api.setDate(null));
   $('adm-all').onclick = () => run(() => api.setDate(`${state.year}-12-24`));
-  $('adm-reset').onclick = () => { if (confirm('Alle geöffneten Türchen und Antworten zurücksetzen?')) run(() => api.reset()); };
+  $('adm-reset').onclick = () => { if (confirm('Alle geöffneten Türchen, Antworten, Sterne, den Schneemann und die gezählten Aktionen zurücksetzen?')) run(() => api.reset()); };
   $('adm-resp').onclick = async () => { const r = await api.responses(); alert(Object.keys(r).length ? JSON.stringify(r, null, 2) : 'Noch keine Antworten.'); };
   $('adm-hide').onclick = () => { box.hidden = true; };
 }

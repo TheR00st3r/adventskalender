@@ -27,3 +27,44 @@ export function mergeStatic(root) {
   }
   for (const o of gone) o.parent.remove(o);
 }
+
+// Flaches Band (indiziert, mit uv) deckungsgleich auf die Gitter-Bodenfläche legen: jedes Dreieck wird an den Gitterlinien und Zell-Diagonalen zerschnitten,
+// jede Ecke bekommt die Höhe der gezeichneten Fläche plus `lift`. So kann der Boden nirgends durchstechen, auch ohne polygonOffset.
+// axis = Gitterlinien (aufsteigend, für x und z gleich), height(x, z) = Höhe der gezeichneten Fläche
+export function drapeOnGrid(src, axis, height, lift) {
+  const P = src.attributes.position, T = src.attributes.uv, I = src.index.array, pos = [], uv = [], idx = [], seen = new Map();
+  const cut = (poly, f) => {   // Teil des Vielecks mit f(p) <= 0 (p = [x, z, u, v])
+    const out = [];
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[k], b = poly[(k + 1) % poly.length], fa = f(a), fb = f(b);
+      if (fa <= 0) out.push(a);
+      if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)) { const t = fa / (fa - fb); out.push(a.map((c, n) => c + (b[n] - c) * t)); }
+    }
+    return out;
+  };
+  const vert = (p) => {
+    const key = p.map((c) => c.toFixed(4)).join();
+    let n = seen.get(key); if (n === undefined) { n = pos.length / 3; seen.set(key, n); pos.push(p[0], height(p[0], p[1]) + lift, p[1]); uv.push(p[2], p[3]); }
+    return n;
+  };
+  const cell = (v) => { let i = 0; while (i < axis.length - 2 && axis[i + 1] <= v) i++; return i; };
+  const emit = (poly) => {
+    for (let k = 2; k < poly.length; k++) {
+      const a = poly[0], b = poly[k - 1], c = poly[k];
+      if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) > 1e-7) idx.push(vert(a), vert(b), vert(c));
+    }
+  };
+  for (let t = 0; t < I.length; t += 3) {
+    const tri = [0, 1, 2].map((k) => { const n = I[t + k]; return [P.getX(n), P.getZ(n), T.getX(n), T.getY(n)]; });
+    const xs = tri.map((p) => p[0]), zs = tri.map((p) => p[1]);
+    for (let i = cell(Math.min(...xs)); i <= cell(Math.max(...xs)); i++) for (let j = cell(Math.min(...zs)); j <= cell(Math.max(...zs)); j++) {
+      const x0 = axis[i], x1 = axis[i + 1], z0 = axis[j], z1 = axis[j + 1];
+      let q = cut(tri, (p) => x0 - p[0]); q = cut(q, (p) => p[0] - x1); q = cut(q, (p) => z0 - p[1]); q = cut(q, (p) => p[1] - z1);
+      if (q.length < 3) continue;
+      const diag = (p) => (p[0] - x0) / (x1 - x0) + (p[1] - z0) / (z1 - z0) - 1;
+      emit(cut(q, diag)); emit(cut(q, (p) => -diag(p)));
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}

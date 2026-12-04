@@ -226,3 +226,23 @@ export function buildReindeer(rudolf) {
   }
   g.userData.parts = parts; g.scale.setScalar(1.05); mergeStatic(g); return g;
 }
+
+// ---------- Schneefuchs ----------
+let foxFur;
+export function buildFox() {
+  if (hasModel('fox')) {   // in Blender modelliert (assets/blender/fox.py)
+    const g = new THREE.Group(), m = instance('fox'); g.add(m); g.updateMatrixWorld(true);
+    const head = m.getObjectByName('head'); for (const n of ['nose', 'eyes', 'shine']) head.attach(m.getObjectByName(n));
+    // weißes Fell leuchtet ganz leicht von selbst, sonst wird der Fuchs in der blauen Nacht grau
+    g.traverse((o) => { if (o.isMesh && o.material.name === 'fur') o.material = foxFur ||= Object.assign(o.material.clone(), { emissive: new THREE.Color(0x6c6872) }); });
+    g.userData.parts = { head, tail: m.getObjectByName('tail'), legs: ['legFL', 'legFR', 'legBL', 'legBR'].map((n) => m.getObjectByName(n)) }; return g;
+  }
+  const g = new THREE.Group(), parts = { legs: [] }, fur = lam(0xf4f2ee, { map: furTex() });
+  const body = put(g, new THREE.CapsuleGeometry(0.13, 0.3, 8, 16), fur, 0, 0.31, 0); body.rotation.x = Math.PI / 2;
+  const head = new THREE.Group(); head.position.set(0, 0.44, 0.27); g.add(head); parts.head = dyn(head);
+  sph(head, 0.1, fur, 0, 0.05, 0.06); put(head, new THREE.ConeGeometry(0.045, 0.15, 10), fur, 0, 0.025, 0.18).rotation.x = Math.PI / 2; sph(head, 0.018, bas(0x16141a), 0, 0.025, 0.26);
+  for (const s of [-1, 1]) { put(head, new THREE.ConeGeometry(0.04, 0.12, 10), fur, s * 0.065, 0.16, 0.04).rotation.z = -s * 0.3; eye(head, s * 0.046, 0.07, 0.145, 0.014); }
+  const tail = new THREE.Group(); tail.position.set(0, 0.33, -0.25); g.add(tail); parts.tail = dyn(tail); const t = put(tail, new THREE.CapsuleGeometry(0.075, 0.2, 6, 12), fur, 0, 0.04, -0.17); t.rotation.x = Math.PI / 2 + 0.22;
+  for (const [x, z] of [[0.07, 0.17], [-0.07, 0.17], [0.072, -0.17], [-0.072, -0.17]]) { const leg = new THREE.Group(); leg.position.set(x, 0.26, z); g.add(leg); cap(leg, 0.028, 0.18, fur, 0, -0.13, 0); parts.legs.push(dyn(leg)); }
+  g.userData.parts = parts; mergeStatic(g); return g;
+}
