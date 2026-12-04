@@ -68,7 +68,7 @@ try {
       for (const [d, name] of [['2026-12-04', '04'], ['2026-12-15', '15'], ['2026-12-23', '23']]) { await at(d); await look(...L(0.4, 5.2), ...L(0, -0.5), 'DORF-krippe-' + name, 0.02); }
       await look(...L(0, 1.9), ...L(0, -0.5), 'DORF-krippe-vorher', -0.2); const seen = []; for (let k = 0; k < 4; k++) { await p.keyboard.press('KeyE'); await sleep(250); seen.push(await W(() => document.getElementById('toast').textContent)); }
       check('Krippe vor Heiligabend: Geschichte endet vor der Geburt', !seen.some((s) => /Sohn|Heiland/.test(s)) && /Heiligabend/.test(seen[3]), seen[3]); }
-    const c = await at('2026-12-24'); check('Krippe am 24.12.: das Kind ist da (mit Modellen)', c.born && c.parts.length === 12 && c.models.length === 3, c.parts.join());
+    const c = await at('2026-12-24'); check('Krippe am 24.12.: das Kind ist da (mit Modellen)', c.born && c.parts.length === 12 && c.models.length === 9, c.parts.join());
     const L = (x, z) => [c.x + x * Math.cos(c.rot) + z * Math.sin(c.rot), c.z - x * Math.sin(c.rot) + z * Math.cos(c.rot)];
     await look(...L(0.4, 5.2), ...L(0, -0.5), 'DORF-krippe', 0.02);
     await look(...L(0, 1.9), ...L(0, -0.5), 'DORF-krippe-nah', -0.2); const l = await label(); await p.keyboard.press('KeyE'); await sleep(400);

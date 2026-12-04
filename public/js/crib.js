@@ -64,6 +64,19 @@ export function createCrib(env) {
   const glow = (g, color, opacity, sx, sy, x, y, z) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(sx, sy, 1); s.position.set(x, y, z); g.add(s); return s; };
   let seed = 2112; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
+  // Figuren aus Blender (assets/blender/nativity.py): Farben stecken in den Punkten, dazu ein leichtes Eigenleuchten in derselben Farbe
+  const selfLit = new Map();
+  const lifted = (m, k) => {
+    if (!selfLit.has(k)) { const c = m.clone(); c.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ' + k.toFixed(2) + ';'); }; c.customProgramCacheKey = () => 'selfLit' + k; selfLit.set(k, c); }
+    return selfLit.get(k);
+  };
+  function sculpt(name, k = 0.2) {
+    const g = new THREE.Group(), m = instance(name); g.add(m); g.updateMatrixWorld(true);
+    const head = m.getObjectByName('head'); for (const n of ['eyes', 'shine']) { const o = m.getObjectByName(n); if (o && head) head.attach(o); }
+    g.traverse((o) => { if (o.isMesh && o.material.name === 'cloth') o.material = lifted(o.material, k); });
+    return { g, m, head };
+  }
+
   // ---------- Teile, die erst nach und nach dazukommen ----------
   const parts = Object.fromEntries(STAGES.map((s) => [s.key, { objs: [], things: [], blocks: [], figs: [], on: true }]));
   const group = (key) => { const g = new THREE.Group(); root.add(g); parts[key].objs.push(g); return g; };
@@ -113,13 +126,17 @@ export function createCrib(env) {
     for (const x of [-0.3, 0.3]) for (const s of [-1, 1]) box(manger, 0.06, 0.58, 0.06, wood, x, 0.24, 0).rotation.x = s * 0.62;
     box(manger, 0.78, 0.05, 0.34, wood, 0, 0.42, 0); for (const s of [-1, 1]) box(manger, 0.8, 0.2, 0.04, wood, 0, 0.53, s * 0.2).rotation.x = s * 0.32; for (const x of [-0.39, 0.39]) box(manger, 0.04, 0.18, 0.36, wood, x, 0.52, 0);
     for (let i = 0; i < 46; i++) { const m = box(manger, 0.2, 0.01, 0.012, straw, (R() - 0.5) * 0.66, 0.55 + R() * 0.07, (R() - 0.5) * 0.34); m.rotation.set(R() - 0.5, R() * 3.14, R() * 0.8 - 0.4); }
+    if (hasModel('baby')) { const b = sculpt('baby', 0.25).g; b.position.set(0.005, 0.675, 0.01); b.rotation.x = 0.24; b.scale.setScalar(1.22); child.add(b); }
+    else {
     const wrap = add(child, new THREE.CapsuleGeometry(0.085, 0.22, 6, 14), warm(0xfaf4e6, 0.5), 0.04, 0.65, 0); wrap.rotation.z = Math.PI / 2 - 0.12;
     for (const x of [-0.04, 0.08]) add(child, new THREE.TorusGeometry(0.087, 0.008, 6, 20), warm(0xd9b25a, 0.4), x, 0.652 - (x - 0.04) * 0.12, 0).rotation.y = Math.PI / 2;
     ball(child, 0.082, warm(0xf3c9a5, 0.45), -0.2, 0.7, 0);
     const eyes = new THREE.MeshBasicMaterial({ color: 0x4a2f22 }); for (const s of [-1, 1]) add(child, new THREE.TorusGeometry(0.013, 0.0035, 5, 8, Math.PI), eyes, -0.19 + s * 0.026, 0.715, 0.077).rotation.z = Math.PI;   // geschlossene Augen
-    mergeStatic(manger); mergeStatic(child);
+    mergeStatic(child);
+    }
+    mergeStatic(manger);
   }
-  const halo = glow(child, 0xffe6a8, 0.55, 1.05, 0.8, -0.06, 0.7, 0.05);
+  const halo = glow(child, 0xffe6a8, 0.4, 1.15, 0.9, -0.08, 0.78, -0.3);   // hinter dem Kind, damit das Gesicht nicht überstrahlt
 
   // ---------- Stern und Engel über dem Dach ----------
   const starPart = group('star'), star = new THREE.Group(); star.position.set(0, 4.35, 0.1); starPart.add(star);
@@ -133,7 +150,12 @@ export function createCrib(env) {
   const starGlow = glow(star, 0xffe9b0, 0.75, 3.2, 3.2, 0, 0, 0.05), beam = glow(star, 0xfff2cc, 0.35, 0.16, 5.2, 0, 0, 0.06), beam2 = glow(star, 0xfff2cc, 0.35, 3.6, 0.12, 0, 0, 0.06);
   const angel = new THREE.Group(); angel.position.set(-1.75, 3.9, 0.35); angel.rotation.y = 0.25; group('angel').add(angel);
   const wings = [];
-  {
+  if (hasModel('angel')) {
+    const a = sculpt('angel', 0.42); a.g.scale.setScalar(1.15); angel.add(a.g);
+    const halo = a.m.getObjectByName('halo'); halo?.traverse((o) => { if (o.isMesh) o.material = lit(0xffd05a, 1.5); });
+    for (const [n, s] of [['wingL', -1], ['wingR', 1]]) { const w = a.m.getObjectByName(n); if (w) wings.push({ w, s }); }
+    glow(angel, 0xffeec0, 0.34, 1.7, 1.8, 0, 0.5, -0.3);
+  } else {
     const white = warm(0xf6f2ff, 0.55), gold = lit(0xffd870, 1.5);
     add(angel, new THREE.LatheGeometry([[0, 0], [0.24, 0.02], [0.17, 0.2], [0.11, 0.42], [0.075, 0.52], [0, 0.54]].map(([r, y]) => new THREE.Vector2(r, y)), 20), white, 0, 0, 0);
     ball(angel, 0.105, warm(0xf3c9a5, 0.45), 0, 0.64, 0.01); ball(angel, 0.115, warm(0xe8b85a, 0.45), 0, 0.67, -0.03);
@@ -158,29 +180,22 @@ export function createCrib(env) {
     fig.tap = (dist) => { if (open && !fig.gone && dist < reach) fig.talk(); };
     return fig;
   }
-  function person(id, colors, x, z, y, ry, scarf) {
-    const g = buildVillager(colors); g.position.set(x, floor(x, z) + y, z); g.rotation.y = ry; root.add(g);
-    const P = g.userData.parts; for (const n of ['hat', 'hatTrim']) { const o = P.head.getObjectByName(n); if (o) o.visible = false; }
-    // Kopftuch
-    const veil = new THREE.Group(); veil.position.set(0, 1.12, -0.012); g.add(veil);
-    const cloth = new THREE.MeshLambertMaterial({ color: scarf, emissive: new THREE.Color(scarf).multiplyScalar(0.25), side: THREE.DoubleSide });
-    add(veil, new THREE.SphereGeometry(0.236, 24, 16, 0, 6.283, 0, 1.2), cloth, 0, 0.012, -0.008).rotation.x = -0.34;
-    // fällt weich über Hinterkopf und Schultern (vorn offen)
-    add(veil, new THREE.LatheGeometry([[0.285, -0.34], [0.25, -0.28], [0.215, -0.19], [0.215, -0.09], [0.232, 0], [0.22, 0.07]].map(([r, y]) => new THREE.Vector2(r, y)), 28, Math.PI * 0.46, Math.PI * 1.08), cloth, 0, 0, -0.012);
-    if (id !== 'maria') add(veil, new THREE.TorusGeometry(0.212, 0.019, 8, 32), warm(0x3a2418, 0.3), 0, 0.125, -0.03).rotation.x = Math.PI / 2 - 0.34;   // Stirnband der Männer und Hirten
+  // Maria, Josef und die Hirten: eigene Figuren aus Blender; fehlt eine Datei, steht dort ein Dorfbewohner
+  function person(id, model, colors, x, z, ry, scale = 1) {
+    let g, head;
+    if (hasModel(model)) { const m = sculpt(model); g = m.g; head = m.head; }
+    else { g = buildVillager(colors); head = g.userData.parts.head; }
+    g.position.set(x, floor(x, z) + 0.02, z); g.rotation.y = ry; g.scale.setScalar(scale); root.add(g);
     const f = FOLK[id], fig = figure(g, f.name, f.lines); g.userData.crib = id; parts[id].objs.push(g); parts[id].figs.push(fig);
-    return { g, P, fig, id, base: g.position.y };
+    return { g, head, fig, id };
   }
-  const maria = person('maria', { coat: 0x2f5fb3, hat: 0xffffff, scarf: 0xf3ead6, hair: 0x5a3a22 }, -0.72, -0.52, -0.2, 1.15, 0x6f9fe8);
-  maria.P.armL.rotation.x = maria.P.armR.rotation.x = -1.05; maria.P.head.rotation.x = 0.28;
-  const josef = person('josef', { coat: 0x7a5230, hat: 0x7a5230, scarf: 0xb98a4a, hair: 0x4a3220, beard: true, lantern: true }, 0.74, -0.68, 0, -0.9, 0x8a6a48);
-  josef.P.head.rotation.x = 0.2; josef.P.armL.rotation.x = -0.5;
-  const crook = (p) => { const wood = warm(0x8a6236, 0.3), s = new THREE.Group(); s.position.set(0.37, 0, 0.12); p.g.add(s); add(s, new THREE.CylinderGeometry(0.022, 0.026, 1.35, 8), wood, 0, 0.68, 0); add(s, new THREE.TorusGeometry(0.085, 0.022, 8, 16, Math.PI * 1.25), wood, -0.085, 1.35, 0); p.P.armR.rotation.x = -0.55; p.P.armR.rotation.z = 0.12; };
-  crook(josef);
   const face = (x, z, tx = 0, tz = -0.5) => Math.atan2(tx - x, tz - z);
-  const s1 = person('s1', { coat: 0x8a6a3a, hat: 0x8a6a3a, scarf: 0x2f7d4f, hair: 0x3a2a20, beard: true }, 2.9, 0.5, 0, face(2.9, 0.5, 0.5, 0.2), 0xa8442f);
-  const s2 = person('s2', { coat: 0x5a6a48, hat: 0x5a6a48, scarf: 0xd98b2b, hair: 0xc9a45a }, -2.95, 1.05, 0, face(-2.95, 1.05, -0.5, 0.1), 0xd9c7a0);
-  s2.g.scale.setScalar(0.9); crook(s1); crook(s2);
+  const maria = person('maria', 'maria', { coat: 0x2f5fb3, hat: 0x2f5fb3, scarf: 0xf3ead6, hair: 0x5a3a22 }, -0.74, -0.52, 0.85);
+  const josef = person('josef', 'josef', { coat: 0x7a5230, hat: 0x7a5230, scarf: 0xb98a4a, hair: 0x4a3220, beard: true }, 0.76, -0.7, -0.62);
+  josef.head.rotation.x = 0.14;
+  const s1 = person('s1', 'shepherd', { coat: 0x8a6a3a, hat: 0x6a4b30, scarf: 0x2f7d4f, hair: 0x8a5a30 }, 2.9, 0.5, face(2.9, 0.5, 1.0, 1.3));
+  const s2 = person('s2', 'shepherdess', { coat: 0x5a6a48, hat: 0xb0463a, scarf: 0xd98b2b, hair: 0xc9a45a }, -2.95, 1.05, face(-2.95, 1.05, -1.2, 1.9), 0.95);
+  if (hasModel('shepherdess')) glow(s2.g, 0xffc468, 0.55, 0.75, 0.75, 0.265, 0.53, 0.25);   // Hannas Laterne
 
   // ---------- Tiere ----------
   const furs = new Map();
@@ -238,10 +253,10 @@ export function createCrib(env) {
     if (here && told.born) audio?.carol?.(0.42);
     if (d < 6.5 && !near && mode() === 'walk') { near = true; onThing?.('crib-visit', { born: told.born }); } else if (d > 14) near = false;
     star.rotation.z = Math.sin(t * 0.4) * 0.05; starGlow.material.opacity = 0.66 + Math.sin(t * 2.1) * 0.12; beam.material.opacity = beam2.material.opacity = 0.28 + Math.sin(t * 3.3) * 0.1;
-    halo.material.opacity = 0.5 + Math.sin(t * 1.4) * 0.08; hearth.material.opacity = (parts.star.on ? 0.2 : 0.11) + Math.sin(t * 5.3) * 0.012;
-    angel.position.y = 3.9 + Math.sin(t * 0.9) * 0.13; for (const { w, s } of wings) w.rotation.y = s * (0.22 + Math.sin(t * 2.2) * 0.28);
-    maria.P.head.rotation.z = Math.sin(t * 0.5) * 0.07; josef.P.head.rotation.y = Math.sin(t * 0.33) * 0.12;
-    s1.P.head.rotation.x = 0.1 + Math.sin(t * 0.7) * 0.05; s2.P.head.rotation.x = 0.08 + Math.sin(t * 0.8 + 2) * 0.06;
+    halo.material.opacity = 0.36 + Math.sin(t * 1.4) * 0.08; hearth.material.opacity = (parts.star.on ? 0.2 : 0.11) + Math.sin(t * 5.3) * 0.012;
+    angel.position.y = 3.9 + Math.sin(t * 0.9) * 0.13; for (const { w, s } of wings) w.rotation.y = s * (0.08 + Math.sin(t * 2.2) * 0.26);
+    maria.head.rotation.z = Math.sin(t * 0.5) * 0.025; josef.head.rotation.y = Math.sin(t * 0.33) * 0.1;
+    s1.head.rotation.x = 0.05 + Math.sin(t * 0.7) * 0.05; s2.head.rotation.x = 0.04 + Math.sin(t * 0.8 + 2) * 0.05;
     for (const b of beasts) {
       b.joy = Math.max(0, b.joy - dt);
       const nod = b.joy > 0 ? Math.sin(b.joy * 9) * 0.16 - 0.06 : 0, rest = b.graze * (0.5 + 0.5 * Math.sin(t * 0.23 + b.ph)) ;
@@ -274,6 +289,6 @@ export function createCrib(env) {
     update, setOpen, setDay, hit, pick: picks,
     sign: { x: front.x, z: front.z, rotY: site.rot },
     place: { x: site.x, z: site.z, rot: site.rot },
-    info: () => ({ open, day, born: told.born, parts: STAGES.filter((s) => parts[s.key].on).map((s) => s.key), visible: root.visible, x: site.x, z: site.z, rot: site.rot, story: { x: story.x, z: story.z, n: told.n }, animals: beasts.filter((b) => !b.thing.gone).map((b) => ({ kind: b.kind, pets: b.pets, x: b.thing.x, z: b.thing.z })), models: ['ox', 'donkey', 'sheep'].filter(hasModel) }),
+    info: () => ({ open, day, born: told.born, parts: STAGES.filter((s) => parts[s.key].on).map((s) => s.key), visible: root.visible, x: site.x, z: site.z, rot: site.rot, story: { x: story.x, z: story.z, n: told.n }, animals: beasts.filter((b) => !b.thing.gone).map((b) => ({ kind: b.kind, pets: b.pets, x: b.thing.x, z: b.thing.z })), models: ['ox', 'donkey', 'sheep', 'baby', 'maria', 'josef', 'shepherd', 'shepherdess', 'angel'].filter(hasModel) }),
   };
 }
