@@ -2,7 +2,10 @@
 In three.js wird es pro Haus auf (Breite, Höhe, Tiefe) skaliert; 'roof' wird je Haus umgefärbt, 'snow' bleibt weiß."""
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
+import bl
 from bl import *
+
+bl.FACE_SCALE = 1.0          # nicht ausdünnen: das Dach ist groß im Bild, die Schneehaube braucht die Auflösung
 
 reset()
 neutral = material('fur', (1, 1, 1))
