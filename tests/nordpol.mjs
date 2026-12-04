@@ -158,6 +158,8 @@ try {
   await p.locator('#np-gift button[data-k="ring"]').click(); check('Läuten auf der Karte', (await np()).rings >= 1);
   await p.locator('#np-gift button[data-k="close"]').click(); check('Karte schließt', !(await np()).card);
   check('Weihnachtsmann verabschiedet sich und geht zum Schlitten', await poll(async () => ['walk', 'seated'].includes((await np()).santa), 30000));
+  check('Kurz vor dem Start: Grantelbarts Streich beginnt', await poll(async () => (await np()).quest.step === 'trixi', 60000), JSON.stringify((await np()).quest.step));
+  await npAct('streich', 'fertig');   // die Folge selbst prüft streich.mjs
   await npSpeed(4); check('Schlitten startet', await poll(async () => (await np()).sleigh === 'fly', 60000)); await npSpeed(1);
   await npAct('at', { x: 6, z: 6 }); await npAct('fly', 14); await wait(0.3);
   { const s = (await np()).sleighAt, d = Math.hypot(s.x - 6, s.z - 6); await npAct('look', { x: s.x, z: s.z, pitch: Math.atan2(s.y - 1.6, d) }); await wait(0.4); check('Schlitten fliegt (in der Luft)', s.y > 3, JSON.stringify(s)); await shot('NP12-schlitten-fliegt'); }
@@ -212,6 +214,9 @@ try {
     check(name + ': zum Nordpol', await h.toPole() && await h.arrivePole());
     await q.locator('#tr-btns button[data-k="off"]').tap(); await h.wait(0.3);
     check(name + ': 🛑 Aussteigen am Nordpol', await poll(async () => (await h.np()).here, 8000));
+    { await h.wait(1); const hit = await q.evaluate(() => { const R = (id) => document.getElementById(id).getBoundingClientRect(), a = R('act-jump'), o = ['bell', 'joy', 'look'].filter((id) => { const r = R(id); return r.width && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top; }); return { w: a.width, o, a: [a.left, a.top], rects: o.map((id) => [id, R(id).left, R(id).top, R(id).width, R(id).height]), cls: document.body.className, vp: [innerWidth, innerHeight] }; });
+      check(name + ': Hüpf-Knopf da, ohne Überlappung', hit.w >= 40 && !hit.o.length, JSON.stringify(hit)); await h.shot?.('NP-' + name + '-knoepfe');
+      const y = (await h.np()).pos.y; await q.locator('#act-jump').dispatchEvent('pointerdown'); await h.wait(0.3); check(name + ': Hüpfen am Nordpol', (await h.np()).pos.y > y + 0.3, y + ' -> ' + (await h.np()).pos.y); await h.wait(1.2); }
     await h.npAct('at', { x: 1.9, z: 1.2 }); await h.npAct('look', { x: 1.9, z: -1.7, pitch: 0.1 }); await h.wait(0.4);
     check(name + ': Knopf beim Weihnachtsmann', /Weihnachtsmann/.test(await h.label()), await h.label());
     await q.locator('#interact').tap(); await h.wait(0.5);

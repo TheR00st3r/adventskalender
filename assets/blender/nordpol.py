@@ -476,6 +476,9 @@ def lamp():
 # =====================================================================================================================
 #  Schlitten des Weihnachtsmanns (leerer Sitz, Geschenkesack), Fahrtrichtung -Y (three +Z)
 # =====================================================================================================================
+SGREEN, SGREEN_D = '#1f7d46', '#145230'   # Schlitten wie in der Serie: grün mit Gold
+
+
 def sleigh():
     sl = root('np_sleigh')
     b = B()
@@ -489,20 +492,20 @@ def sleigh():
     # Korb: Seitenwände als Umriss (y, z), Boden, Lehne
     side = [(1.6, 0.5), (-1.3, 0.5), (-1.6, 0.68), (-1.75, 1.05), (-1.55, 1.15), (-1.2, 0.95), (-0.3, 0.98), (0.4, 1.3), (1.0, 1.75), (1.55, 1.85), (1.75, 1.6), (1.7, 1.0)]
     for s in (-1, 1):
-        b.prism(side, s * 0.72 - 0.07, s * 0.72 + 0.07, RED, M=PX)
+        b.prism(side, s * 0.72 - 0.07, s * 0.72 + 0.07, SGREEN, M=PX)
         b.tube([(s * 0.8, y, z + 0.02) for y, z in side[:-1]], 0.04, GOLD, seg=5, caps=False)
         b.ell((s * 0.8, -1.6, 1.1), (0.08, 0.16, 0.16), GOLD, seg=8, rings=5)
-    span_box(b, -0.7, 0.7, -1.5, 1.65, 0.48, 0.58, REDW_D)
-    span_box(b, -0.7, 0.7, -1.62, -1.5, 0.5, 1.0, RED)
-    span_box(b, -0.7, 0.7, 1.55, 1.68, 0.55, 1.75, RED)
-    span_box(b, -0.66, 0.66, 0.15, 0.95, 0.58, 0.95, '#2d6e4a')            # Sitzbank (grüner Samt)
-    span_box(b, -0.66, 0.66, 0.85, 1.05, 0.95, 1.55, '#2d6e4a')            # Lehne
+    span_box(b, -0.7, 0.7, -1.5, 1.65, 0.48, 0.58, SGREEN_D)
+    span_box(b, -0.7, 0.7, -1.62, -1.5, 0.5, 1.0, SGREEN)
+    span_box(b, -0.7, 0.7, 1.55, 1.68, 0.55, 1.75, SGREEN)
+    span_box(b, -0.66, 0.66, 0.15, 0.95, 0.58, 0.95, '#a8222a')            # Sitzbank (roter Samt)
+    span_box(b, -0.66, 0.66, 0.85, 1.05, 0.95, 1.55, '#a8222a')            # Lehne
     span_box(b, -0.7, 0.7, -1.55, -1.25, 0.58, 0.8, '#3a1610')             # Fußraum vorn
     empty('sl_seat', (0, 0.5, 0.95), sl)
     # Geschenkesack hinten auf der Ladefläche
     b.ell((0, 1.3, 1.3), (0.6, 0.45, 0.55), '#b08a5a', seg=12, rings=8)
     b.ell((0, 1.3, 1.85), (0.22, 0.2, 0.12), '#9a7448', seg=8, rings=4)
-    for (x, y, z, s, c) in ((-0.25, 1.15, 1.95, 0.3, RED), (0.22, 1.35, 2.0, 0.26, '#2f6fb3'), (0.0, 1.45, 2.1, 0.22, GOLD)):
+    for (x, y, z, s, c) in ((-0.25, 1.15, 1.95, 0.3, '#c4262e'), (0.22, 1.35, 2.0, 0.26, '#2f6fb3'), (0.0, 1.45, 2.1, 0.22, GOLD)):
         b.box((x, y, z), (s, s, s), c, ch=0.02, rot=R(random.uniform(-30, 30), 'Z') @ R(15, 'X'))
         b.box((x, y, z), (s + 0.01, s * 0.2, s + 0.01), '#f4f1e8', rot=R(random.uniform(-30, 30), 'Z') @ R(15, 'X'))
     # Deichsel nach vorn zu den Rentieren

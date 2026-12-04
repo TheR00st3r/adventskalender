@@ -66,7 +66,7 @@ export function createArctic(env) {
   // ---------- Bau ----------
   function build() {
     // Eisfläche mit Schneerand und ein paar Eisbrocken
-    { const ice = new THREE.Mesh(new THREE.CircleGeometry(ICE.r, 44).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ map: iceTex(), color: 0xffffff, specular: 0xffffff, shininess: 90, emissive: 0x0e2438, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    { const ice = new THREE.Mesh(new THREE.CircleGeometry(ICE.r, 44).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ map: iceTex(), color: 0xffffff, specular: 0x1c2c40, shininess: 30, emissive: 0x0e2438, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       ice.position.set(OX + ICE.x, 0.015, ICE.z); scene.add(ice);
       const deco = new THREE.Group(); deco.position.set(OX + ICE.x, 0, ICE.z); scene.add(deco);
       const snowM = lam(0xeef3ff, { flatShading: true }), iceM = lam(0xbfe4ff, { emissive: 0x1b3f5c, flatShading: true });

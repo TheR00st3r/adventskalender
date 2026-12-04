@@ -109,7 +109,7 @@ export function createLand(env) {
     const up = new THREE.Vector3(0, 1, 0), T = new THREE.Vector3(), Sd = new THREE.Vector3(), U = new THREE.Vector3(), P = new THREE.Vector3(), rims = [[], []];
     for (let i = 0; i <= N; i++) {
       const u = i / N; curve.getPointAt(u, P); curve.getTangentAt(u, T); Sd.crossVectors(up, T).normalize(); U.crossVectors(T, Sd).normalize();
-      prof.forEach(([s, h], k) => { pos.push(P.x + Sd.x * s + U.x * h, P.y + Sd.y * s + U.y * h, P.z + Sd.z * s + U.z * h); const edge = k === 0 || k === 5; const stripe = (i % 16) < 2 ? 0.86 : 1; col.push(1.0, (edge ? 0.5 : 0.76) * stripe, edge ? 0.05 : 0.1); });
+      prof.forEach(([s, h], k) => { pos.push(P.x + Sd.x * s + U.x * h, P.y + Sd.y * s + U.y * h, P.z + Sd.z * s + U.z * h); const edge = k === 0 || k === 5; const stripe = (i % 8) < 2 ? 0.72 : 1; col.push(1.0, (edge ? 0.5 : 0.76) * stripe, edge ? 0.05 : 0.1); });
       for (const [r, s] of [[0, -0.97], [1, 0.97]]) rims[r].push(new THREE.Vector3(P.x + Sd.x * s + U.x * 0.66, P.y + Sd.y * s + U.y * 0.66, P.z + Sd.z * s + U.z * 0.66));
       if (i < N) for (let k = 0; k < prof.length - 1; k++) { const a = i * prof.length + k, b = a + 1, c = a + prof.length, d = c + 1; idx.push(a, c, b, b, c, d); }
     }
@@ -220,9 +220,71 @@ export function createLand(env) {
       m.frustumCulled = false; scene.add(m); blink.push({ m: mat, c: new THREE.Color(c), ph: j * 1.9 }); });
   }
 
+  // ---------- Glasschiebetür am Eingang der Werkstatt: öffnet sich, sobald jemand darauf zugeht ----------
+  const DOOR = { z: -13.72, half: 3.3, top: 3.05 }; const door = { k: 0, want: false, leaves: [], lamp: null };
+  function doorGlass(side) {
+    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { shift: { value: 0 } },
+      vertexShader: 'varying vec2 vL; varying float vX; void main(){ vL = uv; vec4 w = modelMatrix*vec4(position,1.0); vX = w.x - ' + OX.toFixed(1) + '; gl_Position = projectionMatrix*viewMatrix*w; }',
+      fragmentShader: `varying vec2 vL; varying float vX;
+        float flake(vec2 p, float r){ float d = length(p); if (d > r) return 0.0; float a = atan(p.y, p.x); float arm = abs(sin(a * 3.0)) * d; float tip = abs(sin(a * 3.0 + 0.0)) * d;
+          return max(1.0 - smoothstep(0.006, 0.014, arm), (1.0 - smoothstep(0.006, 0.014, abs(d - r * 0.55))) * (1.0 - smoothstep(0.02, 0.05, tip))); }
+        void main(){
+          if (abs(vX) > 3.3) discard;                                   // in der Wandtasche verschwunden
+          vec2 p = vec2(vL.x * 3.3, vL.y * 2.8);
+          float frost = smoothstep(0.55, 0.0, p.y) * 0.4;
+          float shine = smoothstep(0.94, 1.0, sin((p.x + p.y * 0.8) * 2.3)) * 0.1;
+          float s = max(max(flake(p - vec2(1.65, 1.62), 0.42), flake(p - vec2(0.8, 0.95), 0.2)), flake(p - vec2(2.55, 2.15), 0.17));
+          vec3 c = mix(vec3(0.72, 0.86, 1.0), vec3(1.0), max(s, frost));
+          gl_FragColor = vec4(c, 0.17 + frost + shine + s * 0.6);
+        }` });
+  }
+  function buildDoor() {
+    const frame = lam(0x9b84d6, { emissive: 0x241a44 }), gold = lam(0xe8b13a, { emissive: 0x4a3206 });
+    const bar = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); put(o, x, y, z); return o; };
+    bar(6.9, 0.2, 0.34, frame, 0, DOOR.top + 0.1, DOOR.z); bar(6.9, 0.06, 0.4, gold, 0, DOOR.top + 0.23, DOOR.z);
+    bar(6.6, 0.05, 0.16, gold, 0, 0.215, DOOR.z);                                       // Laufschiene
+    for (const s of [-1, 1]) bar(0.16, DOOR.top - 0.15, 0.3, frame, s * 3.38, (DOOR.top + 0.15) / 2, DOOR.z);
+    // festes Oberlicht im Bogen mit Sprossen
+    const arch = (x) => 2.7 + 2.0 * Math.sqrt(Math.max(0, 1 - (x / 3.5) ** 2));
+    const sh = new THREE.Shape(); sh.moveTo(-3.3, DOOR.top + 0.2); for (let i = 0; i <= 24; i++) { const x = -3.3 + 6.6 * i / 24; sh.lineTo(x, Math.max(DOOR.top + 0.2, arch(x) - 0.12)); } sh.lineTo(3.3, DOOR.top + 0.2);
+    const top = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 0xcfe4ff, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide })); put(top, 0, 0, DOOR.z);
+    for (const x of [-2.2, -1.1, 0, 1.1, 2.2]) bar(0.07, arch(x) - DOOR.top - 0.3, 0.1, frame, x, (arch(x) + DOOR.top + 0.1) / 2, DOOR.z);
+    const H = DOOR.top - 0.25;
+    for (const s of [-1, 1]) {
+      const mat = doorGlass(s), pane = new THREE.Mesh(new THREE.PlaneGeometry(3.3, H), mat); pane.renderOrder = 4;
+      if (s > 0) { const uv = pane.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }
+      const z = DOOR.z + 0.04; put(pane, s * 1.65, 0.23 + H / 2, z);
+      const stile = bar(0.11, H, 0.1, frame, s * 0.06, 0.23 + H / 2, z), handle = bar(0.07, 0.8, 0.2, gold, s * 0.24, 1.55, z);
+      const rails = [bar(3.3, 0.13, 0.09, frame, s * 1.65, 0.3, z), bar(3.3, 0.13, 0.09, frame, s * 1.65, 0.23 + H - 0.07, z)];
+      door.leaves.push({ s, pane, stile, handle, rails });
+    }
+    door.lamp = glow(0xff6a4a, 0.85, 0.7); door.lamp.position.set(OX, DOOR.top + 0.14, DOOR.z + 0.26); scene.add(door.lamp);
+    paintDoor();
+  }
+  function paintDoor() {
+    const k = door.k * door.k * (3 - 2 * door.k), off = k * 2.98;
+    for (const L of door.leaves) {
+      const inner = off, vis = 3.3 - inner;                      // sichtbarer Teil des Flügels: von der Mitte-Kante bis zum Pfosten
+      L.pane.position.x = OX + L.s * (1.65 + off); L.stile.position.x = OX + L.s * (inner + 0.06); L.handle.position.x = OX + L.s * (inner + 0.24); L.handle.visible = vis > 0.34;
+      for (const r of L.rails) { r.scale.x = vis / 3.3; r.position.x = OX + L.s * (inner + vis / 2); }
+    }
+  }
+  // wer (lokale [x, z, Reichweite]) steht nah genug? Liefert true in dem Moment, in dem die Tür zu öffnen beginnt
+  function updateDoor(dt, who) {
+    const want = who.some(([x, z, reach = 3.8]) => Math.abs(x) < 4.6 && Math.abs(z - DOOR.z) < reach), opening = want && !door.want; door.want = want;
+    const k = clamp(door.k + (want ? dt / 0.55 : -dt / 0.9), 0, 1);
+    if (k !== door.k) { door.k = k; paintDoor(); }
+    if (door.lamp) door.lamp.material.color.set(want ? 0x6aff8a : 0xff6a4a);
+    return opening;
+  }
+  function doorCollide(q) {   // solange die Flügel nicht weit genug offen sind, kommt man nicht durch
+    if (door.k > 0.6 || Math.abs(q.x) > 3.3 || Math.abs(q.z - DOOR.z) > 0.3) return;
+    q.z = q.z > DOOR.z ? DOOR.z + 0.3 : DOOR.z - 0.3;
+  }
+
   let firs = 0;
   function build(workshop) {
-    buildDome(); buildHill(); buildSlide(); buildRunway(); buildGift(); firs = buildForest(); buildGarlands();
+    buildDome(); buildHill(); buildSlide(); buildRunway(); buildGift(); firs = buildForest(); buildGarlands(); buildDoor();
     for (let i = 1; i <= 3; i++) { const g = workshop?.getObjectByName('ws_gear_' + i); if (g) gears.push({ g, v: [0.5, -0.8, 0.65][i - 1] }); }
   }
 
@@ -240,5 +302,6 @@ export function createLand(env) {
       s.o.scale.setScalar(Math.min(1, s.u * 40, (1 - s.u) * 40) + 0.001);
     }
   }
-  return { build, update, info: () => ({ dome: DOME, firs, sliders: sliders.map((s) => s.u), gears: gears.length, house: !!slide, runway: RUNWAY }) };
+  const showSliders = (v) => { for (const s of sliders) s.o.visible = v; };
+  return { build, update, showSliders, updateDoor, doorCollide, slideCurve: () => curve, info: () => ({ door: { k: door.k, want: door.want, z: DOOR.z }, dome: DOME, firs, sliders: sliders.map((s) => s.u), gears: gears.length, house: !!slide, runway: RUNWAY }) };
 }

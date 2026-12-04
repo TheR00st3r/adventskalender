@@ -311,7 +311,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     grunt(v = 1) {   // zufriedenes Rentier-Grunzen: drei tiefe, gedämpfte Stöße mit Abwärts-Glide, dazu ein leises Schnauben
       if (!ctx || muted) return;
       for (let i = 0; i < 3; i++) {
-        const t = ctx.currentTime + i * 0.42 + rnd(-0.03, 0.03), f = rnd(92, 130), o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();   // Stöße etwas unregelmäßig
+        const t = ctx.currentTime + Math.max(0, i * 0.42 + rnd(-0.03, 0.03)), f = rnd(92, 130), o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();   // Stöße etwas unregelmäßig
         o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 0.32);
         lp.type = 'lowpass'; lp.frequency.value = 320; lp.Q.value = 2;   // Tiefpass dämpft das Sägezahn-Summen zu einem Grunzen
         g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09 * v, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
@@ -363,6 +363,12 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       burst({ freq: 1400, q: 0.5, dur: 0.6, gain: 0.07, attack: 0.08, when: 0.05 });
     },
     pop() { tone(880, { dur: 0.25, gain: 0.04 }); },
+    rock(v = 1) {   // Grantelbarts E-Gitarre: ein schräger Dreier-Riff aus Quinten, rau und kurz
+      if (!ctx || muted || v < 0.03) return;
+      for (const [f, w, d] of [[82.4, 0, 0.22], [82.4, 0.28, 0.16], [98, 0.56, 0.22], [110, 0.9, 0.2], [103.8, 1.18, 0.55]]) for (const [m, g] of [[1, 0.05], [1.498, 0.035], [2.01, 0.025]]) tone(f * m, { dur: d, gain: g * v, type: m > 2 ? 'square' : 'sawtooth', when: w });
+      burst({ freq: 1800, q: 0.8, dur: 0.12, gain: 0.04 * v });
+    },
+    giggle(v = 1) { if (!ctx || muted || v < 0.03) return; for (let i = 0; i < 5; i++) tone(620 + (i % 2) * 190 + i * 28, { dur: 0.1, gain: 0.04 * v, type: 'triangle', glide: 1.25, when: i * 0.12 }); },   // Trollkichern
     raceBeep(go = false) {   // Startampel: kurzer tiefer Piepton je rotem Licht, bei Grün ein langer heller
       if (!ctx || muted) return;
       if (go) { tone(880, { dur: 0.75, gain: 0.07, type: 'square' }); tone(1320, { dur: 0.6, gain: 0.03, type: 'triangle', when: 0.02 }); } else tone(440, { dur: 0.22, gain: 0.07, type: 'square' });

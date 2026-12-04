@@ -644,18 +644,24 @@ body.train #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom));
 @media (max-width: 380px) and (orientation: portrait) { #bell { bottom: calc(308px + env(safe-area-inset-bottom)); } }
 @media (pointer: coarse) and (max-height: 520px) { #bell { top: auto; bottom: calc(146px + env(safe-area-inset-bottom)); } }
 body.curling #bell, body.snowfight #bell, body.bakery #bell, body.train #bell { display: none; }
-body.nordpol #minimap, body.nordpol #stars, body.nordpol #bk-bag, body.nordpol #actions, body.nordpol #help { display: none; }
+body.nordpol #minimap, body.nordpol #stars, body.nordpol #bk-bag, body.nordpol #act-throw, body.nordpol #act-angel, body.nordpol #act-flip, body.nordpol.npbusy #actions, body.nordpol #help { display: none; }   /* am Nordpol bleibt der Hüpf-Knopf */
 body.nordpol #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
 body.nordpol #bell { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
-@media (pointer: coarse) { body.nordpol #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } body.nordpol #bell { left: auto; right: calc(20px + env(safe-area-inset-right)); bottom: calc(176px + env(safe-area-inset-bottom)); } }
+@media (pointer: coarse) { body.nordpol #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } body.nordpol #bell { left: auto; right: calc(20px + env(safe-area-inset-right)); bottom: calc(176px + env(safe-area-inset-bottom)); } body.nordpol #actions { right: calc(80px + env(safe-area-inset-right)); bottom: calc(173px + env(safe-area-inset-bottom)); } }
 @media (pointer: coarse) and (max-height: 520px) {
   #np-hud { top: calc(54px + env(safe-area-inset-top)); padding: 4px 10px; font-size: 13px; max-width: calc(100vw - 320px); }
   body.nordpol #msgs { bottom: calc(128px + env(safe-area-inset-bottom)); max-width: calc(100vw - 320px); }
   body.nordpol #bell { right: calc(150px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
+  body.nordpol #actions { right: calc(208px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
 }
 
 /* Briefkasten: Wunschzettel und Antworten */
 .santa-letter { margin-bottom: 18px; }
+.north-letter { border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; background: #f6efdc; color: #2b2233; box-shadow: inset 0 0 0 2px #c2587a66; }
+.north-letter.balbo { box-shadow: inset 0 0 0 2px #2f6fb366; }
+.north-letter.grantel { background: #d9cfa8; box-shadow: inset 0 0 0 3px #2e7d4f99; font-weight: bold; }
+.north-text { margin: 0; white-space: pre-line; line-height: 1.5; }
+.north-sign { margin: 12px 0 0; text-align: right; font-style: italic; opacity: .8; }
 .santa-quote { font-size: 14.5px; opacity: .68; font-style: italic; margin: -4px 0 12px; white-space: normal; }
 .mail-note { font-size: 14px; color: var(--gold); margin: 10px 0 0; min-height: 1.2em; }
 .mail-h { font-family: var(--font); font-weight: normal; font-size: 18px; color: var(--gold); margin: 20px 0 8px; }
@@ -679,7 +685,7 @@ body.cabin #album-chip { display: none; }
 .pk-want span.ok { opacity: 1; background: #dcefdc; border-color: #7fb98a; }
 .pk-sw { width: 13px; height: 13px; border-radius: 4px; border: 1px solid #0005; flex: none; }
 #np-pack .pk-quit { position: absolute; right: -10px; top: -9px; width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid #ffffff66; background: #10284a; color: #eaf6ff; font-size: 13px; pointer-events: auto; }
-body.packing #bell, body.packing #album-chip, body.packing #joy, body.packing #actions, body.npfly #bell, body.npfly #album-chip, body.npfly #cross { display: none; }
+body.packing #bell, body.packing #album-chip, body.packing #joy, body.packing #actions, body.npslide #bell, body.npslide #album-chip, body.npslide #cross, body.npfly #bell, body.npfly #album-chip, body.npfly #cross { display: none; }
 body.packing #cross, body.packing #cross[hidden] { display: block; z-index: 4; }
 body.packing #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
 @media (pointer: coarse) and (orientation: portrait) { body.packing #msgs { bottom: calc(250px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); } }

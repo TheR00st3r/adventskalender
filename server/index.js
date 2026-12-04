@@ -51,7 +51,7 @@ function saveState() {
 }
 
 // ---------- Fortschritt im Dorf (Sterne, Schneemann, Spaß-Aktionen) ----------
-const EVENTS = new Set(['heart', 'snowhit', 'snowking', 'angel', 'angels', 'gift', 'cocoa', 'mailbox', 'sled', 'fireworks', 'igloo', 'snowpet', 'race', 'racewin', 'snowfight', 'snowfightwin', 'curling', 'bake', 'bakegift', 'train', 'nordpol', 'bell', 'cafesit', 'crib', 'huskyrun', 'icerace', 'npbook', 'nppost', 'pack', 'sleighfly', 'reindeer', 'fish', 'skate', 'felled', 'tree', 'cabin', 'cabinsip']);   // jede Kennung hat ihren eigenen Zähler
+const EVENTS = new Set(['heart', 'snowhit', 'snowking', 'angel', 'angels', 'gift', 'cocoa', 'mailbox', 'sled', 'fireworks', 'igloo', 'snowpet', 'race', 'racewin', 'snowfight', 'snowfightwin', 'curling', 'bake', 'bakegift', 'train', 'nordpol', 'bell', 'cafesit', 'crib', 'huskyrun', 'icerace', 'npbook', 'nppost', 'pack', 'sleighfly', 'npstreich', 'npgruss', 'reindeer', 'fish', 'skate', 'felled', 'tree', 'cabin', 'cabinsip']);   // jede Kennung hat ihren eigenen Zähler
 const STARS = 7;
 // Übernimmt eine Meldung aus dem Dorf; false = ungültig
 function addProgress(b) {
@@ -288,7 +288,7 @@ const server = http.createServer(async (req, res) => {
           ...(admin ? { hasContent: (d || await loadDoor(n)).exists } : {}),
         });
       }
-      const progress = { stars: Object.keys(state.progress.stars).map(Number), snowman: { stage: state.progress.snowman.stage, name: state.progress.snowman.name } };
+      const progress = { stars: Object.keys(state.progress.stars).map(Number), snowman: { stage: state.progress.snowman.stage, name: state.progress.snowman.name }, greetings: state.progress.events.npgruss?.count || 0 };   // gelesene Grüße aus dem Norden
       return send(res, 200, { config: cfg, year, today, unlockedUpTo, doors, admin, override: admin ? state.override : undefined, resetId: state.resetId, progress, mail: { unread: unreadWishes(today) } });
     }
 

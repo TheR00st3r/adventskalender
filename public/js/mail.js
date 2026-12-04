@@ -1,5 +1,6 @@
 // Briefkasten im Dorf: Wunschzettel an den Weihnachtsmann schreiben; am nächsten Tag liegt seine Antwort darin.
 import { api } from './api.js';
+import { GREETINGS, SENDER, greetLetter } from './gruesse.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const day = (iso) => { const [, m, d] = iso.split('-').map(Number); return d + '.' + m + '.'; };
@@ -13,7 +14,7 @@ function letter(w) {   // Antwort des Weihnachtsmanns auf Pergament
   return d;
 }
 
-// opts: { admin, onSent(), onRead() }
+// opts: { admin, greetings (Zahl gelesener Grüße aus dem Norden), special, onSent(), onRead() }
 export async function showMailbox(opts) {
   const body = $('modal-body');
   $('modal-icon').textContent = '✉️'; $('modal-day').textContent = 'Briefkasten'; $('modal-title').textContent = 'Post an den Weihnachtsmann';
@@ -48,6 +49,11 @@ export async function showMailbox(opts) {
       past.append(d);
     }
   }
-  body.replaceChildren(...fresh.map(letter), form, past); body.scrollTop = 0;
+  const north = el('div', 'mail-past');
+  if (opts.greetings > 0) {
+    north.append(el('h3', 'mail-h', 'Grüße aus dem Norden'));
+    for (let i = Math.min(opts.greetings, GREETINGS.length) - 1; i >= 0; i--) { const d = el('details', 'mail-old'); d.append(el('summary', '', SENDER[GREETINGS[i].who].icon + ' Gruß ' + (i + 1) + ' von ' + SENDER[GREETINGS[i].who].name), greetLetter(i, opts.special)); north.append(d); }
+  }
+  body.replaceChildren(...fresh.map(letter), form, past, north); body.scrollTop = 0;
   if (fresh.length && !opts.admin) { try { await api.wishesSeen(); opts.onRead?.(); } catch { /* beim nächsten Mal */ } }
 }

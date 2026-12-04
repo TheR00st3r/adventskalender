@@ -19,6 +19,7 @@ import { createVillage } from './village.js';
 import { createCabin, planCabin } from './cabin.js';
 import { curveWay, buildWay } from './ways.js';
 import { cribNews } from './crib.js';
+import { createGreetings } from './nordgruss.js';
 import { lookScore } from './look.js';
 import { unlockDays, openMap, upToFromIso, makeSign, shortDate } from './unlocks.js';
 import { hasModel, instance } from './models.js';
@@ -2050,6 +2051,7 @@ export function createWorld(canvas, opts) {
   let train = null;  // PolarXpress (train.js), dito
   let race = null;   // Schneemobil-Rennen (race.js), dito
   let village = null;   // Lebendigeres Dorf (village.js), nach allen anderen Orten angelegt
+  let greet = null;     // Grüße aus dem Norden (nordgruss.js), ganz zuletzt
   let cabin = null;     // das eigene Blockhaus (cabin.js), ganz zuletzt
   const ways = [];      // gestaltete Wege (ways.js)
   // „Drinnen“: Backstube oder Blockhaus – beide haben eine eigene Szene, eigene Kollision und eigene Knöpfe
@@ -2370,7 +2372,8 @@ export function createWorld(canvas, opts) {
     }
     for (const p of puffs) { if (!p.visible) continue; const d = p.userData; d.life -= dt * 1.8; if (d.life <= 0) { p.visible = false; continue; } d.v.y -= 3 * dt; p.position.addScaledVector(d.v, dt); p.material.opacity = d.life * 0.8; p.scale.setScalar(0.25 + (1 - d.life) * 0.5); }
   }
-  function jump() { if (mode !== 'walk' || uiBlocked() || player.jy > 0 || player.lay > 0 || vehicleBusy() || fish.on || curl.on || snow.on || indoor.on || np.active || village?.sitting) return; player.vy = 5.4; player.jy = 0.001; }
+  function jump() { if (np.here) { if (mode === 'walk' && !uiBlocked()) np.jump(); return; }
+    if (mode !== 'walk' || uiBlocked() || player.jy > 0 || player.lay > 0 || vehicleBusy() || fish.on || curl.on || snow.on || indoor.on || np.active || village?.sitting) return; player.vy = 5.4; player.jy = 0.001; }
   const angelTex = canvasTex(128, (g, w) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(w / 2, w * 0.2, w * 0.09, 0, 7); g.fill(); g.beginPath(); g.moveTo(w / 2 - 6, w * 0.3); g.lineTo(w / 2 + 6, w * 0.3); g.lineTo(w / 2 + 22, w * 0.92); g.lineTo(w / 2 - 22, w * 0.92); g.closePath(); g.fill();
     for (const s of [-1, 1]) { g.beginPath(); g.moveTo(w / 2 + s * 6, w * 0.34); g.quadraticCurveTo(w / 2 + s * 52, w * 0.3, w / 2 + s * 50, w * 0.62); g.quadraticCurveTo(w / 2 + s * 34, w * 0.5, w / 2 + s * 8, w * 0.5); g.closePath(); g.fill(); } });
   const angelMeshes = [];
@@ -3527,7 +3530,7 @@ export function createWorld(canvas, opts) {
     twinkle.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.3);
     sky.mat.uniforms.t.value = t; sky.mat.uniforms.pr.value = renderer.getPixelRatio();
     { camera.getWorldDirection(_shv); sky.lineK = Math.max(0, Math.min(1, sky.lineK + (_shv.y > 0.3 ? dt * 0.35 : -dt * 0.8))); sky.lineMat.opacity = 0.02 + 0.05 * smooth(0.35, 1, sky.lineK); }   // Sternbild-Linien: kaum sichtbar, erst bei längerem Blick nach oben deutlicher
-    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); village.update(t, dt); updateDisco(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
+    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); village.update(t, dt); greet?.update(t, dt); updateDisco(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
     for (let pi = 0; pi < 3; pi++) { const m = snowmanBuild.parts[pi]; if (!m) break; const g = m.userData.grow; if (g !== undefined) m.scale.setScalar(m.scale.x + (g - m.scale.x) * Math.min(1, dt * 7) + (g && m.scale.x < 0.99 ? 0.001 : 0)); }
     if (moonWink > 0) { moonWink = Math.max(0, moonWink - dt * 0.9); const k = 1 + Math.sin(moonWink * Math.PI) * 0.18; moon.scale.setScalar(34 * k); moonGlow.material.opacity = 0.22 + Math.sin(moonWink * Math.PI) * 0.4; }
     if (!heartDone && mode === 'walk') { camera.getWorldDirection(_fwd); heartLook = _fwd.dot(d0) > 0.95 ? heartLook + dt : Math.max(0, heartLook - dt); if (heartLook > 2.5) { heartDone = true; shoot.next = t; opts.onThing?.('heart', special); } }
@@ -3692,7 +3695,7 @@ export function createWorld(canvas, opts) {
     if ('days' in info || !LK.days) LK.days = unlockDays(info.days);
     const upTo = Number.isFinite(info.upTo) ? info.upTo : upToFromIso(iso), before = LK.open;
     const riding = train.on || np.active;
-    const prevUp = LK.upTo; village?.setCribDay(upTo);
+    const prevUp = LK.upTo; village?.setCribDay(upTo); greet?.setDay(upTo);
     LK.iso = iso; LK.upTo = upTo; LK.open = openMap(LK.days, upTo); ended.length = 0;
     village?.setWays((k) => !shut(k));   // Wegweiser zeigt nur offene Orte
     if (!LK.open.nordpol) np.setOpen(false);   // erst den Nordpol schließen (holt zurück ins Dorf), dann den Zug
@@ -3786,11 +3789,19 @@ export function createWorld(canvas, opts) {
     ride.a0 = 2.38; placeRide(ride.s);
     for (const t of [ride.thing, ...ride.pet.map((p) => p.thing)]) { const f = features.things.find((q) => q.label === t.label); if (f) { f.x = t.x; f.z = t.z; } }
   }
+  // ---- Grüße aus dem Norden: vor Heiligabend meldet sich jeden zweiten Tag jemand vom Nordpol auf dem mittleren Ringweg ----
+  greet = createGreetings({
+    scene, things, player, camera, say, audio, heightAt, ringOff, glowTex, onThing: (id, v) => opts.onThing?.(id, v), mode: () => mode, seen: opts.progress?.greetings,
+    awake: () => !uiBlocked() && !np.active && !train.on && !indoor.on,
+    free: (x, z, r) => !playerBlockers.concat(blockers).some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r) && !(r > 0.5 && things.some((t) => t.x < 1e4 && t.r > 0 && Math.hypot(t.x - x, t.z - z) < 2.4 + r)) && !lampSpots.some((l) => Math.hypot(l.x - x, l.z - z) < 0.5 + r) && pondSd(x, z) > 0.8 + r,
+  });
+  greet.setDay(LK.upTo);
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
   return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, callSleigh, sleighPos: () => sleigh.position.clone(),
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
     setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })
+    greetMark: () => greet?.mark() || null, greetCount: () => greet?.count | 0, greetInfo: () => greet?.info(), greetSkip: () => greet?.skipWait(),
     cribToday: () => (shut('krippe') ? null : cribNews(LK.upTo - 1, LK.upTo)[0] || null),
     isOpen: (k) => !shut(k), unlocks: () => ({ iso: LK.iso, upTo: LK.upTo, days: { ...LK.days }, open: { ...LK.open } }),
     lockInfo: () => ({ open: { ...LK.open }, signs: lockSigns.map((sg) => { const p = sg.holder.getWorldPosition(new THREE.Vector3()), n = sg.holder.getWorldDirection(new THREE.Vector3()); return { key: sg.key, visible: sg.holder.visible, day: sg.day, x: p.x, y: p.y, z: p.z, nx: n.x, nz: n.z, thing: { x: sg.thing.x, z: sg.thing.z, r: sg.thing.r, label: sg.thing.label } }; }),
