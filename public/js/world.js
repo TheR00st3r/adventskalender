@@ -15,6 +15,7 @@ import { createRace, planRace } from './race.js';
 import { createBakery } from './bakery.js';
 import { planTrainSite, createTrain } from './train.js';
 import { createNorthPole } from './northpole.js';
+import { createVillage } from './village.js';
 import { unlockDays, openMap, upToFromIso, makeSign, shortDate } from './unlocks.js';
 import { hasModel, instance } from './models.js';
 import { buildVillager, buildSnowman, buildRabbit, buildBird, buildOwl, buildReindeer } from './characters.js';
@@ -3422,7 +3423,7 @@ export function createWorld(canvas, opts) {
     twinkle.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.3);
     sky.mat.uniforms.t.value = t; sky.mat.uniforms.pr.value = renderer.getPixelRatio();
     { camera.getWorldDirection(_shv); sky.lineK = Math.max(0, Math.min(1, sky.lineK + (_shv.y > 0.3 ? dt * 0.35 : -dt * 0.8))); sky.lineMat.opacity = 0.02 + 0.05 * smooth(0.35, 1, sky.lineK); }   // Sternbild-Linien: kaum sichtbar, erst bei längerem Blick nach oben deutlicher
-    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); updateDisco(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
+    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); village.update(t, dt); updateDisco(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
     for (let pi = 0; pi < 3; pi++) { const m = snowmanBuild.parts[pi]; if (!m) break; const g = m.userData.grow; if (g !== undefined) m.scale.setScalar(m.scale.x + (g - m.scale.x) * Math.min(1, dt * 7) + (g && m.scale.x < 0.99 ? 0.001 : 0)); }
     if (moonWink > 0) { moonWink = Math.max(0, moonWink - dt * 0.9); const k = 1 + Math.sin(moonWink * Math.PI) * 0.18; moon.scale.setScalar(34 * k); moonGlow.material.opacity = 0.22 + Math.sin(moonWink * Math.PI) * 0.4; }
     if (!heartDone && mode === 'walk') { camera.getWorldDirection(_fwd); heartLook = _fwd.dot(d0) > 0.95 ? heartLook + dt : Math.max(0, heartLook - dt); if (heartLook > 2.5) { heartDone = true; shoot.next = t; opts.onThing?.('heart', special); } }
@@ -3601,6 +3602,26 @@ export function createWorld(canvas, opts) {
     LK.ready = true;
   }
   setDay(date, opts.unlock || {});
+  // ---- Lebendigeres Dorf (village.js): Café, Buchhandlung, Marktstände, Schneefüchse, Skilangläufer. Zuletzt angelegt, wenn alle Orte feststehen ----
+  // Bäume und Felsen auf den gefundenen Plätzen werden nachträglich weggeräumt (wie an der Rodelbahn); Eulenbirke und Stern-Tanne bleiben.
+  const keepTree = (t) => Math.hypot(t.x - owlFig.g.position.x, t.z - owlFig.g.position.z) < 1.5 || stars.some((s) => Math.hypot(t.x - s.x, t.z - s.z) < 0.5);
+  function clearArea(x, z, rad) {
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0), m = new THREE.Matrix4(), p = new THREE.Vector3();
+    for (let i = treeObs.length - 1; i >= 0; i--) { const c = treeObs[i]; if (Math.hypot(c.x - x, c.z - z) >= c.r + rad + 0.4 || keepTree(c)) continue;
+      const k = trees.findIndex((t) => t.position.x === c.x && t.position.z === c.z); if (k >= 0) { scene.remove(trees[k]); trees.splice(k, 1); } treeObs.splice(i, 1); colliders = null;
+      for (let b = 0; b < bulbInst.count; b++) { bulbInst.getMatrixAt(b, m); p.setFromMatrixPosition(m); if (Math.hypot(p.x - c.x, p.z - c.z) < 1.9) { bulbInst.setMatrixAt(b, zero); bulbInst.instanceMatrix.needsUpdate = true; } } }
+    for (let n = rockSpots.length - 1; n >= 0; n--) { const c = rockSpots[n]; if (Math.hypot(c.x - x, c.z - z) >= c.r + rad) continue;
+      for (const im of rockInst[c.set]) { im.setMatrixAt(c.i, zero); im.instanceMatrix.needsUpdate = true; }
+      rockSpots.splice(n, 1); const bi = playerBlockers.findIndex((q) => q.x === c.x && q.z === c.z); if (bi >= 0) playerBlockers.splice(bi, 1); colliders = null; }
+  }
+  const village = createVillage({
+    scene, camera, player, things, playerBlockers, figBlockers: blockers, colliders: () => colliders, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, heightAt, glowTex, softTex,
+    onThing: (id, v) => opts.onThing?.(id, v), mode: () => mode, onPath, pondSd, houses: houseObstacles, lamps: lampSpots, trees: treeObs, rocks: rockSpots, sledLane: sled.lane, stall, clearArea,
+    // feste Hindernisse und freizuhaltende Plätze (ohne die Felsen: die dürfen weichen)
+    circles: blockers.concat(extraBlockers, playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z)), keepClear.filter((c) => c.r > 2), stars.map((s) => ({ x: s.x, z: s.z, r: 1.5 }))),
+    zonesFree: (x, z, m) => snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m) && (m < 1 || (bakeSite.free(x + m, z) && bakeSite.free(x - m, z) && trainSite.free(x + m, z) && trainSite.free(x - m, z) && trainSite.free(x, z + m) && trainSite.free(x, z - m))), things,
+  });
+  features.village = village.place;
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
   return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, callSleigh, sleighPos: () => sleigh.position.clone(),
@@ -3611,6 +3632,7 @@ export function createWorld(canvas, opts) {
       mods: { curling: curl.locked, snowfight: snow.locked, bakery: bake.locked, train: train.locked, nordpol: !np.open }, bag: !document.getElementById('bk-bag').hidden,
       skates: skateBench.kit.visible, fishing: fish.g.visible, sleigh: ride.g.visible, grove: [grove.signG, grove.blockG, grove.rackG, grove.table.g].map((g) => g.visible), near: nearT ? nearT.label : null,
       things: things.filter((t) => t.lock && t.r > 0 && t.x < 1e4).map((t) => ({ lock: t.lock, label: t.label, off: thingOff(t) })) }),
+    villageInfo: () => village.info(), villageStep: (s) => village.step(s),
     npInfo: () => np.info(), npAct: (k, v) => np.act(k, v), npSpeed: (k) => { np.speed = Math.max(1, Math.round(k)); }, ringBell: () => np.ring(),
     trainInfo: () => train.info(), trainAct: (k, v) => train.act(k, v), trainSpeed: (k) => { train.speed = Math.max(1, Math.round(k)); }, trainEnvelope: (h) => train.envelope(h), trainScreen: (x, y, z) => train.screen(x, y, z), trainPos: () => train.pos(), trainEnsure: () => train.ensure(), trainBoard: () => train.boardInfo(),
     bakeryInfo: () => bake.info(), bakeryEnter: () => bake.enter(), bakeryExit: (q) => bake.exit(q), bakeryAct: (k, v) => bake.act(k, v), bakeryAt: (x, z, yaw) => bake.at(x, z, yaw), bakeryScreen: (w, i) => bake.screen(w, i), bakerySpeed: (k) => { bake.speed = Math.max(1, Math.round(k)); }, bakeryReset: () => bake.reset(),

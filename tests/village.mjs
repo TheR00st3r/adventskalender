@@ -1,0 +1,47 @@
+// Lebendigeres Dorf: Café, Buchhandlung, Marktstände, Schneefüchse, Skiloipe – Standorte frei, Knöpfe reagieren, Loipe führt an allem vorbei
+//   node tests/village.mjs        (Screenshots landen in ../screenshots)
+import { GL } from './gl.mjs';
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), shots = path.join(root, 'screenshots'); fs.mkdirSync(shots, { recursive: true });
+const PORT = 3969, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-vil-')) }, stdio: 'ignore' });
+for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
+let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
+const b = await chromium.launch({ args: GL });
+try {
+  const p = await (await b.newContext({ viewport: { width: 1100, height: 760 } })).newPage(), errs = [], warns = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (/Kein Platz|Bildfehler|Modell nicht/.test(m.text())) warns.push(m.text()); });
+  await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(1500);
+  await p.evaluate(() => document.getElementById('admin')?.remove());
+  const W = (fn, a) => p.evaluate(fn, a), info = () => W(() => window.__advent.world.villageInfo());
+  const i = await info();
+  console.log(JSON.stringify({ cafe: i.cafe, bookshop: i.bookshop, stalls: i.stalls, loop: i.loop && i.loop.len.toFixed(0) + ' m' }));
+  check('Café, Buchhandlung und drei Stände haben einen Platz', !!i.cafe && !!i.bookshop && i.stalls.length === 3, warns.join(' | '));
+  const bad = await W(() => { const w = window.__advent.world, v = w.villageInfo(), f = w.features; const out = [];
+    const all = [v.cafe, v.bookshop, ...v.stalls]; for (const s of all) { if (!s) continue; if (w.onPath(s.x, s.z, 0.6)) out.push('Weg ' + s.x.toFixed(1)); for (let n = 1; n <= 24; n++) { const h = w.houseInfo(n); if (Math.hypot(h.x - s.x, h.z - s.z) < 4) out.push('Haus ' + n); } for (const t of w.treeSpots()) if (Math.hypot(t.x - s.x, t.z - s.z) < t.r + 1.2) out.push('Baum'); }
+    return out; });
+  check('Bauten stehen frei (kein Weg, Haus oder Baum)', !bad.length, bad.join(', '));
+  const lp = await W(() => { const w = window.__advent.world, L = w.villageInfo().loop; if (!L) return null; let house = 99, step = 0; L.pts.forEach(([x, z], k) => { for (let n = 1; n <= 24; n++) { const h = w.houseInfo(n); house = Math.min(house, Math.hypot(h.x - x, h.z - z)); } const q = L.pts[(k + 1) % L.pts.length]; step = Math.max(step, Math.hypot(q[0] - x, q[1] - z)); });
+    const a = L.pts.map(([x, z]) => Math.atan2(z, x)); let turn = 0; a.forEach((v, k) => { const d = a[(k + 1) % a.length] - v; turn += Math.atan2(Math.sin(d), Math.cos(d)); }); return { len: L.len, house, step, turns: turn / 6.283, trees: L.pts.filter(([x, z]) => w.treeSpots().some((t) => Math.hypot(t.x - x, t.z - z) < t.r)).length }; });
+  check('Loipe: geschlossene Runde einmal ums Dorf', !!lp && Math.abs(Math.abs(lp.turns) - 1) < 0.01 && lp.len > 180 && lp.step < 2.2, JSON.stringify(lp));
+  check('Loipe: hält Abstand zu Häusern, führt (fast) durch keinen Baum', !!lp && lp.house > 3 && lp.trees <= 3, JSON.stringify(lp));
+  const d0 = (await info()).dist; await W(() => window.__advent.world.setPlayer(0, 12, 0)); await sleep(2500);
+  check('Skilangläufer sind unterwegs', (await info()).dist > d0 + 1);
+  const look = async (x, z, tx, tz, name, pitch = 0) => { await W(([x, z, yaw, pitch]) => window.__advent.world.setPlayer(x, z, yaw, pitch), [x, z, Math.atan2(-(tx - x), -(tz - z)), pitch]); await sleep(900); await p.screenshot({ path: path.join(shots, name + '.png') }); };
+  const label = () => W(() => { const e = document.getElementById('interact'); return e.hidden ? '' : e.textContent; });
+  const front = (s, d) => { const L = Math.hypot(s.x, s.z); return [s.x - s.x / L * d, s.z - s.z / L * d]; };
+  for (const [name, s, re] of [['cafe', i.cafe, /Café/], ['buch', i.bookshop, /Buchhandlung/]]) { if (!s) continue;
+    await look(...front(s, 7.5), s.x, s.z, 'DORF-' + name, 0.06);
+    await look(s.door.x, s.door.z, s.x, s.z, 'DORF-' + name + '-tuer'); const l = await label(); await p.keyboard.press('KeyE'); await sleep(500);
+    check(name + ': Knopf an der Tür reagiert', re.test(l) && !(await p.locator('#toast').isHidden()), l); }
+  for (const s of i.stalls) { await look(...front(s, 4), s.x, s.z, 'DORF-stand-' + s.id); await look(s.front.x, s.front.z, s.x, s.z, 'DORF-stand-' + s.id + '-nah'); const l = await label(); await p.keyboard.press('KeyE'); await sleep(300); check('Stand ' + s.id + ': Knopf reagiert', l.length > 3, l); }
+  { const f = (await info()).foxes[0]; await look(f.x + 1.6, f.z + 0.6, f.x, f.z, 'DORF-fuchs', -0.4); const g = (await info()).foxes[0]; await W(([x, z]) => window.__advent.world.setPlayer(x + 1.2, z + 0.3, Math.atan2(1.2, 0.3), -0.45), [g.x, g.z]); await sleep(500);
+    const l = await label(); await p.keyboard.press('KeyE'); await sleep(500); await p.screenshot({ path: path.join(shots, 'DORF-fuchs-gestreichelt.png') }); const after = (await info()).foxes; check('Schneefuchs streicheln', /fuchs/i.test(l) && after.some((x) => x.pets >= 1), l + ' ' + JSON.stringify(after) + ' ' + await label() + ' | ' + await W(() => document.getElementById('toast')?.textContent)); }
+  await W(() => window.__advent.world.villageStep(60)); { const j = await info(); check('Füchse bleiben auf freiem Gelände', j.foxes.length === 3 && j.foxes.every((f) => f.walkable), JSON.stringify(j.foxes.map((f) => [f.x.toFixed(0), f.z.toFixed(0), f.walkable]))); }
+  { const s = (await info()).skiers; await look(s[0].x * 0.82, s[0].z * 0.82, s[1].x, s[1].z, 'DORF-ski', -0.08); }
+  await W(() => { const w = window.__advent.world; w.setMode('orbit'); w.controls.target.set(0, 0, 0); w.lookAtPoint(0.1, 0.1, 70, 75); }); await sleep(1500); await p.screenshot({ path: path.join(shots, 'DORF-uebersicht.png') });
+  check('Keine Skriptfehler', errs.length === 0 && !warns.length, errs.concat(warns).join(' | '));
+} catch (e) { console.log('FAIL Ausnahme', e.stack); fails++; }
+await b.close(); srv.kill(); console.log(fails ? fails + ' Fehler' : 'Alles bestanden'); process.exit(fails ? 1 : 0);

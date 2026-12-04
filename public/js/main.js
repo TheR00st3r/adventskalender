@@ -198,6 +198,10 @@ function onThing(id, v) {
     else ui.toast('🥒 Gurke versteckt. Pssst! 🤫', 3000);
   }
   else if (id === 'decor-pickle-back') ui.toast('🥒 Gurke zurückgeholt – such ihr ein neues Versteck!', 3500);
+  else if (id === 'cafe') ui.toast(v, 4000);
+  else if (id === 'bookshop') ui.toast(v, 12000);
+  else if (id === 'stall') ui.toast(v.text, 4000);
+  else if (id === 'fox') { if (v.n === 1) ui.toast('🦊 Ganz vorsichtig … der Schneefuchs lässt sich streicheln!', 4000); }
   else if (id === 'mailbox') { ui.chime(); ui.toast('Dein Brief ist unterwegs zum Nordpol. ✉️ Der Weihnachtsmann liest ihn ganz bestimmt.', 6000); }
   // Freischaltung der Aktivitäten
   else if (id === 'locked-sign') ui.toast(signToast(v.day), 4500);
@@ -254,7 +258,7 @@ async function boot() {
     : ['W A S D zum Laufen, Maus zum Umschauen (Klick aktiviert die Maus, Esc gibt sie frei).', 'Mit T siehst du alle Türchen auf einen Blick.', 'Es gibt sieben goldene Sterne im Dorf zu finden.', 'Manchmal fliegt der Weihnachtsmann über das Dorf.', 'Im Westen wartet ein Schneemobil-Rennen gegen Schneemann und Wichtel.'];
   if (tipEl) tipEl.textContent = '💡 ' + TIPS[Math.floor(Math.random() * TIPS.length)];
   progress(0.05);
-  await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof', 'snowmobile', 'ridesleigh', 'catch', 'tools', 'decor', 'skates', 'bakery'], (d, n) => progress(0.05 + 0.55 * d / n));
+  await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof', 'snowmobile', 'ridesleigh', 'catch', 'tools', 'decor', 'skates', 'bakery', 'fox'], (d, n) => progress(0.05 + 0.55 * d / n));
   progress(0.62); await frame(); await frame();
   // Hinweise für Dorfbewohner (Sprechblasen): heutiges Türchen und was heute im Dorf neu aufgemacht hat; auch für Tests erreichbar (window.__advent.hints)
   const hintsNow = () => {
@@ -376,6 +380,7 @@ async function boot() {
       + 'Kugeln (3×), Zuckerstangen und Lebkuchen (je 2×) kommen rundenweise dazu; Lichterkette, Lametta und Spitze je einmal. Dasselbe Teil an einem vollen Baum nimmt es wieder ab. '
       + '🥒 Die Weihnachtsgurke gibt es nur ein einziges Mal – versteck sie gut!')
       + (Object.entries(world.unlocks().open).some(([k, o]) => !o && k !== 'nordpol') ? '<h3 style="margin-top:14px">Bald im Dorf</h3>⏳ Manches öffnet erst im Lauf des Dezembers. Wo ein kleines Schild hängt, schau später wieder vorbei! ❄️' : '')
+      + '<h3 style="margin-top:14px">Leben im Dorf</h3>☕ Im Café Zimtstern gibt es etwas Warmes, in der Buchhandlung 📖 Wintergedichte, an den Marktständen darf man probieren und stöbern. 🦊 Schneefüchse lassen sich streicheln, wenn man langsam kommt. ⛷️ Die Skilangläufer drehen ihre Runde um das Dorf.'
       + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d">'
       + '<h3 style="margin-top:14px">Türchen</h3>Nur das heutige und die vergangenen Türchen lassen sich öffnen. Auf der Karte leuchten sie gelb.'
       + '<h3 style="margin-top:14px">Geheimnisse</h3><ul style="margin:6px 0 0 18px;padding:0">'
@@ -439,6 +444,11 @@ async function boot() {
       const [fx, fz] = P(feat.fire.x, feat.fire.z); g.fillStyle = '#ff9a3a'; g.beginPath(); g.arc(fx, fz, 5, 0, 7); g.fill();
       g.font = 'bold 20px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const d of state.doors) { const h = world.houseInfo(d.n), [x, z] = P(h.x, h.z); g.fillStyle = d.opened ? '#3fae75' : d.unlocked ? '#ffd25a' : '#566083'; g.beginPath(); g.arc(x, z, 13, 0, 7); g.fill(); g.fillStyle = d.unlocked && !d.opened ? '#3a2400' : '#fff'; g.fillText(String(d.n), x, z + 1); }
+      if (feat.village) { const v = feat.village;   // Rundloipe, Café, Buchhandlung, Marktstände
+        if (v.loop) { g.strokeStyle = 'rgba(160,200,255,.65)'; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); v.loop.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.closePath(); g.stroke(); g.setLineDash([]); }
+        for (const s of v.stalls) { const [px, pz] = P(s.x, s.z); g.fillStyle = '#d43a3f'; g.fillRect(px - 5, pz - 4, 10, 8); g.fillStyle = '#fff'; g.fillRect(px - 5, pz - 4, 10, 3); }
+        g.font = '13px system-ui, sans-serif'; for (const [s, icon, col] of [[v.cafe, '☕', '#8a3b2a'], [v.bookshop, '📖', '#2f5f8e']]) { if (!s) continue; const [px, pz] = P(s.x, s.z); g.fillStyle = col; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.roundRect(px - 10, pz - 9, 20, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillText(icon, px, pz + 1); }
+        g.font = 'bold 20px system-ui, sans-serif'; }
       const op = world.isOpen;   // Freischaltung: Zeichen gesperrter Aktivitäten fehlen (Bahnstrecke und Teich bleiben, die gibt es ja)
       if (feat.curling && op('curling')) { const [cx, cz] = P(feat.curling.house.x, feat.curling.house.z); for (const [r, col] of [[10, '#3a72d8'], [6.5, '#fff'], [3, '#d03038']]) { g.fillStyle = col; g.beginPath(); g.arc(cx, cz, r, 0, 7); g.fill(); } }   // Eisstockbahn: Zielkreise
       if (feat.bakery && op('bakery')) { const [bx, bz] = P(feat.bakery.x, feat.bakery.z); g.fillStyle = '#c8873c'; g.strokeStyle = '#5a3418'; g.lineWidth = 2; g.beginPath(); g.arc(bx, bz, 11, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#5a3418'; for (const [dx, dy] of [[-4, -3], [3, -4], [0, 3], [5, 3], [-4, 5]]) { g.beginPath(); g.arc(bx + dx, bz + dy, 1.8, 0, 7); g.fill(); } }   // Backstube: Plätzchen

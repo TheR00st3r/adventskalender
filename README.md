@@ -132,6 +132,7 @@ Auf dem Dorfplatz und im Dorf gibt es einiges zu entdecken (vor Ort erscheint ei
 
 - **Adventskranz** (Kerzen = echte Advents-Sonntage), **Wegweiser** mit Countdown bis Heiligabend, **Briefkasten** an den Weihnachtsmann, **Heiße Schokolade** am Marktstand, **Feuerwerk** am Weihnachtsbaum, **Iglu**, **Schneemann-Bauplatz** (3 Schritte), **Rodelbahn** auf dem Hügel.
 - **Schneebälle** (`F`), **Hüpfen** (Leertaste), **Schneeengel** (`X`), **Fotomodus** (`P`), **Minikarte** (`M`), **Hilfe** (❓).
+- **Leben im Dorf:** Café „Zimtstern“ und eine Buchhandlung (mit gemeinfreien Wintergedichten), drei weitere Marktstände (gebrannte Mandeln, Kerzen, Holzspielzeug), drei Schneefüchse zum Streicheln und vier Skilangläufer auf einer Rundloipe. Immer offen; die Plätze sucht [public/js/village.js](public/js/village.js) beim Start.
 - **7 goldene Sterne** sind versteckt (Zähler oben links).
 - Tiere: Uhu, Hasen, Rotkehlchen; Katzen in Fenstern; Chor singt „Stille Nacht“.
 - Der **Mond** zeigt die echte Mondphase des Tages. Gelegentlich **Schneesturm**.
@@ -211,7 +212,7 @@ npm test                                                  # startet eigenen Serv
 TARGET=http://localhost:8099 ADMIN_TOKEN=... npm test      # gegen laufenden Container
 ```
 
-Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`; zu den Winteraktivitäten `unlocks.mjs` (Freischaltung: Tage, Schilder, Minikarte, Dorfbewohner-Hinweise, Zurückstellen mitten in einer Aktivität, Admin-Felder), `skate.mjs`, `curling.mjs`, `snowfight.mjs`, `bakery.mjs`, `train.mjs`, `nordpol.mjs`, `race.mjs` (Schneemobil-Rennen), `vehicles.mjs`, `grove.mjs`, `decorate.mjs`, `sky.mjs`, `rocks.mjs` – Software-Rendering, dauern ein paar Minuten). `layout.mjs` prüft in fünf Bildschirmformaten (Handy hoch/quer, kleines Handy hoch/quer, Desktop), dass sich Bedienelemente und Einblendungen nirgends überlappen oder aus dem Bild ragen; `perf-probe.mjs` misst Zeichenaufrufe, Dreiecke und Bildzeit (Vergleichswert). Screenshots landen in `screenshots/` (nicht im Git).
+Weitere Prüfungen liegen in `tests/` (z. B. `node tests/polish.mjs`; zu den Winteraktivitäten `unlocks.mjs` (Freischaltung: Tage, Schilder, Minikarte, Dorfbewohner-Hinweise, Zurückstellen mitten in einer Aktivität, Admin-Felder), `skate.mjs`, `curling.mjs`, `snowfight.mjs`, `bakery.mjs`, `train.mjs`, `nordpol.mjs`, `race.mjs` (Schneemobil-Rennen), `village.mjs` (Café, Buchhandlung, Marktstände, Füchse, Skiloipe), `vehicles.mjs`, `grove.mjs`, `decorate.mjs`, `sky.mjs`, `rocks.mjs` – Software-Rendering, dauern ein paar Minuten). `layout.mjs` prüft in fünf Bildschirmformaten (Handy hoch/quer, kleines Handy hoch/quer, Desktop), dass sich Bedienelemente und Einblendungen nirgends überlappen oder aus dem Bild ragen; `perf-probe.mjs` misst Zeichenaufrufe, Dreiecke und Bildzeit (Vergleichswert). Screenshots landen in `screenshots/` (nicht im Git).
 
 ## Lizenz & Herkunft
 
