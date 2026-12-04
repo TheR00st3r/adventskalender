@@ -658,3 +658,15 @@ body.nordpol #bell { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)
   body.nordpol #msgs { bottom: calc(128px + env(safe-area-inset-bottom)); max-width: calc(100vw - 320px); }
   body.nordpol #bell { right: calc(150px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
 }
+
+/* Briefkasten: Wunschzettel und Antworten */
+.santa-letter { margin-bottom: 18px; }
+.santa-quote { font-size: 14.5px; opacity: .68; font-style: italic; margin: -4px 0 12px; white-space: normal; }
+.mail-note { font-size: 14px; color: var(--gold); margin: 10px 0 0; min-height: 1.2em; }
+.mail-h { font-family: var(--font); font-weight: normal; font-size: 18px; color: var(--gold); margin: 20px 0 8px; }
+.mail-old { background: #ffffff10; border: 1px solid #ffffff22; border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; }
+.mail-old summary { cursor: pointer; }
+.mail-mine { white-space: pre-wrap; margin: 10px 0; font-family: var(--font); line-height: 1.55; }
+.mail-old .santa-letter { margin: 18px 0 4px; }
+/* Blockhaus: nutzt die Regeln der Backstube (body.bakery) */
+body.cabin #album-chip { display: none; }

@@ -35,7 +35,7 @@ const MIME = {
 
 // ---------- Zustand (Fortschritt, Antworten, Test-Datum) ----------
 const emptyProgress = () => ({ stars: {}, snowman: { stage: 0, name: null, at: null }, events: {}, gifts: [] });
-let state = { override: null, opened: {}, responses: {}, progress: emptyProgress(), resetId: null };
+let state = { override: null, opened: {}, responses: {}, progress: emptyProgress(), wishes: [], resetId: null };
 try { state = { ...state, ...JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) }; } catch { /* erster Start */ }
 state.progress = { ...emptyProgress(), ...state.progress };
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -51,7 +51,7 @@ function saveState() {
 }
 
 // ---------- Fortschritt im Dorf (Sterne, Schneemann, Spaß-Aktionen) ----------
-const EVENTS = new Set(['heart', 'snowhit', 'snowking', 'angel', 'angels', 'gift', 'cocoa', 'mailbox', 'sled', 'fireworks', 'igloo', 'snowpet', 'race', 'racewin', 'snowfight', 'snowfightwin', 'curling', 'bake', 'bakegift', 'train', 'nordpol', 'bell', 'cafesit', 'crib', 'huskyrun', 'icerace', 'reindeer', 'fish', 'skate', 'felled', 'tree']);   // jede Kennung hat ihren eigenen Zähler
+const EVENTS = new Set(['heart', 'snowhit', 'snowking', 'angel', 'angels', 'gift', 'cocoa', 'mailbox', 'sled', 'fireworks', 'igloo', 'snowpet', 'race', 'racewin', 'snowfight', 'snowfightwin', 'curling', 'bake', 'bakegift', 'train', 'nordpol', 'bell', 'cafesit', 'crib', 'huskyrun', 'icerace', 'reindeer', 'fish', 'skate', 'felled', 'tree', 'cabin', 'cabinsip']);   // jede Kennung hat ihren eigenen Zähler
 const STARS = 7;
 // Übernimmt eine Meldung aus dem Dorf; false = ungültig
 function addProgress(b) {
@@ -71,6 +71,20 @@ function addProgress(b) {
   } else return false;
   return true;
 }
+
+// ---------- Wunschzettel: Briefe an den Weihnachtsmann ----------
+// Die Antwort liegt am nächsten Tag im Briefkasten: die selbst geschriebene aus der Admin-Seite, sonst eine der folgenden.
+const SANTA = [
+  'Dein Brief ist gut am Nordpol angekommen! Die Wichtel haben ihn mir beim Frühstück vorgelesen, zweimal sogar. Ich habe ihn ganz oben auf meine Liste gelegt.',
+  'Was für ein schöner Brief! Rudolf wollte ihn gleich anknabbern, aber ich war schneller. Er hängt jetzt über meinem Kamin, damit ich ihn nicht vergesse.',
+  'Post für mich, wie wunderbar! Ich habe beim Lesen so gelacht, dass mir der Kakao übergeschwappt ist. Mal sehen, was sich machen lässt …',
+  'Dein Wunsch ist notiert, mit goldener Tinte. Manche Wünsche brauchen etwas länger als andere, aber die Wichtel arbeiten schon daran.',
+  'Danke für deine Zeilen! In der Werkstatt ist gerade viel los, trotzdem nehme ich mir für jeden Brief Zeit. Für deinen sogar besonders viel.',
+];
+const santaFor = (w) => w.reply || SANTA[sha(w.id)[0] % SANTA.length] + '\n\nHab eine wunderschöne Adventszeit!\nDein Weihnachtsmann 🎅';
+const answered = (w, today) => today > w.day;
+const unreadWishes = (today) => state.wishes.filter((w) => answered(w, today) && !w.seen).length;
+const wishView = (w, today) => ({ id: w.id, text: w.text, day: w.day, reply: answered(w, today) ? santaFor(w) : null, unread: answered(w, today) && !w.seen });
 
 // ---------- Hilfsfunktionen ----------
 async function readJson(file, fallback) {
@@ -275,13 +289,35 @@ const server = http.createServer(async (req, res) => {
         });
       }
       const progress = { stars: Object.keys(state.progress.stars).map(Number), snowman: { stage: state.progress.snowman.stage, name: state.progress.snowman.name } };
-      return send(res, 200, { config: cfg, year, today, unlockedUpTo, doors, admin, override: admin ? state.override : undefined, resetId: state.resetId, progress });
+      return send(res, 200, { config: cfg, year, today, unlockedUpTo, doors, admin, override: admin ? state.override : undefined, resetId: state.resetId, progress, mail: { unread: unreadWishes(today) } });
     }
 
     if (p === '/api/progress' && method === 'POST') {
       const body = await readBody(req);
       if (isAdmin(req)) return send(res, 200, { ok: true, ignored: true });   // Ausprobieren mit Admin-Link zählt nicht mit
       if (!body || !addProgress(body)) return send(res, 400, { error: 'ungültig' });
+      await saveState();
+      return send(res, 200, { ok: true });
+    }
+
+    if (p === '/api/wishes' && method === 'GET') {
+      const { today } = await dayInfo();
+      return send(res, 200, { wishes: state.wishes.map((w) => wishView(w, today)) });
+    }
+    if (p === '/api/wishes' && method === 'POST') {
+      const body = await readBody(req), text = typeof body.text === 'string' ? body.text.trim().slice(0, 1500) : '';
+      if (!text) return send(res, 400, { error: 'Der Brief ist noch leer.' });
+      if (isAdmin(req)) return send(res, 200, { ok: true, ignored: true });
+      if (state.wishes.length >= 100) return send(res, 429, { error: 'Der Briefkasten ist voll.' });
+      const { today } = await dayInfo();
+      state.wishes.push({ id: crypto.randomUUID(), text, day: today, at: new Date().toISOString(), reply: null, seen: false });
+      await saveState();
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/wishes/seen' && method === 'POST') {
+      if (isAdmin(req)) return send(res, 200, { ok: true, ignored: true });
+      const { today } = await dayInfo();
+      for (const w of state.wishes) if (answered(w, today)) w.seen ||= new Date().toISOString();
       await saveState();
       return send(res, 200, { ok: true });
     }
@@ -336,7 +372,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { override: state.override });
       }
       if (p === '/api/admin/reset' && method === 'POST') {
-        state.opened = {}; state.responses = {}; state.progress = emptyProgress(); state.resetId = new Date().toISOString(); await saveState();
+        state.opened = {}; state.responses = {}; state.wishes = []; state.progress = emptyProgress(); state.resetId = new Date().toISOString(); await saveState();
         return send(res, 200, { ok: true });
       }
       if (p === '/api/admin/close' && method === 'POST') {   // ein Türchen wieder schließen: wie nie geöffnet, auch Antworten/Gutscheine
@@ -348,6 +384,23 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/admin/responses' && method === 'GET') return send(res, 200, state.responses);
       if (p === '/api/admin/opened' && method === 'GET') return send(res, 200, state.opened);
       if (p === '/api/admin/progress' && method === 'GET') return send(res, 200, state.progress);
+
+      if (p === '/api/admin/wishes' && method === 'GET') {
+        const { today } = await dayInfo();
+        return send(res, 200, { today, wishes: state.wishes.map((w) => ({ ...w, due: answered(w, today), auto: santaFor({ ...w, reply: null }) })) });
+      }
+      const wm = /^\/api\/admin\/wish\/([0-9a-f-]{36})$/.exec(p);
+      if (wm && (method === 'PUT' || method === 'DELETE')) {
+        const i = state.wishes.findIndex((w) => w.id === wm[1]);
+        if (i < 0) return send(res, 404, { error: 'Brief nicht gefunden' });
+        if (method === 'DELETE') state.wishes.splice(i, 1);
+        else {
+          const { reply } = await readBody(req), text = typeof reply === 'string' ? reply.trim().slice(0, 3000) : '';
+          if ((state.wishes[i].reply || '') !== text) Object.assign(state.wishes[i], { reply: text || null, seen: false });   // neue Antwort: wieder als ungelesen melden
+        }
+        await saveState();
+        return send(res, 200, { ok: true });
+      }
 
       // --- Editor ---
       if (p === '/api/admin/content' && method === 'GET') {

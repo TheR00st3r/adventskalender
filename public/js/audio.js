@@ -409,6 +409,18 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       if (!ctx || muted || v < 0.03) return;
       wolfHowl(ctx, master, { v: 0.66 * v, pan, n, far: (1 - Math.min(1, v)) / 0.75 });
     },
+    log() { if (!ctx || muted) return; burst({ freq: 220, q: 2, dur: 0.14, gain: 0.22 }); burst({ freq: 380, q: 2.5, dur: 0.1, gain: 0.14, when: 0.16 }); for (let i = 0; i < 14; i++) burst({ freq: rnd(1400, 4200), q: 2.5, dur: 0.018, gain: rnd(0.03, 0.12), attack: 0.001, when: 0.3 + Math.random() * 1.4 }); },   // Scheit aufs Feuer, dann Prasseln
+    kettle() { if (!ctx || muted) return; burst({ freq: 2600, q: 0.7, dur: 2.8, gain: 0.035, attack: 1.8, type: 'highpass' }); tone(1500, { dur: 1.2, gain: 0.012, when: 2.0, glide: 1.35 }); },   // Wasser rauscht, der Kessel pfeift leise
+    purr() { if (!ctx || muted) return; for (let i = 0; i < 44; i++) burst({ freq: 110 + (i % 2) * 25, q: 1.4, dur: 0.045, gain: 0.16 * Math.sin(Math.PI * ((i % 22) + 0.5) / 22), type: 'lowpass', when: i * 0.055 }); },   // zwei Atemzüge Schnurren
+    musicbox(notes) {   // Schallplatte: Spieldose mit zwei Stimmen und leisem Knistern; notes = [[Frequenz, Dauer s, Frequenz zweite Stimme]]; Rückgabe { stop }
+      if (!ctx) return null;
+      const bus = ctx.createGain(); bus.gain.value = muted ? 0 : 1; bus.connect(master);
+      let t = ctx.currentTime + 0.35;
+      const ping = (f, at, gain, dur) => { for (const [mul, k] of [[2, 1], [4.01, 0.22]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * mul; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain * k, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); o.connect(g).connect(bus); o.start(at); o.stop(at + dur + 0.05); } };
+      for (const [f, d, low] of notes) { if (f > 0) ping(f, t, 0.05, Math.min(2.2, d + 0.9)); if (low > 0) ping(low / 2, t, 0.025, Math.min(2.2, d + 0.7)); t += d; }
+      const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 4200; const ng = ctx.createGain(); ng.gain.value = 0.006; ns.connect(hp).connect(ng).connect(bus); ns.start(); ns.stop(t + 1.2);
+      return { stop: () => { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { ns.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
+    },
     cup() { if (!ctx || muted) return; tone(rnd(1750, 1950), { dur: 0.18, gain: 0.03, type: 'triangle' }); burst({ freq: 900, q: 2, dur: 0.05, gain: 0.08, attack: 0.002 }); },   // Becher auf Holz abgestellt: kurzes Klonk
     punch() { if (!ctx || muted) return; burst({ freq: 3200, q: 3, dur: 0.03, gain: 0.25, attack: 0.001 }); tone(820, { dur: 0.06, gain: 0.03, type: 'square', when: 0.01 }); },   // Fahrkartenzange: Knips!
     pour() { if (!ctx || muted) return; for (let i = 0; i < 10; i++) burst({ freq: rnd(500, 900), q: 3, dur: 0.12, gain: 0.05, attack: 0.02, when: i * 0.1 }); },   // Kakao gluckert in den Becher

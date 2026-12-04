@@ -94,7 +94,7 @@ try {
     check('Krippenweg: keine Straßenlaterne mitten im Weg', lampD > 0.9, lampD.toFixed(2));
     const boards = async (d) => { await W((d) => window.__advent.world.setDay(d), d); const j = await info(); return { names: j.ways.boards, way: j.cribWay.visible }; };
     const nov = await boards('2026-11-30'), eve = await boards('2026-12-24');
-    check('Dorfwegweiser: zeigt nur offene Orte, Krippenweg erst mit der Krippe', !nov.names.includes('Krippe') && !nov.way && nov.names.includes('Weihnachtsmarkt') && eve.way && eve.names.length === 8, nov.names.join() + ' | ' + eve.names.join());
+    check('Dorfwegweiser: zeigt nur offene Orte, Krippenweg erst mit der Krippe', !nov.names.includes('Krippe') && !nov.way && nov.names.includes('Weihnachtsmarkt') && eve.way && nov.names.includes('Unser Häuschen') && eve.names.length === 9, nov.names.join() + ' | ' + eve.names.join());
     const s = (await info()).ways; check('Dorfwegweiser: steht abseits vom großen Baum', Math.hypot(s.x, s.z) > 9.8, Math.hypot(s.x, s.z).toFixed(1)); await look(s.x * 0.4, s.z * 0.4 + 3, s.x, s.z, 'DORF-wegweiser', 0.12);
     const q = [s.x - s.x / Math.hypot(s.x, s.z) * 1.3, s.z - s.z / Math.hypot(s.x, s.z) * 1.3]; await look(q[0], q[1], s.x, s.z, 'DORF-wegweiser-nah', 0.3); const l = await label(); await p.keyboard.press('KeyE'); await sleep(400); const t = await W(() => document.getElementById('toast').textContent);
     check('Dorfwegweiser lesen: Orte mit Entfernung', /Dorfwegweiser/.test(l) && /Weihnachtsmarkt \d+ m/.test(t), l + ' | ' + t);

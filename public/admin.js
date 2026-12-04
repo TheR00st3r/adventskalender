@@ -80,7 +80,7 @@ async function load() {
 }
 
 // ---------- Navigation ----------
-const STEPS = [['start', '🎄', 'Start'], ['doors', '🚪', 'Türchen'], ['village', '🧝', 'Dorfbewohner'], ['special', '💝', 'Überraschung'], ['finish', '✅', 'Fertig'], ['progress', '📊', 'Fortschritt']];
+const STEPS = [['start', '🎄', 'Start'], ['doors', '🚪', 'Türchen'], ['village', '🧝', 'Dorfbewohner'], ['special', '💝', 'Überraschung'], ['finish', '✅', 'Fertig'], ['progress', '📊', 'Fortschritt'], ['wishes', '✉️', 'Wunschpost']];
 let cur = { step: 'start', door: null };
 const go = (hash) => { location.hash = hash; };
 function route() {
@@ -97,7 +97,7 @@ function render() {
   const main = h('main', { id: 'main' });
   app.replaceChildren(h('header', { class: 'top' }, h('div', { class: 'top-in' }, h('div', { class: 'brand' }, '🎄 Adventskalender einrichten'), statusEl,
     h('a', { class: 'btn sm', href: '/?admin=' + encodeURIComponent(S.token) + '&skipintro', target: '_blank', rel: 'noopener' }, '👁 Dorf ansehen'), h('button', { class: 'btn sm ghost', onclick: logout }, 'Abmelden')), steps), main);
-  ({ start: pageStart, doors: cur.door ? pageDoor : pageDoors, village: pageVillage, special: pageSpecial, finish: pageFinish, progress: pageProgress })[cur.step](main);
+  ({ start: pageStart, doors: cur.door ? pageDoor : pageDoors, village: pageVillage, special: pageSpecial, finish: pageFinish, progress: pageProgress, wishes: pageWishes })[cur.step](main);
   scrollTo(0, 0);
 }
 function bottomNav(prev, next, nextLabel = 'Weiter ▶') {
@@ -537,7 +537,7 @@ async function pageFinish(main) {
     h('div', { class: 'card' }, h('ul', { class: 'todo' }, items)),
     h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:10px' }, 'Vor der Übergabe'), h('p', { class: 'hint', style: 'margin:0 0 12px' }, 'Wenn du alles ausprobiert hast: Datum auf Echtzeit stellen und den Fortschritt zurücksetzen, damit für sie alle Türchen noch zu sind.'),
       h('div', { class: 'row' }, h('button', { class: 'btn gold', onclick: async () => { try { await call('POST', '/api/admin/date', { date: '' }); S.override = null; toast('Datum läuft jetzt in Echtzeit ✓'); render(); } catch (e) { toast('⚠️ ' + e.message); } } }, '🕐 Echtzeit setzen'),
-        h('button', { class: 'btn danger', onclick: async () => { if (!confirm('Alle geöffneten Türchen, Antworten, Sterne, den Schneemann und die gezählten Aktionen zurücksetzen?')) return; try { await call('POST', '/api/admin/reset'); toast('Fortschritt zurückgesetzt ✓'); render(); } catch (e) { toast('⚠️ ' + e.message); } } }, '↺ Fortschritt zurücksetzen'))),
+        h('button', { class: 'btn danger', onclick: async () => { if (!confirm('Alle geöffneten Türchen, Antworten, Wunschzettel, Sterne, den Schneemann und die gezählten Aktionen zurücksetzen?')) return; try { await call('POST', '/api/admin/reset'); toast('Fortschritt zurückgesetzt ✓'); render(); } catch (e) { toast('⚠️ ' + e.message); } } }, '↺ Fortschritt zurücksetzen'))),
     h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:10px' }, 'Antworten von ihr'), resp), bottomNav('special', 'progress', 'Zum Fortschritt ▶'));
   try {
     const r = await call('GET', '/api/admin/responses'), rows = [];
@@ -551,7 +551,7 @@ const STAR_SPOTS = ['Auf einem Dachfirst', 'Auf dem höchsten Baum', 'Hinter dem
 const ACTIONS = [['heart', '❤️ Himmelsherz', 'höchstens 1× pro Besuch'], ['snowhit', '❄️ Schneeball-Treffer'], ['snowking', '👑 Schneeball-Champion', '7 Treffer in einem Besuch'], ['angel', '👼 Schneeengel'], ['angels', '🎶 Engelschor', '3 Engel in einem Besuch'],
   ['gift', '🎁 Weihnachtsmann-Geschenke'], ['cocoa', '☕ Heiße Schokolade'], ['mailbox', '✉️ Brief an den Weihnachtsmann'], ['sled', '🛷 Schlittenfahrten'], ['fireworks', '🎆 Feuerwerk'], ['igloo', '🏠 Blick ins Iglu'], ['snowpet', '⛄ Schneemann gestreichelt'],
   ['race', '🏁 Schneemobil-Rennen gefahren'], ['racewin', '🏆 Schneemobil-Rennen gewonnen'], ['snowfight', '☃️ Schneeballschlacht gespielt'], ['snowfightwin', '🎯 Schneeballschlacht gewonnen'], ['curling', '🥌 Eisstockspiel gespielt'],
-  ['bake', '🍪 Plätzchen gebacken', 'pro fertigem Beutel'], ['bakegift', '🎁 Plätzchen verschenkt'], ['train', '🚂 Fahrt mit dem PolarXpress'], ['nordpol', '🧭 Am Nordpol angekommen'], ['bell', '🔔 Glöckchen vom Weihnachtsmann'], ['cafesit', '🪑 Am Café-Tisch gesessen'], ['crib', '⭐ Besuch an der Krippe'], ['huskyrun', '🛷 Husky-Schlitten gelenkt', 'bis ins Ziel'], ['icerace', '🐧 Wettrutschen mit den Pinguinen'],
+  ['bake', '🍪 Plätzchen gebacken', 'pro fertigem Beutel'], ['bakegift', '🎁 Plätzchen verschenkt'], ['train', '🚂 Fahrt mit dem PolarXpress'], ['nordpol', '🧭 Am Nordpol angekommen'], ['bell', '🔔 Glöckchen vom Weihnachtsmann'], ['cafesit', '🪑 Am Café-Tisch gesessen'], ['crib', '⭐ Besuch an der Krippe'], ['cabin', '🏡 Im Blockhaus gewesen'], ['cabinsip', '☕ Kakao auf dem Sofa getrunken'], ['huskyrun', '🛷 Husky-Schlitten gelenkt', 'bis ins Ziel'], ['icerace', '🐧 Wettrutschen mit den Pinguinen'],
   ['reindeer', '🦌 Rentierschlitten-Runde'], ['fish', '🎣 Eisangeln-Fang'], ['skate', '⛸️ Schlittschuhe angezogen'], ['felled', '🪓 Tannenbaum gefällt'], ['tree', '🌟 Prachtbaum geschmückt']];
 async function pageProgress(main) {
   const body = h('div', {}, h('p', { class: 'hint' }, 'Lade …'));
@@ -570,6 +570,26 @@ async function pageProgress(main) {
     card(`⛄ Schneemann: Stufe ${sm.stage} von 3`, h('p', {}, sm.stage >= 3 ? 'Fertig gebaut' + (sm.name ? ` – er heißt ${sm.name}` : '') + '.' : sm.stage ? 'Noch im Bau.' : 'Noch nicht angefangen.'), sm.at ? h('p', { class: 'hint' }, 'Letzter Bauschritt: ' + shortTime(sm.at)) : null),
     card('✨ Geheimnisse & Spaß', table(['Aktion', 'Wie oft', 'Erstes Mal', 'Zuletzt'], ACTIONS.map(([id, label, note]) => { const e = pr.events[id]; return [note ? [label, h('br'), h('span', { class: 'hint' }, note)] : label, String(e?.count || 0), e ? shortTime(e.first) : '–', e ? shortTime(e.last) : '–']; }))),
     card('🎅 Geöffnete Geschenke vom Weihnachtsmann', pr.gifts.length ? table(['Geschenk', 'Wann'], [...pr.gifts].reverse().map((g) => [g.text, shortTime(g.at)])) : h('p', { class: 'hint' }, 'Noch keins.')));
+}
+
+// ---------- Wunschpost: Briefe an den Weihnachtsmann lesen und beantworten ----------
+async function pageWishes(main) {
+  const body = h('div', {}, h('p', { class: 'hint' }, 'Lade …'));
+  main.append(h('div', { class: 'row' }, h('h2', {}, 'Wunschpost ✉️'), h('span', { class: 'spacer' }), h('button', { class: 'btn sm', type: 'button', onclick: () => render() }, '↻ Aktualisieren')),
+    h('p', { class: 'lead' }, 'Briefe aus dem Briefkasten im Dorf. Am nächsten Tag liegt dort die Antwort vom Weihnachtsmann: deine eigene, oder (wenn du nichts schreibst) eine vorbereitete.'), body, bottomNav('progress', null));
+  let r;
+  try { r = await call('GET', '/api/admin/wishes'); }
+  catch (e) { if (e instanceof AuthError) return logout(); body.replaceChildren(h('p', { class: 'err-text' }, 'Konnte die Briefe nicht laden: ' + e.message)); return; }
+  const date = (iso) => iso.split('-').reverse().join('.');
+  const letter = (w) => {
+    const ta = h('textarea', { rows: 5, placeholder: w.auto, maxlength: 3000 }); ta.value = w.reply || '';
+    const state = w.seen ? 'Antwort wurde gelesen' : w.due ? 'Antwort liegt im Briefkasten (noch ungelesen)' : 'Antwort erscheint am Tag nach dem Brief';
+    const save = h('button', { class: 'btn gold sm', type: 'button', onclick: async () => { try { await call('PUT', '/api/admin/wish/' + w.id, { reply: ta.value }); toast('Antwort gespeichert ✓'); render(); } catch (e) { toast('⚠️ ' + e.message, 4000); } } }, 'Antwort speichern');
+    const del = h('button', { class: 'btn sm ghost', type: 'button', onclick: async () => { if (!confirm('Diesen Brief samt Antwort löschen?')) return; try { await call('DELETE', '/api/admin/wish/' + w.id); render(); } catch (e) { toast('⚠️ ' + e.message, 4000); } } }, 'Brief löschen');
+    return h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:8px' }, 'Brief vom ' + date(w.day)), h('p', { style: 'white-space:pre-wrap' }, w.text),
+      field('Antwort vom Weihnachtsmann', ta, 'Leer lassen = die grau angezeigte Antwort wird verwendet.'), h('div', { class: 'row' }, save, del, h('span', { class: 'hint' }, state)));
+  };
+  body.replaceChildren(...(r.wishes.length ? [...r.wishes].reverse().map(letter) : [h('div', { class: 'card' }, h('p', { class: 'hint' }, 'Noch kein Brief im Briefkasten. Briefe, die du selbst mit Admin-Link schreibst, werden nicht gespeichert.'))]));
 }
 
 // ---------- Start ----------

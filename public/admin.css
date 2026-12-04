@@ -15,9 +15,9 @@ header.top { position: sticky; top: 0; z-index: 20; background: #0e1633ee; backd
 .save-state { font-size: 14px; color: var(--dim); min-width: 110px; text-align: right; }
 .save-state.ok { color: var(--green); } .save-state.err { color: var(--red); }
 .steps { max-width: 980px; margin: 0 auto; padding: 0 16px 10px; display: flex; gap: 6px; overflow-x: auto; }
-.step { flex: 1 0 auto; border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 7px 14px; color: var(--dim); cursor: pointer; white-space: nowrap; font-size: 15px; }
+.step { flex: 1 0 auto; border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 7px 10px; color: var(--dim); cursor: pointer; white-space: nowrap; font-size: 14.5px; }
 .step.on { background: var(--gold); color: #3a2400; border-color: var(--gold); font-weight: 600; }
-.step .n { opacity: .7; margin-right: 6px; }
+.step .n { opacity: .7; margin-right: 4px; }
 
 main { max-width: 980px; margin: 0 auto; padding: 22px 16px 120px; }
 .lead { color: var(--dim); margin: 0 0 18px; }

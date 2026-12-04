@@ -521,6 +521,7 @@ export function createVillage(env) {
       };
       const list = [market && { name: 'Weihnachtsmarkt', x: market.x, z: market.z }, cribSite && { name: 'Krippe', key: 'krippe', x: cribSite.x, z: cribSite.z }, ...env.ways].filter(Boolean);
       ways.boards = list.map((t) => ({ name: t.name, key: t.key, dist: Math.round(Math.hypot(t.x - spot.x, t.z - spot.z)), g: plank(t.name, t), on: true }));
+      ways.add = (t) => ways.boards.unshift({ name: t.name, key: t.key, dist: Math.round(Math.hypot(t.x - spot.x, t.z - spot.z)), g: plank(t.name, t), on: true });   // später dazugekommene Orte (Blockhaus) stehen obenan
       block(spot.x, spot.z, 0.2); env.figBlockers.push({ x: spot.x, z: spot.z, r: 0.5 });
       ways.thing = { x: spot.x, z: spot.z, r: 1.5, label: '🧭 Dorfwegweiser lesen', action: () => onThing?.('ways', ways.boards.filter((b) => b.on).map((b) => ({ name: b.name, dist: b.dist }))) };
       things.push(ways.thing);
@@ -586,7 +587,7 @@ export function createVillage(env) {
 
   return {
     update, ball, ring, scare, sitView, stand,
-    setWays, setCrib: (open) => { crib?.setOpen(open); cribWayG.visible = open; }, setCribDay: (d) => crib?.setDay(d), cribSign: crib?.sign,
+    setWays, addWay: (t) => ways.add?.(t), setCrib: (open) => { crib?.setOpen(open); cribWayG.visible = open; }, setCribDay: (d) => crib?.setDay(d), cribSign: crib?.sign,
     get sitting() { return seat.on; }, sipThing: () => seat.sipThing,
     pick: [...foxes.map((o) => o.g), ...skiers.map((o) => o.g), ...(crib?.pick || [])], skierFigs: skiers.map((s) => s.fig),
     place: { cafe, bookshop, stalls, market, cribWay, ways: { x: ways.x, z: ways.z }, crib: crib?.place, loop: loop && loop.pts.filter((_, i) => i % 3 === 0).map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)]) },
