@@ -19,6 +19,7 @@ import { createVillage } from './village.js';
 import { createCabin, planCabin } from './cabin.js';
 import { curveWay, buildWay } from './ways.js';
 import { cribNews } from './crib.js';
+import { lookScore } from './look.js';
 import { unlockDays, openMap, upToFromIso, makeSign, shortDate } from './unlocks.js';
 import { hasModel, instance } from './models.js';
 import { buildVillager, buildSnowman, buildRabbit, buildBird, buildOwl, buildReindeer } from './characters.js';
@@ -1010,7 +1011,7 @@ export function createWorld(canvas, opts) {
     }
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9fd8ff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(1.3, 1.3, 1); glow.position.set(-0.2, 0.7, 0.05); kit.add(glow);
     extraBlockers.push({ x: skateBench.x, z: skateBench.z, r: 1.0 });
-    things.push(skateBench.thing = { x: skateBench.x + Math.cos(benchA) * 0.2, z: skateBench.z + Math.sin(benchA) * 0.2, r: 3.0, lock: 'skate', label: '⛸️ Schlittschuh laufen', action: () => (skate.on ? stopSkate() : startSkate()) });
+    things.push(skateBench.thing = { x: skateBench.x + Math.cos(benchA) * 0.2, z: skateBench.z + Math.sin(benchA) * 0.2, see: { x: skateBench.x, z: skateBench.z }, w: 1.3, r: 3.0, lock: 'skate', label: '⛸️ Schlittschuh laufen', action: () => (skate.on ? stopSkate() : startSkate()) });
   }
 
   // Lagerfeuer mit Baumstamm-Bänken
@@ -1123,7 +1124,7 @@ export function createWorld(canvas, opts) {
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffa040, 0.9), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.05; wg.add(pool); advent.pool = pool;
     mergeStatic(wg);
     extraBlockers.push({ x: wspot.x, z: wspot.z, r: 1.1 }); keepClear.push({ x: wspot.x, z: wspot.z, r: 2.5 });
-    things.push({ x: wspot.x, z: wspot.z, r: 2.6, label: '🕯️ Adventskranz ansehen', action: () => opts.onThing?.('advent', advent.count) });
+    things.push({ x: wspot.x, z: wspot.z, r: 2.6, w: 1.1, label: '🕯️ Adventskranz ansehen', action: () => opts.onThing?.('advent', advent.count) });
 
     // Wegweiser mit Countdown
     const sspot = findClearing(10.8, 13.5, [{ x: wspot.x, z: wspot.z, r: 2.5 }, { x: fire.x, z: fire.z, r: 3.5 }, ...pathAvoid, ...lampSpots.map((l) => ({ x: l.x, z: l.z, r: 1.6 }))], 2.3);   // außen neben dem inneren Ringweg, nicht auf dem Pflaster
@@ -1174,7 +1175,7 @@ export function createWorld(canvas, opts) {
     mergeStatic(sg);   // ~180 Einzelteile (Girlande, Schleifen, Pfosten) -> wenige Zeichenaufrufe; das beschriftete Brett bleibt eigenes Mesh
     sign.cv = cv; sign.tex = tex; sign.days = null;
     extraBlockers.push({ x: sspot.x, z: sspot.z, r: 1.4 });
-    things.push({ x: sspot.x, z: sspot.z, r: 3.0, label: '🪧 Wegweiser lesen', action: () => opts.onThing?.('sign', sign.days) });
+    things.push({ x: sspot.x, z: sspot.z, r: 3.0, w: 1.0, label: '🪧 Wegweiser lesen', action: () => opts.onThing?.('sign', sign.days) });
 
     // Briefkasten an den Weihnachtsmann
     const mspot = findClearing(10.8, 13.5, [{ x: wspot.x, z: wspot.z, r: 2.5 }, { x: sspot.x, z: sspot.z, r: 2.4 }, { x: fire.x, z: fire.z, r: 3.5 }, ...pathAvoid, ...lampSpots.map((l) => ({ x: l.x, z: l.z, r: 1.6 }))], 2.3);
@@ -1200,7 +1201,7 @@ export function createWorld(canvas, opts) {
     for (const [x, z] of [[0.26, 0.2], [0.33, 0.1], [0.24, 0.07]]) part(new THREE.SphereGeometry(0.035, 8, 6), mred, x, 0.1, z);
     mergeStatic(mg);
     extraBlockers.push({ x: mspot.x, z: mspot.z, r: 0.5 });
-    const thing = { x: mspot.x, z: mspot.z, r: 2.8, label: '✉️ Brief an den Weihnachtsmann schreiben', action: () => opts.onThing?.('mailbox-open') };
+    const thing = { x: mspot.x, z: mspot.z, r: 2.8, w: 0.9, label: '✉️ Brief an den Weihnachtsmann schreiben', action: () => opts.onThing?.('mailbox-open') };
     things.push(thing);
     // Liegt Antwort im Kasten, schwebt ein leuchtender Brief darüber
     const post = new THREE.Sprite(new THREE.SpriteMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const halo = g.createRadialGradient(64, 64, 10, 64, 64, 64); halo.addColorStop(0, 'rgba(255,214,110,0.85)'); halo.addColorStop(1, 'rgba(255,214,110,0)'); g.fillStyle = halo; g.fillRect(0, 0, 128, 128); g.font = '66px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('💌', 64, 68); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(), transparent: true, depthWrite: false }));
@@ -1399,7 +1400,7 @@ export function createWorld(canvas, opts) {
     extraBlockers.push({ x: ig.x, z: ig.z, r: 2.5 }); keepClear.push({ x: ig.x, z: ig.z, r: 5.2 });
     const frontX = ig.x + igl.getWorldDirection(new THREE.Vector3()).x * 4.3, frontZ = ig.z + igl.getWorldDirection(new THREE.Vector3()).z * 4.3;
     iglooPeek.front = { x: frontX, z: frontZ };
-    things.push({ x: frontX, z: frontZ, r: 3.2, label: '🏠 In das Iglu schauen', action: () => startPeek() });
+    things.push({ x: frontX, z: frontZ, see: { x: ig.x, z: ig.z }, w: 2.5, r: 3.2, label: '🏠 In das Iglu schauen', action: () => startPeek() });
 
     // Bauplatz: drei Schneebälle, Hut, Schal, Karotte
     const bs = findClearing(12, 40, avoid().concat([{ x: ig.x, z: ig.z, r: 7 }]), 3.4), bg = new THREE.Group(); bg.position.set(bs.x, heightAt(bs.x, bs.z), bs.z); scene.add(bg);
@@ -1418,7 +1419,7 @@ export function createWorld(canvas, opts) {
     for (const [r, x, z] of [[0.3, -0.8, 0.5], [0.22, -1.2, -0.2]]) { const pile = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), sm); pile.position.set(x, r * 0.7, z); pile.scale.y = 0.8; bg.add(pile); }
     snowmanBuild.parts = [b1, b2, b3, hat, nose, scarf, ...eyes]; snowmanBuild.kit = kit; snowmanBuild.group = bg;
     extraBlockers.push({ x: bs.x, z: bs.z, r: 0.9 }); keepClear.push({ x: bs.x, z: bs.z, r: 3.5 });
-    const snowThing = { x: bs.x, z: bs.z, r: 3.4, label: '⛄ Schneemann bauen', action: () => buildSnowmanStep() };
+    const snowThing = { x: bs.x, z: bs.z, r: 3.4, w: 1.0, label: '⛄ Schneemann bauen', action: () => buildSnowmanStep() };
     things.push(snowThing); snowmanBuild.thing = snowThing;
     snowmanBuild.at = { x: bs.x, z: bs.z }; snowmanBuild.ig = { x: ig.x, z: ig.z };
   }
@@ -1490,7 +1491,7 @@ export function createWorld(canvas, opts) {
       const s = saved?.s?.[sp.i];   // [Wuchs, Seite, Stumpf]: beim Neuladen sind geschlagene Bäume ein halbes Stück nachgewachsen, Stümpfe bleiben
       if (s) { sp.g = Math.min(1, (+s[0] || 0) + 0.5); if (sp.g < 1) sp.cutAt = 1; sp.side = s[1] ? 1 : 0; if (s[2]) { const q = sp.side ? sp.base : sp.alt; sp.stump = grove.makeStump(); sp.stump.position.set(q.x, heightAt(q.x, q.z), q.z); sp.stump.scale.setScalar(s[2]); sp.stump.visible = true; sp.stumpK = s[2]; } }
       grove.newTree(sp);
-      sp.thing = { x: sp.pos.x, z: sp.pos.z, r: 1.75, lock: 'grove', label: '🌲 Baum fällen', action: () => groveSpotAction(sp) }; things.push(sp.thing);
+      sp.thing = { x: sp.pos.x, z: sp.pos.z, r: 1.75, w: 1.2, lock: 'grove', label: '🌲 Baum fällen', action: () => groveSpotAction(sp) }; things.push(sp.thing);
     }
     // Schneehügel zwischen den Bäumchen
     { const N = 22, mound = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), lambert(0xf4f8ff), N), o = new THREE.Object3D(); let k = 0;
@@ -1539,6 +1540,8 @@ export function createWorld(canvas, opts) {
     const tb = at(-5.4, 1.5), ts = at(-5.3, 3.7);
     grove.things.axe = { x: tb.x, z: tb.z, r: 1.35, lock: 'grove', label: '🪓 Axt nehmen', action: () => takeTool('axe') };
     grove.things.saw = { x: ts.x, z: ts.z, r: 1.35, lock: 'grove', label: '🪚 Handsäge nehmen', action: () => takeTool('saw') };
+    grove.rackG.updateMatrixWorld(true);
+    for (const k of ['axe', 'saw']) { const p = grove.rack[k].getWorldPosition(new THREE.Vector3()); Object.assign(grove.things[k], { see: { x: p.x, z: p.z }, w: 0.5 }); }
     things.push(grove.things.axe, grove.things.saw);
     grove.stand = { axe: blockP, saw: rackP };
     // Werkzeug in der Hand: hängt an der Kamera (unten rechts im Bild)
@@ -1567,7 +1570,7 @@ export function createWorld(canvas, opts) {
       const a = bb.a + (i - 2) * DA, x = Math.cos(a) * SR, z = Math.sin(a) * SR, sg = new THREE.Group(); sg.position.set(x, 0, z); sg.rotation.y = -a; scene.add(sg);
       const blk = { x, z, r: 0 }; extraBlockers.push(blk); blockers.push({ x, z, r: 0.7 });
       const s = { i, x, z, a, g: sg, blk, tree: null, d: {}, deco: null, glow: null };
-      s.thing = { x, z, r: 0, prio: true, lock: 'grove', label: '🎄 Baum schmücken', action: () => slotAction(s) }; things.push(s.thing);   // erst mit Baum erreichbar (r > 0)
+      s.thing = { x, z, r: 0, w: 0.9, prio: true, lock: 'grove', label: '🎄 Baum schmücken', action: () => slotAction(s) }; things.push(s.thing);   // erst mit Baum erreichbar (r > 0)
       grove.slots.push(s);
     }
     // ---- Schmucktisch: am Ende des Baumbogens wie ein sechster Platz, Vorderseite nach außen; nicht auf Wegen, nicht an anderen Zielen ----
@@ -1618,7 +1621,7 @@ export function createWorld(canvas, opts) {
     }
     mergeStatic(tg); extraBlockers.push({ x: tbl.x, z: tbl.z, r: 0.85, lock: 'grove' }); blockers.push({ x: tbl.x, z: tbl.z, r: 1.0 });
     { const ox = Math.cos(tbl.a), oz = Math.sin(tbl.a); grove.table.out = { x: ox, z: oz };
-      grove.things.table = { x: tbl.x + ox * 0.9, z: tbl.z + oz * 0.9, r: 1.6, prio: true, lock: 'grove', label: '🎄 Christbaumschmuck', action: () => tableAction() }; things.push(grove.things.table); }
+      grove.things.table = { x: tbl.x + ox * 0.9, z: tbl.z + oz * 0.9, see: { x: tbl.x, z: tbl.z }, w: 1.4, r: 1.6, prio: true, lock: 'grove', label: '🎄 Christbaumschmuck', action: () => tableAction() }; things.push(grove.things.table); }
     // Schmuck in der Hand: dieselben Teile wie auf dem Tisch, je eigene Haltung
     const HAND = { balls: [0.6, 0, 0, 0.7], lights: [0.9, 0, 0, 0.85], tinsel: [1.2, 0, 0, 0.8], top: [0.1, 0, -0.5, 0.85], canes: [0.2, 0, 0, 0.9], ginger: [0.85, 0, 0, 0.65], pickle: [0.3, 0, 0.5, 1.4] };
     for (const D of DECOR) { const m = grove.decorMesh(LAY[D.id][0]), g = new THREE.Group(), [rx, ry, rz, k] = HAND[D.id]; m.rotation.set(rx, ry, rz); m.scale.setScalar(k); if (D.id === 'top' || D.id === 'pickle') m.position.y = D.id === 'pickle' ? 0.08 : -0.12; mergeStatic(m); g.add(m); g.visible = false; hand.add(g); grove.held[D.id] = g; m.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.renderOrder = 5; } }); }
@@ -1680,9 +1683,11 @@ export function createWorld(canvas, opts) {
   {
     [[ROADS[1], 17], [ROADS[2], 24]].forEach(([r, cnt]) => {
       for (let i = 0; i < cnt; i++) {
-        const a = ((i + 0.5) / cnt) * 6.283, x = Math.cos(a) * (r + 1.9), z = Math.sin(a) * (r + 1.9);
+        const a = ((i + 0.5) / cnt) * 6.283; let x = Math.cos(a) * (r + 1.9), z = Math.sin(a) * (r + 1.9);
         if (houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 3.9) || blockers.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + 1.2) || keepClear.some((c) => c.r > 2 && Math.hypot(c.x - x, c.z - z) < c.r)) continue;   // nicht neben Feuer, Stand, Teich, Iglu
-        const L = buildLamp(); L.position.set(x, 0, z); L.rotation.y = -a + Math.PI / 2 + (i % 2 ? Math.PI : 0); scene.add(L); lamps.push(L); lampSpots.push({ x, z });   // Arm über den Weg
+        const plan = { x, z }, b = r === ROADS[1] && i === 14 ? a - 0.17 : r === ROADS[2] && i === 18 ? a + 0.062 : a;   // zwei Laternen stünden genau vor der Krippe bzw. vor dem Blockhaus: sie rücken zur Seite
+        x = Math.cos(b) * (r + 1.9); z = Math.sin(b) * (r + 1.9);
+        const L = buildLamp(); L.position.set(x, 0, z); L.rotation.y = -b + Math.PI / 2 + (i % 2 ? Math.PI : 0); scene.add(L); lamps.push(L); lampSpots.push({ ...plan, ring: plan, to: { x, z } });   // Arm über den Weg; geplant wird noch mit dem alten Platz (sonst rückten Krippe und Loipe mit)
       }
     });
   }
@@ -1690,7 +1695,7 @@ export function createWorld(canvas, opts) {
   // Lichterketten, die von Laterne zu Laterne durchhängen
   const strings = { mesh: null, n: 0, cols: [] };
   {
-    const pairs = [], P = lampSpots.map((l) => ({ ...l, r: Math.hypot(l.x, l.z) }));
+    const pairs = [], P = lampSpots.map((l) => ({ ...l, ...l.to, r: Math.hypot(l.x, l.z) }));
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const p = P[i].ring || P[i], q = P[j].ring || P[j], d = Math.hypot(p.x - q.x, p.z - q.z); if   /* Paare nach dem Rundplatz: auch die versetzte Laterne behält ihre Ketten */ (d > 3.5 && d < 11.2 && Math.abs(P[i].r - P[j].r) < 0.9) pairs.push([P[i], P[j]]); }
     const B = 10, bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }), pairs.length * B), o = new THREE.Object3D(), wire = [];
     let k = 0;
@@ -1754,6 +1759,7 @@ export function createWorld(canvas, opts) {
   const spotBlocked = (x, z, rr, m = 0.5) => onPath(x, z, rr + m) || Math.hypot(x, z) < 7.5 + rr + m || pondSd(x, z) < rr + m
     || lampSpots.some((l) => Math.hypot(l.x - x, l.z - z) < rr + m + 0.4) || blockers.concat(extraBlockers).some((b) => Math.hypot(b.x - x, b.z - z) < b.r + rr + m);
   // Unterholz: Grasbüschel, Baumstümpfe mit Schneehaube, Stechpalmen (alles instanziert)
+  const hollies = [];   // Stechpalmen merken: gestaltete Wege räumen sie später aus dem Weg
   {
     const GN = 1500, grass = new THREE.InstancedMesh(new THREE.ConeGeometry(0.03, 0.34, 4), lambert(0xcbbf90), GN), o = new THREE.Object3D(); let k = 0;
     let kk = 0;   // k zählt wie bisher (gleiche Würfe), kk = wirklich gezeichnete Büschel (nicht im Gleis)
@@ -1781,6 +1787,7 @@ export function createWorld(canvas, opts) {
         _v0.set(side * (u.w / 2 + 1.3 + rng() * 0.6), 0, -u.d * 0.1 + rng() * 0.8).applyQuaternion(h.quaternion).add(h.position);
         const sc = 0.7 + rng() * 0.5; o.position.set(_v0.x, 0.3 * sc, _v0.z); o.rotation.set(0, rng() * 6, 0); o.scale.set(sc * 1.1, sc * 0.75, sc); o.updateMatrix(); bush.setMatrixAt(hb, o.matrix);
         o.position.y = 0.42 * sc; o.scale.set(sc, sc * 0.5, sc * 0.9); o.updateMatrix(); snowc.setMatrixAt(hb, o.matrix);
+        hollies.push({ x: _v0.x, z: _v0.z, r: 0.55 * sc, parts: [[bush, hb], [snowc, hb], ...[0, 1, 2, 3, 4, 5, 6].map((j) => [berry, bb + j])] });
         for (let j = 0; j < 7; j++) { const a = rng() * 6.283; o.position.set(_v0.x + Math.cos(a) * 0.45 * sc, (0.2 + rng() * 0.3) * sc, _v0.z + Math.sin(a) * 0.45 * sc); o.rotation.set(0, 0, 0); o.scale.setScalar(1); o.updateMatrix(); berry.setMatrixAt(bb++, o.matrix); }
         hb++;
       }
@@ -1966,7 +1973,9 @@ export function createWorld(canvas, opts) {
       if (now > b.until) { b.el.classList.remove('show'); const el = b.el; setTimeout(() => el.remove(), 300); bubbles.splice(i, 1); continue; }
       v.set(b.f.g.position.x, b.f.g.position.y + (b.f.snowman ? 2.05 : 1.95), b.f.g.position.z).project(camera);
       if (v.z > 1) { b.el.style.opacity = 0; continue; }
-      b.el.style.left = ((v.x * 0.5 + 0.5) * innerWidth) + 'px'; b.el.style.top = ((-v.y * 0.5 + 0.5) * innerHeight) + 'px'; b.el.style.opacity = '';
+      let x = (v.x * 0.5 + 0.5) * innerWidth, tail = 0;
+      if (Math.abs(v.x) <= 1.05) { const half = b.el.offsetWidth / 2, cx = Math.max(half + 6, Math.min(innerWidth - half - 6, x)); tail = Math.max(14 - half, Math.min(half - 14, x - cx)); x = cx; }   // am Rand (Handy hochkant) bleibt die Blase ganz lesbar
+      b.el.style.setProperty('--tail', tail + 'px'); b.el.style.left = x + 'px'; b.el.style.top = ((-v.y * 0.5 + 0.5) * innerHeight) + 'px'; b.el.style.opacity = '';
     }
   }
 
@@ -2063,9 +2072,19 @@ export function createWorld(canvas, opts) {
     const f = iglooPeek.front, ig = iglooPeek.igl, dx = ig.position.x - f.x, dz = ig.position.z - f.z;
     player.x = f.x; player.z = f.z; player.yaw = Math.atan2(-dx, -dz); player.pitch = -0.05; player.vx = player.vz = 0;
   }
-  function findNearThing() {
-    if (grove.chop) { const t = grove.chop.sp.thing; if (Math.hypot(player.x - t.x, player.z - t.z) < t.r) return t; }   // beim Fällen bleibt der Knopf beim angefangenen Baum
-    let best = null, bd = 1e9; for (const t of things) { if (thingOff(t)) continue; const d = Math.hypot(player.x - t.x, player.z - t.z); if (d < t.r && d < bd) { bd = d; best = t; } } return best; }
+  let thingScore = 0;
+  function findNearThing() {   // in Reichweite UND angeschaut; thingScore = wie genau
+    const inReach = (t) => Math.hypot(player.x - t.x, player.z - t.z) < t.r;
+    const busy = grove.chop ? grove.chop.sp.thing : fish.on ? fish.thing : null;   // beim Fällen und Angeln bleibt der Knopf bei der begonnenen Sache
+    if (busy && !thingOff(busy) && inReach(busy)) { thingScore = -1; return busy; }
+    let best = null, bs = Infinity;
+    for (const t of things) {
+      if (thingOff(t) || !inReach(t)) continue;
+      const p = t.see || t, s = skate.on && t === skateBench.thing ? 0 : lookScore(player, p.x, p.z, { w: t.w, up: t.up, held: t === nearT });   // Schlittschuhe ausziehen geht auch im Vorbeigleiten
+      if (s !== null && s < bs) { bs = s; best = t; }
+    }
+    thingScore = bs; return best;
+  }
   function interact() { if (nearN) onDoorClick(nearN); else if (nearT && !thingOff(nearT)) nearT.action(); }
   // Fußspuren im Schnee (die letzten 160 bleiben liegen)
   const FP = 160, prints = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.26, 0.46), new THREE.MeshBasicMaterial({ color: 0x4b5788, map: canvasTex(64, (g, w) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(w * 0.5, w * 0.34, w * 0.22, w * 0.3, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(w * 0.5, w * 0.82, w * 0.15, w * 0.14, 0, 0, 7); g.fill(); }), transparent: true, opacity: 0.6, depthWrite: false }), FP);
@@ -2103,11 +2122,17 @@ export function createWorld(canvas, opts) {
     const rr = Math.hypot(player.x, player.z); if (rr > 96) { player.x *= 96 / rr; player.z *= 96 / rr; }
   }
 
-  function findNearDoor() {   // Haus, vor dessen Tür man gerade steht
-    let best = null, bd = 1e9;
+  function beforeDoor(n) {   // steht man vor der Tür dieses Hauses?
+    const h = houses[n], u = h.userData; _v.set(player.x - h.position.x, 0, player.z - h.position.z).applyQuaternion(u.invQ);
+    return _v.z > u.d / 2 + 0.4 && _v.z < u.d / 2 + 3.3 && Math.abs(_v.x) < 2.3;
+  }
+  function findNearDoor(limit = Infinity) {   // Tür, vor der man steht UND die man anschaut (limit: etwas anderes, das genauer angeschaut wird)
+    let best = null, bs = limit;
     for (let n = 1; n <= 24; n++) {
-      const h = houses[n], u = h.userData; _v.set(player.x - h.position.x, 0, player.z - h.position.z).applyQuaternion(u.invQ);
-      if (_v.z > u.d / 2 + 0.4 && _v.z < u.d / 2 + 3.3 && Math.abs(_v.x) < 2.3) { const d = Math.hypot(_v.x, _v.z); if (d < bd) { bd = d; best = n; } }
+      if (!beforeDoor(n)) continue;
+      const h = houses[n], u = h.userData; _v.set(0, 0, u.d / 2).applyQuaternion(u.q);
+      const s = lookScore(player, h.position.x + _v.x, h.position.z + _v.z, { w: 1.1, held: n === nearN });
+      if (s !== null && s - 0.1 < bs) { bs = s - 0.1; best = n; }
     }
     return best;
   }
@@ -2148,7 +2173,7 @@ export function createWorld(canvas, opts) {
     if (sled.on && !blocked) { rideSled(dt); return; }
     if (ride.on && !blocked) { rideCamera(dt); return; }
     if (sm.on && !blocked) { driveSnowmobile(dt); return; }
-    if (village?.sitting) {   // am Café-Tisch: nur umschauen; Loslaufen oder Esc steht auf, E = trinken
+    if (village?.sitting) {   // am Café-Tisch oder Lagerfeuer: nur umschauen; Loslaufen oder Esc steht auf, E = trinken
       const move = !blocked && (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Escape'].some((k) => keys.has(k)) || Math.hypot(joy.x, joy.y) > 0.35);
       if (!blocked) { if (lookPad.x || lookPad.y) { player.yaw -= lookPad.x * Math.abs(lookPad.x) * 2.6 * dt; player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch + lookPad.y * Math.abs(lookPad.y) * 1.5 * dt)); } player.yaw -= ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * 1.9 * dt; }
       if (move) keys.delete('Escape');
@@ -2211,13 +2236,14 @@ export function createWorld(canvas, opts) {
     player.y = ground + EYE + player.jy - layDip - grove.dip + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
     camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
     if (snow.on) return;   // während der Schneeballschlacht setzt das Spiel selbst den Knopf
-    // Steht man vor einer Tür? -> Knopf "Türchen öffnen"
-    const nt0 = blocked ? null : findNearThing(), nn = blocked || nt0?.prio ? null : findNearDoor(), nt = (blocked || nn) ? null : nt0;   // prio: Baum/Tisch auf dem Dorfplatz geht vor einer Tür dahinter
+    // Was schaut man an? Vor einer Tür mit Blick darauf -> Knopf "Türchen öffnen", sonst das angeschaute Ding in Reichweite
+    const nt0 = blocked ? null : findNearThing(), nn = blocked || nt0?.prio ? null : findNearDoor(nt0 ? thingScore : Infinity), nt = (blocked || nn) ? null : nt0;   // prio: Baum/Tisch auf dem Dorfplatz geht vor einer Tür dahinter
     if (nn !== nearN || nt !== nearT || (nt && nt.label !== nearLabel)) { nearN = nn; nearT = nt; nearLabel = nt ? nt.label : null; onNearDoor?.(nn ? { kind: 'door', n: nn } : nt ? { kind: 'thing', label: nt.label } : null); }
   }
 
   addEventListener('keydown', (e) => {
     if (mode !== 'walk' || uiBlocked() || e.target.closest?.('input, textarea')) return;
+    if (np.here && np.gameKey(e.code, e.repeat)) { e.preventDefault(); return; }   // Mitmach-Spiele am Nordpol (Packen, Rundflug) haben eigene Tasten
     if ((e.code === 'KeyE' || e.code === 'Enter') && snow.playing()) { e.preventDefault(); if (!e.repeat) throwBall(); return; }
     if (e.code === 'KeyE' || e.code === 'Enter') { grove.hold = true; if (e.repeat && (grove.chop || curl.on || indoor.on || train.on)) return; interact(); return; }   // gehalten: Säge sägt weiter; Axt braucht einzelne Drücke
     if (e.code === 'KeyB' && (curl.on || snow.on)) { (curl.on ? curl : snow).stop(); e.preventDefault(); return; }   // B = Spiel beenden: wirkt auch bei gefangener Maus (dort schluckt der Browser das erste Esc)
@@ -2243,7 +2269,7 @@ export function createWorld(canvas, opts) {
 
   // Umschauen per Ziehen (Maus und Finger)
   let look = null;
-  const isMoveSide = (e) => e.pointerType === 'touch' && touchCapable && !curl.on && !bake.station() && !!joyEl && e.clientX < innerWidth * 0.5;   // linke Bildschirmhälfte = laufen, rechte = umschauen
+  const isMoveSide = (e) => e.pointerType === 'touch' && touchCapable && !curl.on && !bake.station() && !np.aiming && !!joyEl && e.clientX < innerWidth * 0.5;   // linke Bildschirmhälfte = laufen, rechte = umschauen
   canvas.addEventListener('pointerdown', (e) => { if (mode === 'walk' && !look && !isMoveSide(e)) { look = { id: e.pointerId, x: e.clientX, y: e.clientY }; wtween = null; } });
   const locked = () => document.pointerLockElement === canvas;
   addEventListener('pointermove', (e) => {
@@ -2379,9 +2405,34 @@ export function createWorld(canvas, opts) {
   { // Uhu: sitzt in der Birke, die dem Dorf am nächsten steht
     let best = null, bd = 1e9; for (const t of trees) if (t.userData.kind === 'birch') { const d = Math.hypot(t.position.x, t.position.z); if (d < bd && d > 12) { bd = d; best = t; } }
     const g = buildOwl(), px = best ? best.position.x : 16, pz = best ? best.position.z : -16, sc = best ? best.scale.x : 1;
-    g.position.set(px, 2.0 * sc + heightAt(px, pz), pz + 0.18 * sc); g.scale.setScalar(0.9); scene.add(g);
-    owlFig = { g, name: 'Uhu', owl: true, snowman: false, quotes: ['Uhu! Schon so spät noch unterwegs?', 'Ich sehe alles – auch dein Türchen.', 'Schuhu… die Sterne sind heute besonders schön.'], state: 'idle', hop: 0, wave: 0, idle: 0, blink: 0 };
+    // Eigener kräftiger Ast, quer zum Blick auf den Platz und weit genug aus der Krone; die Eule sitzt darauf und schwankt mit dem Baum
+    const yaw = Math.atan2(-px, -pz), fx = Math.sin(yaw), fz = Math.cos(yaw), R = 1.0, Y = 1.55;
+    let perch = null;
+    if (best) {
+      best.updateMatrixWorld(true);
+      const local = (wx, wz) => new THREE.Vector3(wx, 0, wz).applyQuaternion(best.quaternion.clone().invert()), dir = local(fz, -fx).setY(0).normalize();
+      const bark = lambert(0xe8e6e0), up = new THREE.Vector3(0, 1, 0), limb = new THREE.Group();
+      const stick = (a, b, r0, r1) => { const d = b.clone().sub(a), m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, d.length(), 8), bark); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(up, d.normalize()); limb.add(m); };
+      const P = (r, y) => dir.clone().multiplyScalar(r).setY(y), root = P(0.04, Y - 0.2), tip = P(R + 0.42, Y + 0.085);
+      stick(root, tip, 0.085, 0.038); stick(P(0.1, Y - 0.55), P(0.55, Y - 0.1), 0.04, 0.025);   // Strebe darunter
+      stick(P(R + 0.3, Y + 0.055), P(R + 0.62, Y + 0.34), 0.026, 0.012);
+      for (const [r, s] of [[R + 0.48, 0.1], [0.48, 0.1]]) { const sn = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), SNOWM); sn.scale.set(1.1, 0.45, 1); sn.position.copy(P(r, r > R ? Y + 0.27 : Y - 0.05)); limb.add(sn); }
+      mergeStatic(limb); best.add(limb); best.updateMatrixWorld(true);
+      const at = best.worldToLocal(best.localToWorld(P(R, Y + 0.04)).add(new THREE.Vector3(-fx * 0.15, 0, -fz * 0.15)));   // die Zehen sitzen vorn: Ursprung etwas hinter den Ast
+      perch = { tree: best, at, rest: best.quaternion.clone().invert() };
+      g.position.copy(best.localToWorld(at.clone()));
+    } else g.position.set(px, 2.0 * sc + heightAt(px, pz), pz + 0.18 * sc);
+    g.rotation.y = yaw; g.scale.setScalar(0.9); scene.add(g);
+    owlFig = { g, name: 'Uhu', owl: true, snowman: false, quotes: ['Uhu! Schon so spät noch unterwegs?', 'Ich sehe alles – auch dein Türchen.', 'Schuhu… die Sterne sind heute besonders schön.'], state: 'idle', hop: 0, wave: 0, idle: 0, blink: 0, perch, yaw, face: yaw };
     g.traverse((o) => { o.userData.fig = owlFig; });
+  }
+  const _owlQ = new THREE.Quaternion(), _owlY = new THREE.Quaternion(), _owlUp = new THREE.Vector3(0, 1, 0);
+  function perchOwl() {
+    if (!owlFig) return; const { g, perch: p } = owlFig;
+    _owlY.setFromAxisAngle(_owlUp, owlFig.yaw);
+    if (!p) { g.quaternion.copy(_owlY); return; }
+    p.tree.updateMatrixWorld(); g.position.copy(p.at).applyMatrix4(p.tree.matrixWorld);
+    g.quaternion.copy(_owlQ.copy(p.tree.quaternion).multiply(p.rest)).multiply(_owlY);
   }
   let hootT = 12;
   function updateAnimals(t, dt) {
@@ -2415,8 +2466,8 @@ export function createWorld(canvas, opts) {
     }
     if (owlFig) {
       const g = owlFig.g, P = g.userData.parts, dx = px - g.position.x, dz = pz - g.position.z, dist = Math.hypot(dx, dz);
-      { let d0 = Math.atan2(dx, dz) - g.rotation.y; while (d0 > Math.PI) d0 -= 6.283; while (d0 < -Math.PI) d0 += 6.283; if (dist < 40) g.rotation.y += d0 * Math.min(1, dt * 1.6); }   // Körper dreht sich langsam zu dir
-      const want = Math.atan2(dx, dz) - g.rotation.y; let dy = want; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283; P.head.rotation.y += (Math.max(-1.7, Math.min(1.7, dy)) - P.head.rotation.y) * Math.min(1, dt * 3);
+      { let d0 = Math.atan2(dx, dz) - owlFig.face; while (d0 > Math.PI) d0 -= 6.283; while (d0 < -Math.PI) d0 += 6.283; let d1 = owlFig.face + (dist < 40 ? Math.max(-0.35, Math.min(0.35, d0)) : 0) - owlFig.yaw; owlFig.yaw += d1 * Math.min(1, dt * 1.6); }   // auf dem Ast rückt der Körper nur ein wenig zu dir, den Rest macht der Kopf
+      const want = Math.atan2(dx, dz) - owlFig.yaw; let dy = want; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283; P.head.rotation.y += (Math.max(-1.7, Math.min(1.7, dy)) - P.head.rotation.y) * Math.min(1, dt * 3);
       owlFig.blink -= dt; if (owlFig.blink < 0) owlFig.blink = 2.5 + rng() * 3; const bl = owlFig.blink < 0.14 ? 0.1 : 1; P.eyes.forEach((e) => e.scale.y += (bl - e.scale.y) * Math.min(1, dt * 30));
       hootT -= dt; if (hootT < 0) { hootT = 18 + rng() * 25; if (dist < 38) audio?.hoot?.(Math.max(0.2, 1 - dist / 38)); }
     }
@@ -2428,7 +2479,7 @@ export function createWorld(canvas, opts) {
   function updateTags() {
     for (const t of tags) {
       const g = t.fg.g.position, d = Math.hypot(g.x - camera.position.x, g.z - camera.position.z);
-      if (mode !== 'walk' || d > 7.5) { if (t.shown) { t.el.style.opacity = 0; t.shown = false; } continue; }
+      if (mode !== 'walk' || np.active || d > 7.5) { if (t.shown) { t.el.style.opacity = 0; t.shown = false; } continue; }
       _tv.set(g.x, g.y + (t.fg.deer ? 2.1 : t.fg.snowman ? 2.05 : 1.95), g.z).project(camera);
       if (_tv.z > 1) { if (t.shown) { t.el.style.opacity = 0; t.shown = false; } continue; }
       t.shown = true;
@@ -2477,7 +2528,7 @@ export function createWorld(canvas, opts) {
       sled.lane = { x: sx, z: sz, ux, uz, L, edge: SLED_EDGE }; }
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), lambert(0x6a4326)); pole.position.set(sx + 1.2, heightAt(sx, sz) + 1.1, sz); scene.add(pole);
     const flagM = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.4), new THREE.MeshBasicMaterial({ color: hot(0xff4a4a, 1.0), side: THREE.DoubleSide })); flagM.position.set(sx + 1.55, heightAt(sx, sz) + 2.0, sz); scene.add(flagM); sled.flag = flagM;
-    things.push({ x: sx, z: sz, r: 3.4, label: '🛷 Rodeln!', action: () => startSled() }); }
+    things.push({ x: sx, z: sz, w: 2.0, r: 3.4, label: '🛷 Rodeln!', action: () => startSled() }); }
   function startSled() {
     if (mode !== 'walk' || uiBlocked() || curl.on || snow.on || indoor.on || train.on) return; sled.on = true; sled.v = 1.5; sled.snd = 0; player.x = sled.x; player.z = sled.z; player.yaw = sled.yaw; player.pitch = -0.08; wtween = null; player.vx = player.vz = 0; player.jy = 0; player.vy = 0; player.lay = 0;
     sled.dx = -sled.x / Math.hypot(sled.x, sled.z); sled.dz = -sled.z / Math.hypot(sled.x, sled.z); opts.onThing?.('sled-start');
@@ -2618,7 +2669,7 @@ export function createWorld(canvas, opts) {
     fish.bob = new THREE.Group(); fish.bob.add(new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), lambert(0xe23a3a))); fish.bob.add(new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 8, 0, 6.283, 0, 1.3), lambert(0xffffff)));
     for (const m of [fish.rod, fish.line, fish.bob]) { m.visible = false; m.frustumCulled = false; fg.add(m); }
     fish.rest = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.02, 1.5, 6), rodM); fish.rest.rotation.z = Math.PI / 2 - 0.05; fish.rest.rotation.y = Math.atan2(uz, -ux); fish.rest.position.set(fish.bucket.x + side.x * 0.45, 0.1, fish.bucket.z + side.z * 0.45); fg.add(fish.rest);
-    things.push(fish.thing = { x: fish.stand.x, z: fish.stand.z, r: 2.4, lock: 'skate', label: '🎣 Eisfischen', action: () => fishAction() });
+    things.push(fish.thing = { x: fish.stand.x, z: fish.stand.z, see: { x: hole.x, z: hole.z }, w: 1.0, r: 2.4, lock: 'skate', label: '🎣 Eisfischen', action: () => fishAction() });
   }
   function catchMesh(id, kind) {
     if (catchTpl === null) catchTpl = hasModel('catch') ? instance('catch') : false;
@@ -2727,9 +2778,9 @@ export function createWorld(canvas, opts) {
     }
     const lampGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc870, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); lampGlow.scale.set(0.9, 0.9, 1); lampGlow.position.set(0.52, 1.24, 0.82); g.add(lampGlow);
     ride.blk = [{ x: 0, z: 0, r: 1.35, lock: 'sleigh' }, { x: 0, z: 0, r: 1.1, lock: 'sleigh' }]; playerBlockers.push(...ride.blk);
-    things.push(ride.thing = { x: 0, z: 0, r: 3.2, lock: 'sleigh', label: '🦌 Rundfahrt mit dem Rentierschlitten', action: () => startRide() });
+    things.push(ride.thing = { x: 0, z: 0, see: { x: 0, z: 0 }, w: 2.0, r: 3.2, lock: 'sleigh', label: '🦌 Rundfahrt mit dem Rentierschlitten', action: () => startRide() });
     ride.petN = 0; ride.pet = [];   // Rentiere streicheln: je ein Ding außen neben dem Kopf (lx/lz = Lage im Schlitten-System)
-    for (const [i, name] of [[0, 'Komet'], [1, 'Tänzer']]) { const sx = i === 0 ? -1 : 1, p = { name, head: ride.deer[i].userData.parts.head, nod: false, t: 0, lx: sx * (DX + 0.9), lz: DZ + 0.9, thing: null }; p.thing = { x: 0, z: 0, r: 1.2, lock: 'sleigh', label: '🦌 ' + name + ' streicheln', action: () => petDeer(p) }; things.push(p.thing); ride.pet.push(p); }
+    for (const [i, name] of [[0, 'Komet'], [1, 'Tänzer']]) { const sx = i === 0 ? -1 : 1, p = { name, head: ride.deer[i].userData.parts.head, nod: false, t: 0, lx: sx * (DX + 0.9), lz: DZ + 0.9, thing: null }; p.thing = { x: 0, z: 0, see: { x: 0, z: 0 }, w: 0.5, r: 1.2, lock: 'sleigh', label: '🦌 ' + name + ' streicheln', action: () => petDeer(p) }; things.push(p.thing); ride.pet.push(p); }
     placeRide(0);
   }
   function placeRide(s) {   // Schlitten an Wegstrecke s (m) setzen
@@ -2737,8 +2788,8 @@ export function createWorld(canvas, opts) {
     ride.g.position.set(_rp.x, heightAt(_rp.x, _rp.z), _rp.z); ride.g.rotation.y = h; ride.h = h; ride.g.updateMatrixWorld(true);
     const fx = Math.sin(h), fz = Math.cos(h);
     ride.blk[0].x = _rp.x; ride.blk[0].z = _rp.z; ride.blk[1].x = _rp.x + fx * 2.5; ride.blk[1].z = _rp.z + fz * 2.5;
-    if (!ride.active) { const lx = Math.cos(h), lz = -Math.sin(h); ride.thing.x = _rp.x + lx * 1.4; ride.thing.z = _rp.z + lz * 1.4; }   // Einstieg links
-    for (const p of ride.pet) { p.thing.x = ride.active ? 1e5 : _rp.x + p.lx * fz + p.lz * fx; p.thing.z = ride.active ? 1e5 : _rp.z - p.lx * fx + p.lz * fz; }   // Streichel-Rentiere mit dem Schlitten mitführen, während der Fahrt weg
+    if (!ride.active) { const lx = Math.cos(h), lz = -Math.sin(h); ride.thing.x = _rp.x + lx * 1.4; ride.thing.z = _rp.z + lz * 1.4; ride.thing.see.x = _rp.x + fx * 0.6; ride.thing.see.z = _rp.z + fz * 0.6; }   // Einstieg links
+    for (const p of ride.pet) { const hx = p.lx * 0.4, hz = p.lz - 0.5; p.thing.see.x = _rp.x + hx * fz + hz * fx; p.thing.see.z = _rp.z - hx * fx + hz * fz; p.thing.x = ride.active ? 1e5 : _rp.x + p.lx * fz + p.lz * fx; p.thing.z = ride.active ? 1e5 : _rp.z - p.lx * fx + p.lz * fz; }   // Streichel-Rentiere mit dem Schlitten mitführen, während der Fahrt weg
   }
   const rideExit = { label: '🛑 Aussteigen', action: () => hopOffRide() };
   function startRide() {
@@ -2817,7 +2868,7 @@ export function createWorld(canvas, opts) {
     sm.pool = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 8), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xfff1c0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     sm.pool.rotation.x = -Math.PI / 2; sm.pool.position.set(0, 0.12, 5.2); g.add(sm.pool);
     sm.blk = { x: sm.x, z: sm.z, r: 1.3 }; playerBlockers.push(sm.blk);
-    things.push(sm.thing = { x: sm.x, z: sm.z, r: 3.0, label: '🏍️ Schneemobil fahren', action: () => enterSnowmobile() });
+    things.push(sm.thing = { x: sm.x, z: sm.z, w: 1.2, r: 3.0, label: '🏍️ Schneemobil fahren', action: () => enterSnowmobile() });
     poseSnowmobile(1);
   }
   function poseSnowmobile(dt) {
@@ -2969,7 +3020,7 @@ export function createWorld(canvas, opts) {
 
   // ---- PolarXpress: Bahnhof, Strecke, Zug, Fahrt rund ums Dorf (eigenes Modul) ----
   train = createTrain({
-    scene, camera, canvas, player, things, blockers: playerBlockers, figBlockers: blockers, avoid: treeObs.concat(rockSpots), audio, say, heightAt, site: trainSite, glowTex, softTex, touch: touchCapable,
+    scene, camera, canvas, player, things, blockers: playerBlockers, figBlockers: blockers, avoid: treeObs.concat(rockSpots), trackFree: (x, z, r) => raceSite.free(x, z, r), audio, say, heightAt, site: trainSite, glowTex, softTex, touch: touchCapable,
     hearts: (p, n) => spawnHearts(p, n), mode: () => mode, collide: () => collidePlayer(), isOpen: (k) => !shut(k),
     onThing: (id, v) => { np?.trainEvent(id, v); opts.onThing?.(id, v); },
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
@@ -2981,6 +3032,7 @@ export function createWorld(canvas, opts) {
   np = createNorthPole({
     camera, player, train, audio, say, glowTex, softTex, touch: touchCapable, figures, hearts: (p, n) => spawnHearts(p, n), callSleigh: () => { nextSleigh = clock.elapsedTime; }, villageRing: (x, z) => village.ring(x, z),
     compile: (sc) => renderer.compileAsync(sc, camera), onThing: (id, v) => opts.onThing?.(id, v),
+    village: { scene, ground: (x, z) => heightAt(x, z), cabin: () => cabin?.place?.door || null },   // für den Rundflug übers Dorf
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
     canStart: () => mode === 'walk' && !uiBlocked(), onStart: () => { wtween = null; keys.clear(); },
   });
@@ -3192,7 +3244,7 @@ export function createWorld(canvas, opts) {
 
   // ---- Heiße Schokolade am Marktstand ----
   { const dir = new THREE.Vector3(-stall.x, 0, -stall.z).normalize();
-    things.push({ x: stall.x + dir.x * 2.8, z: stall.z + dir.z * 2.8, r: 2.2, label: '☕ Heiße Schokolade bestellen', action: () => { puff(new THREE.Vector3(stall.x, 2.4, stall.z), 8); audio?.pop?.(); opts.onThing?.('cocoa'); } }); }
+    things.push({ x: stall.x + dir.x * 2.8, z: stall.z + dir.z * 2.8, see: { x: stall.x, z: stall.z }, w: 1.6, r: 2.2, label: '☕ Heiße Schokolade bestellen', action: () => { puff(new THREE.Vector3(stall.x, 2.4, stall.z), 8); audio?.pop?.(); opts.onThing?.('cocoa'); } }); }
 
   // ---- Sieben goldene Sterne zum Finden ----
   const stars = [], starFound = new Set();
@@ -3252,7 +3304,7 @@ export function createWorld(canvas, opts) {
     }
     for (const sp of fwPool) { if (!sp.visible) continue; const d = sp.userData; d.life -= dt * 0.55; if (d.life <= 0) { sp.visible = false; continue; } d.v.multiplyScalar(1 - dt * 1.4); d.v.y -= 4 * dt; sp.position.addScaledVector(d.v, dt); sp.material.opacity = Math.min(1, d.life * 1.5); sp.scale.setScalar(0.55 + d.life * 0.9); }
   }
-  things.push({ x: 0, z: 0, r: 5.3, label: '🎆 Feuerwerk zünden', action: () => { fireworks(0, 0, 5); opts.onThing?.('fireworks'); } });
+  things.push({ x: 0, z: 0, w: 3.5, up: 1.3, r: 5.3, label: '🎆 Feuerwerk zünden', action: () => { fireworks(0, 0, 5); opts.onThing?.('fireworks'); } });
 
   // Klicken / Tippen
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
@@ -3295,7 +3347,7 @@ export function createWorld(canvas, opts) {
       if (mode === 'walk' && e.pointerType === 'mouse' && !locked() && !uiBlocked()) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } }   // Klick ins Leere: Maus fangen
       return;
     }
-    if (u.fig?.tap) { u.fig.tap(u.dist ?? 0); } else if (u.fig) { if (u.fig.owl) audio?.hoot?.(0.9); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) { if (mode !== 'walk' || u.dist < 5.5) onDoorClick(u.doorN); } else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
+    if (u.fig?.tap) { u.fig.tap(u.dist ?? 0); } else if (u.fig) { if (u.fig.owl) audio?.hoot?.(0.9); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) { if (mode !== 'walk' || (u.dist < 7 && beforeDoor(u.doorN))) onDoorClick(u.doorN); else if (u.dist < 7) opts.onThing?.('door-side', u.doorN); } else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
   });
   let hoverN = null, lastMove = 0;
   canvas.addEventListener('pointermove', (e) => {
@@ -3351,7 +3403,7 @@ export function createWorld(canvas, opts) {
       if (g.landed) { g.g.rotation.y += dt * 0.6; continue; }
       g.t += dt / 3.2; const k = Math.min(1, g.t); g.g.position.lerpVectors(g.from, g.to, k * k); g.g.rotation.y += dt * 3;
       if (k >= 1) { g.landed = true; puff(g.to.clone().setY(g.to.y + 0.2), 10);
-        g.thing = { x: g.to.x, z: g.to.z, r: 2.6, label: '🎁 Geschenk vom Weihnachtsmann öffnen', action: () => { scene.remove(g.g); things.splice(things.indexOf(g.thing), 1); gifts.splice(gifts.indexOf(g), 1); puff(g.to.clone().setY(g.to.y + 0.6), 16); opts.onThing?.('gift', pick(GIFT_MSGS)); } };
+        g.thing = { x: g.to.x, z: g.to.z, w: 0.8, r: 2.6, label: '🎁 Geschenk vom Weihnachtsmann öffnen', action: () => { scene.remove(g.g); things.splice(things.indexOf(g.thing), 1); gifts.splice(gifts.indexOf(g), 1); puff(g.to.clone().setY(g.to.y + 0.6), 16); opts.onThing?.('gift', pick(GIFT_MSGS)); } };
         things.push(g.thing); }
     }
   }
@@ -3411,7 +3463,7 @@ export function createWorld(canvas, opts) {
   // Robust: ein Fehler in einem Bild darf die Schleife nicht stilllegen (sonst bleibt nur die Hintergrundfarbe stehen);
   // scheitert die Nachbearbeitung (Bloom/MSAA), wird direkt gezeichnet
   let plain = false, frameErrs = 0;
-  const draw = () => { const sc = indoor.inside ? indoor.interior : np.active ? np.scene : scene; if (sc !== scene) camera.updateMatrixWorld(); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = sc; bloom.threshold = bake.inside ? 1.3 : 1.0; composer.render(); } };   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  const draw = () => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; if (sc !== scene) camera.updateMatrixWorld(); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = sc; bloom.threshold = bake.inside ? 1.3 : 1.0; composer.render(); } };   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
   function frame() {
     try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); }
     requestAnimationFrame(frame);
@@ -3448,7 +3500,9 @@ export function createWorld(canvas, opts) {
       try { draw(); } catch (e) { console.error('Nachbearbeitung fehlgeschlagen, zeichne ohne:', e); plain = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; draw(); }
       return;
     }
-    if (np.active) {   // am Nordpol ruht das Dorf (eigene Szene); der Zug fährt dort weiter
+    if (np.over) nextSleigh += dt;   // Rundflug: man sitzt selbst im Schlitten, der andere bleibt fort
+    if (np.active && !np.over) {   // am Nordpol ruht das Dorf (eigene Szene); der Zug fährt dort weiter. Beim Rundflug über dem Dorf läuft es wie sonst.
+      updateTags();   // Namensschilder der Dorfbewohner ausblenden
       weather.next += dt; weather.until += dt; nextSleigh += dt; shoot.next += dt;
       train.update(dt, uiBlocked() || mode !== 'walk');
       if (mode === 'orbit') controls.update(); else updateWalk(dt);
@@ -3469,7 +3523,7 @@ export function createWorld(canvas, opts) {
     else if (weather.storm && t > weather.until) { weather.storm = false; weather.target = weather.base; weather.next = t + 170 + rng() * 140; opts.onThing?.('blizzard', false); }
     weather.cur += (weather.target - weather.cur) * Math.min(1, dt * 0.45);
     gust = Math.min(1.7, gust + Math.max(0, weather.cur - 1) * 0.7);
-    { const k = Math.max(0, Math.min(1, (weather.cur - 1) / 1.2)); scene.fog.near = (42 - k * 30) * (train.on ? 1.5 : 1); scene.fog.far = (115 - k * 62) * (train.on ? 1.4 : 1); snowGeo.setDrawRange(0, Math.floor(SNOW * Math.max(0.15, Math.min(1, weather.cur)))); snowPts.material.size = 0.2 + k * 0.1; }
+    { const k = Math.max(0, Math.min(1, (weather.cur - 1) / 1.2)); const wide = np.over ? 2.2 : train.on ? 1.5 : 1; scene.fog.near = (42 - k * 30) * wide; scene.fog.far = (115 - k * 62) * (np.over ? 2.2 : train.on ? 1.4 : 1); snowGeo.setDrawRange(0, Math.floor(SNOW * Math.max(0.15, Math.min(1, weather.cur)))); snowPts.material.size = 0.2 + k * 0.1; }
     twinkle.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.3);
     sky.mat.uniforms.t.value = t; sky.mat.uniforms.pr.value = renderer.getPixelRatio();
     { camera.getWorldDirection(_shv); sky.lineK = Math.max(0, Math.min(1, sky.lineK + (_shv.y > 0.3 ? dt * 0.35 : -dt * 0.8))); sky.lineMat.opacity = 0.02 + 0.05 * smooth(0.35, 1, sky.lineK); }   // Sternbild-Linien: kaum sichtbar, erst bei längerem Blick nach oben deutlicher
@@ -3550,6 +3604,7 @@ export function createWorld(canvas, opts) {
     }
 
     for (let i = 0; i < trees.length; i++) { const tr = trees[i]; tr.rotation.z = Math.sin(t * 0.7 + i * 1.3) * (0.008 + gust * 0.016) * tr.userData.sway; tr.rotation.x = Math.cos(t * 0.55 + i) * 0.008 * tr.userData.sway; }
+    perchOwl();   // der Uhu wippt mit seiner Birke
     star.rotation.y = Math.atan2(camera.position.x, camera.position.z) + Math.sin(t * 0.9) * 0.25;   // Stern zeigt immer zur Kamera (nie als Balken von der Seite) starGlow.material.opacity = 0.32 + Math.sin(t * 3) * 0.08;
     orns.forEach((o, i) => o.scale.setScalar(0.92 + Math.sin(t * 2 + i) * 0.08));
     treeBulbs.forEach((b, i) => { const k = 0.55 + 0.45 * Math.sin(t * 3.2 - i * 0.35); b.scale.setScalar(0.6 + k * 0.9); });
@@ -3596,7 +3651,8 @@ export function createWorld(canvas, opts) {
   function addLockSign(key, { parent = scene, x, z, y = 0, rotY = 0, post = true, thingAt = null, r = 2.3 }) {
     const holder = new THREE.Group(); holder.position.set(x, y, z); holder.rotation.y = rotY; holder.visible = false; parent.add(holder);
     holder.updateMatrixWorld(true); const w = thingAt || holder.getWorldPosition(new THREE.Vector3());
-    const sg = { key, holder, mesh: null, day: -1, thing: { x: w.x, z: w.z, r, onlyLocked: key, label: '🔒', action: () => opts.onThing?.('locked-sign', { key, day: LK.days[key] }) }, blk: post ? { x: w.x, z: w.z, r: 0.3, onlyLocked: key } : null };
+    const at = holder.getWorldPosition(new THREE.Vector3());
+    const sg = { key, holder, mesh: null, day: -1, thing: { x: w.x, z: w.z, see: { x: at.x, z: at.z }, w: 1.0, r, onlyLocked: key, label: '🔒', action: () => opts.onThing?.('locked-sign', { key, day: LK.days[key] }) }, blk: post ? { x: w.x, z: w.z, r: 0.3, onlyLocked: key } : null };
     things.push(sg.thing); if (sg.blk) { playerBlockers.push(sg.blk); colliders?.push(sg.blk); }
     lockSigns.push(sg); return sg;
   }
@@ -3670,7 +3726,8 @@ export function createWorld(canvas, opts) {
   }
   village = createVillage({
     scene, camera, player, things, playerBlockers, figBlockers: blockers, colliders: () => colliders, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, heightAt, glowTex, softTex,
-    onThing: (id, v) => opts.onThing?.(id, v), mode: () => mode, onPath, cobbleTex,
+    onThing: (id, v) => opts.onThing?.(id, v), mode: () => mode, onPath, cobbleTex, fire,
+    skiBypass: { from: { x: -17.5, z: -40 }, to: { x: 7.6, z: -24 }, avoid: [{ x: 0.6, z: -30, r: 4.8 }] },   // die Loipe läuft nicht quer über den Anfang des Wegs zum Blockhaus
     trod: (x1, z1, x2, z2, w, o) => trodStrip(x1, z1, x2, z2, w, o),
     ways: [{ name: 'Bahnhof', key: 'train', ...train.feature.station }, { name: 'Backstube', key: 'bakery', x: bake.place.x, z: bake.place.z }, { name: 'Eisbahn', key: 'skate', x: pond.x0, z: pond.z0 },
       { name: 'Wäldchen', key: 'grove', x: grove.x, z: grove.z }, { name: 'Schneeballschlacht', key: 'snowfight', x: snow.place.x, z: snow.place.z }, { name: 'Rennstrecke', x: raceSite.line.x, z: raceSite.line.z }], pondSd, houses: houseObstacles, lamps: lampSpots, trees: treeObs, rocks: rockSpots, sledLane: sled.lane, stall, clearArea,
@@ -3712,7 +3769,22 @@ export function createWorld(canvas, opts) {
     const add = (style, way) => ways.push(buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free }));
     const a = trainSite.access; add('station', curveWay({ x: a.bx, z: a.bz }, { x: a.ax, z: a.az }, { s: -1.3, bow: -1.7 }));
     if (cabin) add('cabin', curveWay(cabin.place.from, cabin.place.door, { s: 2.1 }));
+    const lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), none = new THREE.Matrix4().makeScale(0, 0, 0);
+    const off = (p, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t); };
+    for (const h of hollies) if (lines.some((l) => l.some((a, i) => i + 1 < l.length && off(h, a, l[i + 1]) < h.r + 1.15))) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }
+    // Auf der Loipe liegt nichts: Stümpfe, Felsen und Büsche in der Spur verschwinden
+    const lp = village.place.loop || [], track = lp.map(([x, z], i) => { const n = lp[(i + 1) % lp.length]; return [{ x, z }, { x: n[0], z: n[1] }]; });
+    const onTrack = (c) => track.some(([a, b]) => off(c, a, b) < c.r + 0.55);
+    for (let n = rockSpots.length - 1; n >= 0; n--) { const c = rockSpots[n]; if (!onTrack(c)) continue;
+      for (const im of rockInst[c.set]) { im.setMatrixAt(c.i, none); im.instanceMatrix.needsUpdate = true; }
+      rockSpots.splice(n, 1); const bi = playerBlockers.findIndex((q) => q.x === c.x && q.z === c.z); if (bi >= 0) playerBlockers.splice(bi, 1); }
+    for (const h of hollies) if (!h.gone && onTrack(h)) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }
+    for (const l of lampSpots) if (l.to) Object.assign(l, l.to);   // ab jetzt zählt, wo die Laterne wirklich steht
     features.ways = ways.map((w) => w.way.pts); colliders = null;
+    // Der Rentierschlitten hält erst jetzt im ruhigen Südwesten: am ersten Halt standen sich Schlitten, Wege zu Bahnhof und Häuschen und Loipe im Weg
+    // (Planung oben rechnet weiter mit dem alten Platz, damit sich sonst nichts verschiebt)
+    ride.a0 = 2.38; placeRide(ride.s);
+    for (const t of [ride.thing, ...ride.pet.map((p) => p.thing)]) { const f = features.things.find((q) => q.label === t.label); if (f) { f.x = t.x; f.z = t.z; } }
   }
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
@@ -3728,7 +3800,7 @@ export function createWorld(canvas, opts) {
     villageInfo: () => village.info(), villageStep: (s) => village.step(s),
     npInfo: () => np.info(), npAct: (k, v) => np.act(k, v), npSpeed: (k) => { np.speed = Math.max(1, Math.round(k)); }, ringBell: () => np.ring(),
     trainInfo: () => train.info(), trainAct: (k, v) => train.act(k, v), trainSpeed: (k) => { train.speed = Math.max(1, Math.round(k)); }, trainEnvelope: (h) => train.envelope(h), trainScreen: (x, y, z) => train.screen(x, y, z), trainPos: () => train.pos(), trainEnsure: () => train.ensure(), trainBoard: () => train.boardInfo(),
-    waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinAt: (x, z, yaw, pitch) => cabin.at(x, z, yaw, pitch), cabinPlace: () => cabin?.place,
+    decorInfo: () => ({ lamps: lampSpots, hollies: hollies.map((h) => ({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +h.r.toFixed(2), gone: !!h.gone })), owl: owlFig.g.position.clone(), rocks: rockSpots.map((c) => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), r: +c.r.toFixed(2), stump: !!c.stump })) }), waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinAt: (x, z, yaw, pitch) => cabin.at(x, z, yaw, pitch), cabinPlace: () => cabin?.place,
     bakeryInfo: () => bake.info(), bakeryEnter: () => bake.enter(), bakeryExit: (q) => bake.exit(q), bakeryAct: (k, v) => bake.act(k, v), bakeryAt: (x, z, yaw) => bake.at(x, z, yaw), bakeryScreen: (w, i) => bake.screen(w, i), bakerySpeed: (k) => { bake.speed = Math.max(1, Math.round(k)); }, bakeryReset: () => bake.reset(),
     snowfightInfo: () => snow.info(), snowfightStart: () => snow.start(), snowfightStop: () => snow.stop(), snowfightAI: (v) => snow.setAI(v), snowfightForce: (i, s, lob) => snow.force(i, s, lob), snowfightEnemyThrow: (i) => snow.enemyThrow(i), snowfightSpeed: (k) => snow.setSpeed(k), snowfightStep: (dt) => snow.step(dt), snowfightGod: (v) => snow.setGod(v), snowfightLeft: (s) => snow.setLeft(s), snowfightAt: (u, v) => snow.at(u, v),
     treeSpots: () => treeObs.filter((t) => t.r > 0).map((t) => ({ ...t })),
@@ -3741,6 +3813,10 @@ export function createWorld(canvas, opts) {
     skateInfo: () => ({ on: skate.on, spins: skate.spins, flips: skate.flips, flipA: flipAngle(), vx: player.vx, vz: player.vz, t: skate.gt }), callSantaGift: () => santaHo(), carolerPos: () => carolers.center, giftsCount: () => gifts.length, disco, getProgress: () => ({ stars: [...starFound], snowman: snowmanBuild.stage }), getStars: () => ({ found: starFound.size, total: stars.length }), starPos: (i) => ({ x: stars[i].x, z: stars[i].z }), fireworks, throwBall, jump, angel, setCountdown, setAdvent, setMail, mailInfo: () => mail && { x: mail.x, z: mail.z, waiting: mail.post.visible }, interact, figureXZ: (i) => ({ x: figures[i].g.position.x, z: figures[i].g.position.z }), hideBeams: () => { let n = 0; scene.traverse((o) => { if (o.isMesh && o.material.side === THREE.DoubleSide && o.material.blending === THREE.AdditiveBlending && o.material.opacity === 0.16) { o.visible = false; n++; } }); return n; }, drawStats: () => { renderer.info.reset(); renderer.render(scene, camera); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, triAudit: () => { const m = new Map(); scene.traverse((o) => { if (!(o.isMesh || o.isPoints) || !o.visible) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); const key = g.type + ":" + Math.round(t / (o.isInstancedMesh ? o.count : 1)) + (o.isInstancedMesh ? "x" + o.count : ""); const e = m.get(key) || { n: 0, t: 0 }; e.n++; e.t += t; m.set(key, e); }); return [...m.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 18).map(([k, v]) => k + " meshes=" + v.n + " tris=" + Math.round(v.t)); }, spriteAudit: () => { const out = [], v = new THREE.Vector3(); scene.traverse((o) => { if (!o.isSprite || !o.visible) return; o.getWorldPosition(v); const sy = o.scale.y * (o.material.rotation ? 1 : 1), bottom = v.y - sy / 2, gh = heightAt(v.x, v.z); if (bottom < gh - 0.02 && v.y > -50) out.push({ x: +v.x.toFixed(1), y: +v.y.toFixed(2), z: +v.z.toFixed(1), sy: +sy.toFixed(2), sx: +o.scale.x.toFixed(2), op: +o.material.opacity.toFixed(2), clip: +(gh - bottom).toFixed(2) }); }); return out; }, stats: () => { let m = 0, sp = 0, inst = 0; scene.traverse((o) => { if (o.isMesh) { m++; if (o.isInstancedMesh) inst++; } else if (o.isSprite) sp++; }); return { meshes: m, instanced: inst, sprites: sp }; }, spriteLoad: () => { let v = 0, z = 0, add = 0, mv = 0, mz = 0; scene.traverse((o) => { if (!o.visible) return; let p = o.parent, hid = false; while (p) { if (!p.visible) { hid = true; break; } p = p.parent; } if (hid) return; if (o.isSprite) { v++; if (o.material.opacity < 0.01) z++; if (o.material.blending === THREE.AdditiveBlending) add++; } else if (o.isMesh && !o.isInstancedMesh) { mv++; if (o.material.transparent && o.material.opacity < 0.01) mz++; } }); return { spritesVisible: v, spritesZeroOpacity: z, additive: add, meshesVisible: mv, meshesZeroOpacity: mz }; }, stats0: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), setMode, getMode: () => mode, setPlayer: (x, z, yaw, pitch = -0.05) => { curl.stop(true); indoor.exit(true); np.exit(true); train.exit(true); village?.stand(true); player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; wtween = null; }, mapPlayer: () => (train.on ? { x: player.x, z: player.z, yaw: player.yaw } : null),   // Karte: im Zug die echte Lage (gemerkt wird der Bahnsteig)
     getPlayer: () => indoor.inside ? indoor.outsidePose() : train.on || np.active ? train.safePose() : ({ x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch }), nearDoor: () => nearN, houseInfo: (n) => ({ x: houses[n].position.x, z: houses[n].position.z }), houseUp: () => [...Array(24)].map((_, i) => houses[i + 1]).map((h) => { const u = h.userData; return { up: new THREE.Vector3(0, 1, 0).applyQuaternion(h.quaternion).y, q: h.quaternion.toArray(), shake: u.shake, tilt: Math.abs(u.inner.rotation.z) }; }),
     interactHold: (on) => { grove.hold = !!on; },
+    lookAtThing: (re, pitch = -0.25) => {   // für Tests: zum passenden Ding in Reichweite hinschauen
+      const rx = new RegExp(re), t = things.filter((q) => !thingOff(q) && rx.test(q.label) && Math.hypot(player.x - q.x, player.z - q.z) < q.r).sort((a, b) => Math.hypot(player.x - a.x, player.z - a.z) - Math.hypot(player.x - b.x, player.z - b.z))[0];
+      if (!t) return false; const p = t.see || t; if (Math.hypot(p.x - player.x, p.z - player.z) > 0.05) player.yaw = Math.atan2(-(p.x - player.x), -(p.z - player.z)); player.pitch = pitch; return true;
+    },
     groveInfo: () => ({ x: grove.x, z: grove.z, a: grove.a, tool: grove.tool, hold: grove.hold, n: grove.n, nAxe: grove.nAxe, nSaw: grove.nSaw, placed: grove.placed, last: grove.last, hand: grove.hand.visible, dip: grove.dip, fading: !!grove.fade,
       stand: { axe: { x: grove.things.axe.x, z: grove.things.axe.z, label: grove.things.axe.label, onRack: grove.rack.axe.visible }, saw: { x: grove.things.saw.x, z: grove.things.saw.z, label: grove.things.saw.label, onRack: grove.rack.saw.visible } },
       chop: grove.chop && { i: grove.chop.sp.i, tool: grove.chop.tool, swing: grove.chop.sw, sawing: grove.chop.saw },

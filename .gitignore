@@ -16,3 +16,5 @@ public/_view.html
 __pycache__/
 *.pyc
 ARCHITEKTUR.md
+# Bildvorlagen zum Anschauen (z. B. Standbilder aus Serien)
+temp/

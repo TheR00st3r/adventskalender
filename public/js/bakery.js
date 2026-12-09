@@ -4,6 +4,7 @@
 // Raumkoordinaten innen: Ursprung Bodenmitte, Eingang +z, Ofen -z. Die Modelle für innen (backstube.glb, cookies.glb) werden erst beim ersten Betreten geladen.
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt (nur Math.random).
 import * as THREE from 'three';
+import { pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 
 const SHAPES = ['star', 'tree', 'heart', 'moon', 'ginger'];
@@ -77,7 +78,7 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
     for (const [x, y, z, s, o] of [[-0.8, 1.35, 1.95, 2.8, 0.3], [1.15, 1.2, 1.95, 1.8, 0.2]]) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc070, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(s, s, 1); sp.position.set(x, y, z); house.add(sp); } }
   const smoke = []; for (let i = 0; i < 6; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe0ea, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 6; house.add(s); smoke.push(s); }
   blockers.push({ x: HX, z: HZ, r: 3.7 });   // Dorfbewohner gehen außen herum
-  const enterThing = { x: DOOR.x, z: DOOR.z, r: 1.7, label: '🍪 Backstube betreten', action: () => enter() }; things.push(enterThing);
+  const enterThing = { x: DOOR.x, z: DOOR.z, see: { x: HX, z: HZ }, w: 2.5, r: 1.7, label: '🍪 Backstube betreten', action: () => enter() }; things.push(enterThing);
   // Kollision außen: Kasten in Hauskoordinaten (x -2.5…2.1, z ±1.77) plus Körperbreite
   function collide() {
     const dx = player.x - HX, dz = player.z - HZ; if (dx * dx + dz * dz > 30) return;
@@ -256,11 +257,13 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
   const keep = (a) => { if (!a) return null; const k = a.label; const o = sticky[k] ||= { label: k, action: null }; o.action = a.action; return o; };
   function nearStation() {
     const { x, z } = P;
-    if (z > 2.1 && Math.abs(x) < 1.0) return acts.exit;
-    if (Math.abs(x) < 1.15 && z > 0.35 && z < 1.35) return acts.table();
-    if (Math.hypot(x + 0.9, z + 1.35) < 0.85) return acts.oven();
-    if (x > 1.35 && z > -1.1 && z < 0.75) return acts.deco();
-    return null;
+    const a = pickLooked({ x, z, yaw: player.yaw, pitch: player.pitch }, [   // in Reichweite und angeschaut
+      [z > 1.9 && Math.abs(x) < 1.2 && (() => acts.exit), 0, 3.0, 0.9],
+      [Math.hypot(x, z - K.top.z) < 1.75 && acts.table, K.top.x, K.top.z, 0.9],
+      [Math.hypot(x + 0.9, z + 1.35) < 1.2 && acts.oven, K.slot.x, K.slot.z, 0.8],
+      [x > 1.1 && z > -1.4 && z < 1.1 && acts.deco, K.dtop.x, K.dtop.z, 0.8],
+    ]);
+    return a ? a() : null;
   }
 
   // Ausrollen (gehalten: Nudelholz rollt hin und her; ziehen geht auch)

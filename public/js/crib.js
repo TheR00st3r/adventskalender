@@ -221,7 +221,7 @@ export function createCrib(env) {
     const b = { ...a, kind, fig, x, z, graze, ph: R() * 6, joy: 0, pets: 0, thing: null };
     fig.talk = () => { say(fig, A.lines[b.pets % A.lines.length]); b.joy = 1.8; b.pets++; const p = fig.g.position; hearts?.(new THREE.Vector3(p.x, p.y + (kind === 'sheep' ? 0.9 : 1.5), p.z), 3); audio?.animal?.(kind); onThing?.('crib-pet', { kind, n: b.pets }); };
     const p = world(thingAt[0], thingAt[1]);
-    b.thing = { x: p.x, z: p.z, r: 0.95, lock: 'krippe', label: A.label, action: () => fig.talk() }; things.push(b.thing); beasts.push(b);
+    b.thing = { x: p.x, z: p.z, see: world(x, z), w: 0.7, r: 0.95, lock: 'krippe', label: A.label, action: () => fig.talk() }; things.push(b.thing); beasts.push(b);
     parts[part].objs.push(a.g); parts[part].things.push(b.thing); parts[part].figs.push(fig);
     return b;
   }
@@ -240,7 +240,7 @@ export function createCrib(env) {
   for (const p of [s1, s2]) solid(p.g.position.x, p.g.position.z, 0.34, p.id);
   const told = { n: 0, born: false };
   const sp = world(0, 1.35);
-  const story = { x: sp.x, z: sp.z, r: 1.35, lock: 'krippe', label: '⭐ Weihnachtsgeschichte hören', action: () => { const of = told.born ? STORY.length : BEFORE, i = told.n % of; told.n++; audio?.silverBell?.(0.35); onThing?.('crib-story', { text: STORY[i], i: i + 1, of, born: told.born }); } };
+  const story = { x: sp.x, z: sp.z, see: world(0, 0), w: 2.2, r: 1.35, lock: 'krippe', label: '⭐ Weihnachtsgeschichte hören', action: () => { const of = told.born ? STORY.length : BEFORE, i = told.n % of; told.n++; audio?.silverBell?.(0.35); onThing?.('crib-story', { text: STORY[i], i: i + 1, of, born: told.born }); } };
   things.push(story);
 
   const center = world(0, 0);

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 // Tore der Reihe nach [x, z]; Start beim Gespann südwestlich des Platzes, Ziel kurz davor
-export const GATES = [[-12.5, 22], [-13, 10], [-23, 2], [-23, -16], [-14, -37.5], [2, -38.5], [18, -37.5], [27, -29], [14, -17.5], [12, 2], [32, 4], [38, 18], [36, 35], [19, 35.5], [8, 30], [-9, 30.5]];
+export const GATES = [[-12.5, 22], [-13, 10], [-23, 2], [-23, -16], [-14, -37.5], [0, -43.3], [18, -37.5], [27, -29], [14, -17.5], [12, 2], [32, 4], [38, 18], [36, 35], [19, 35.5], [8, 30], [-9, 30.5]];
 const START = { x: -16, z: 25.5 };
 const GATE_R = 3.2;
 export const fmtTime = (s) => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');

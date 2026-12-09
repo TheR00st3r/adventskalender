@@ -128,7 +128,7 @@ try {
   { const bt = (await info()).board[0]; await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.05), [bt.x, bt.z, st.rot + Math.PI]); }
   check('Knopf „Einsteigen“ an der offenen Tür', await poll(async () => /Einsteigen/.test(await label()), 8000));
   await p.keyboard.press('KeyE'); check('E: eingestiegen', await poll(async () => (await info()).on, 5000));
-  check('Anzeige im Zug (Ansage + Knöpfe), keine Sterne/Wegweiser', await p.locator('#tr-hud').isVisible() && !(await p.locator('#goal').isVisible()));
+  check('Anzeige im Zug (Ansage + Knöpfe), keine Sterne', await p.locator('#tr-hud').isVisible() && !(await p.locator('#stars').isVisible()));
   await sleep(2300); { const pos = await W(() => JSON.parse(localStorage.getItem('pos'))), lx = (pos.x - st.x) * Math.cos(st.rot) - (pos.z - st.z) * Math.sin(st.rot), lz = (pos.x - st.x) * Math.sin(st.rot) + (pos.z - st.z) * Math.cos(st.rot);
     check('Gemerkte Position im Zug = sicherer Platz auf dem Bahnsteig', Math.abs(lx) < 5.5 && lz < -0.4 && lz > -3.2, lx.toFixed(2) + ' / ' + lz.toFixed(2)); }
   // ---- Sitzen ----
@@ -165,23 +165,26 @@ try {
   { const sw = await act('sweep'); check('Bühnen-Ecken bleiben im Lichtraum (Viadukt-Brüstung 1,89 m, Tunnelwand 2,25 m)', sw.viaduct < 1.85 && sw.tunnel < 2.2 && sw.all < 2.0, JSON.stringify(sw)); }
   await shot('PX7-gang');
   // ---- Kakao ----
-  await act('at', { car: 1, x: 0.2, z: 1.7 }); await wait(0.3);
+  const toRight = { yaw: -Math.PI / 2, pitch: -0.4 }, toLeft = { yaw: Math.PI / 2, pitch: -0.4 };   // Blick quer zum Wagen: Theke und Tische
+  await act('at', { car: 1, x: 0.2, z: 1.7 }); await act('look', { yaw: Math.PI / 2, pitch: -0.2 }); await wait(0.3);
+  check('An der Theke mit Blick weg: keine Bestellung', !/Schokolade/.test(await label()), await label());
+  await act('look', toRight); await wait(0.3);
   check('An der Theke: „Heiße Schokolade bestellen“', /Schokolade/.test(await label()), await label());
   await p.keyboard.press('KeyE'); check('Becher in der Hand', await poll(async () => (await info()).mug === 1, 10000)); await wait(0.6);
   await shot('PX8-kakao');
   // Becher abstellen (Tisch, Stehtisch), wieder nehmen (E und B), an der Theke zurückgeben (die Fahrt dafür an den Anfang zurücksetzen, sonst ist der Zug vor den Sehenswürdigkeiten schon am Bahnhof)
   await act('skip', 10);
-  await act('at', { car: 1, x: 0, z: -0.875 }); await wait(0.3);
+  await act('at', { car: 1, x: 0, z: -0.875 }); await act('look', toRight); await wait(0.3);
   check('Am Tisch: „Becher abstellen“', /abstellen/.test(await label()), await label());
   await p.keyboard.press('KeyE'); await wait(0.3);
   { const i = await info(); check('E: Becher steht auf dem Tisch', i.mug === 0 && i.mugs.length === 1 && Math.abs(Math.abs(i.mugs[0].x) - 0.84) < 0.01, JSON.stringify(i.mugs)); }
-  await act('look', { yaw: -Math.PI / 2 + 0.25, pitch: -0.55 }); await wait(0.4); await shot('PY10-becher-auf-dem-tisch'); await act('look', 0);
+  await act('look', { yaw: -Math.PI / 2 + 0.25, pitch: -0.55 }); await wait(0.4); await shot('PY10-becher-auf-dem-tisch'); await act('look', toRight); await wait(0.3);
   check('Daneben: „Becher nehmen“', /nehmen/.test(await label()), await label());
   await p.keyboard.press('KeyB'); await wait(0.3); { const i = await info(); check('B: Becher wieder in der Hand', i.mug === 1 && i.mugs.length === 0, JSON.stringify({ mug: i.mug, mugs: i.mugs })); }
   await act('at', { car: 1, x: -0.4, z: 1.35 }); await wait(0.3); await p.keyboard.press('KeyB'); await wait(0.3);
   { const i = await info(); check('B: auf den Stehtisch gestellt', i.mug === 0 && i.mugs.length === 1 && i.mugs[0].x < -0.8, JSON.stringify(i.mugs)); }
-  await p.keyboard.press('KeyE'); await wait(0.3); check('E: vom Stehtisch genommen', (await info()).mug === 1);
-  await act('at', { car: 1, x: 0.2, z: 1.7 }); await wait(0.3); check('An der Theke mit Becher: „Becher zurückgeben“', /zurückgeben/.test(await label()), await label());
+  await act('look', toLeft); await wait(0.3); await p.keyboard.press('KeyE'); await wait(0.3); check('E: vom Stehtisch genommen', (await info()).mug === 1);
+  await act('at', { car: 1, x: 0.2, z: 1.7 }); await act('look', toRight); await wait(0.3); check('An der Theke mit Becher: „Becher zurückgeben“', /zurückgeben/.test(await label()), await label());
   await p.keyboard.press('KeyE'); await wait(0.3);
   { const i = await info(); check('Zurückgegeben: Becher auf der Theke, Wirt bedankt sich', i.mug === 0 && i.mugs.some((m) => m.counter) && /[Dd]anke/.test(await W(() => document.getElementById('bubbles').innerText)), JSON.stringify(i.mugs)); }
   await act('look', { yaw: -Math.PI / 2, pitch: -0.35 }); await wait(0.3); await shot('PY11-becher-zurueck-auf-der-theke'); await act('look', 0);
@@ -223,7 +226,7 @@ try {
   await act('hideTicket');
   // „Noch eine Runde“ ist möglich; dann über die Tür aussteigen
   check('Knopf „Noch eine Runde“', await p.locator('#tr-btns button[data-k="again"]').isVisible());
-  await act('stand'); await act('at', { car: 0, x: 1.1, z: -3.9 }); await wait(0.3); check('An der Tür: „Aussteigen“', /Aussteigen/.test(await label()), await label());
+  await act('stand'); await act('at', { car: 0, x: 1.1, z: -3.9 }); await act('look', toRight); await wait(0.3); check('An der Tür: „Aussteigen“', /Aussteigen/.test(await label()), await label());
   await p.keyboard.press('KeyE'); await wait(0.3);
   { const i = await info(), fl = await act('floor'); check('Ausgestiegen auf den Bahnsteig', !i.on && fl === 1, JSON.stringify({ on: i.on, fl })); }
 

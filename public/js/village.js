@@ -141,7 +141,7 @@ export function createVillage(env) {
     if (cafe) for (let i = 0; i < 5; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe3ee, transparent: true, opacity: 0, depthWrite: false })); s.userData = { ph: i / 5, p: top }; scene.add(s); smokes.push(s); }
     const door = at(1.1, 2.4), win = g.localToWorld(new THREE.Vector3(1.1, 2.4, 1.9));
     let n = 0;
-    const thing = { x: door.x, z: door.z, r: 1.7, label: cafe ? '☕ Im Café etwas bestellen' : '📖 In der Buchhandlung stöbern', action: () => {
+    const thing = { x: door.x, z: door.z, see: at(1.1, 1.75), w: 1.0, r: 1.7, label: cafe ? '☕ Im Café etwas bestellen' : '📖 In der Buchhandlung stöbern', action: () => {
       if (cafe) { puff(win, 7); audio?.cup?.(); onThing?.('cafe', CAFE_LINES[n++ % CAFE_LINES.length]); }
       else { audio?.rustle?.(); onThing?.('bookshop', POEMS[n++ % POEMS.length]); }
     } };
@@ -166,31 +166,48 @@ export function createVillage(env) {
     const steam = []; for (let i = 0; i < 4; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 4; mug.add(s); steam.push(s); }
     const sit = w(-1.45, 0, 1.9), out = w(-1.4, 0, 3.05);
     Object.assign(seat, { ready: true, mug, steam, x: sit.x, z: sit.z, y: site.y + 1.24, yaw: site.rot + Math.PI, out: { x: out.x, z: out.z } });
-    seat.thing = { x: out.x, z: out.z, r: 1.15, label: '🪑 An den Tisch setzen', action: () => sit_() };
+    seat.thing = { x: out.x, z: out.z, see: { x: mp.x, z: mp.z }, w: 0.9, r: 1.15, label: '🪑 An den Tisch setzen', action: () => sit_() };
     seat.sipThing = { label: '☕ Einen Schluck trinken', action: () => sip() };
     things.push(seat.thing);
   }
+  // Sitzen (Café-Tisch oder Baumstamm am Lagerfeuer): cur = der besetzte Platz
+  let cur = null;
+  function occupy(place) {
+    cur = place; seat.t = 0; seat.lift = 0;
+    player.x = place.x; player.z = place.z; player.yaw = place.yaw; player.pitch = place.pitch; player.vx = player.vz = 0; player.jy = player.vy = player.lay = 0;
+  }
   function sit_() {
-    if (seat.on) return;
-    seat.on = true; seat.t = 0; seat.sits++; seat.mug.visible = true;
+    if (cur) return;
+    seat.on = true; seat.sits++; seat.mug.visible = true;
     seat.from = { yaw: player.yaw, pitch: player.pitch };
-    player.x = seat.x; player.z = seat.z; player.yaw = seat.yaw; player.pitch = -0.3; player.vx = player.vz = 0; player.jy = player.vy = player.lay = 0;
+    occupy({ x: seat.x, z: seat.z, y: seat.y, yaw: seat.yaw, pitch: -0.3, out: seat.out, sipThing: seat.sipThing, leave: (quiet) => { seat.on = false; seat.mug.visible = false; if (!quiet) onThing?.('cafe-stand', { sips: seat.sips }); } });
     audio?.cup?.(); onThing?.('cafe-sit', { n: seat.sits });
   }
   function stand(quiet = false) {
-    if (!seat.on) return;
-    seat.on = false; seat.mug.visible = false;
-    player.x = seat.out.x; player.z = seat.out.z; player.pitch = -0.05; player.vx = player.vz = 0;
-    if (!quiet) onThing?.('cafe-stand', { sips: seat.sips });
+    if (!cur) return;
+    const p = cur; cur = null;
+    player.x = p.out.x; player.z = p.out.z; player.pitch = -0.05; player.vx = player.vz = 0;
+    p.leave(quiet);
+  }
+  // ---------- Lagerfeuer: auf einem der Baumstämme sitzen und die Hände wärmen ----------
+  const camp = { sits: 0, warms: 0, benches: [] };
+  const WARM = ['🔥 Ahh, das tut den kalten Fingern gut.', '🔥 Es knistert und knackt – Funken steigen in die Nacht.', '🔥 Die Wangen glühen schon ganz rot.', '🔥 Es duftet nach Holzfeuer und Tannenharz.', '🔥 Hier möchte man gar nicht mehr aufstehen.'];
+  if (env.fire) for (let k = 0; k < 3; k++) {
+    const a = 0.5 + k * 2.09, at = (r) => ({ x: env.fire.x + Math.cos(a) * r, z: env.fire.z + Math.sin(a) * r }), p = at(2.68), out = at(3.45);
+    const place = { ...p, y: heightAt(p.x, p.z) + 1.12, yaw: Math.atan2(Math.cos(a), Math.sin(a)), pitch: -0.2, out, leave: () => {},
+      sipThing: { label: '🔥 Hände wärmen', action: () => { if (!cur) return; seat.lift = 1; camp.warms++; audio?.pop?.(); onThing?.('fire-warm', { text: WARM[(camp.warms - 1) % WARM.length] }); } } };
+    const thing = { x: p.x, z: p.z, w: 0.9, r: 1.25, label: '🪵 Ans Lagerfeuer setzen', action: () => { if (cur) return; camp.sits++; occupy(place); audio?.pop?.(); onThing?.('fire-sit', { n: camp.sits }); } };
+    things.push(thing); camp.benches.push(p);
   }
   function sip() { if (!seat.on) return; seat.sips++; audio?.sip?.(); seat.t = Math.max(seat.t, 0.001); seat.lift = 1; onThing?.('cafe-sip', { n: seat.sips, text: SIPS[(seat.sips - 1) % SIPS.length] }); }
   // statt Gehen: sitzen und umschauen; loslaufen (oder Esc) steht auf
   function sitView(dt, move) {
     seat.t += dt;
+    if (!cur) return;
     if (move && seat.t > 0.35) { stand(); return; }
     seat.lift = Math.max(0, (seat.lift || 0) - dt * 1.1);
     const k = Math.sin(Math.PI * (1 - seat.lift)) * (seat.lift > 0 ? 1 : 0);   // beim Trinken kurz zurücklehnen
-    player.y = seat.y + k * 0.02;
+    player.y = cur.y + k * 0.02;
     camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch + k * 0.22, player.yaw, 0);
   }
   function tickSeat(t) { if (!seat.on) return; for (const s of seat.steam) { const ph = (t * 0.35 + s.userData.ph) % 1; s.position.set(Math.sin(t * 1.7 + s.userData.ph * 9) * 0.025, 0.14 + ph * 0.3, 0); s.scale.setScalar(0.05 + ph * 0.12); s.material.opacity = (1 - ph) * Math.min(1, ph * 5) * 0.34; } }
@@ -233,7 +250,7 @@ export function createVillage(env) {
     block(site.x, site.z, 1.3); env.figBlockers.push({ x: site.x, z: site.z, r: 1.7 });
     const front = g.localToWorld(new THREE.Vector3(0, 0, 1.75)), over = g.localToWorld(new THREE.Vector3(0, 1.9, 0.6));
     let n = 0;
-    things.push({ x: front.x, z: front.z, r: 1.5, label: S.label, action: () => { puff(over, 6); audio?.pop?.(); onThing?.('stall', { id: S.id, text: S.lines[n++ % S.lines.length] }); } });
+    things.push({ x: front.x, z: front.z, see: { x: site.x, z: site.z }, w: 1.5, r: 1.5, label: S.label, action: () => { puff(over, 6); audio?.pop?.(); onThing?.('stall', { id: S.id, text: S.lines[n++ % S.lines.length] }); } });
     return { id: S.id, x: site.x, z: site.z, front: { x: front.x, z: front.z } };
   }
 
@@ -425,7 +442,22 @@ export function createVillage(env) {
     const s = [0]; for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; s.push(s[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
     return { pts, s, len: s.at(-1) };
   }
-  const loop = planLoop();
+  // Umleitung: nur das Stück zwischen zwei Punkten der fertigen Loipe neu suchen (der Rest bleibt, damit sich Krippe & Co. nicht verschieben)
+  function bypass(l, { from, to, avoid }) {
+    const near = (q) => l.pts.reduce((b, p, i) => (Math.hypot(p[0] - q.x, p[1] - q.z) < Math.hypot(l.pts[b][0] - q.x, l.pts[b][1] - q.z) ? i : b), 0);
+    const i0 = near(from), i1 = near(to), n = l.pts.length, span = (i1 - i0 + n) % n, back = span > n / 2, a = back ? i1 : i0, len = back ? n - span : span;
+    const rot = l.pts.slice(a).concat(l.pts.slice(0, a)), p0 = rot[0], p1 = rot[len];
+    const saved = cost.slice(); cost.set(base);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (cost[j * N + i] && avoid.some((o) => Math.hypot(i - HALF - o.x, j - HALF - o.z) < o.r)) cost[j * N + i] += 30;
+    const cells = route(cellNear(p0[0], p0[1]), cellNear(p1[0], p1[1])); cost.set(saved);
+    if (!cells) return l;
+    let seg = [p0, ...cells.map((c) => [c % N - HALF, Math.floor(c / N) - HALF]).slice(1, -1), p1];
+    for (let it = 0; it < 14; it++) seg = seg.map((p, i) => { if (!i || i === seg.length - 1) return p; const q = [(seg[i - 1][0] + 2 * p[0] + seg[i + 1][0]) / 4, (seg[i - 1][1] + 2 * p[1] + seg[i + 1][1]) / 4]; return clearAt(q[0], q[1]) || !clearAt(p[0], p[1]) ? q : p; });
+    const pts = seg.concat(rot.slice(len + 1)), s = [0]; for (let i = 1; i <= pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1]));
+    return { pts, s, len: s.at(-1) };
+  }
+  let loop = planLoop();
+  if (loop && env.skiBypass) loop = bypass(loop, env.skiBypass);
   const skiers = [];
   function loopAt(d, out) {
     d = ((d % loop.len) + loop.len) % loop.len; let lo = 0, hi = loop.pts.length;
@@ -497,37 +529,57 @@ export function createVillage(env) {
     board(s, signTex('★ Zur Krippe', '', '#1d2f63'), 1.04, 0.31, 0, 1.38, 0.045);
     block(sx, sz, 0.16, 'krippe');
   }
-  // Dorfwegweiser jenseits des inneren Ringwegs: Bretter zeigen zu den Orten, die schon offen sind
-  const ways = { x: 0, z: 0, boards: [], thing: null };
+  // Dorfwegweiser: drei kleine Pfosten jenseits des inneren Ringwegs, jeder mit höchstens drei Schildern zu den Orten in seiner Richtung
+  // (nur zu denen, die schon offen sind; ein Pfosten ohne offenes Ziel bleibt weg)
+  const ways = { x: 0, z: 0, posts: [], boards: [], thing: null, isOpen: () => true };
   {
-    const free = (x, z) => !env.circles.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.45) && !env.things.some((t) => t.r < 4 && Math.hypot(t.x - x, t.z - z) < 1.5) && !env.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.4)
-      && !env.onPath(x, z, 0.35) && !env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 3.4) && !(cribWay && Math.hypot(cribWay[0].x - x, cribWay[0].z - z) < 2);
-    let spot = null, bd = 1e9;   // Wunschplatz: schräg rechts vom Startpunkt, weg vom Baum und neben den Wegen
-    for (let r = 10.2; r <= 11.6; r += 0.2) for (let a = 0; a < 6.283; a += 0.02) { const x = Math.cos(a) * r, z = Math.sin(a) * r, d = Math.hypot(x - 8.6, z - 5.8); if (d < bd && free(x, z)) { bd = d; spot = { x, z }; } }
-    if (spot) {
-      Object.assign(ways, spot);
+    const bearing = (t) => Math.atan2(t.z, t.x), turn = (a, b) => Math.abs(angDiff(a, b));
+    const list = [market && { name: 'Weihnachtsmarkt', x: market.x, z: market.z }, cribSite && { name: 'Krippe', key: 'krippe', x: cribSite.x, z: cribSite.z }, ...env.ways,
+      { later: true, x: 0, z: -48 }].filter(Boolean).sort((p, q) => bearing(p) - bearing(q));   // later: Platzhalter fürs Blockhaus hinter dem großen Baum (kommt über addWay)
+    const N = Math.ceil(list.length / 3);
+    let groups = null, bs = 1e9;   // reihum in Gruppen zu dritt teilen, so dass die Ziele eines Pfostens möglichst in einer Richtung liegen
+    for (let o = 0; o < list.length; o++) {
+      const r = list.slice(o).concat(list.slice(0, o)), gs = Array.from({ length: N }, (_, i) => r.slice(Math.round(i * r.length / N), Math.round((i + 1) * r.length / N)));
+      const spread = gs.reduce((sum, g) => sum + ((bearing(g.at(-1)) - bearing(g[0]) + 12.566) % 6.283) ** 2, 0);
+      if (spread < bs) { bs = spread; groups = gs; }
+    }
+    const free = (x, z) => !env.circles.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.45) && !env.things.some((t) => t.r < 4 && Math.hypot(t.x - x, t.z - z) < 2.7) && !env.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.4)
+      && !env.onPath(x, z, 0.35) && !env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 4.4 || Math.hypot(h.x - x * (1 - 1.2 / Math.hypot(x, z)), h.z - z * (1 - 1.2 / Math.hypot(x, z))) < 4.4) && !(cribWay && Math.hypot(cribWay[0].x - x, cribWay[0].z - z) < 2) && !ways.posts.some((p) => Math.hypot(p.x - x, p.z - z) < 6);
+    const wood = lam(0x5a3a22), shape = new THREE.Shape(); shape.moveTo(0.02, -0.11); shape.lineTo(1.06, -0.11); shape.lineTo(1.22, 0); shape.lineTo(1.06, 0.11); shape.lineTo(0.02, 0.11); shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025), plankM = lam(0x7a5030, { emissive: 0x1c1008 });
+    const plank = (post, w, target) => {
+      const b = new THREE.Group(); b.add(new THREE.Mesh(geo, plankM));
+      const tex = canvas(448, 80, (c, cw, ch) => { c.fillStyle = '#6a4326'; c.fillRect(0, 0, cw, ch); c.fillStyle = '#ffeec2'; c.textAlign = 'center'; c.textBaseline = 'middle'; let px = 54; do { c.font = 'bold ' + px + 'px Georgia, serif'; px -= 2; } while (c.measureText(w).width > cw - 20); c.fillText(w, cw / 2, ch / 2 + 2); });
+      for (const f of [1, -1]) { const m = board(b, tex, 0.98, 0.18, 0.55, 0, f * 0.028); if (f < 0) m.rotation.y = Math.PI; }
+      b.rotation.y = Math.atan2(-(target.z - post.z), target.x - post.x); post.g.add(b); return b;
+    };
+    const entry = (post, t) => ({ name: t.name, key: t.key, x: t.x, z: t.z, g: plank(post, t.name, t), on: true });
+    const read = (post) => onThing?.('ways', ways.posts.flatMap((p) => p.boards).filter((b) => b.on).map((b) => ({ name: b.name, dist: Math.round(Math.hypot(b.x - post.x, b.z - post.z)) })).sort((p, q) => p.dist - q.dist));
+    for (const group of groups) {
+      const mid = Math.atan2(group.reduce((v, t) => v + Math.sin(bearing(t)), 0), group.reduce((v, t) => v + Math.cos(bearing(t)), 0));
+      let spot = null, bd = 1e9;   // Wunschplatz: in der Richtung seiner Ziele, neben den Wegen
+      for (let r = 10.2; r <= 12; r += 0.2) for (let a = 0; a < 6.283; a += 0.02) { const x = Math.cos(a) * r, z = Math.sin(a) * r, d = turn(a, mid) + (r - 10.2) * 0.05; if (d < bd && free(x, z)) { bd = d; spot = { x, z }; } }
+      if (!spot) continue;
       const g = new THREE.Group(); g.position.set(spot.x, heightAt(spot.x, spot.z), spot.z); scene.add(g);
-      const wood = lam(0x5a3a22), pole = new THREE.Group(); g.add(pole);
-      box(pole, 0.14, 2.95, 0.14, wood, 0, 1.47, 0); box(pole, 0.24, 0.1, 0.24, lam(0xf6f9ff), 0, 3.0, 0);
-      for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), lam(0xf6f9ff)); m.position.set(Math.cos(i * 0.7) * 0.2, 0.02, Math.sin(i * 0.7) * 0.2); m.scale.y = 0.5; pole.add(m); }
+      const pole = new THREE.Group(); g.add(pole);
+      box(pole, 0.12, 2.2, 0.12, wood, 0, 1.1, 0); box(pole, 0.21, 0.09, 0.21, lam(0xf6f9ff), 0, 2.24, 0);
+      for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), lam(0xf6f9ff)); m.position.set(Math.cos(i * 0.7) * 0.17, 0.02, Math.sin(i * 0.7) * 0.17); m.scale.y = 0.5; pole.add(m); }
       mergeStatic(pole);
-      const shape = new THREE.Shape(); shape.moveTo(0.02, -0.125); shape.lineTo(1.28, -0.125); shape.lineTo(1.46, 0); shape.lineTo(1.28, 0.125); shape.lineTo(0.02, 0.125); shape.closePath();
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025), plankM = lam(0x7a5030, { emissive: 0x1c1008 });
-      const plank = (w, target) => {
-        const b = new THREE.Group(); b.add(new THREE.Mesh(geo, plankM));
-        const tex = canvas(448, 80, (c, cw, ch) => { c.fillStyle = '#6a4326'; c.fillRect(0, 0, cw, ch); c.fillStyle = '#ffeec2'; c.textAlign = 'center'; c.textBaseline = 'middle'; let px = 54; do { c.font = 'bold ' + px + 'px Georgia, serif'; px -= 2; } while (c.measureText(w).width > cw - 20); c.fillText(w, cw / 2, ch / 2 + 2); });
-        for (const f of [1, -1]) { const m = board(b, tex, 1.16, 0.21, 0.66, 0, f * 0.028); if (f < 0) m.rotation.y = Math.PI; }
-        b.rotation.y = Math.atan2(-(target.z - spot.z), target.x - spot.x); g.add(b); return b;
-      };
-      const list = [market && { name: 'Weihnachtsmarkt', x: market.x, z: market.z }, cribSite && { name: 'Krippe', key: 'krippe', x: cribSite.x, z: cribSite.z }, ...env.ways].filter(Boolean);
-      ways.boards = list.map((t) => ({ name: t.name, key: t.key, dist: Math.round(Math.hypot(t.x - spot.x, t.z - spot.z)), g: plank(t.name, t), on: true }));
-      ways.add = (t) => ways.boards.unshift({ name: t.name, key: t.key, dist: Math.round(Math.hypot(t.x - spot.x, t.z - spot.z)), g: plank(t.name, t), on: true });   // später dazugekommene Orte (Blockhaus) stehen obenan
-      block(spot.x, spot.z, 0.2); env.figBlockers.push({ x: spot.x, z: spot.z, r: 0.5 });
-      ways.thing = { x: spot.x, z: spot.z, r: 1.5, label: '🧭 Dorfwegweiser lesen', action: () => onThing?.('ways', ways.boards.filter((b) => b.on).map((b) => ({ name: b.name, dist: b.dist }))) };
-      things.push(ways.thing);
+      const post = { ...spot, g, mid, boards: [], block: block(spot.x, spot.z, 0.18), thing: null };
+      post.boards = group.filter((t) => !t.later).map((t) => entry(post, t));
+      post.thing = { x: spot.x, z: spot.z, w: 0.7, r: 1.5, label: '🧭 Dorfwegweiser lesen', action: () => read(post) };
+      things.push(post.thing); env.figBlockers.push({ x: spot.x, z: spot.z, r: 0.45 }); ways.posts.push(post);
+    }
+    if (ways.posts.length) { const p = ways.posts[0]; Object.assign(ways, { x: p.x, z: p.z, thing: p.thing }); }
+    // später dazugekommene Orte (Blockhaus) stehen oben am Pfosten, der in ihre Richtung zeigt und Platz hat
+    ways.add = (t) => { const cost = (p) => p.boards.length * 10 + turn(p.mid, bearing(t)), post = [...ways.posts].sort((p, q) => cost(p) - cost(q))[0]; if (post) post.boards.unshift(entry(post, t)); };
+  }
+  function setWays(isOpen) {
+    for (const p of ways.posts) {
+      let i = 0; for (const b of p.boards) { b.on = !b.key || isOpen(b.key); b.g.visible = b.on; if (b.on) b.g.position.y = 2.05 - i++ * 0.25; }
+      p.g.visible = i > 0; p.thing.gone = !i; p.block.r = i ? 0.18 : 0;
     }
   }
-  function setWays(isOpen) { let i = 0; for (const b of ways.boards) { b.on = !b.key || isOpen(b.key); b.g.visible = b.on; if (b.on) b.g.position.y = 2.76 - i++ * 0.28; } }
   setWays(() => true);
 
   let dist = 0, wait = 0, speed = 0;
@@ -588,10 +640,10 @@ export function createVillage(env) {
   return {
     update, ball, ring, scare, sitView, stand,
     setWays, addWay: (t) => ways.add?.(t), setCrib: (open) => { crib?.setOpen(open); cribWayG.visible = open; }, setCribDay: (d) => crib?.setDay(d), cribSign: crib?.sign,
-    get sitting() { return seat.on; }, sipThing: () => seat.sipThing,
+    get sitting() { return !!cur; }, sipThing: () => cur?.sipThing,
     pick: [...foxes.map((o) => o.g), ...skiers.map((o) => o.g), ...(crib?.pick || [])], skierFigs: skiers.map((s) => s.fig),
-    place: { cafe, bookshop, stalls, market, cribWay, ways: { x: ways.x, z: ways.z }, crib: crib?.place, loop: loop && loop.pts.filter((_, i) => i % 3 === 0).map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)]) },
-    info: () => ({ market, cribWay: cribWay && { pts: cribWay, visible: cribWayG.visible }, ways: { x: ways.x, z: ways.z, boards: ways.boards.filter((b) => b.on).map((b) => b.name) }, crib: crib?.info() || null, seat: seat.ready ? { on: seat.on, sips: seat.sips, sits: seat.sits, x: seat.x, z: seat.z, yaw: seat.yaw, out: seat.out } : null, cafe, bookshop, stalls, loop: loop && { len: loop.len, pts: loop.pts }, dist, speed,
+    place: { cafe, bookshop, stalls, market, cribWay, ways: { x: ways.x, z: ways.z }, posts: ways.posts.map((p) => ({ x: p.x, z: p.z })), crib: crib?.place, loop: loop && loop.pts.filter((_, i) => i % 3 === 0).map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)]) },
+    info: () => ({ fire: { on: !!cur && !seat.on, sits: camp.sits, warms: camp.warms, benches: camp.benches }, market, cribWay: cribWay && { pts: cribWay, visible: cribWayG.visible }, ways: { x: ways.x, z: ways.z, boards: ways.posts.flatMap((p) => p.boards).filter((b) => b.on).map((b) => b.name), posts: ways.posts.map((p) => ({ x: p.x, z: p.z, boards: p.boards.filter((b) => b.on).map((b) => b.name) })) }, crib: crib?.info() || null, seat: seat.ready ? { on: seat.on, sips: seat.sips, sits: seat.sits, x: seat.x, z: seat.z, yaw: seat.yaw, out: seat.out } : null, cafe, bookshop, stalls, loop: loop && { len: loop.len, pts: loop.pts }, dist, speed,
       foxes: foxes.map((f) => ({ x: f.g.position.x, z: f.g.position.z, state: f.state, pets: f.pets, walkable: walkable(f.g.position.x, f.g.position.z) })),
       skiers: skiers.map((s) => ({ x: s.g.position.x, z: s.g.position.z, name: s.fig.name })) }),
     step: (sec, dt = 0.05) => { for (let s = 0; s < sec; s += dt) update(performance.now() / 1000 + s, dt); },

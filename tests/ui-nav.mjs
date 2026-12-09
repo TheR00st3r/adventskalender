@@ -1,4 +1,4 @@
-// Navigation prüfen: Wegweiser zum heutigen Türchen, Tippen-zum-Laufen, Position nach Neuladen
+// Navigation prüfen: Tippen-zum-Laufen, Position nach Neuladen
 import { GL } from './gl.mjs';
 import { chromium, devices } from 'playwright'; import { spawn } from 'node:child_process'; import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os'; import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), out = path.join(root, 'screenshots'), PORT = 3990, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -10,8 +10,6 @@ let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'F
 const ctx = await b.newContext({ ...devices['Pixel 7'] }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(3500);
 await p.evaluate(() => { document.getElementById('admin')?.remove(); window.__advent.world.setPlayer(0, 14, Math.PI, 0); }); await sleep(600);
-const goal = await p.evaluate(() => { const g = document.getElementById('goal'); return { hidden: g.hidden, text: g.querySelector('small').textContent }; });
-check('Wegweiser sichtbar', !goal.hidden, goal.text); await p.screenshot({ path: path.join(out, 'ui-goal.png') });
 const P = () => p.evaluate(() => window.__advent.world.getPlayer()); const p0 = await P();
 await p.touchscreen.tap(206, 620); await sleep(800); let p1 = await P();
 for (let i = 0; i < 40; i++) { await sleep(400); const q = await P(); const still = Math.hypot(q.x - p1.x, q.z - p1.z) < 0.01; p1 = q; if (still) break; }   // warten, bis die Figur angekommen ist (Software-Rendering ist langsam)

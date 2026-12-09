@@ -178,7 +178,10 @@ export function createRace({ scene, camera, player, sm, plan, things, blockers, 
     }
     // Schild „Schanze“ davor
     const sg = cvs(256, 96, (g, w, h) => { g.fillStyle = '#ff9a1a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, h - 10); g.fillStyle = '#3a1a00'; g.font = 'bold 54px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SCHANZE', w / 2, h / 2 + 3); });
-    const [sx, sz] = P(-3.5, J.w / 2 + 1.0), sy = ground(sx, sz), board = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.375), bas(0xffffff, { map: sg, side: THREE.DoubleSide })); board.position.set(sx, sy + 1.4, sz); board.rotation.y = Math.atan2(-J.dz, J.dx) + Math.PI / 2; grp.add(board);
+    const [sx, sz] = P(-3.5, J.w / 2 + 1.0), sy = ground(sx, sz);
+    for (const [turn, k] of [[-1, 1], [1, -1]]) {   // zwei Seiten, beide richtig herum lesbar (vorn zum anfahrenden Schlitten)
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.375), bas(0xffffff, { map: sg })); board.position.set(sx - J.dx * 0.012 * k, sy + 1.4, sz - J.dz * 0.012 * k); board.rotation.y = Math.atan2(-J.dz, J.dx) + turn * Math.PI / 2; grp.add(board);
+    }
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), lam(0x6a4326)); post.position.set(sx, sy + 0.7, sz); grp.add(post);
   }
 

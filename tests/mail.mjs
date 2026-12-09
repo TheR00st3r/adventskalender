@@ -35,6 +35,7 @@ try {
   await boot();
   check('Ohne Post schwebt kein Brief', !(await info()).waiting);
   await open();
+  check('Satzanfang steht schon im Brief', /^Lieber Weihnachtsmann,\s+in diesem Jahr wünsche ich mir $/.test(await p.inputValue('#modal-body textarea')));
   await p.fill('#modal-body textarea', 'Lieber Weihnachtsmann, ich wünsche mir Schnee.');
   await p.click('#modal-body button.primary'); await sleep(800);
   check('Brief einwerfen schließt das Fenster', await p.locator('#modal').isHidden());
