@@ -24,6 +24,19 @@ export const SONGS = [
   ] },
 ];
 
+// Nur für den Laternenumzug (Volksweise, G-Dur, 6/8; beat = eine Achtel). Kein Teil von SONGS: PolarXpress und Häuschen behalten ihre Lieder.
+const R1 = ['B4 1 D5 2 B4 1 G4 2', 'G4 B4 G4 D4'];
+const R2 = ['G4 1 A4 1 A4 1 A4 1 A4 1 B4 1 A4 1 G4 5', 'D4 F#4 F#4 F#4 F#4 G4 F#4 B3'];
+const REFRAIN = [['Mein Licht ist aus,', ...R1], ['ich geh’ nach Haus.', ...R1], ['Rabimmel, rabammel, rabum.', ...R2]];
+
+export const LANTERN_SONG = { title: 'Ich geh’ mit meiner Laterne', key: 'G', beat: 0.34, lines: [
+  ['Ich geh’ mit meiner Laterne', 'D4 1 G4 2 G4 1 B4 1 G4 1 B4 1 D5 3 B4 2', 'D4 D4 D4 G4 D4 G4 B4 G4'],
+  ['und meine Laterne mit mir.', 'G4 1 A4 1 A4 1 A4 1 A4 1 B4 1 A4 1 G4 5', 'D4 F#4 F#4 F#4 F#4 G4 F#4 B3'],
+  ['Da oben leuchten die Sterne', 'D4 1 G4 2 G4 1 B4 1 G4 1 B4 1 D5 3 B4 2', 'D4 D4 D4 G4 D4 G4 B4 G4'],
+  ['und unten, da leuchten wir.', 'G4 1 A4 2 A4 1 A4 1 B4 1 A4 1 G4 5', 'D4 F#4 F#4 F#4 G4 F#4 B3'],
+  ...REFRAIN, ...REFRAIN,
+] };
+
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export const midi = (n) => { const m = n.match(/^([A-G])(#?)(\d)$/); return NOTE[m[1]] + (m[2] ? 1 : 0) + (+m[3] + 1) * 12; };
 export const hz = (n) => 440 * Math.pow(2, (midi(n) - 69) / 12);

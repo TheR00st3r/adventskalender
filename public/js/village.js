@@ -1,20 +1,16 @@
-// Lebendigeres Dorf (immer offen): Café und Buchhandlung, drei weitere Weihnachtsmarktstände, Schneefüchse und eine Gruppe Skilangläufer auf einer Rundloipe.
+// Lebendigeres Dorf (immer offen): Café und Buchhandlung, drei weitere Weihnachtsmarktstände, Schneefüchse, Eichhörnchen zum Füttern und eine Gruppe Skilangläufer auf einer Rundloipe.
 // Wird ganz am Ende des Weltaufbaus angelegt, wenn alle anderen Orte feststehen: Es sucht sich freie Plätze und räumt dort höchstens Bäume und Felsen weg.
 // Der Zufallsstrom der Welt (rng) wird nie benutzt, hier gilt ein eigener Zufall: Das übrige Dorf bleibt unverändert.
 import * as THREE from 'three';
-import { buildVillager, buildFox } from './characters.js';
+import { buildVillager, buildFox, buildSquirrel } from './characters.js';
 import { mergeStatic } from './geom.js';
 import { createCrib } from './crib.js';
+import { POEMS, poemQuote } from './bookshop.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 function rand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
 
-const POEMS = [
-  '📖 „Markt und Straßen stehn verlassen, still erleuchtet jedes Haus, sinnend geh ich durch die Gassen, alles sieht so festlich aus.“ – Joseph von Eichendorff, „Weihnachten“',
-  '📖 „Von drauß’ vom Walde komm ich her; ich muss euch sagen, es weihnachtet sehr! Allüberall auf den Tannenspitzen sah ich goldene Lichtlein sitzen.“ – Theodor Storm, „Knecht Ruprecht“',
-  '📖 „Es treibt der Wind im Winterwalde die Flockenherde wie ein Hirt, und manche Tanne ahnt, wie balde sie fromm und lichterheilig wird.“ – Rainer Maria Rilke, „Advent“',
-];
 const CAFE_LINES = ['☕ Heiße Schokolade mit extra viel Sahne – bitte sehr!', '🥐 Dazu ein warmes Zimthörnchen? Geht aufs Haus.', '☕ Frisch aufgebrüht. Vorsicht, heiß!', '🍰 Heute gibt es Bratapfelkuchen. Duftet das gut!'];
 const STALLS = [
   { id: 'nuts', name: 'Gebrannte Mandeln', emoji: '🌰', awning: 0x8a3b2a, label: '🌰 Gebrannte Mandeln probieren', lines: ['🌰 Noch warm und knusprig – eine Tüte für dich!', '🌰 Mmh, Zimt und Zucker. Da kann niemand widerstehen.'] },
@@ -22,8 +18,18 @@ const STALLS = [
   { id: 'toys', name: 'Holzspielzeug', emoji: '🧸', awning: 0x2f7d4f, label: '🧸 Holzspielzeug anschauen', lines: ['🚂 Eine kleine Holzeisenbahn – fast wie der PolarXpress!', '🐎 Das Schaukelpferd hat sogar eine echte Mähne.'] },
 ];
 const FOX_LINES = ['*schnuppert an deiner Hand*', '*wedelt mit dem buschigen Schwanz*', '*kuschelt sich kurz an*', '*macht einen kleinen Freudensprung*'];
+const SQUIRREL_LINES = ['*keckert fröhlich*', '*stopft sich die Backen voll*', '*dreht die Nuss in den Pfötchen*', '*wedelt zum Dank mit dem Puschelschwanz*'];
 const SKI_NAMES = ['Resi', 'Toni', 'Vroni', 'Xaver'];
 const SKI_LINES = ['Grüß dich! Einmal ums Dorf, dann gibt es Punsch.', 'Links, rechts, links, rechts – nur nicht aus dem Takt kommen!', 'Die Loipe ist heute herrlich schnell.', 'Wartet auf mich! … ach, ich bin ja schon dabei.'];
+
+// Weihnachtsmarkt: feste Anordnung auf einem Kreis um die Marktmitte (auf dem Ringweg), alle schauen dorthin.
+// Am Kopf (vom Dorf weg) stehen Glühwein und Dosenbude nebeneinander, außen Mandeln und Kerzen, gegenüber das Spielzeug.
+export function marketSpots(head) {
+  const R = 4.8, a = Math.atan2(head.z, head.x), mr = Math.hypot(head.x, head.z) - R;
+  const on = (u, v) => ({ x: Math.cos(a) * u - Math.sin(a) * v, z: Math.sin(a) * u + Math.cos(a) * v });   // u: vom Dorf weg, v: den Ringweg entlang
+  const ring = (deg) => on(mr + R * Math.cos(deg * Math.PI / 180), R * Math.sin(deg * Math.PI / 180));
+  return { a, mr, on, mid: on(mr, 0), wine: ring(-21), cans: ring(21), nuts: ring(-62), candles: ring(62), toys: on(mr - 4.7, 0.45) };   // toys: eine Spur versetzt, weg vom Nachbarhaus
+}
 
 export function createVillage(env) {
   const { scene, things, player, camera, audio, say, hearts, puff, heightAt, glowTex, softTex, onThing, mode } = env;
@@ -75,6 +81,22 @@ export function createVillage(env) {
 
   // ---------- Läden ----------
   const smokes = [], glows = [];
+  // Café und Buchhandlung als gedrehter Kasten (im eigenen Rahmen: Wände samt Läden, Auslage/Markise vorn, Holzstapel hinten, mit Abstand für die Kamera):
+  // zwei Kreise allein ließen die Ecken und die Mitte offen, man sah dann durch die Wände ins Innere
+  const shops = [], SHOP = { hx: 2.45, z0: -2.4, z1: 2.2 };
+  const toShop = (b, x, z) => { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z; return [dx * c - dz * s, dx * s + dz * c]; };
+  const STAND = { hx: 1.56, z0: -0.82, z1: 1.07 };   // Marktstände ebenso
+  function collide() {
+    for (const b of shops) {
+      const K = b.k || SHOP;
+      let [x, z] = toShop(b, player.x, player.z);
+      if (Math.abs(x) >= K.hx || z <= K.z0 || z >= K.z1) continue;
+      const px = K.hx - Math.abs(x), pb = z - K.z0, pf = K.z1 - z, m = Math.min(px, pb, pf);
+      if (m === px) x = (Math.sign(x) || 1) * K.hx; else if (m === pb) z = K.z0; else z = K.z1;
+      const c = Math.cos(b.rot), s = Math.sin(b.rot); player.x = b.x + x * c + z * s; player.z = b.z - x * s + z * c;
+    }
+  }
+  let bookDoor = null;   // Türknopf der Buchhandlung (ruht, solange man drinnen ist)
   function windowTex(kind) {
     return canvas(256, 192, (g, w, h) => {
       const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e8bd74'); gr.addColorStop(1, '#b8702f'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -139,13 +161,15 @@ export function createVillage(env) {
     if (cafe) { const p = at(-0.9, 2.4); block(p.x, p.z, 0.55); makeSeat(g, site); }
     const top = g.localToWorld(new THREE.Vector3(-1.1, 4.6, -0.8));
     if (cafe) for (let i = 0; i < 5; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe3ee, transparent: true, opacity: 0, depthWrite: false })); s.userData = { ph: i / 5, p: top }; scene.add(s); smokes.push(s); }
+    shops.push({ x: site.x, z: site.z, rot: site.rot });
     const door = at(1.1, 2.4), win = g.localToWorld(new THREE.Vector3(1.1, 2.4, 1.9));
     let n = 0;
-    const thing = { x: door.x, z: door.z, see: at(1.1, 1.75), w: 1.0, r: 1.7, label: cafe ? '☕ Im Café etwas bestellen' : '📖 In der Buchhandlung stöbern', action: () => {
+    const thing = { x: door.x, z: door.z, see: at(1.1, 1.75), w: 1.0, r: 1.7, label: cafe ? '☕ Im Café etwas bestellen' : env.enterBookshop ? '📖 In die Buchhandlung gehen' : '📖 In der Buchhandlung stöbern', action: () => {
       if (cafe) { puff(win, 7); audio?.cup?.(); onThing?.('cafe', CAFE_LINES[n++ % CAFE_LINES.length]); }
-      else { audio?.rustle?.(); onThing?.('bookshop', POEMS[n++ % POEMS.length]); }
+      else if (env.enterBookshop) env.enterBookshop();   // hinein (bookshop.js), drinnen gibt es die Gedichte
+      else { audio?.rustle?.(); onThing?.('bookshop', poemQuote(POEMS[n++ % POEMS.length])); }
     } };
-    things.push(thing);
+    things.push(thing); if (!cafe) bookDoor = thing;
     return { x: site.x, z: site.z, rot: site.rot, door: { x: door.x, z: door.z } };
   }
 
@@ -261,21 +285,15 @@ export function createVillage(env) {
   const bookSite = findSite(2.7, 3.4, 'Buchhandlung', (x, z, r) => r + (cafe ? Math.min(14, Math.hypot(x - cafe.x, z - cafe.z)) * 0.5 : 0));
   const bookshop = bookSite && shop('book', bookSite);
   const stalls = [];
-  // Weihnachtsmarkt: feste, spiegelgleiche Anordnung. Der Glühweinstand bildet den Kopf, die drei anderen stehen
-  // mit ihm auf einem Kreis um die Marktmitte (auf dem Ringweg) und schauen alle dorthin.
-  const MR = 4.8, stallA = Math.atan2(env.stall.z, env.stall.x), mr = Math.hypot(env.stall.x, env.stall.z) - MR;
-  const onMarket = (u, v) => ({ x: Math.cos(stallA) * u - Math.sin(stallA) * v, z: Math.sin(stallA) * u + Math.cos(stallA) * v });   // u: vom Dorf weg, v: den Ringweg entlang
-  const mid = onMarket(mr, 0), flank = 62 * Math.PI / 180;
-  const SPOTS = {
-    nuts: onMarket(mr + MR * Math.cos(flank), -MR * Math.sin(flank)),
-    candles: onMarket(mr + MR * Math.cos(flank), MR * Math.sin(flank)),
-    toys: onMarket(mr - 4.7, 0.45),   // dem Glühwein gegenüber (eine Spur versetzt, weg vom Nachbarhaus)
-  };
+  const SPOTS = marketSpots(env.market), { mid, mr, a: stallA } = SPOTS;
   for (const S of STALLS) {
     const p = SPOTS[S.id], rot = Math.atan2(mid.x - p.x, mid.z - p.z), site = { x: p.x, z: p.z, y: heightAt(p.x, p.z), rot }, fx = p.x + Math.sin(rot) * 2, fz = p.z + Math.cos(rot) * 2;
     taken.push({ x: p.x, z: p.z, r: 1.55 }, { x: fx, z: fz, r: 0.9 }); env.clearArea(p.x, p.z, 2.05); env.clearArea(fx, fz, 1.1);
-    stalls.push(stall(S, site));
+    stalls.push(stall(S, site)); shops.push({ x: site.x, z: site.z, rot: site.rot, k: STAND });
   }
+  shops.push({ x: env.stall.x, z: env.stall.z, rot: Math.atan2(env.stall.fx, env.stall.fz), k: { hx: 1.75, z0: -0.75, z1: 1.35 } });   // Glühweinstand (world.js)
+  env.clearArea(env.stall.x, env.stall.z, 2.4);
+  taken.push({ x: SPOTS.cans.x, z: SPOTS.cans.z, r: 1.55 }); env.clearArea(SPOTS.cans.x, SPOTS.cans.z, 2.05);   // Platz für die Dosenwurfbude (dosenwerfen.js)
   taken.push({ x: mid.x, z: mid.z, r: 2.6 }); env.clearArea(mid.x, mid.z, 5);
 
   // ---------- Wege, Pflaster, Lichter ----------
@@ -304,7 +322,7 @@ export function createVillage(env) {
   }
   let market = null;
   if (stalls.length) {
-    const all = [env.stall, ...stalls], cx = mid.x, cz = mid.z, ac = stallA;
+    const all = [env.stall, SPOTS.cans, ...stalls], cx = mid.x, cz = mid.z, ac = stallA;
     market = { x: cx, z: cz, arches: [], tables: [] };
     const g = new THREE.Group(); scene.add(g);
     paving(g, cx, cz, 6.6, Math.atan2(-Math.cos(ac), -Math.sin(ac)));   // Reihen längs zum Ringweg
@@ -323,13 +341,13 @@ export function createVillage(env) {
       tops.push({ a, outer: { x: outer.x, y: 3.15, z: outer.z } });
       market.arches.push({ x: mid.x, z: mid.z, posts: [inner, outer] });
     }
-    // Lichterketten im Bogen: von Eingang zu Eingang über die drei Stände rund um den Glühwein (innen steht das Nachbarhaus zu nah)
-    const ang = (p) => angDiff(ac, Math.atan2(p.z, p.x)), roof = (p) => ({ x: p.x, y: 2.95, z: p.z });
+    // Lichterketten im Bogen: von Eingang zu Eingang über die Stände und die Dosenbude (innen steht das Nachbarhaus zu nah)
+    const ang = (p) => angDiff(ac, Math.atan2(p.z, p.x)), roof = (p) => ({ x: p.x, y: p === SPOTS.cans ? 3.05 : 2.95, z: p.z });
     const chain = [tops[0].outer, ...all.filter((p) => Math.hypot(p.x, p.z) >= mr).sort((p, q) => ang(p) - ang(q)).map(roof), tops[1].outer];
     for (let i = 0; i + 1 < chain.length; i++) garland(g, chain[i], chain[i + 1]);
     // zwei Stehtische mit Bechern, links und rechts der Marktmitte
     for (const d of [-1.75, 1.75]) {
-      const p = onMarket(mr, d), t = new THREE.Group(); t.position.set(p.x, heightAt(p.x, p.z), p.z); g.add(t);
+      const p = SPOTS.on(mr, d), t = new THREE.Group(); t.position.set(p.x, heightAt(p.x, p.z), p.z); g.add(t);
       box(t, 0.1, 1.0, 0.1, wood, 0, 0.5, 0); box(t, 0.55, 0.06, 0.55, wood, 0, 0.03, 0);
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 18), wood); top.position.y = 1.02; t.add(top);
       for (const [dx, dz, c] of [[0.15, 0.08, 0xd43a3f], [-0.13, -0.1, 0x2f6fb3]]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.12, 10), lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.3) })); cup.position.set(dx, 1.11, dz); t.add(cup); }
@@ -346,7 +364,7 @@ export function createVillage(env) {
   // ---------- Schneefüchse ----------
   const foxes = [];
   const walkable = (x, z) => { const r = Math.hypot(x, z); return r > 8.5 && r < 62 && env.pondSd(x, z) > 1 && !env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 3) && !taken.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.3) && env.zonesFree(x, z, 0.6); };
-  function freeSpot(cx, cz, d0, d1) { for (let k = 0; k < 80; k++) { const a = R() * 6.283, d = d0 + R() * (d1 - d0), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (walkable(x, z)) return { x, z }; } return null; }
+  function freeSpot(cx, cz, d0, d1, rnd = R) { for (let k = 0; k < 80; k++) { const a = rnd() * 6.283, d = d0 + rnd() * (d1 - d0), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (walkable(x, z)) return { x, z }; } return null; }
   for (let i = 0; i < 3; i++) {
     const home = (() => { for (let k = 0; k < 40; k++) { const a = i * 2.09 + 0.6 + R() * 0.8, r = 20 + R() * 28, x = Math.cos(a) * r, z = Math.sin(a) * r; if (walkable(x, z)) return { x, z }; } return { x: 0, z: -11 }; })();
     const g = buildFox(); g.scale.setScalar(1.05); g.position.set(home.x, heightAt(home.x, home.z), home.z); g.rotation.y = R() * 6; scene.add(g);
@@ -381,6 +399,75 @@ export function createVillage(env) {
     P.tail.rotation.y = Math.sin(t * (moving ? 3 : 1.6) + f.ph) * (f.fig.hop > 0 || (!moving && dp < 3) ? 0.6 : 0.2);
     P.head.rotation.x = moving ? 0.08 : Math.sin(t * 1.3 + f.ph) * 0.12;
     f.thing.x = g.position.x; f.thing.z = g.position.z;
+  }
+
+  // ---------- Eichhörnchen ----------
+  // Sie wohnen bei Bäumen rund ums Dorf. „Füttern“ wirft ihnen eine Nuss hin: hinlaufen, aufrichten, knabbern. Je öfter, desto zutraulicher.
+  const Q = rand(3011), line = () => SQUIRREL_LINES[Math.floor(Q() * SQUIRREL_LINES.length)];   // eigener Zufall: Füchse und Loipe bleiben, wie sie sind
+  const squirrels = [], nutMat = lam(0xa56a34, { emissive: 0x2a1708 }), nutGeo = new THREE.SphereGeometry(0.045, 10, 8);
+  for (let i = 0; i < 4; i++) {
+    const home = (() => {   // neben einem Baum, auf der Seite zum Dorf hin; je ein Viertel des Rings
+      const want = i * 1.571 + 1.1;
+      const list = env.trees.map((o) => ({ o, d: Math.abs(angDiff(want, Math.atan2(o.z, o.x))) + Math.abs(Math.hypot(o.x, o.z) - 22) * 0.04 })).sort((a, b) => a.d - b.d);
+      for (const { o } of list) { const r = Math.hypot(o.x, o.z) || 1, x = o.x - o.x / r * (o.r + 0.8), z = o.z - o.z / r * (o.r + 0.8); if (walkable(x, z) && !squirrels.some((q) => Math.hypot(q.home.x - x, q.home.z - z) < 8)) return { x, z }; }
+      return freeSpot(0, 0, 18, 36, Q) || { x: 0, z: -12 };
+    })();
+    const g = buildSquirrel(); g.position.set(home.x, heightAt(home.x, home.z), home.z); g.rotation.y = Q() * 6; scene.add(g);
+    const fig = { g, name: 'Eichhörnchen', snowman: false, quotes: SQUIRREL_LINES, state: 'idle', hop: 0, wave: 0, idle: 0 };
+    g.traverse((o) => { o.userData.fig = fig; });
+    const nut = new THREE.Mesh(nutGeo, nutMat); nut.visible = false; scene.add(nut);
+    const q = { g, fig, home, nut, state: 'sit', t: 1 + Q() * 3, tx: home.x, tz: home.z, ph: Q() * 6, fed: 0, up: 0, thing: null };
+    q.thing = { x: home.x, z: home.z, r: 2.4, label: '🌰 Eichhörnchen füttern', action: () => feed(q) };
+    fig.tap = (dist) => { if (dist < 6) feed(q); else say(fig, line()); };
+    things.push(q.thing); squirrels.push(q);
+  }
+  function feed(q) {
+    if (q.state === 'fetch' || q.state === 'eat') return;   // erst aufessen
+    const p = q.g.position, dx = camera.position.x - p.x, dz = camera.position.z - p.z, d = Math.hypot(dx, dz) || 1;
+    let k = Math.min(0.8, d * 0.5), x = p.x + dx / d * k, z = p.z + dz / d * k;   // die Nuss landet zwischen dir und dem Eichhörnchen
+    if (!walkable(x, z)) { x = p.x; z = p.z; }
+    q.nut.position.set(x, heightAt(x, z) + 0.05, z); q.nut.visible = true;
+    q.state = 'fetch'; q.tx = x; q.tz = z; q.t = 4; audio?.pop?.();
+  }
+  function flee(q, fx, fz, far = 6, t = 2.5) {
+    const d = Math.atan2(q.g.position.x - fx, q.g.position.z - fz); q.state = 'flee'; q.tx = q.g.position.x + Math.sin(d) * far; q.tz = q.g.position.z + Math.cos(d) * far; q.t = t; q.nut.visible = false;
+  }
+  function tickSquirrel(q, t, dt) {
+    const g = q.g, P = g.userData.parts, dx = g.position.x - camera.position.x, dz = g.position.z - camera.position.z, dp = Math.hypot(dx, dz);
+    if (mode() === 'walk' && dp < 3.5 && camSpeed > 3.2 && q.state !== 'flee' && q.fed < 3) flee(q, camera.position.x, camera.position.z);   // nach drei Nüssen kennt es dich
+    q.t -= dt; q.fig.hop = Math.max(0, q.fig.hop - dt * 2.2);
+    const face = () => { if (dp < 6) g.rotation.y += angDiff(g.rotation.y, Math.atan2(-dx, -dz)) * Math.min(1, dt * 5); };
+    let moving = false;
+    if (q.state === 'eat') {
+      face();
+      if (q.t <= 0) {
+        q.state = 'sit'; q.t = 3 + Q() * 3; q.fig.hop = 1; q.fed++; say(q.fig, line()); hearts?.(new THREE.Vector3(g.position.x, g.position.y + 0.6, g.position.z), 3); onThing?.('squirrel', { n: q.fed });
+      }
+    } else if (q.state === 'sit') {
+      face();
+      if (q.t <= 0 && dp > 3) { const s = freeSpot(q.home.x, q.home.z, 0.5, 4, Q); if (s) { q.state = 'hop'; q.tx = s.x; q.tz = s.z; q.t = 5; } else q.t = 2; }
+    } else {
+      const ex = q.tx - g.position.x, ez = q.tz - g.position.z, ed = Math.hypot(ex, ez), v = q.state === 'flee' ? 4.5 : q.state === 'fetch' ? 1.8 : 1.3, stop = q.state === 'fetch' ? 0.28 : 0.2;
+      if (ed < stop || q.t <= 0) {
+        if (q.state === 'fetch') { q.state = 'eat'; q.t = 2.8; q.nut.visible = false; if (ed > 0.01) g.rotation.y = Math.atan2(ex, ez); } else { q.state = 'sit'; q.t = 2 + Q() * 5; }
+      } else {
+        g.rotation.y += angDiff(g.rotation.y, Math.atan2(ex, ez)) * Math.min(1, dt * 10);
+        const st = Math.min(v * dt, ed), nx = g.position.x + ex / ed * st, nz = g.position.z + ez / ed * st;
+        if (walkable(nx, nz) || !walkable(g.position.x, g.position.z)) { g.position.x = nx; g.position.z = nz; moving = true; } else if (q.state === 'fetch') q.t = 0; else { q.state = 'sit'; q.t = 0.5; }
+      }
+    }
+    q.ph += dt * (moving ? (q.state === 'flee' ? 20 : 13) : 2);
+    const jump = moving ? Math.abs(Math.sin(q.ph)) : 0, eating = q.state === 'eat';
+    q.up += ((eating ? 1 : q.state === 'sit' && dp < 3 ? 0.7 : 0) - q.up) * Math.min(1, dt * 7);   // Männchen machen
+    g.position.y = heightAt(g.position.x, g.position.z) + jump * 0.11 + (q.fig.hop > 0 ? Math.sin((1 - q.fig.hop) * Math.PI) * 0.22 : 0);
+    const chew = eating ? Math.sin(t * 22) : 0;
+    P.torso.rotation.x = -0.85 * q.up + (moving ? Math.sin(q.ph * 2) * 0.16 : 0);
+    P.head.rotation.x = 0.7 * q.up + chew * 0.09;
+    for (const a of P.arms) a.rotation.x = -0.75 * q.up + chew * 0.07 + (moving ? -Math.sin(q.ph * 2) * 0.5 : 0);
+    P.nut.visible = eating;
+    P.tail.rotation.x = moving ? -0.35 - jump * 0.25 : Math.sin(t * 2.1 + q.ph) * 0.07;
+    P.tail.rotation.z = Math.sin(t * 3 + q.ph) * (q.fig.hop > 0 ? 0.3 : 0.06);
+    q.thing.x = g.position.x; q.thing.z = g.position.z;
   }
 
   // ---------- Rundloipe: Wegsuche auf einem 1-m-Raster rund ums Dorf ----------
@@ -574,6 +661,30 @@ export function createVillage(env) {
     // später dazugekommene Orte (Blockhaus) stehen oben am Pfosten, der in ihre Richtung zeigt und Platz hat
     ways.add = (t) => { const cost = (p) => p.boards.length * 10 + turn(p.mid, bearing(t)), post = [...ways.posts].sort((p, q) => cost(p) - cost(q))[0]; if (post) post.boards.unshift(entry(post, t)); };
   }
+  // Ganz am Ende des Weltaufbaus (Wege, Häuschen, Bäume stehen jetzt fest): jeder Pfosten, der samt seinen Schildern irgendwo aneckt, rückt auf die
+  // nächste freie Stelle. free(x, z, m) prüft die Dinge der Welt, hier kommen die eigenen Bauten dazu.
+  function settleWays(free) {
+    const own = new Set(ways.posts.map((p) => p.block));
+    const open = (x, z, m) => free(x, z, m, own)
+      && !shops.filter((b) => !b.k).some((b) => { const [lx, lz] = toShop(b, x, z); return Math.abs(lx) < 2.1 + m && lz > -2.3 - m && lz < 2.6 + m; })
+      && !stalls.concat(env.stall, SPOTS.cans).some((q) => Math.hypot(q.x - x, q.z - z) < 1.4 + m);
+    // der Pfosten selbst steht mit deutlichem Abstand zu Häusern und Läden, nicht in eine Lücke gequetscht
+    const apart = (x, z) => !env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 4.4) && !shops.some((b) => { const [lx, lz] = toShop(b, x, z); return !b.k && Math.abs(lx) < 4 && lz > -4 && lz < 4.5; });
+    const fits = (p, x, z) => apart(x, z) && open(x, z, 0.8) && !env.things.some((t) => t.r < 4 && t !== p.thing && Math.hypot(t.x - x, t.z - z) < 2.7) && !env.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.4)
+      && !ways.posts.some((q) => q !== p && Math.hypot(q.x - x, q.z - z) < 6)
+      && p.boards.every((b) => { const L = Math.hypot(b.x - x, b.z - z) || 1; return [0.5, 0.9, 1.25].every((d) => open(x + (b.x - x) / L * d, z + (b.z - z) / L * d, 0.2)); });
+    for (const p of ways.posts) {
+      if (fits(p, p.x, p.z)) continue;
+      let spot = null, bd = 1e9;
+      for (let r = 9.8; r <= 30; r += 0.2) for (let a = 0; a < 6.283; a += 0.02) { const x = Math.cos(a) * r, z = Math.sin(a) * r, d = Math.abs(angDiff(a, p.mid)) * 3 + (r - 10.2 < 0 ? 0.1 : (r - 10.2) * 0.25); if (d < bd && fits(p, x, z)) { bd = d; spot = { x, z }; } }
+      if (!spot) { console.warn('Wegweiser: kein freier Platz gefunden'); continue; }
+      Object.assign(p, spot); p.g.position.set(spot.x, heightAt(spot.x, spot.z), spot.z);
+      for (const o of [p.thing, p.block]) { o.x = spot.x; o.z = spot.z; }
+      for (const b of p.boards) b.g.rotation.y = Math.atan2(-(b.z - spot.z), b.x - spot.x);
+    }
+    ways.posts.forEach((p, i) => { Object.assign(place.posts[i], { x: p.x, z: p.z }); });
+    if (ways.posts.length) { const p = ways.posts[0]; Object.assign(ways, { x: p.x, z: p.z }); Object.assign(place.ways, { x: p.x, z: p.z }); }
+  }
   function setWays(isOpen) {
     for (const p of ways.posts) {
       let i = 0; for (const b of p.boards) { b.on = !b.key || isOpen(b.key); b.g.visible = b.on; if (b.on) b.g.position.y = 2.05 - i++ * 0.25; }
@@ -598,8 +709,9 @@ export function createVillage(env) {
       g.rotation.x = 0.1 * k;
       s.skis[0].position.z = sw * 0.24; s.skis[1].position.z = -sw * 0.24;
       P.legL.rotation.x = -sw * 0.45; P.legR.rotation.x = sw * 0.45;
-      P.armL.rotation.x = -0.45 + sw * 0.6; P.armR.rotation.x = -0.45 - sw * 0.6;
-      s.fig.wave = Math.max(0, s.fig.wave - dt); s.fig.hop = 0; P.armR.rotation.z = s.fig.wave > 0 ? -2.4 + Math.sin(t * 12) * 0.35 : 0;
+      s.fig.wave = Math.max(0, s.fig.wave - dt); s.fig.hop = 0;
+      P.armL.rotation.x = -0.45 + sw * 0.6; P.armR.rotation.x = s.fig.wave > 0 ? 0.55 : -0.45 - sw * 0.6;   // winkend nach vorn, nicht nach hinten
+      P.armR.rotation.z = s.fig.wave > 0 ? 2.4 + Math.sin(t * 12) * 0.35 : 0;
       s.thing.x = g.position.x; s.thing.z = g.position.z;
     }
   }
@@ -608,6 +720,7 @@ export function createVillage(env) {
   function update(t, dt) {
     { const d = Math.hypot(camera.position.x - camLast.x, camera.position.z - camLast.z); camSpeed += ((d < 2 && dt > 0 ? d / dt : 0) - camSpeed) * Math.min(1, dt * 8); camLast.copy(camera.position); }   // Sprünge (Teleport) zählen nicht
     for (const f of foxes) tickFox(f, t, dt);
+    for (const q of squirrels) tickSquirrel(q, t, dt);
     tickSkiers(t, dt);
     tickSeat(t);
     crib?.update(t, dt);
@@ -615,10 +728,11 @@ export function createVillage(env) {
     for (const [i, g] of glows.entries()) g.material.opacity = 0.24 + Math.sin(t * 2.4 + i * 1.7) * 0.03;
   }
   const at = (g, x, z, r) => Math.hypot(g.position.x - x, g.position.z - z) < r;
-  // Schneeball bei p: trifft er einen Fuchs oder Skiläufer?
+  // Schneeball bei p: trifft er einen Fuchs, ein Eichhörnchen oder einen Skiläufer?
   function ball(p) {
     if (crib?.hit(p)) return true;
     for (const f of foxes) if (at(f.g, p.x, p.z, 0.55) && p.y > f.g.position.y && p.y < f.g.position.y + 0.9) { const d = Math.atan2(f.g.position.x - camera.position.x, f.g.position.z - camera.position.z); f.state = 'flee'; f.tx = f.g.position.x + Math.sin(d) * 6; f.tz = f.g.position.z + Math.cos(d) * 6; f.t = 2.5; say(f.fig, '*schüttelt sich den Schnee aus dem Pelz*'); return true; }
+    for (const q of squirrels) if (at(q.g, p.x, p.z, 0.45) && p.y > q.g.position.y && p.y < q.g.position.y + 0.55) { flee(q, camera.position.x, camera.position.z, 5); say(q.fig, '*schimpft empört: Tschuk-tschuk!*'); return true; }
     for (const s of skiers) if (at(s.g, p.x, p.z, 0.55) && p.y > s.g.position.y && p.y < s.g.position.y + 1.8) { say(s.fig, pick(['He! Ich bin im Rennen!', 'Treffer in voller Fahrt!', 'Brrr, direkt in den Kragen!'])); s.fig.wave = 1.2; wait = 2; return true; }
     return false;
   }
@@ -626,6 +740,7 @@ export function createVillage(env) {
   function ring(x, z) {
     let n = 0;
     for (const f of foxes) { const dx = f.g.position.x - x, dz = f.g.position.z - z, d = Math.hypot(dx, dz); if (d > 24) continue; n++; f.fig.hop = 1; if (d > 2.4) { f.state = 'trot'; f.tx = x + dx / d * 1.7; f.tz = z + dz / d * 1.7; f.t = 14; } else { f.state = 'sit'; f.t = 6; } }
+    for (const q of squirrels) if (at(q.g, x, z, 24)) { n++; q.fig.hop = 1; if (q.state === 'sit') q.t = 6; }
     const near = skiers.filter((s) => at(s.g, x, z, 24));
     if (near.length) { wait = 4; for (const s of near) s.fig.wave = 2; say(near[0].fig, 'Ein Glöckchen! Kurze Pause, Freunde! 🔔'); n += near.length; }
     return n;
@@ -633,18 +748,20 @@ export function createVillage(env) {
   // Fahrzeug bei (x, z): wer im Weg steht, springt erschrocken auf
   let scared = 0;
   function scare(x, z) { const now = performance.now(); const s = skiers.find((k) => at(k.g, x, z, 2.2)); if (s) { wait = Math.max(wait, 1.5); if (now - scared > 4000) { scared = now; s.fig.wave = 1.2; say(s.fig, pick(['Hey, das ist eine Loipe!', 'Huch! Fahr vorsichtig!'])); } }
-    for (const f of foxes) if (at(f.g, x, z, 3) && f.state !== 'flee') { const d = Math.atan2(f.g.position.x - x, f.g.position.z - z); f.state = 'flee'; f.tx = f.g.position.x + Math.sin(d) * 7; f.tz = f.g.position.z + Math.cos(d) * 7; f.t = 3; } }
+    for (const f of foxes) if (at(f.g, x, z, 3) && f.state !== 'flee') { const d = Math.atan2(f.g.position.x - x, f.g.position.z - z); f.state = 'flee'; f.tx = f.g.position.x + Math.sin(d) * 7; f.tz = f.g.position.z + Math.cos(d) * 7; f.t = 3; }
+    for (const q of squirrels) if (at(q.g, x, z, 3) && q.state !== 'flee') flee(q, x, z, 6, 3); }
 
   update(0, 0.001);
 
+  const place = { cafe, bookshop, stalls, market, cribWay, ways: { x: ways.x, z: ways.z }, posts: ways.posts.map((p) => ({ x: p.x, z: p.z })), crib: crib?.place, loop: loop && loop.pts.filter((_, i) => i % 3 === 0).map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)]) };
   return {
-    update, ball, ring, scare, sitView, stand,
+    collide, settleWays, place, update, ball, ring, scare, sitView, stand,
     setWays, addWay: (t) => ways.add?.(t), setCrib: (open) => { crib?.setOpen(open); cribWayG.visible = open; }, setCribDay: (d) => crib?.setDay(d), cribSign: crib?.sign,
-    get sitting() { return !!cur; }, sipThing: () => cur?.sipThing,
-    pick: [...foxes.map((o) => o.g), ...skiers.map((o) => o.g), ...(crib?.pick || [])], skierFigs: skiers.map((s) => s.fig),
-    place: { cafe, bookshop, stalls, market, cribWay, ways: { x: ways.x, z: ways.z }, posts: ways.posts.map((p) => ({ x: p.x, z: p.z })), crib: crib?.place, loop: loop && loop.pts.filter((_, i) => i % 3 === 0).map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)]) },
+    get sitting() { return !!cur; }, sipThing: () => cur?.sipThing, bookDoor,
+    pick: [...foxes.map((o) => o.g), ...squirrels.map((o) => o.g), ...skiers.map((o) => o.g), ...(crib?.pick || [])], skierFigs: skiers.map((s) => s.fig),
     info: () => ({ fire: { on: !!cur && !seat.on, sits: camp.sits, warms: camp.warms, benches: camp.benches }, market, cribWay: cribWay && { pts: cribWay, visible: cribWayG.visible }, ways: { x: ways.x, z: ways.z, boards: ways.posts.flatMap((p) => p.boards).filter((b) => b.on).map((b) => b.name), posts: ways.posts.map((p) => ({ x: p.x, z: p.z, boards: p.boards.filter((b) => b.on).map((b) => b.name) })) }, crib: crib?.info() || null, seat: seat.ready ? { on: seat.on, sips: seat.sips, sits: seat.sits, x: seat.x, z: seat.z, yaw: seat.yaw, out: seat.out } : null, cafe, bookshop, stalls, loop: loop && { len: loop.len, pts: loop.pts }, dist, speed,
       foxes: foxes.map((f) => ({ x: f.g.position.x, z: f.g.position.z, state: f.state, pets: f.pets, walkable: walkable(f.g.position.x, f.g.position.z) })),
+      squirrels: squirrels.map((q) => ({ x: q.g.position.x, z: q.g.position.z, state: q.state, fed: q.fed, walkable: walkable(q.g.position.x, q.g.position.z) })),
       skiers: skiers.map((s) => ({ x: s.g.position.x, z: s.g.position.z, name: s.fig.name })) }),
     step: (sec, dt = 0.05) => { for (let s = 0; s < sec; s += dt) update(performance.now() / 1000 + s, dt); },
   };

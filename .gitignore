@@ -18,3 +18,11 @@ __pycache__/
 ARCHITEKTUR.md
 # Bildvorlagen zum Anschauen (z. B. Standbilder aus Serien)
 temp/
+
+# Blender-MCP-Server (Blender Lab, entpacktes .mcpb)
+blender-1.0.3/
+blender-*.mcpb
+
+.vs/*
+.mcp.json
+

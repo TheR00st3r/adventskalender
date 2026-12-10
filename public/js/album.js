@@ -9,18 +9,20 @@ const stall = (s) => (v) => v?.id === s;
 // [id, Gruppe, Zeichen, Name, Hinweis, Auslöser (Meldung oder [Meldung, Prüfung]), Freischalt-Schlüssel]
 const LIST = [
   ['fox', 'tiere', '🦊', 'Schneefuchs', 'Wer langsam kommt, darf streicheln.', 'fox'],
+  ['squirrel', 'tiere', '🐿️', 'Eichhörnchen', 'Bei den Bäumen hat jemand Hunger.', 'squirrel'],
   ['komet', 'tiere', '🦌', 'Komet', 'Eines der Schlittenrentiere.', [['pet', name('Komet')]], 'sleigh'],
   ['taenzer', 'tiere', '🦌', 'Tänzer', 'Und sein Nachbar am Schlitten.', [['pet', name('Tänzer')]], 'sleigh'],
   ['ox', 'tiere', '🐂', 'Ochse', 'Zieht ab dem 5.12. in den Stall ein.', [['crib-pet', kind('ox')]], 'krippe'],
   ['donkey', 'tiere', '🫏', 'Esel', 'Lange Ohren, ab dem 15.12. an der Krippe.', [['crib-pet', kind('donkey')]], 'krippe'],
   ['cat', 'tiere', '🐈', 'Hauskatze', 'Zu Hause schläft jemand im Korb.', 'cabin-cat'],
+  ['herd', 'tiere', '🦌', 'Rentierherde', 'Draußen vor dem Dorf äsen wilde Rentiere.', 'herd-pet'],
   ['sheep', 'tiere', '🐑', 'Schäfchen', 'Weiche Wolle, ab dem 7.12. an der Krippe.', [['crib-pet', kind('sheep')]], 'krippe'],
 
   ['home', 'dorf', '🏡', 'Unser Häuschen', 'Etwas außerhalb brennt Licht.', 'cabin-enter'],
   ['sofa', 'dorf', '🛋️', 'Kakao am Kamin', 'Aufs Sofa kuscheln und trinken.', 'cabin-sip'],
   ['cafe', 'dorf', '🥐', 'Café Zimtstern', 'An der Tür etwas bestellen.', 'cafe'],
   ['cafesit', 'dorf', '☕', 'Platz am Fenster', 'Setz dich und trink einen Schluck.', 'cafe-sip'],
-  ['books', 'dorf', '📖', 'Wintergedicht', 'Stöbern bei der Eule.', 'bookshop'],
+  ['books', 'dorf', '📖', 'Wintergedicht', 'Stöbern bei der Eule.', [['bookshop'], ['books-read']]],
   ['nuts', 'dorf', '🌰', 'Gebrannte Mandeln', 'Es duftet nach Zimt.', [['stall', stall('nuts')]]],
   ['candles', 'dorf', '🕯️', 'Kerzen & Sterne', 'Ein Stand voller Lichter.', [['stall', stall('candles')]]],
   ['toys', 'dorf', '🧸', 'Holzspielzeug', 'Für große und kleine Kinder.', [['stall', stall('toys')]]],
@@ -28,12 +30,18 @@ const LIST = [
   ['skier', 'dorf', '⛷️', 'Grüß Gott, Loipe!', 'Jemanden aus der Skigruppe grüßen.', 'skier'],
   ['mail', 'dorf', '✉️', 'Wunschzettel', 'Post an den Nordpol.', 'mailbox'],
   ['igloo', 'dorf', '🏠', 'Im Iglu', 'Mal hineinschauen.', 'igloo'],
+  ['finder', 'dorf', '💝', 'Ehrlicher Finder', 'Was verloren geht, will heim.', 'lostgift-return'],
+  ['lantern', 'dorf', '🏮', 'Laternenkind', 'Mit Licht und Lied durchs Dorf ziehen.', 'lantern-arrive'],
   ['story', 'dorf', '⭐', 'Die Weihnachtsgeschichte', 'An Heiligabend bis zum Ende zuhören.', [['crib-story', (v) => !!v?.born && v.i === v.of]], 'krippe'],
 
   ['snowman', 'spass', '⛄', 'Schneemann gebaut', 'Drei Kugeln und ein Gesicht.', [['snowman-ready'], ['snowman-done']]],
   ['sled', 'spass', '🛷', 'Rodelpartie', 'Oben am Hügel geht es los.', [['sled-start'], ['sled-end']]],
   ['mobile', 'spass', '🏍️', 'Schneemobil', 'Brumm!', 'snowmobile-start'],
   ['race', 'spass', '🏁', 'Rennfahrer', 'Ein Rennen ins Ziel bringen.', 'race-end'],
+  ['lift', 'spass', '🚡', 'Sessellift', 'Im Norden geht es bergauf.', 'lift-ride'],
+  ['piste', 'spass', '🎿', 'Pistenzauber', 'Auf Ski vom Gipfel ins Tal.', [['ski-down', kind('ski')]]],
+  ['board', 'spass', '🏂', 'Brettlfahrer', 'Auf dem Snowboard ins Tal.', [['ski-down', kind('board')]]],
+  ['slalom', 'spass', '⏱️', 'Torlauf', 'Alle sechs Tore erwischen.', [['ski-run', (v) => v?.missed === 0]]],
   ['angel', 'spass', '👼', 'Schneeengel', 'Im frischen Schnee liegen.', 'angel'],
   ['skate', 'spass', '⛸️', 'Auf Kufen', 'Schlittschuhe vom Teich.', 'skate-start', 'skate'],
   ['fish', 'spass', '🎣', 'Fetter Fang', 'Etwas aus dem Eisloch ziehen.', 'fish', 'skate'],
@@ -41,6 +49,9 @@ const LIST = [
   ['train', 'spass', '🚂', 'Alles einsteigen', 'Mit dem PolarXpress fahren.', 'train-depart', 'train'],
   ['bake', 'spass', '🍪', 'Selbst gebacken', 'Einen Beutel Plätzchen füllen.', 'bake-packed', 'bakery'],
   ['bakegift', 'spass', '🎁', 'Teilen macht froh', 'Ein Plätzchen verschenken.', 'bake-gift', 'bakery'],
+  ['chime', 'spass', '🔔', 'Glockenspieler', 'Am Weihnachtsmarkt: zuhören und fünf Töne nachspielen.', 'glocken-win'],
+  ['cans', 'spass', '🥫', 'Dosenkönig', 'Am Weihnachtsmarkt: drei Pyramiden nacheinander abräumen.', 'dosen-win'],
+  ['carve', 'spass', '🧊', 'Eiskünstler', 'Am Teich wartet ein Block aus Eis.', 'carve-done'],
   ['curl', 'spass', '🥌', 'Eisstock', 'Ein Spiel gegen Herrn Eisbein.', 'curling-end', 'curling'],
   ['fight', 'spass', '❄️', 'Schneeballschlacht', 'Die Kinder fordern dich heraus.', 'snowfight-end', 'snowfight'],
   ['felled', 'spass', '🪓', 'Eigener Baum', 'Im Tannenwäldchen.', 'grove-felled', 'grove'],
@@ -54,6 +65,7 @@ const LIST = [
   ['king', 'wunder', '👑', 'Schneeball-Champion', 'Treffsicher bleiben.', 'snowking'],
   ['choir', 'wunder', '🎶', 'Engelschor', 'Ein Engel kommt selten allein.', 'angels'],
   ['fireworks', 'wunder', '🎆', 'Feuerwerk', 'Auf dem Platz steht einiges.', 'fireworks'],
+  ['skydeer', 'wunder', '🦌', 'Rentierflug', 'Ein warmer Schluck verleiht Flügel.', 'deerfly-start'],
 
   ['np', 'nordpol', '🧭', 'Angekommen', 'Mit dem Zug in den hohen Norden.', 'np-arrive', 'nordpol'],
   ['bell', 'nordpol', '🔔', 'Das silberne Glöckchen', 'Das erste Geschenk von Weihnachten.', 'np-bell', 'nordpol'],
@@ -72,7 +84,7 @@ const LIST = [
 ];
 export const STICKERS = LIST.map(([id, group, emoji, title, hint, on, lock]) => ({ id, group, emoji, title, hint, lock, on: typeof on === 'string' ? [[on]] : on }));
 // Was der Server schon über frühere Besuche weiß (state.progress.events), zählt rückwirkend
-const FROM_PROGRESS = { heart: 'heart', angel: 'angel', angels: 'choir', gift: 'gift', cocoa: 'cocoa', mailbox: 'mail', sled: 'sled', fireworks: 'fireworks', igloo: 'igloo', snowpet: 'snowman', snowking: 'king', race: 'race', snowfight: 'fight', curling: 'curl', bake: 'bake', bakegift: 'bakegift', train: 'train', nordpol: 'np', bell: 'bell', reindeer: 'ride', fish: 'fish', skate: 'skate', felled: 'felled', tree: 'tree', cafesit: 'cafesit', huskyrun: 'musher', icerace: 'slider', npbook: 'gold', nppost: 'stamp', pack: 'packer', sleighfly: 'flyer' };
+const FROM_PROGRESS = { squirrel: 'squirrel', heart: 'heart', angel: 'angel', angels: 'choir', gift: 'gift', cocoa: 'cocoa', mailbox: 'mail', sled: 'sled', fireworks: 'fireworks', igloo: 'igloo', snowpet: 'snowman', snowking: 'king', race: 'race', snowfight: 'fight', curling: 'curl', icecarve: 'carve', bake: 'bake', bakegift: 'bakegift', train: 'train', nordpol: 'np', bell: 'bell', reindeer: 'ride', fish: 'fish', skate: 'skate', felled: 'felled', tree: 'tree', cafesit: 'cafesit', huskyrun: 'musher', icerace: 'slider', npbook: 'gold', nppost: 'stamp', pack: 'packer', sleighfly: 'flyer', skilift: 'lift', deerfly: 'skydeer', lostgift: 'finder', lantern: 'lantern', glockenspiel: 'chime' };
 
 export function createAlbum({ isOpen, days, onNew }) {
   const rd = () => { try { return JSON.parse(localStorage.getItem('album') || 'null') || {}; } catch { return {}; } };

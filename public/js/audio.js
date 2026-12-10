@@ -281,10 +281,37 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       const v = 0.025 + speed01 * 0.045;
       burst({ freq: rnd(3200, 4400), q: 1.4, dur: 0.38, gain: v, attack: 0.06 }); burst({ freq: rnd(7000, 9000), q: 0.7, dur: 0.3, gain: v * 0.45, type: 'highpass', attack: 0.05 });
     },
+    chimeNote(f) {   // Glockenspiel: heller Anschlag mit Obertönen, klingt lange aus
+      if (!ctx || muted) return;
+      tone(f, { dur: 1.5, gain: 0.13 }); tone(f * 2.0, { dur: 0.9, gain: 0.035 }); tone(f * 2.76, { dur: 0.5, gain: 0.03 }); tone(f * 5.4, { dur: 0.16, gain: 0.014 });
+    },
+    chimeOops() { if (!ctx || muted) return; tone(196, { dur: 0.5, gain: 0.06, type: 'triangle', glide: 0.8, when: 0.25 }); },   // daneben: ein sanftes, tiefes „Och“
+    whoosh() { if (!ctx || muted) return; burst({ freq: 900, q: 0.8, dur: 0.28, gain: 0.07, attack: 0.08 }); },
+    canHit(k = 0.5) {   // Dosenwerfen: Blechscheppern, mit mehr Dosen lauter
+      if (!ctx || muted) return;
+      burst({ freq: rnd(2200, 3200), q: 1.1, dur: 0.18, gain: 0.14 + k * 0.14, attack: 0.001 });
+      for (let i = 0; i < 3 + Math.round(k * 4); i++) { const f = rnd(620, 1500), when = i * rnd(0.015, 0.045); tone(f, { dur: 0.22, gain: 0.03, type: 'triangle', when }); tone(f * 2.41, { dur: 0.12, gain: 0.014, type: 'square', when }); }
+    },
+    canDrop(k = 0.5) { if (!ctx || muted) return; const f = rnd(500, 1100); tone(f, { dur: 0.16, gain: 0.012 + k * 0.025, type: 'triangle' }); tone(f * 2.41, { dur: 0.08, gain: 0.006 + k * 0.008, type: 'square' }); },
+    canClonk() { if (!ctx || muted) return; tone(210, { dur: 0.45, gain: 0.09, type: 'triangle' }); tone(210 * 2.76, { dur: 0.2, gain: 0.025 }); burst({ freq: 500, q: 1, dur: 0.1, gain: 0.15, attack: 0.001 }); },
+    canWin() { if (!ctx || muted) return; [784, 988, 1175, 1568].forEach((f, i) => tone(f, { dur: 0.6, gain: 0.05, when: i * 0.09 })); },
+    iceChip(k = 0) {   // Schnitzeisen im Eis: heller Anschlag, klirrende Splitter; mit dem Fortschritt (k 0..1) etwas höher
+      if (!ctx || muted) return;
+      const f = 1500 + k * 700 + rnd(-60, 60);
+      tone(f, { dur: 0.22, gain: 0.07, type: 'triangle', glide: 0.92 }); tone(f * 2.76, { dur: 0.12, gain: 0.018 });
+      burst({ freq: rnd(2800, 3600), q: 1.2, dur: 0.09, gain: 0.16, attack: 0.001 });
+      for (let i = 0; i < 4; i++) tone(rnd(3400, 6800), { dur: 0.1, gain: 0.016, when: 0.04 + i * rnd(0.025, 0.05) });
+    },
+    iceDone() {   // Skulptur fertig: gläserner Dreiklang mit Glitzern
+      if (!ctx || muted) return;
+      [1046.5, 1318.5, 1568, 2093].forEach((f, i) => { tone(f, { dur: 1.6, gain: 0.05, when: i * 0.11 }); tone(f * 2.76, { dur: 0.6, gain: 0.008, when: i * 0.11 }); });
+      for (let i = 0; i < 10; i++) tone(rnd(3500, 7500), { dur: 0.14, gain: 0.012, when: 0.4 + i * 0.07 });
+    },
     curlThrow() {   // Eisstock setzt auf: dumpfes Aufsetzen und anschleifendes Zischen
       if (!ctx || muted) return;
       burst({ freq: 240, q: 1.5, dur: 0.14, gain: 0.2, attack: 0.003 }); burst({ freq: 2600, q: 0.8, dur: 0.5, gain: 0.04, attack: 0.05 });
     },
+    carve(speed01, brake = 0) { if (!ctx || muted || speed01 < 0.04) return; burst({ freq: rnd(1500, 2100) + speed01 * 900 - brake * 600, q: 0.6, dur: 0.2, gain: 0.008 + speed01 * 0.03 + brake * 0.035, attack: 0.06 }); },   // Ski/Brett zischt über den Schnee, beim Bremsen kratzig
     curlSlide(speed01) { if (!ctx || muted) return; burst({ freq: rnd(1100, 1500) + speed01 * 900, q: 0.9, dur: 0.24, gain: 0.012 + speed01 * 0.035, attack: 0.07 }); },   // Gleiten auf dem Eis
     curlClack(v = 1) {   // Stock trifft Stock oder Bande: hartes, hölzernes Klacken
       if (!ctx || muted) return;
@@ -311,7 +338,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     grunt(v = 1) {   // zufriedenes Rentier-Grunzen: drei tiefe, gedämpfte Stöße mit Abwärts-Glide, dazu ein leises Schnauben
       if (!ctx || muted) return;
       for (let i = 0; i < 3; i++) {
-        const t = ctx.currentTime + i * 0.42 + rnd(-0.03, 0.03), f = rnd(92, 130), o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();   // Stöße etwas unregelmäßig
+        const t = Math.max(0, ctx.currentTime + i * 0.42 + rnd(-0.03, 0.03)), f = rnd(92, 130), o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();   // Stöße etwas unregelmäßig
         o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 0.32);
         lp.type = 'lowpass'; lp.frequency.value = 320; lp.Q.value = 2;   // Tiefpass dämpft das Sägezahn-Summen zu einem Grunzen
         g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09 * v, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
@@ -333,6 +360,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       else if (kind === 'ox') voice(rnd(105, 120), 86, 0, 1.2, 480, 0.11);
       else { voice(520, 600, 0, 0.35, 1700, 0.045, 7); voice(250, 190, 0.42, 0.75, 900, 0.07, 6); }
     },
+    hushCarol(s) { carolUntil = Math.max(carolUntil, performance.now() + s * 1000); },   // während des Laternenumzugs singt sonst niemand dazwischen
     carol(v = 0.6) {   // "Stille Nacht" (Anfang) als weiche Glockenklänge, solange man beim Chor steht
       if (!ctx || muted || performance.now() < carolUntil) return;
       const N = { G4: 392, A4: 440, B4: 494, C5: 523, D5: 587, E4: 330, D4: 294, F4: 349 };
@@ -423,6 +451,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     },
     cup() { if (!ctx || muted) return; tone(rnd(1750, 1950), { dur: 0.18, gain: 0.03, type: 'triangle' }); burst({ freq: 900, q: 2, dur: 0.05, gain: 0.08, attack: 0.002 }); },   // Becher auf Holz abgestellt: kurzes Klonk
     punch() { if (!ctx || muted) return; burst({ freq: 3200, q: 3, dur: 0.03, gain: 0.25, attack: 0.001 }); tone(820, { dur: 0.06, gain: 0.03, type: 'square', when: 0.01 }); },   // Fahrkartenzange: Knips!
+    hicks() { if (!ctx || muted) return; tone(330, { dur: 0.07, gain: 0.07, type: 'triangle' }); tone(620, { dur: 0.09, gain: 0.06, type: 'triangle', when: 0.07 }); },   // Schluckauf
     pour() { if (!ctx || muted) return; for (let i = 0; i < 10; i++) burst({ freq: rnd(500, 900), q: 3, dur: 0.12, gain: 0.05, attack: 0.02, when: i * 0.1 }); },   // Kakao gluckert in den Becher
     sip() { if (!ctx || muted) return; burst({ freq: 1200, q: 1.2, dur: 0.35, gain: 0.08, attack: 0.08 }); tone(240, { dur: 0.12, gain: 0.02, when: 0.4, glide: 0.8 }); },   // Schlürfen, dann ein zufriedenes „mmh“
     // Chor der Fahrgäste: notes = [[Frequenz Melodie (0 = Pause), Dauer s, Frequenz zweite Stimme], ...] (songs.js), zwei Stimmen, „Aah“-Formanten; Rückgabe: { stop, vol }
@@ -445,12 +474,14 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     join(notes, { delay = 0 } = {}) {   // die eigene Stimme beim Mitsingen: heller, etwas lauter, mit Vibrato
       if (!ctx || muted) return;
       let t = ctx.currentTime + delay;
+      const bus = ctx.createGain(); bus.connect(master);
       for (const [f, d] of notes) {
         if (f > 0) { const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = f; lfo.frequency.value = 5; lg.gain.value = f * 0.012; lfo.connect(lg).connect(o.frequency);
           g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.06); g.gain.setValueAtTime(0.09, t + Math.max(0.07, d - 0.08)); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.04);
-          o.connect(g).connect(master); o.start(t); lfo.start(t); o.stop(t + d + 0.1); lfo.stop(t + d + 0.1); }
+          o.connect(g).connect(bus); o.start(t); lfo.start(t); o.stop(t + d + 0.1); lfo.stop(t + d + 0.1); }
         t += d;
       }
+      return { stop: () => { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.05); setTimeout(() => bus.disconnect(), 400); } };
     },
     ornament(kind = 'add') {   // Christbaumschmuck: helles Glas-Klingeln beim Anhängen, Lichterkette mit kleinem Funkeln, Abnehmen abwärts, Gurke mit Augenzwinkern
       if (!ctx || muted) return;

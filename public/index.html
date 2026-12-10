@@ -65,6 +65,29 @@
     <div id="curl-status" role="status" aria-live="polite"></div>
   </div>
   <div id="curl-power" hidden aria-hidden="true"><i></i><b></b></div>
+  <div id="ic-hud" hidden>
+    <div class="ic-row"><b>🧊 Eisschnitzerei</b><button id="ic-exit" title="Aufhören (Esc)" aria-label="Aufhören">✕</button></div>
+    <div id="ic-status" role="status" aria-live="polite"></div>
+    <div id="ic-motifs"></div>
+    <div class="ic-btns"><button id="ic-hit" class="primary" hidden>⛏️ Schnitzen</button><button id="ic-new" hidden>🔁 Neue Figur</button><button id="ic-ok" class="primary" hidden>✔ Fertig</button></div>
+  </div>
+  <button id="ic-spot" hidden title="Hier schnitzen" aria-label="Hier schnitzen"></button>
+  <div id="gl-hud" hidden>
+    <div class="gl-row"><b>🔔 Glockenspiel</b><button id="gl-exit" title="Aufhören (Esc)" aria-label="Aufhören">✕</button></div>
+    <div id="gl-status" role="status" aria-live="polite"></div>
+    <div id="gl-dots" aria-hidden="true"></div>
+    <div id="gl-record"></div>
+    <div class="gl-btns"><button id="gl-hear" hidden title="Nochmal hören (R)">👂 Nochmal hören</button><button id="gl-new" class="primary" hidden>🔁 Nochmal</button><button id="gl-ok" hidden>✔ Fertig</button></div>
+  </div>
+  <div id="gl-bells" hidden></div>
+  <div id="dw-hud" hidden>
+    <div class="dw-row"><b>🥫 Dosenwerfen</b><button id="dw-exit" title="Aufhören (Esc)" aria-label="Aufhören">✕</button></div>
+    <div id="dw-info"></div>
+    <div id="dw-status" role="status" aria-live="polite"></div>
+    <div id="dw-record"></div>
+    <div class="dw-btns"><button id="dw-new" class="primary" hidden>🔁 Nochmal</button><button id="dw-ok" hidden>✔ Fertig</button></div>
+  </div>
+  <div id="dw-cross" hidden aria-hidden="true"></div>
   <div id="sf-hud" hidden>
     <div class="sf-row"><span id="sf-time">⏱ 60</span><span id="sf-hits" title="Treffer">❄️ 0</span><span id="sf-hearts" role="img" title="Wärmepunkte">❤❤❤</span></div>
     <div id="sf-status" role="status" aria-live="polite"></div>
@@ -77,6 +100,10 @@
     <div class="rc-btns"><button id="rc-again" hidden title="Noch ein Rennen">🏁 Nochmal</button><button id="rc-exit" title="Rennen verlassen (Esc)" aria-label="Rennen verlassen">✕ Verlassen</button></div>
   </div>
   <div id="rc-count" hidden aria-hidden="true">3</div>
+  <div id="sk-hud" hidden>
+    <div class="sk-row"><span id="sk-gear">⛷️ Ski</span><span id="sk-speed">0 km/h</span><span id="sk-time" hidden>⏱ 0:00.0</span><span id="sk-gates" hidden>🚩 0/6</span><button id="sk-exit" title="Abschnallen (Esc)" aria-label="Abschnallen">✕</button></div>
+    <div id="sk-status" role="status" aria-live="polite"></div>
+  </div>
   <div id="bk-hud" hidden>
     <div class="bk-row"><span id="bk-title">🍪 Backstube</span><button id="bk-exit" title="Station verlassen (Esc)" aria-label="Station verlassen" hidden>✕</button></div>
     <div id="bk-status" role="status" aria-live="polite"></div>
@@ -86,6 +113,10 @@
   <div id="bk-bag" hidden></div>
   <div id="bk-fade" hidden aria-hidden="true"><span hidden>🍪 Die Backstube heizt ein …</span></div>
 
+  <div id="lz-hud" hidden>
+    <div id="lz-line" role="status" aria-live="polite"></div>
+    <button id="lz-sing" title="Mitsingen (L)">🎵 Mitsingen</button>
+  </div>
   <div id="tr-hud" hidden>
     <div id="tr-status" role="status" aria-live="polite"></div>
     <div id="tr-btns"></div>
@@ -95,6 +126,8 @@
   </div>
 
   <div id="np-hud" hidden role="status" aria-live="polite"></div>
+  <div id="fl-hud" hidden role="status" aria-live="polite"></div>
+  <div id="fl-pad" hidden><button id="fl-up" title="Steigen (Leertaste)" aria-label="Steigen">⬆️</button><button id="fl-gift" title="Geschenk abwerfen (E)" aria-label="Geschenk abwerfen">🎁</button><button id="fl-down" title="Sinken (Shift)" aria-label="Sinken">⬇️</button><button id="fl-land" title="Landen und absteigen (Esc)" aria-label="Landen und absteigen">🛬</button></div>
   <div id="np-pack" hidden></div>
   <div id="np-fade" hidden aria-hidden="true"><span hidden></span></div>
   <div id="np-gift" hidden role="dialog" aria-label="Das erste Geschenk von Weihnachten">

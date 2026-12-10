@@ -142,7 +142,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
   const enterThing = { x: DOOR.x, z: DOOR.z, see: { x: HX, z: HZ }, w: 2.5, r: 1.8, label: '🏡 Ins Häuschen gehen', action: () => enter() }; things.push(enterThing);
   function collide() {   // draußen: Kasten um Haus, Veranda, Holzstapel und Kamin
     const dx = player.x - HX, dz = player.z - HZ; if (dx * dx + dz * dz > 40) return;
-    const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR, x0 = -3.95, x1 = 3.75, z0 = -2.45, z1 = 3.62;
+    const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR, x0 = -4.15, x1 = 3.95, z0 = -2.65, z1 = 3.62;
     if (lx <= x0 || lx >= x1 || lz <= z0 || lz >= z1) return;
     const m = Math.min(lx - x0, x1 - lx, lz - z0, z1 - lz); let nx = lx, nz = lz;
     if (m === lx - x0) nx = x0; else if (m === x1 - lx) nx = x1; else if (m === lz - z0) nz = z0; else nz = z1;
