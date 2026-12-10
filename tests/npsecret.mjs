@@ -1,7 +1,8 @@
-// Geheimer Weg zum Nordpol: mit dem Schneemobil durch den Eisberg-Tunnel (Easteregg, unabhängig vom Datum, Zug und Nordpol bleiben sonst gesperrt).
+// Geheimer Weg zum Nordpol: mit dem Schneemobil durch den Eisberg-Tunnel (Easteregg, erst ab der Freischaltung „nordpol“, Standard 24.12.).
+// Am 23.12. fährt man einfach durch den Tunnel; zurückgestelltes Datum holt auch Schneemobil-Besucher ins Dorf.
 // Zu Fuß bleibt der Tunnelberg zu; mit dem Mobil hinein (beide Richtungen), Überblendung, Ankunft am Südportal des Nordpols, Kollision dort (Kuppel, Bahnsteig,
 // Bergrücken, Schneisen), absteigen, Weihnachtsmann, wieder aufsteigen, zurück durch beide Portale, Abbruch (Übersicht), Neuladen am Nordpol,
-// laufendes Rennen, Zug gerade im Tunnel; normale Freischaltung unverändert.
+// laufendes Rennen, Zug gerade im Tunnel.
 //   node tests/npsecret.mjs        (Screenshots landen in ../screenshots, Präfix NS)
 import { GL } from './gl.mjs';
 import { chromium } from 'playwright';
@@ -13,7 +14,7 @@ const PORT = 3994, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promis
 const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-ns-')) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
 const setDate = (d) => fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-token': 't', 'Content-Type': 'application/json' }, body: JSON.stringify({ date: d }) });
-await setDate('2026-12-01');   // erster Tag: Zug und Nordpol noch gesperrt
+await setDate('2026-12-23');   // Tag vor der Freischaltung
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const poll = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(120); } return false; };
 const OX = 3000, f1 = (v) => +v.toFixed(1);
@@ -37,7 +38,19 @@ try {
   const toPole = async () => { const ok = await poll(async () => (await np()).active && (await np()).bySled, 60000); await poll(async () => (await np()).fade === null, 30000); return ok; };
   const home = async () => poll(async () => !(await np()).active && (await np()).fade === null, 60000);
   await poll(async () => { await w('trainEnsure'); return (await w('trainInfo')).built; }, 120000);
-  check('1.12.: Zug gesperrt, Nordpol zu', (await w('trainInfo')).state === 'away' && !(await np()).open && (await w('trainBoard')).villageOpen === false);
+  check('23.12.: Nordpol zu', !(await np()).open);
+  const day = async (d) => { await setDate(d); await W(() => window.__checkNewDay()); return poll(async () => (await np()).open === (d >= '2026-12-24'), 20000); };
+
+  // ---- am 23.12.: der Tunnel führt NICHT zum Nordpol, man fährt einfach hindurch ----
+  { check('23.12.: aufgestiegen vor dem Westportal', await mount(-24, 0)); await w('smCam', null); await p.keyboard.down('KeyW');
+    let faded = false, mid = false, q = null;
+    const out = await poll(async () => { const n = await np(), m = await act(); q = await loc(m.x, m.z); faded ||= !!n.fade || n.active || m.away;
+      if (!mid && Math.abs(q.x) < 5) { mid = true; await shot('NS0-23-12-im-tunnel'); } return q.x > 17; }, 60000);
+    await p.keyboard.up('KeyW');
+    const sled = await W(() => JSON.parse(localStorage.getItem('nordpol') || '{}').sled | 0);
+    check('23.12.: durch den Tunnel, NICHT zum Nordpol (keine Überblendung, kein Besuch)', out && !faded && !(await np()).active && sled === 0, 'lokal ' + f1(q.x) + ' / ' + f1(q.z));
+    await w('exitSnowmobile', true); }
+  check('24.12.: Nordpol offen (ohne Neuladen)', await day('2026-12-24'));
 
   // ---- zu Fuß: der Tunnelberg bleibt zu ----
   { const t = await w('tubeAt', -19, 0); await w('setPlayer', t.x, t.z, t.h + Math.PI); await p.keyboard.down('KeyW'); await game(2.5); await p.keyboard.up('KeyW');
@@ -52,7 +65,7 @@ try {
   check('Ankunft am Nordpol (mit dem Mobil)', await toPole());
   { const n = await np(), m = await act(), all = await sms();
     check('Rollt aus dem Südportal, Mobil in der Nordpol-Szene', m.on && m.away && m.inNp && m.x - OX > -150 && m.x - OX < -120 && Math.abs(m.z - 46) < 2 && all.filter((x) => x.away).length === 1, f1(m.x - OX) + ' / ' + f1(m.z));
-    check('Freischaltung unverändert (Nordpol zu, Zug gesperrt)', !n.open && (await w('trainInfo')).state === 'away' && (await w('trainBoard')).villageOpen === false); }
+    check('Besuch mit dem Mobil, Nordpol offen', n.open && n.bySled); }
   await game(1.0); await shot('NS3-nordpol-suedportal');
   check('Hinweis am Nordpol (Weihnachtsmann wartet)', /Weihnachtsmann/.test(await hud()), await hud());
   const toast = await p.locator('#toast').innerText().catch(() => ''); check('Meldung: geheimer Weg', /Tunnel|Nordpol/.test(toast), toast.slice(0, 80));
@@ -151,8 +164,8 @@ try {
     check('Rennen läuft → Tunnel → Nordpol, Rennen beendet', ok && !(await w('raceInfo')).on && !(await p.locator('#rc-hud').isVisible()));
     await w('smTo', OX - 120, 46, -Math.PI / 2, 8); await p.keyboard.down('KeyW'); await home(); await p.keyboard.up('KeyW'); }
 
-  // ---- Zug gerade im Tunnel (ab dem Freischalttag des Zugs) ----
-  await setDate('2026-12-10'); await p.evaluate(() => window.__advent.refresh?.());
+  // ---- Zug gerade im Tunnel ----
+  await w('npAct', 'give');   // mit Glöckchen wählt der Zug am 24. nicht von selbst den Nordpol
   await poll(async () => (await w('trainBoard')).villageOpen, 20000);
   { await w('exitSnowmobile', true); const st = await W(() => window.__advent.world.features.train.station);
     await w('setPlayer', st.x, st.z, st.rot); await game(0.3);
@@ -169,7 +182,6 @@ try {
     const q0 = await loc((await act()).x, (await act()).z); await shot('NS7-zug-im-tunnel');
     const arrived = await toPole(); await p.keyboard.up('KeyW');
     check('Zug im Tunnel: trotzdem hinein und am Nordpol, der Zug fährt im Dorf weiter', ok && arrived && Math.abs(q0.z) < 1.5 && (await w('trainInfo')).state !== 'away', 'Zug im Tunnel ' + ok + ' ' + JSON.stringify(await w('trainInfo')).slice(0, 120) + ', lokal ' + f1(q0.x) + ' / ' + f1(q0.z));
-    check('Ab dem 10.12. zum Nordpol nur auf dem geheimen Weg (Nordpol bleibt zu)', !(await np()).open);
     await w('smTo', OX - 120, 46, -Math.PI / 2, 8); await p.keyboard.down('KeyW'); check('Und wieder heim', await home()); await p.keyboard.up('KeyW'); }
 
   // ---- auch mit dem blauen (zweiten) Mobil hin und zurück ----
@@ -179,6 +191,18 @@ try {
     const t = await w('tubeAt', -16, 0); await w('smTo', t.x, t.z, t.h, 9); await p.keyboard.down('KeyW'); const ok = await toPole(); await p.keyboard.up('KeyW');
     check('Mit dem blauen zum Nordpol', ok && (await act()).blue && (await act()).away); await game(1.0); await shot('NS8-blau-am-nordpol');
     await w('smTo', OX - 120, 46, -Math.PI / 2, 8); await p.keyboard.down('KeyW'); check('Mit dem blauen wieder heim', await home()); await p.keyboard.up('KeyW'); }
+
+  // ---- Datum zurückgestellt, während man mit dem Mobil am Nordpol ist ----
+  { await w('exitSnowmobile', true); check('Aufgestiegen (Datum zurück)', await mount(-24, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
+    await day('2026-12-23'); await game(0.3);
+    const n = await np(), m = await act(), pl = await w('getPlayer');
+    check('Datum zurück: sofort im Dorf, Mobil zu Hause, man daneben', !n.active && !n.fade && !m.on && !m.away && !m.inNp && Math.hypot(m.x - m.home.x, m.z - m.home.z) < 0.1 && Math.hypot(pl.x - m.x, pl.z - m.z) < 3.5, f1(Math.hypot(pl.x - m.x, pl.z - m.z)) + ' m'); }
+
+  { await day('2026-12-24'); check('Aufgestiegen (abgestiegen, Datum zurück)', await mount(-24, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
+    await w('smTo', OX + 7, 9, Math.PI, 0); await game(0.2); await p.keyboard.press('KeyE'); await game(0.3);
+    const off = !(await act()).on && (await np()).here; await day('2026-12-23'); await game(0.3);
+    const n = await np(), m = await act(), pl = await w('getPlayer');
+    check('Zu Fuß am Nordpol, Datum zurück: im Dorf neben dem Mobil', off && !n.active && !m.away && !m.inNp && Math.hypot(m.x - m.home.x, m.z - m.home.z) < 0.1 && Math.hypot(pl.x - m.x, pl.z - m.z) < 3.5, f1(Math.hypot(pl.x - m.x, pl.z - m.z)) + ' m'); }
 
   check('Keine Skriptfehler', errs.length === 0, errs.slice(0, 4).join(' | '));
 } finally { await b.close(); srv.kill(); }

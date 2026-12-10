@@ -753,7 +753,7 @@ export function createTrain(opts) {
     // Viadukt-Pfeiler (nur unten in der Senke spürbar; oben läuft man über den Damm)
     { const q = VIA.local(player.x, player.z); if (Math.abs(q.x) < 24 && Math.abs(q.z) < 4) { for (let i = 0; i <= VN; i++) { const px = (i - VN / 2) * 8; if (pushOut(q, px - 0.85, px + 0.85, -2.0, 2.0)) { const w = VIA.world(q.x, q.z); player.x = w.x; player.z = w.z; } } } }
     // der Zug selbst
-    if (trainG.visible && !bore) for (const v of vehicles) {   // in der Röhre wird es gleich schwarz (Überblendung): dort kein Schieben durch den Zug
+    if (trainG.visible && !bore) for (const v of vehicles) {   // in der Röhre kein Schieben durch den Zug (zu eng; vor der Nordpol-Freischaltung fährt man durch ihn hindurch)
       const dx = player.x - v.g.position.x, dz = player.z - v.g.position.z; if (dx * dx + dz * dz > 49) continue;
       const c = Math.cos(v.yaw), s = Math.sin(v.yaw), q = { x: dx * c - dz * s, z: dx * s + dz * c };
       if (pushOut(q, -1.65, 1.65, -v.len, v.len)) { player.x = v.g.position.x + q.x * c + q.z * s; player.z = v.g.position.z - q.x * s + q.z * c; }

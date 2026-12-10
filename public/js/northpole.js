@@ -13,7 +13,7 @@
 // Trixis Elfenflug in nptrixi.js, die Folge „Grantelbarts Streich“ in npquest.js; Rudolph, Thron und Grantelbart baut npfigures.js.
 // Nach dem ersten Besuch sitzt der Weihnachtsmann auf seinem Thron in der Werkstatt.
 // Das Glöckchen lässt sich überall läuten (Knopf 🔔, Taste G); Dorfbewohner und Rentiere in der Nähe reagieren.
-// Geheimer Weg (unabhängig vom Datum, ohne Hinweis im Dorf): mit dem Schneemobil in den Eisberg-Tunnel – Überblendung – heraus aus dem Südportal
+// Geheimer Weg (erst ab der Freischaltung „nordpol“, ohne Hinweis im Dorf): mit dem Schneemobil in den Eisberg-Tunnel – Überblendung – heraus aus dem Südportal
 // des Bergrückens. Am Nordpol fährt man querfeldein durch den Korridor bis zur Siedlung (eigene Kollision, flacher Boden), steigt ab, nutzt alles; zurück durch eines der beiden Portale
 // (Überblendung), dann rollt man auf der anderen Seite aus dem Dorftunnel. Abbruch/Neuladen: das Mobil steht wieder an seinem Platz im Dorf.
 // Der Zufallsstrom der Welt wird hier nie benutzt (Math.random bzw. eigener Zufall).
@@ -701,7 +701,7 @@ export function createNorthPole(opts) {
   // geheimer Weg: wer mit dem Schneemobil tief genug in eine Röhre fährt (Dorf: Eisberg-Tunnel, egal von welcher Seite; Nordpol: eines der beiden Portale)
   function sledCheck() {
     const d = !fade && SM?.driving(); if (!d) return;
-    if (!active && !d.away && train.tube.deep(d.x, d.z)) { sledDir = train.tube.dir(d.h); startFade('sled-to'); }
+    if (!active && open && !d.away && train.tube.deep(d.x, d.z)) { sledDir = train.tube.dir(d.h); startFade('sled-to'); }
     else if (active && bySled && d.away && d.x - OX < DEEP && boreAt(d.z) !== undefined) startFade('sled-home');
   }
   function sparkle(p, n) { for (let i = 0; i < n; i++) { const s = sparks.find((x) => !x.visible); if (!s) return; s.visible = true; s.position.copy(p); s.userData.life = 0.8 + Math.random() * 0.6; s.userData.v.set((Math.random() - 0.5) * 0.8, Math.random() * 0.6, (Math.random() - 0.5) * 0.8); } }
@@ -799,12 +799,13 @@ export function createNorthPole(opts) {
     if (id === 'train-arrive' && open) setTimeout(() => { const r = train.ride(); if (r.state === 'waiting' && r.stop === 'dorf') train.say((xmas ? 'Heiligabend! ' : '') + 'Heute fahren wir sogar zum Nordpol! 🎅'); }, 3000);
   }
   // Freischaltung (einziger Einstieg, aus world.setDay): ab dem Nordpol-Tag (Standard 24.12., config.json → freischaltung.nordpol) bis Jahresende fährt der Zug auch zum Nordpol.
-  // Wird das Datum zurückgestellt, während man unterwegs zum oder am Nordpol ist, geht es sofort zurück auf den Dorfbahnhof.
+  // Wird das Datum zurückgestellt, während man unterwegs zum oder am Nordpol ist, geht es sofort zurück ins Dorf (Zug: Dorfbahnhof, Schneemobil: an seinen Platz).
   let xmas = true;   // Heiligabend (sonst sagt der Schaffner es ohne „Heiligabend!“, z. B. bei eigenem Nordpol-Tag oder nach dem 24.)
   function setOpen(o, isXmas = true) {
     xmas = isXmas; const was = open; open = !!o;
     if (open === was) return;
-    if (!open && !bySled && !fade?.kind.startsWith('sled') && (active || fade || train.ride().route === 'nordpol' || train.ride().stop === 'nordpol')) { exit(); if (train.on || train.ride().route) train.home(); }
+    if (!open && (bySled || fade?.kind.startsWith('sled'))) exit();   // Schneemobil: der Dorfzug fährt unberührt weiter
+    else if (!open && (active || fade || train.ride().route === 'nordpol' || train.ride().stop === 'nordpol')) { exit(); if (train.on || train.ride().route) train.home(); }
     if (!open) train.chooseRoute('dorf');
     if (open && !hasBell() && train.ride().state === 'boarding' && train.ride().stop === 'dorf') train.chooseRoute('nordpol');
     onThing?.(open ? 'np-open' : 'np-closed', { bell: hasBell() });
