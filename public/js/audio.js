@@ -412,6 +412,10 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
         burst({ freq: 7200, q: 1.4, dur: 0.025, gain: 0.05 * v * k, when: w, type: 'highpass' });
       }
     },
+    churchBell(n = 1) {   // Kirchenglocke im Dorf (Puppenspiel): wie die ferne Glocke im Hintergrund, nur nah und kräftig – tiefer Schlag mit Unterton und Obertönen
+      if (!ctx || muted) return;
+      for (let i = 0; i < n; i++) { const w = i * 1.7; tone(392, { when: w, dur: 5.5, gain: 0.08 }); tone(196, { when: w, dur: 6.5, gain: 0.035 }); tone(392 * 2.76, { when: w, dur: 2.4, gain: 0.022 }); tone(392 * 5.4, { when: w, dur: 0.8, gain: 0.008 }); }
+    },
     magic() {   // Zauber-Übergang: aufsteigendes, glitzerndes Arpeggio (Pentatonik) mit leisem Rauschen
       if (!ctx || muted) return;
       [523.25, 659.25, 783.99, 987.77, 1174.66, 1318.51, 1567.98, 1975.53, 2349.32, 2637.02].forEach((f, i) => { tone(f, { when: i * 0.09, dur: 1.4, gain: 0.022, type: 'triangle' }); tone(f * 2.01, { when: i * 0.09 + 0.02, dur: 0.6, gain: 0.006 }); });

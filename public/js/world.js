@@ -25,9 +25,14 @@ import { createLostGift } from './lostgift.js';
 import { createStarJump } from './starjump.js';
 import { createLantern } from './lantern.js';
 import { createHerd, planHerd } from './herd.js';
+import { STEPS as SNOWMAN_STEPS, stageOf as snowmanStage, labelOf as snowmanLabel, loadStep as loadSnowmanStep, saveStep as saveSnowmanStep } from './snowman.js';
+import { createIgloo } from './igloo.js';
+import { createKota, planKota } from './kota.js';
 import { createDeerFly } from './deerfly.js';
 import { createCabin, planCabin } from './cabin.js';
 import { createBookshop } from './bookshop.js';
+import { createChurch, planChurch } from './church.js';
+import { createKicksleds, planKicksleds } from './schlitten.js';
 import { createSki, planSki, skiShape, skiMask } from './skihang.js';
 import { curveWay, buildWay } from './ways.js';
 import { cribNews } from './crib.js';
@@ -1422,10 +1427,11 @@ export function createWorld(canvas, opts) {
         for (const sp of steam) { const ph = (t * 0.35 + sp.userData.ph) % 1; sp.position.set(sp.userData.x + Math.sin(t * 2 + ph * 6) * 0.015, (sp.userData.y0 || 0.64) + ph * 0.35, sp.userData.z); sp.scale.setScalar(0.07 + ph * 0.13); sp.material.opacity = (1 - ph) * 0.45; }
       };
     }
-    extraBlockers.push({ x: ig.x, z: ig.z, r: 2.5 }); keepClear.push({ x: ig.x, z: ig.z, r: 5.2 });
+    const igBlock = { x: ig.x, z: ig.z, r: 2.5 }; extraBlockers.push(igBlock); keepClear.push({ x: ig.x, z: ig.z, r: 5.2 });   // igBlock.gone: fertiges Iglu ist begehbar (igloo.js)
     const frontX = ig.x + igl.getWorldDirection(new THREE.Vector3()).x * 4.3, frontZ = ig.z + igl.getWorldDirection(new THREE.Vector3()).z * 4.3;
     iglooPeek.front = { x: frontX, z: frontZ };
-    things.push({ x: frontX, z: frontZ, see: { x: ig.x, z: ig.z }, w: 2.5, r: 3.2, label: '🏠 In das Iglu schauen', action: () => startPeek() });
+    const igThing = { x: frontX, z: frontZ, see: { x: ig.x, z: ig.z }, w: 2.5, r: 3.2, label: '🏠 In das Iglu schauen', action: () => startPeek() }; things.push(igThing);
+    iglooPeek.site = createIgloo({ igl, interior: iglooPeek.group, thing: igThing, blocker: igBlock, getPlayer: () => player, puff: (p, k) => puff(p, k), audio, onThing: (id, v) => opts.onThing?.(id, v), startPeek: () => startPeek(), isPeeking: () => !!peek });   // Bauphase und Hineingehen
 
     // Bauplatz: drei Schneebälle, Hut, Schal, Karotte
     const bs = findClearing(12, 40, avoid().concat([{ x: ig.x, z: ig.z, r: 7 }]), 3.4), bg = new THREE.Group(); bg.position.set(bs.x, heightAt(bs.x, bs.z), bs.z); scene.add(bg);
@@ -1449,20 +1455,22 @@ export function createWorld(canvas, opts) {
     snowmanBuild.at = { x: bs.x, z: bs.z }; snowmanBuild.ig = { x: ig.x, z: ig.z };
   }
   function setSnowmanStage(n, instant) {
-    snowmanBuild.stage = n; const P = snowmanBuild.parts;
+    // n = Schritt 0..5 (snowman.js); snowmanBuild.stage bleibt die alte Zählung 0..3 für Server, Album und Goldenes Buch
+    snowmanBuild.step = n; snowmanBuild.stage = snowmanStage(n); const P = snowmanBuild.parts;
     [P[0], P[1], P[2]].forEach((m, i) => { m.userData.grow = i < n ? 1 : 0; if (instant) m.scale.setScalar(i < n ? 1 : 0.001); });
-    const done = n >= 3; P.slice(3).forEach((m) => { m.visible = done; }); snowmanBuild.kit.visible = !done;
-    snowmanBuild.thing.label = done ? '⛄ Schneemann streicheln' : '⛄ Schneemann bauen (' + n + '/3)';
-    try { localStorage.setItem('snowman', String(n)); } catch { /* egal */ }
+    P.slice(3).forEach((m) => { m.visible = n >= 4; }); P[3].visible = n >= 5; snowmanBuild.kit.visible = n < 5;   // Nase, Schal, Augen ab Schritt 4, Hut erst im letzten
+    snowmanBuild.thing.label = snowmanLabel(n);
+    if (!instant) saveSnowmanStep(n);
   }
   function buildSnowmanStep() {
-    if (snowmanBuild.stage >= 3) { opts.onThing?.('snowman-done', snowmanBuild.name); puff(new THREE.Vector3(snowmanBuild.at.x, 2.0, snowmanBuild.at.z), 6); return; }
-    setSnowmanStage(snowmanBuild.stage + 1); puff(new THREE.Vector3(snowmanBuild.at.x, 1 + snowmanBuild.stage * 0.5, snowmanBuild.at.z), 10); audio?.step?.(0.6);
-    if (snowmanBuild.stage === 3) snowmanBuild.name = pick(['Olaf', 'Frosti', 'Schneeflöckchen', 'Herr Eisbein', 'Karotte']);
-    opts.onThing?.('snowman-step', { stage: snowmanBuild.stage, name: snowmanBuild.stage === 3 ? snowmanBuild.name : null });
-    if (snowmanBuild.stage === 3) opts.onThing?.('snowman-ready', snowmanBuild.name);
+    if (snowmanBuild.step >= SNOWMAN_STEPS) { opts.onThing?.('snowman-done', snowmanBuild.name); puff(new THREE.Vector3(snowmanBuild.at.x, 2.0, snowmanBuild.at.z), 6); return; }
+    setSnowmanStage(snowmanBuild.step + 1); puff(new THREE.Vector3(snowmanBuild.at.x, 0.6 + Math.min(snowmanBuild.step, 4) * 0.45, snowmanBuild.at.z), 10); audio?.step?.(0.6);
+    const fin = snowmanBuild.step >= SNOWMAN_STEPS;
+    if (fin) snowmanBuild.name = pick(['Olaf', 'Frosti', 'Schneeflöckchen', 'Herr Eisbein', 'Karotte']);
+    opts.onThing?.('snowman-step', { stage: snowmanBuild.stage, step: snowmanBuild.step, name: fin ? snowmanBuild.name : null });
+    if (fin) opts.onThing?.('snowman-ready', snowmanBuild.name);
   }
-  { let st = 0; try { st = Number(localStorage.getItem('snowman') || 0); } catch { /* egal */ } const srv = opts.progress?.snowman; snowmanBuild.name = srv?.name || 'Frosti'; setSnowmanStage(Math.min(3, Math.max(st, srv?.stage || 0)), true); }
+  { const srv = opts.progress?.snowman; snowmanBuild.name = srv?.name || 'Frosti'; setSnowmanStage(loadSnowmanStep(srv?.stage || 0), true); }   // Altstand ("snowman") und Serverstufe zählen mit
 
   // ---- Tannenbaum-Wäldchen am Dorfrand: Weihnachtsbaum selbst schlagen (Axt oder Handsäge), danach steht er geschmückt auf dem Dorfplatz ----
   // Muss vor der Baum-Schleife stehen: reserviert seine Fläche per keepClear und setzt eigene junge Tannen (Kollision in treeObs).
@@ -2087,8 +2095,10 @@ export function createWorld(canvas, opts) {
   let race = null;   // Schneemobil-Rennen (race.js), dito
   let village = null;   // Lebendigeres Dorf (village.js), nach allen anderen Orten angelegt
   let cabin = null;     // das eigene Blockhaus (cabin.js), ganz zuletzt
+  let church = null;    // Dorfkirche mit Puppenspiel im Turm (church.js), nach den gestalteten Wegen
   let books = null;     // Buchhandlung von innen (bookshop.js), gleich nach dem Dorf
   let ski = null;       // Skihang mit Sessellift (skihang.js), nach dem Blockhaus
+  let kick = null;      // Norwegische Schiebeschlitten im Umland (schlitten.js), ganz zuletzt bei den Schneewellen
   const ways = [];      // gestaltete Wege (ways.js)
   let herd = null;      // Rentierherde im Umland (herd.js), nach allen festen Dingen
   let griesgram = null; // der Weihnachtsmuffel hinter den Tannen (griesgram.js), ganz zuletzt
@@ -2155,6 +2165,8 @@ export function createWorld(canvas, opts) {
       }
       bake.collide();   // Backstube: Kasten statt Kreis
       cabin?.collide();  // Blockhaus ebenso
+      church?.collide();  // Kirche: Turm, Schiff und Apsis als Kästen
+      iglooPeek.site?.collide();  // fertiges Iglu: Tunnel und Innenraum begehbar
       village?.collide();  // Café und Buchhandlung (Kasten)
       if (!sled) herd?.collide();  // nicht durch die Rentiere der Herde hindurch
       train?.collide(sled);  // Bahnhof (Bahnsteig nur über die Treppen), Tunnelberg, Viadukt-Pfeiler, stehender Zug
@@ -2192,7 +2204,7 @@ export function createWorld(canvas, opts) {
 
   function setMode(m) {
     if (m === mode) return;
-    if (m !== 'walk') { fly?.stop(true); ski?.stop(true); curl.stop(true); carve?.stop(true); chimes?.stop(); cans?.stop(); snow.stop(true); indoor.exit(true); np.exit(true); train.exit(true); stopSkate(true); exitSnowmobile(true); hopOffRide(true); stopFishing(); stopChop(); village?.stand(true); }
+    if (m !== 'walk') { fly?.stop(true); ski?.stop(true); kick?.stop(true); curl.stop(true); carve?.stop(true); chimes?.stop(); cans?.stop(); snow.stop(true); indoor.exit(true); np.exit(true); train.exit(true); stopSkate(true); exitSnowmobile(true); hopOffRide(true); stopFishing(); stopChop(); village?.stand(true); }
     mode = m;
     const walk = m === 'walk';
     if (!walk) document.exitPointerLock?.();
@@ -2232,6 +2244,7 @@ export function createWorld(canvas, opts) {
     if (carve?.on) { if (blocked) { lookPad.x = lookPad.y = 0; } keys.clear(); joy.x = joy.y = 0; carve.update(dt, blocked); return; }   // Eisschnitzerei: eigene Kamera
     if (chimes?.on) { if (blocked) { lookPad.x = lookPad.y = 0; } keys.clear(); joy.x = joy.y = 0; chimes.update(dt, blocked); return; }   // Glockenspiel: eigene Kamera
     if (cans?.on) { if (blocked) { lookPad.x = lookPad.y = 0; } keys.clear(); joy.x = joy.y = 0; cans.update(dt, blocked); return; }   // Dosenwerfen: eigene Kamera
+    if (kick?.on) { if (blocked) lookPad.x = lookPad.y = 0; kick.update(dt, blocked); return; }   // Schiebeschlitten: eigene Kamera, Lenken über Tasten/Joystick
     if (sled.on && !blocked) { rideSled(dt); return; }
     if (ride.on && !blocked) { rideCamera(dt); return; }
     if (sm.on && !blocked) { driveSnowmobile(dt); return; }
@@ -2297,7 +2310,7 @@ export function createWorld(canvas, opts) {
     if (player.jy > 0 || player.vy > 0) { player.vy -= 15 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; player.vy = 0; audio?.step(0.8); } }
     if (player.lay > 0) player.lay = Math.max(0, player.lay - dt);
     const layDip = player.lay > 0 ? Math.sin(Math.PI * Math.min(1, (1.6 - player.lay) / 1.6)) * 0.95 : 0;
-    player.y = ground + EYE + player.jy - layDip - grove.dip + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
+    player.y = ground + EYE + player.jy - layDip - grove.dip - (iglooPeek.site?.dip || 0) + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
     camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
     if (snow.on) return;   // während der Schneeballschlacht setzt das Spiel selbst den Knopf
     // Was schaut man an? Vor einer Tür mit Blick darauf -> Knopf "Türchen öffnen", sonst das angeschaute Ding in Reichweite
@@ -3189,8 +3202,8 @@ export function createWorld(canvas, opts) {
 
   // ---- Tannenbaum-Wäldchen: Werkzeug am Ständer nehmen, Baum fällen (Axt: jeder Druck ein Hieb; Säge: E halten oder mehrmals drücken), mitnehmen ----
   const AXE_HITS = 5, SAW_T = 4.5, SWING_T = 0.55;
-  const groveBusy = () => vehicleBusy() || skate.on || fish.on || sled.on || curl.on || snow.on || indoor.on || !!peek || !!carve?.on || !!chimes?.on || !!cans?.on;
-  function takeTool(t) {
+  const groveBusy = () => vehicleBusy() || skate.on || fish.on || sled.on || curl.on || snow.on || indoor.on || !!peek || !!carve?.on || !!chimes?.on || !!cans?.on || !!kick?.on;
+function takeTool(t) {
     if (mode !== 'walk' || uiBlocked() || groveBusy() || grove.fade || shut('grove')) return;
     const prev = grove.tool, item = grove.item; stopChop(); dropItem();
     grove.tool = prev === t ? null : t; grove.swap = 1;   // neues Werkzeug hebt sich von unten ins Bild
@@ -3417,7 +3430,7 @@ export function createWorld(canvas, opts) {
     mug.cup = cupMesh(); mug.cup.scale.setScalar(1.6); mug.cup.visible = false; scene.add(mug.cup); }
   // Obergrenze dessen, was unter einem Punkt steht (Dächer, Bäume, große Häuser, der Dorfbaum); Dach unter einem Punkt (fallende Geschenke)
   let tallSpots = null;
-  const tall = () => tallSpots ||= [{ x: 0, z: 0, r: 5, h: 15 }, ...[village?.place.cafe, village?.place.bookshop, cabin?.place, bake?.place].filter(Boolean).map((p) => ({ x: p.x, z: p.z, r: 7, h: 9 })), ...(train?.feature?.station ? [{ x: train.feature.station.x, z: train.feature.station.z, r: 9, h: 9 }] : [])];
+  const tall = () => tallSpots ||= [{ x: 0, z: 0, r: 5, h: 15 }, ...[village?.place.cafe, village?.place.bookshop, cabin?.place, bake?.place].filter(Boolean).map((p) => ({ x: p.x, z: p.z, r: 7, h: 9 })), ...(train?.feature?.station ? [{ x: train.feature.station.x, z: train.feature.station.z, r: 9, h: 9 }] : []), ...(church ? [{ x: church.place.x, z: church.place.z, r: 6, h: church.place.h }] : [])];
   function skyTop(x, z) {
     let y = heightAt(x, z);
     for (let n = 1; n <= 24; n++) { const h = houses[n], u = h.userData, dx = x - h.position.x, dz = z - h.position.z; if (dx * dx + dz * dz < 49) y = Math.max(y, heightAt(h.position.x, h.position.z) + u.h + u.rh + 0.3); }
@@ -3758,7 +3771,7 @@ export function createWorld(canvas, opts) {
     updateRide(dt); updatePet(dt); updateFishing(dt); train.update(dt, uiBlocked() || mode !== 'walk'); np.update(dt, uiBlocked() || mode !== 'walk');   // Zug vor der Kamera bewegen (sonst hinkt der Blick aus dem Wagen ein Bild hinterher)
     if (mode === 'orbit') controls.update(); else updateWalk(dt);
     updateGrove(dt);
-    snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); books?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk');
+    snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); church?.update(dt); books?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk');
     for (const f of figures) updateFigure(f, dt);
     updateBubbles(now);
     auroraMat.uniforms.t.value = t;
@@ -3771,7 +3784,7 @@ export function createWorld(canvas, opts) {
     twinkle.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.3);
     sky.mat.uniforms.t.value = t; sky.mat.uniforms.pr.value = renderer.getPixelRatio();
     { camera.getWorldDirection(_shv); sky.lineK = Math.max(0, Math.min(1, sky.lineK + (_shv.y > 0.3 ? dt * 0.35 : -dt * 0.8))); sky.lineMat.opacity = 0.02 + 0.05 * smooth(0.35, 1, sky.lineK); }   // Sternbild-Linien: kaum sichtbar, erst bei längerem Blick nach oben deutlicher
-    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); carve.tick(t, dt); chimes?.tick(t, dt); cans?.tick(t, dt); village.update(t, dt); fly.tick(dt); herd.update(t, dt); updateDisco(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
+    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); carve.tick(t, dt); chimes?.tick(t, dt); cans?.tick(t, dt); village.update(t, dt); fly.tick(dt); herd.update(t, dt); updateDisco(t, dt); iglooPeek.site?.tick(dt); kota?.tick(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
     for (let pi = 0; pi < 3; pi++) { const m = snowmanBuild.parts[pi]; if (!m) break; const g = m.userData.grow; if (g !== undefined) m.scale.setScalar(m.scale.x + (g - m.scale.x) * Math.min(1, dt * 7) + (g && m.scale.x < 0.99 ? 0.001 : 0)); }
     if (moonWink > 0) { moonWink = Math.max(0, moonWink - dt * 0.9); const k = 1 + Math.sin(moonWink * Math.PI) * 0.18; moon.scale.setScalar(34 * k); moonGlow.material.opacity = 0.22 + Math.sin(moonWink * Math.PI) * 0.4; }
     if (!heartDone && mode === 'walk') { camera.getWorldDirection(_fwd); heartLook = _fwd.dot(d0) > 0.95 ? heartLook + dt : Math.max(0, heartLook - dt); if (heartLook > 2.5) { heartDone = true; shoot.next = t; opts.onThing?.('heart', special); } }
@@ -4059,6 +4072,22 @@ export function createWorld(canvas, opts) {
     }
     for (const t of [ride.thing, ...ride.pet.map((p) => p.thing)]) { const f = features.things.find((q) => q.label === t.label); if (f) { f.x = t.x; f.z = t.z; } }
   }
+  { // ---- Dorfkirche mit Puppenspiel im Turm (church.js): knapp außerhalb des äußeren Ringwegs, wenn Dorf, Häuschen und Wege feststehen (ohne rng()) ----
+    const p = village.place, shops = [[p.cafe, 5.5], [p.bookshop, 6], [cabin?.place, 8], [p.crib, 6], [stall, 5], [bake.place, 6.5], [p.market, 10], [grove, 9], [train.feature.station, 10], [ride.g.position, 6], [owlFig.g.position, 2.5],
+      ...(p.stalls || []).map((s) => [s, 4]), ...(p.posts || []).map((s) => [s, 1.5])].filter(([s]) => s).map(([s, r]) => ({ x: s.x, z: s.z, r }));
+    const site = planChurch({
+      heightAt: meshH || heightAt, pondSd, onPath, houses: houseObstacles, shops, things, lamps: lampSpots, loop: p.loop || [], trainPts: train.feature.pts || [], sledLane: sled.lane,
+      lines: ways.map((w) => w.way.pts).concat(p.cribWay ? [p.cribWay] : []), skiFree: (x, z) => skiMask(x, z) <= 0.02 && !skiSite.inside(x, z),
+      circles: blockers.concat(extraBlockers, playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z)), keepClear.filter((c) => c.r > 2), stars.map((s) => ({ x: s.x, z: s.z, r: 1.5 }))),
+      zonesFree: (x, z, m) => snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m),
+    });
+    if (site) {
+      church = createChurch({ scene, player, things, playerBlockers, figBlockers: blockers, audio, glowTex, heightAt: meshH || heightAt, site, clearArea, onThing: (id, v) => opts.onThing?.(id, v) });
+      const none = new THREE.Matrix4().makeScale(0, 0, 0);
+      for (const h of hollies) if (!h.gone && Math.hypot(h.x - site.x, h.z - site.z) < h.r + 5.6) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }   // keine Büsche in den Mauern
+      features.church = church.place; features.things.push({ x: church.thing.x, z: church.thing.z, label: church.thing.label }); colliders = null;
+    } else console.warn('Kirche: kein freier Bauplatz gefunden');
+  }
   // ---- Zweites Schneemobil am östlichen Dorfrand (immer da, ohne Schlüssel): erst jetzt, wenn alles steht, wird eine freie Stelle gesucht (ohne rng(), nichts verrutscht) ----
   {
     const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), L = sled.lane;
@@ -4096,6 +4125,24 @@ export function createWorld(canvas, opts) {
     if (!site) console.warn('Rentierherde: kein freier Platz gefunden');
     herd = createHerd({ scene, camera, player, things, site: site || { x: -50, z: 20 }, free, ground, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, onThing: (id, val) => opts.onThing?.(id, val), mode: () => (fly?.on ? 'fly' : mode) });   // im Sattel: die Herde sieht keinen Fußgänger
     features.herd = { x: herd.site.x, z: herd.site.z }; pickables.push(...herd.pick);
+  }
+  // ---- Samen-Kota (kota.js): begehbares Zelt am Waldrand, abseits von Wegen, Loipe, Gleis, Pisten, Markt, Kirche, Iglu und Herde (ohne rng()) ----
+  let kota = null;
+  {
+    const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), L = sled.lane;
+    const far = (list, x, z, d) => list.every((p) => !((p.r ?? 1) > 0) || Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= (p.r || 0) + d);
+    const shops = [[village.place.cafe, 7], [village.place.bookshop, 7], [cabin?.place, 10], [village.place.crib, 7], [stall, 6], [bake.place, 7], [village.place.market, 16], [features.church, 16], [herd?.site, 24], [snowmanBuild.ig, 9], [snowmanBuild.at, 4]].filter(([q]) => q).map(([q, r]) => ({ x: q.x, z: q.z, r }));
+    const spots = things.filter((t) => t.r > 0 && t.x < 1e4).map((t) => ({ x: t.x, z: t.z, r: 3 })), solid = playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z));   // Felsen räumt clearArea weg
+    const free = (x, z, m) => !(skiMask(x, z) > 0.02 || skiSite.inside(x, z) || waveAt(x, z) > 0.02 || pondSd(x, z) < m + 3 || onPath(x, z, m + 1) || !snowArena.free(x, z, m) || !bakeSite.free(x, z) || !trainSite.free(x, z) || !raceSite.free(x, z, m + 3))
+      && !(L && (x - L.x) * L.ux + (z - L.z) * L.uz > -10 && (x - L.x) * L.ux + (z - L.z) * L.uz < L.L + 4 && Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz) < L.edge + m + 2)
+      && far(solid, x, z, m) && far(blockers, x, z, m) && far(extraBlockers, x, z, m) && far(houseObstacles, x, z, m + 4) && far(shops, x, z, m) && far(spots, x, z, m) && far(lampSpots, x, z, m)
+      && hollies.every((h) => h.gone || Math.hypot(h.x - x, h.z - z) > h.r + m) && far(train.feature.pts, x, z, m + 6) && far(loop, x, z, m + 3) && lines.every((l) => far(l, x, z, m + 2));
+    const site = planKota({ free, trees: treeObs, ground: meshH || heightAt });
+    if (site) {
+      clearArea(site.x, site.z, 3.4);
+      kota = createKota({ scene, site, things, playerBlockers, figBlockers: blockers, player, say, hearts: (p, n) => spawnHearts(p, n), puff, audio, glowTex, softTex, ground: meshH || heightAt, onThing: (id, v) => opts.onThing?.(id, v) });
+      features.kota = kota.place; features.things.push({ x: kota.place.x, z: kota.place.z, label: '⛺ Kota' }); pickables.push(...kota.pick); colliders = null;
+    } else console.warn('Kota: kein freier Platz gefunden');
   }
   { // Orte mit eigenem Haus, durch die niemand schleichen soll
     const spots = [village.place.cafe, village.place.bookshop, cabin?.place, bake.place].filter(Boolean);
@@ -4232,6 +4279,21 @@ export function createWorld(canvas, opts) {
     starJump = createStarJump({ scene, heightAt, clear, solidAt, trees: treeObs, waves: _waves, avoid: tun, blockers: playerBlockers });
     const st = stars[1];
     if (starJump && st) { Object.assign(st, starJump.star, { air: true }); st.g.position.set(st.x, st.y, st.z); features.starJump = { ...starJump.site, star: starJump.star }; colliders = null; }
+    { // Norwegische Schiebeschlitten (schlitten.js): leicht geneigte freie Stellen im Umland, nicht auf Welle, Sternschanze, Tunnelberg (ohne rng())
+      const avoid = [..._waves.map((w) => ({ x: w.x, z: w.z, r: w.R + 5 })), { x: tun.x, z: tun.z, r: 16 }]; if (starJump?.site) avoid.push({ x: starJump.site.x, z: starJump.site.z, r: (starJump.site.len || 10) + 4 });
+      const sites = planKicksleds({ heightAt, clear, solidAt, avoid, want: 2 });
+      if (sites.length) {
+        kick = createKicksleds({
+          scene, camera, player, audio, puff, heightAt: meshH || heightAt, sites, things, collide: () => collidePlayer(true),
+          block: (x, z, r) => { const o = { x, z, r }; playerBlockers.push(o); colliders = null; return o; },
+          steer: () => (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x,
+          esc: () => { if (keys.has('Escape')) { keys.delete('Escape'); return true; } return false; },
+          setPrompt: roomHooks.setPrompt, onThing: (id, v) => opts.onThing?.(id, v),
+          canStart: () => mode === 'walk' && !uiBlocked() && !groveBusy() && !ski?.busy && !village?.sitting, onStart: () => { stopChop(); endPeek(); wtween = null; keys.clear(); },
+        });
+        features.kicksleds = kick.sites;
+      } else console.warn('Schiebeschlitten: keine freie Stelle');
+    }
   }
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
