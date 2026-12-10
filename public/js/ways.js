@@ -171,10 +171,13 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     // Zuckerstangen auf der anderen Seite
     const stripes = canvas(32, 128, (g) => { g.fillStyle = '#f6f2ea'; g.fillRect(0, 0, 32, 128); g.fillStyle = '#c8222e'; for (let y = -32; y < 160; y += 24) { g.beginPath(); g.moveTo(0, y); g.lineTo(32, y + 20); g.lineTo(32, y + 31); g.lineTo(0, y + 11); g.fill(); } });
     const candy = lam(0xffffff, { map: stripes, emissive: 0xffffff, emissiveMap: stripes, emissiveIntensity: 0.22 });
+    // Bogen: Torus-UVs laufen entlang des Bogens (u) und um den Stab (v), also eigene Textur mit gleicher Streifenteilung
+    const arcStripes = canvas(128, 32, (g) => { g.fillStyle = '#f6f2ea'; g.fillRect(0, 0, 128, 32); g.fillStyle = '#c8222e'; for (let x = -40; x < 168; x += 40) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 10, 0); g.lineTo(x + 18, 32); g.lineTo(x + 8, 32); g.fill(); } });
+    const candyArc = lam(0xffffff, { map: arcStripes, emissive: 0xffffff, emissiveMap: arcStripes, emissiveIntensity: 0.22 });
     for (let d = 5.2; d < len - 1.8; d += 3.7) {
       const q = side(d, width(d) / 2 + 0.34); if (!room(q, 0.2)) continue;
       const g = new THREE.Group(); g.position.set(q.x, q.y, q.z); g.rotation.y = Math.atan2(q.p.tx, q.p.tz); solid.add(g);
-      put(new THREE.CylinderGeometry(0.045, 0.045, 0.62, 8), candy, 0, 0.31, 0, 1, 1, 1, g); put(new THREE.TorusGeometry(0.12, 0.045, 8, 14, Math.PI), candy, 0.12, 0.62, 0, 1, 1, 1, g).rotation.y = 0;
+      put(new THREE.CylinderGeometry(0.045, 0.045, 0.62, 8), candy, 0, 0.31, 0, 1, 1, 1, g); put(new THREE.TorusGeometry(0.12, 0.045, 8, 14, Math.PI), candyArc, 0.12, 0.62, 0, 1, 1, 1, g);
       put(ball, snow, 0, 0, 0, 0.18, 0.08, 0.18, g); claim(q, 0.25, 0.15);
     }
   }

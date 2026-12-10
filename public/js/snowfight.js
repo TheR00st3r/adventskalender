@@ -172,10 +172,10 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
     else if (k.state === 'wind') { y = UP_Y; const q = Math.min(1, k.t / (k.wind * 0.6)); arm = -3.5 * q; side = -0.15 * q; armL = -1.2 * q; tilt = -0.14 * q; }
     else if (k.state === 'after') { y = UP_Y; const q = Math.max(0, Math.min(1, k.t / 0.2)); arm = -3.5 + 2.6 * q; tilt = 0.18 * (1 - Math.max(0, Math.min(1, k.t / 0.6))); }
     else if (k.state === 'duck') y = UP_Y + (DOWN_Y - UP_Y) * Math.min(1, k.t / 0.25);
-    else if (k.state === 'hit') { y = UP_Y + Math.sin(Math.min(1, k.t / 0.35) * Math.PI) * 0.18; side = -2.4; armL = -2.8; tilt = Math.sin(k.t * 30) * 0.12 * Math.max(0, 1 - k.t); }
-    else if (k.state === 'cheer') { y = UP_Y + Math.abs(Math.sin(k.t * 6 + k.i)) * 0.14; side = -2.6 + Math.sin(k.t * 11 + k.i) * 0.35; }
+    else if (k.state === 'hit') { y = UP_Y + Math.sin(Math.min(1, k.t / 0.35) * Math.PI) * 0.18; arm = 0.5; side = 2.4; armL = 0.5; tilt = Math.sin(k.t * 30) * 0.12 * Math.max(0, 1 - k.t); }
+    else if (k.state === 'cheer') { y = UP_Y + Math.abs(Math.sin(k.t * 6 + k.i)) * 0.14; arm = 0.55; side = 2.6 + Math.sin(k.t * 11 + k.i) * 0.35; }
     g.position.set(p.x, y0 + y, p.z); g.rotation.set(0, Math.atan2(player.x - p.x, player.z - p.z), 0); g.rotateX(tilt);
-    P.armR.rotation.x = arm; P.armR.rotation.z = side; P.armL.rotation.x = k.state === 'hit' ? 0 : armL; P.armL.rotation.z = k.state === 'hit' ? 2.4 : 0;
+    P.armR.rotation.x = arm; P.armR.rotation.z = side; P.armL.rotation.x = armL; P.armL.rotation.z = k.state === 'hit' ? -2.4 : 0;
     k.fig.g.position.set(p.x, y0 + y - 0.45, p.z);
     k.inHand.visible = k.state === 'wind';
   }

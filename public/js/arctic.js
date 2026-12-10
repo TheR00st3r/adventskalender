@@ -143,7 +143,7 @@ export function createArctic(env) {
       const T = team; T.manual = on;
       if (on) { T.back = T.s; scene.add(T.elf); T.elf.position.set(OX - 13.2, 0, 27.6); T.elf.rotation.set(0, -2.0, 0); }
       else { T.s = T.back ?? T.s; T.rest = 6; T.run = 24; T.speed = 0; T.sled.add(T.elf); T.elf.position.set(0, 0.13, -0.95); T.elf.rotation.set(0, 0, 0); placeTeam(); }
-      const P = T.elf.userData.parts; if (P.armL) { P.armL.rotation.x = P.armR.rotation.x = on ? 0 : -1.15; }
+      const P = T.elf.userData.parts; if (P.armL) { P.armL.rotation.x = P.armR.rotation.x = on ? 0 : -1.15; P.armR.rotation.z = 0; }
     },
     place(x, z, h, speed, dt = 0, steer = 0) {
       const T = team; T.x = x; T.z = z; T.speed = speed; T.sled.position.set(OX + x, 0, z); T.sled.rotation.y = h;
@@ -151,7 +151,7 @@ export function createArctic(env) {
       for (const d of T.dogs) { pos(d.ahead, d.side, _a); d.x = _a.x - OX; d.z = _a.z; d.yaw = h - steer * 0.35; d.g.position.x = _a.x; d.g.position.z = _a.z; d.g.rotation.y = d.yaw; }
       stretch(T.lines[0], pos(1.05, 0, _a), pos(1.75, 0, _b)); stretch(T.lines[1], pos(1.75, 0, _a), pos(3.15, 0, _b));
       animDogs(performance.now() / 1000, dt, speed);
-      const P = T.elf.userData.parts; if (P.armR) P.armR.rotation.z = -2.4 + Math.sin(performance.now() / 90) * 0.35;
+      const P = T.elf.userData.parts; if (P.armR) { P.armR.rotation.x = 0.55; P.armR.rotation.z = 2.4 + Math.sin(performance.now() / 90) * 0.35; }
     },
     say(text) { const T = team; T.elfFig ||= elfFigure(); T.elf.getWorldPosition(T.elfFig.g.position); T.elfFig.g.position.y -= 0.7; say(T.elfFig, text); },
     bark() { const d = pick(team.dogs); d.fig.g.position.set(d.g.position.x, d.g.position.y + SAY_Y.husky, d.g.position.z); say(d.fig, pick(['Wuff!', 'Wuff wuff!', 'Auuu! 🐺'])); },
@@ -202,7 +202,7 @@ export function createArctic(env) {
     dipLeft = Math.max(0, dipLeft - dt); dip += ((dipLeft > 0 ? 1 : 0) - dip) * Math.min(1, dt * 0.7);
     herd.a += dt * (0.135 + 0.05 * dip); placeHerd(t);
     for (const d of herd.deer) { const s = Math.sin(t * 7 + d.ph); d.g.position.y = Math.sin(t * 3.5 + d.ph) * 0.22; if (d.P.legs) { d.P.legs[0].rotation.x = d.P.legs[1].rotation.x = -0.5 + s * 0.65; d.P.legs[2].rotation.x = d.P.legs[3].rotation.x = 0.5 - s * 0.65; } if (d.P.head) d.P.head.rotation.x = -0.1 + s * 0.06; }
-    if (Math.random() < dt * 0.5) audio?.bells?.(Math.max(0, 0.45 - Math.hypot(herd.g.position.x - player.x, herd.g.position.z - player.z) / 130));
+    if (herd.g.visible && Math.random() < dt * 0.5) audio?.bells?.(Math.max(0, 0.45 - Math.hypot(herd.g.position.x - player.x, herd.g.position.z - player.z) / 130));
   }
 
   // ---------- Verhalten ----------
@@ -305,10 +305,11 @@ export function createArctic(env) {
       if (team && !team.manual && elfDist() < 2.2) { team.elf.getWorldPosition(_a); out.push([driveAct, _a.x - OX, _a.z, 0.5]); }
       return out;
     },
+    setHerd: (on) => { if (herd) { herd.g.visible = on; for (const s of herd.trail) s.visible = on; } },   // aus, solange man selbst im Schlitten fliegt
     ring: () => { for (const a of animals) { a.pet = Math.max(a.pet, 1.2); a.hop = 1; } dipLeft = 9; audio?.bells?.(0.5); },
     collide: (q, circ) => { for (const a of animals) if (a.rad && !(a.kind === 'husky' && team.manual) && !a.racing && !a.watching) circ(q, a.x, a.z, a.rad); if (team && !team.manual) circ(q, team.x, team.z, 0.75); },
     info: () => ({ animals: animals.map((a) => ({ kind: a.kind, name: a.name, x: a.x, z: a.z, pets: a.pets, state: a.state, area: a.area || null, model: hasModel(a.kind === 'bear' ? 'polarbear' : a.kind) })),
-      team: team && { x: team.x, z: team.z, s: team.s, speed: team.speed, rest: team.rest }, herd: herd && { dip, x: herd.g.position.x - OX, y: herd.g.position.y, z: herd.g.position.z } }),
+      team: team && { x: team.x, z: team.z, s: team.s, speed: team.speed, rest: team.rest }, herd: herd && { dip, visible: herd.g.visible, x: herd.g.position.x - OX, y: herd.g.position.y, z: herd.g.position.z } }),
     step: (sec, dt = 0.05) => { for (let s = 0; s < sec; s += dt) update(performance.now() / 1000 + s, dt); },
     rest: (v) => { if (team) { team.rest = v; team.run = 30; } },
   };

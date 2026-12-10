@@ -144,11 +144,12 @@ try {
   await poll(async () => (await dbgNow()).lay === 0);
   await sleep(400); await shot('05c-schneeengel-liegen'); await sleep(1500);
   // Schneemann bauen (3 Schritte per E)
-  { const th = (await W(() => window.__advent.world.features)).things.find((t) => /Schneemann/.test(t.label)); const L = Math.hypot(th.x, th.z), px = th.x - (th.x / L) * 2.4, pz = th.z - (th.z / L) * 2.4;
+  { const th = (await W(() => window.__advent.world.features)).things.find((t) => /Schneeball|Schneemann/.test(t.label));const L = Math.hypot(th.x, th.z), px = th.x - (th.x / L) * 2.4, pz = th.z - (th.z / L) * 2.4;
     await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y), [px, pz, Math.atan2(-th.x / L, -th.z / L)]); await sleep(400);
-    check('Schneemann-Bauplatz: Knopf erscheint', await page.locator('#interact').isVisible() && /Schneemann/.test(await page.locator('#interact').innerText()));
-    for (let i = 0; i < 3; i++) { await page.keyboard.press('KeyE'); await sleep(400); if (await modalVisible()) await page.click('#modal-close'); }
-    check('Schneemann ist nach 3× E fertig gebaut', (await W(() => window.__advent.world.debug())).snow === 3);
+    check('Schneemann-Bauplatz: Knopf erscheint', await page.locator('#interact').isVisible() && /Schneeball|Schneemann/.test(await page.locator('#interact').innerText()));
+    // Neuer Schneemann: 5 Schritte (Kugeln 1-3, Nase & Schal, Hut); Stufe 3 = fertig
+    for (let i = 0; i < 5; i++) { await page.keyboard.press('KeyE'); await sleep(400); if (await modalVisible()) await page.click('#modal-close'); }
+    check('Schneemann ist nach 5× E fertig gebaut', (await W(() => window.__advent.world.debug())).snow === 3);
     await sleep(900); await shot('05d-schneemann-fertig'); }
   // Foto, Minikarte, Rodeln
   await page.click('#btn-help'); check('Hilfe-Fenster zeigt die Steuerung', /Steuerung/.test(await page.locator('#modal-title').innerText()) && /Geheimnisse/.test(await page.locator('#modal-body').innerText())); await shot('05e-hilfe'); await page.click('#modal-close'); await sleep(200);

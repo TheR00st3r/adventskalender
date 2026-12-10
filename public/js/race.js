@@ -93,7 +93,8 @@ const segHit = (ax, az, bx, bz, cx, cz, dx, dz) => {   // schneiden sich die Str
 };
 function readRecord() { try { const r = JSON.parse(localStorage.getItem('race') || 'null'); if (r) return { games: r.games | 0, wins: r.wins | 0, best: +r.best || 0, bestLap: +r.bestLap || 0 }; } catch { /* egal */ } return { games: 0, wins: 0, best: 0, bestLap: 0 }; }
 
-export function createRace({ scene, camera, player, sm, plan, things, blockers, audio, puff, say, onThing, setPrompt, canStart, heightAt, meshH, pose, glowTex, pondSd }) {
+export function createRace({ scene, camera, player, sm: first, plan, things, blockers, audio, puff, say, onThing, setPrompt, canStart, heightAt, meshH, pose, clearTrack, glowTex, pondSd }) {
+  let sm = first;   // das Mobil, auf dem der Spieler sitzt bzw. zuletzt saß (api.ride)
   const { pts, N, ds, L, S, I } = plan, J = plan.jump, ground = meshH || heightAt;   // Auflagen (Band, Ramp, Stangen) sitzen auf der gezeichneten Bodenfläche
   const R = { on: false, phase: 'off', t: 0, raceT: 0, lap: 0, lapStart: 0, laps: [], pen: 0, cpK: 0, pi: 0, prog: 0, rank: 1, gates: [], missed: 0, passed: 0, result: null, hops: 0, air: null, ap: null, speed: 1, lampsOn: 0, auto: null, fastest: 0 };
   const grp = new THREE.Group(); scene.add(grp);
@@ -287,7 +288,7 @@ export function createRace({ scene, camera, player, sm, plan, things, blockers, 
     if (!sm.on || !canStart()) return;
     R.on = true; api.on = true; R.phase = 'count'; R.t = 0; R.raceT = 0; R.lap = 0; R.lapStart = 0; R.laps = []; R.pen = 0; R.cpK = 0; R.missed = R.passed = 0; R.result = null; R.rank = 1; R.fastest = 0; R.hops = 0; R.air = null; R.clock = 0;
     gateInfo.forEach((g) => { g.done = false; g.state = 'open'; }); R.pi = I(S - Math.round(4.6 / ds)); R.prog = -4.6;
-    place(); setLamps(0); R.px = sm.x; R.pz = sm.z;
+    clearTrack?.(); place(); setLamps(0); R.px = sm.x; R.pz = sm.z;
     document.body.classList.add('race'); document.body.classList.remove('rc-done'); if (hud) hud.hidden = false; if (btnAgain) btnAgain.hidden = true; for (const k in shown) delete shown[k];
     setPrompt(null); say2('Mach dich bereit …', 9); paint();
     onThing?.('race-start', { record: readRecord() });
@@ -403,6 +404,7 @@ export function createRace({ scene, camera, player, sm, plan, things, blockers, 
   // ---- Haken für die Welt ----
   const api = {
     on: false, begin, stop, update, afterDrive, hop, auto, rampH,
+    ride: (m) => { sm = m; },
     holding: () => R.on && R.phase === 'count',
     prompt: () => { if (R.on) return R.phase === 'done' ? againThing : null; return nearStart() && canStart() ? startThing : undefined; },
     startPose: { ...plan.line }, plan,

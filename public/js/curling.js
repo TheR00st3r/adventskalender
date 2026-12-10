@@ -193,7 +193,7 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
     const to = C.phase === 'done' ? wx(HOUSE - 2.5, 0) : mine ? wx(HOUSE, 0) : wx(2.5, 0), want = Math.atan2(to.x - man.position.x, to.z - man.position.z);
     man.rotation.y += Math.atan2(Math.sin(want - man.rotation.y), Math.cos(want - man.rotation.y)) * k;
     const swing = C.phase === 'cpu' ? Math.max(0, Math.min(1, (C.t - 0.7) / 0.6)) : 0; man.rotation.x = swing * 0.28;   // beim Abwurf verbeugt er sich
-    const P = man.userData.parts; if (P?.armR) { P.armR.rotation.z = C.phase === 'done' && C.result?.winner === 'cpu' ? -2.2 + Math.sin(C.t * 10) * 0.4 : -1.0; P.armL.rotation.z = 1.0; }
+    const P = man.userData.parts; if (P?.armR) { const cheer = C.phase === 'done' && C.result?.winner === 'cpu'; P.armR.rotation.x = cheer ? 0.45 : 0; P.armR.rotation.z = cheer ? -0.5 + Math.sin(C.t * 10) * 0.35 : -1.0; P.armL.rotation.z = 1.0; }
   }
 
   function tick(dt, keys, hold, lookX) {

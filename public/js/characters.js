@@ -1,4 +1,4 @@
-// Figuren: Dorfbewohner, Schneemann, Hase, Rotkehlchen, Uhu, Rentier – weich modelliert
+// Figuren: Dorfbewohner, Schneemann, Hase, Rotkehlchen, Uhu, Rentier, Schneefuchs, Eichhörnchen – weich modelliert
 // (Lathe-/Capsule-Körper, höhere Segmentzahlen, Fell-/Federtexturen, Gesichtsdetails).
 // Bewegliche Teile (Arme, Beine, Kopf, Flügel …) bekommen userData.dyn und bleiben einzeln; der Rest wird verschmolzen.
 import * as THREE from 'three';
@@ -245,4 +245,46 @@ export function buildFox() {
   const tail = new THREE.Group(); tail.position.set(0, 0.33, -0.25); g.add(tail); parts.tail = dyn(tail); const t = put(tail, new THREE.CapsuleGeometry(0.075, 0.2, 6, 12), fur, 0, 0.04, -0.17); t.rotation.x = Math.PI / 2 + 0.22;
   for (const [x, z] of [[0.07, 0.17], [-0.07, 0.17], [0.072, -0.17], [-0.072, -0.17]]) { const leg = new THREE.Group(); leg.position.set(x, 0.26, z); g.add(leg); cap(leg, 0.028, 0.18, fur, 0, -0.13, 0); parts.legs.push(dyn(leg)); }
   g.userData.parts = parts; mergeStatic(g); return g;
+}
+
+// ---------- Eichhörnchen ----------
+// Rotbraun mit hellem Bauch, Pinselohren und buschigem, über den Rücken gebogenem Schwanz. Beweglich: Oberkörper (aufrichten zum Knabbern),
+// Kopf, Vorderpfoten und Schwanz; parts.nut ist die Nuss zwischen den Pfoten (sichtbar nur beim Fressen).
+let squirrelFur;
+export function buildSquirrel() {
+  if (hasModel('squirrel')) {   // in Blender modelliert (assets/blender/squirrel.py)
+    const g = new THREE.Group(), m = instance('squirrel'); g.add(m); g.updateMatrixWorld(true); g.rotation.order = 'YXZ';
+    const N = (n) => m.getObjectByName(n), torso = N('torso'), head = N('head'), arms = [N('armL'), N('armR')], nut = N('nut');
+    for (const n of ['nose', 'eyes', 'shine']) head.attach(N(n));
+    for (const o of [head, nut, ...arms]) torso.attach(o);
+    const glow = new Map();   // etwas Eigenleuchten, sonst wird das Rotbraun in der blauen Nacht schwarz
+    g.traverse((o) => { if (o.isMesh && o.material.name === 'fur') { let k = glow.get(o.material); if (!k) glow.set(o.material, (k = squirrelFur ||= Object.assign(o.material.clone(), { emissive: new THREE.Color(0x2a1408) }))); o.material = k; } });
+    nut.visible = false;
+    g.userData.parts = { torso, head, arms, nut, tail: N('tail') }; g.scale.setScalar(1.35); return g;
+  }
+  const g = new THREE.Group(), parts = { arms: [] };
+  const fur = lam(0xb4562a, { map: furTex(), emissive: new THREE.Color(0x2a1206) }), belly = lam(0xf2e4cc, { emissive: new THREE.Color(0x3a332a) }), tuft = lam(0x6a2c12, { emissive: new THREE.Color(0x1a0a04) });
+  g.rotation.order = 'YXZ';
+  const torso = new THREE.Group(); torso.position.set(0, 0.07, -0.05); g.add(torso); parts.torso = dyn(torso);   // Drehpunkt an der Hüfte
+  sph(torso, 0.075, fur, 0, 0.045, 0.08, 1, 1.05, 1.4, 16);
+  sph(torso, 0.05, belly, 0, 0.02, 0.13, 0.85, 0.9, 1.05, 14);
+  const head = new THREE.Group(); head.position.set(0, 0.1, 0.18); torso.add(head); parts.head = dyn(head);
+  sph(head, 0.056, fur, 0, 0.012, 0, 1, 0.95, 1.12, 16); sph(head, 0.032, belly, 0, -0.012, 0.042, 1, 0.8, 1, 12); sph(head, 0.01, bas(0x2a1a14), 0, 0.004, 0.074, 1, 1, 1, 8);
+  for (const s of [-1, 1]) {
+    eye(head, s * 0.03, 0.024, 0.04, 0.012);
+    const ear = put(head, new THREE.ConeGeometry(0.017, 0.05, 8), fur, s * 0.028, 0.068, -0.01); ear.rotation.z = -s * 0.2;
+    const tp = put(head, new THREE.ConeGeometry(0.009, 0.034, 6), tuft, s * 0.033, 0.104, -0.012); tp.rotation.z = -s * 0.25;   // Pinselohren
+    const arm = new THREE.Group(); arm.position.set(s * 0.034, 0.03, 0.15); torso.add(arm); parts.arms.push(dyn(arm));
+    cap(arm, 0.012, 0.045, fur, 0, -0.03, 0.01);
+    sph(g, 0.042, fur, s * 0.048, 0.055, -0.06, 0.8, 1.1, 1.25, 12);   // Keulen
+    sph(g, 0.017, fur, s * 0.05, 0.012, -0.01, 0.9, 0.55, 1.9, 10);    // Hinterpfoten
+  }
+  const nut = new THREE.Group(); nut.position.set(0, 0.0, 0.185); torso.add(nut); parts.nut = dyn(nut);
+  sph(nut, 0.019, lam(0x9a6230), 0, 0, 0, 1, 1.2, 1, 10); put(nut, new THREE.CylinderGeometry(0.02, 0.02, 0.012, 10), lam(0x5a3a1e), 0, 0.016, 0);
+  nut.visible = false;
+  const tail = new THREE.Group(); tail.position.set(0, 0.08, -0.12); g.add(tail); parts.tail = dyn(tail);
+  const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0, 0.07, -0.08], [0, 0.19, -0.08], [0, 0.27, -0.01], [0, 0.25, 0.05]].map((p) => new THREE.Vector3(...p)));
+  for (let i = 0; i <= 9; i++) { const u = i / 9, p = curve.getPoint(u); sph(tail, 0.034 + Math.sin(u * Math.PI) * 0.03, fur, p.x, p.y, p.z, 1.05, 1, 1, 12); }
+  for (const o of [head, torso, tail, g]) mergeStatic(o);   // auch die beweglichen Teile in sich verschmelzen (wenige Zeichenaufrufe)
+  g.userData.parts = parts; g.scale.setScalar(1.35); return g;
 }
