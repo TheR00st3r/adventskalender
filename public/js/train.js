@@ -362,7 +362,7 @@ export function createTrain(opts) {
     crew.singers = crew.passengers.slice(0, 3);
     const cond = buildVillager({ coat: 0x1d2a5a, hat: 0x1d2a5a, scarf: 0xc4262e, hair: 0x3a2a20, beard: true });
     { const head = cond.userData.parts.head; head?.traverse((o) => { if (/^hat/.test(o.name)) o.visible = false; });   // Schaffnermütze statt Zipfelmütze
-      const cap = new THREE.Group(); cap.position.set(0, 0.15, 0); (head || cond).add(cap);
+      const cap = new THREE.Group(); cap.position.set(0, 0.26, 0); (head || cond).add(cap);   // sitzt auf dem Kopf (Kopfkugel r 0.2), nicht im Gesicht
       const navy = lam(0x1d2a5a), gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe8b13a).multiplyScalar(1.1) });
       const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.19, 0.16, 18), navy); c1.position.y = 0.04; cap.add(c1);
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.202, 0.202, 0.035, 18), gold); band.position.y = -0.01; cap.add(band);

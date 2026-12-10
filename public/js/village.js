@@ -262,7 +262,8 @@ export function createVillage(env) {
       else { box(g, 0.14, 0.14, 0.12, warm(c), x, y + 0.07, -0.17); box(g, 0.09, 0.09, 0.09, warm(0xd9a03a), x, y + 0.185, -0.17).rotation.y = 0.7; } }
     for (let i = 0; i < 17; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 0), warm(i % 2 ? 0x1f5a38 : 0x2a6e44)); m.position.set(-1.04 + i * 0.13, 0.86 - Math.abs(Math.sin(i * 0.393)) * 0.14, 0.6); m.rotation.set(i, i * 2, 0); g.add(m); if (i % 4 === 2) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), warm(0xd43a3f)); b.position.set(m.position.x, m.position.y - 0.02, 0.69); g.add(b); } }
     // Rückseite: Bretterwand mit Namensschild, Kranz und Tannengirlande (man kommt auch von hinten auf den Markt zu)
-    box(g, 2.2, 1.3, 0.04, wood, 0, 1.65, -0.34); for (let i = 0; i < 9; i++) box(g, 0.025, 2.28, 0.02, lam(0x4a2f1c), -1.0 + i * 0.25, 1.15, -0.365);
+    // Rückwand bis zum Boden: keine Kante auf Höhe der unteren Wand (dort flackerten zwei Flächen auf y = 1.0)
+    box(g, 2.2, 2.3, 0.04, wood, 0, 1.15, -0.34); for (let i = 0; i < 9; i++) box(g, 0.025, 2.28, 0.02, lam(0x4a2f1c), -1.0 + i * 0.25, 1.15, -0.365);
     const back = board(g, signTex(S.name, '', '#4a2f1c'), 1.35, 0.34, 0, 1.78, -0.385); back.rotation.y = Math.PI;
     for (let i = 0; i < 19; i++) { const x = -1.08 + i * 0.12, y = 2.2 - Math.abs(Math.sin(i * 0.349)) * 0.15; const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 0), warm(i % 2 ? 0x1f5a38 : 0x2a6e44)); m.position.set(x, y, -0.39); m.rotation.set(i, i * 2, 0); g.add(m); if (i % 3 === 1) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), lit([0xff5a5a, 0xffd35a, 0x6cc0ff][i % 9 < 3 ? 0 : i % 9 < 6 ? 1 : 2], 1.5)); b.position.set(x, y - 0.06, -0.45); g.add(b); } }
     const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.075, 8, 20), warm(0x226040)); wreath.position.set(0, 1.12, -0.39); g.add(wreath);
