@@ -816,3 +816,8 @@ body.dosing #chips, body.dosing #minimap, body.dosing #help, body.dosing #joy, b
 @media (max-height: 520px) { #ic-hud { gap: 4px; padding: 5px 10px 7px; } #ic-status { font-size: 13px; } .ic-row b { font-size: 14px; } #ic-motifs button { min-height: 46px; } #ic-hud[data-phase="carve"], #ic-hud[data-phase="done"] { flex-direction: row; flex-wrap: wrap; justify-content: center; } #ic-hud[data-phase="carve"] .ic-row, #ic-hud[data-phase="done"] .ic-row { display: contents; } #ic-hud[data-phase="carve"] .ic-row b, #ic-hud[data-phase="done"] .ic-row b { display: none; } #ic-exit { order: 3; } #ic-hud[data-phase="carve"] #ic-status { max-width: 260px; align-self: center; } #ic-hud[data-phase="done"] #ic-status { max-width: 200px; align-self: center; } }
 body.carving #chips, body.carving #minimap, body.carving #help, body.carving #joy, body.carving #look, body.carving #actions, body.carving #cross, body.carving #interact, body.carving #interact2, body.carving #bell, body.carving #bk-bag, body.carving #bubbles { display: none; }
 
+
+/* Fasssauna (sauna.js): beschlagener Bildschirm. Liegt direkt über der 3D-Szene (ohne z-index, im DOM gleich nach #vignette), also unter Kopfzeile, Knöpfen und Fenstern; fängt keine Eingaben ab */
+#sauna-fog { position: fixed; inset: 0; pointer-events: none; display: none; opacity: 0; -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); background: radial-gradient(ellipse at center, #fff4e800 35%, #fff1e266 100%); }
+#sauna-fog.calm { -webkit-backdrop-filter: blur(2.5px); backdrop-filter: blur(2.5px); }
+#sauna-fog canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

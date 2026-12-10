@@ -138,6 +138,8 @@ function onThing(id, v) {
   else if (id === 'blizzard') ui.toast(v ? '❄️ Ein Schneesturm zieht auf – halt dich warm!' : '✨ Der Sturm legt sich.', 4000);
   else if (id === 'fireworks') ui.toast('🎆 Frohes Fest!', 3000);
   else if (id === 'igloo') ui.toast('Wie gemütlich! 🏠 Kakao, Plätzchen, ein Mini-Tannenbaum – und ein Hase schläft tief und fest. 🐰 Zum Rausgehen einfach loslaufen.', 9000);
+  else if (id === 'sauna') ui.toast('🧖 Puh, ist das warm hier! Gleich beschlägt alles … Mit 🪣 Aufguss wird es noch heißer. Zum Abkühlen einfach wieder rausgehen.', 7000);
+  else if (id === 'sauna-aufguss') ui.toast(['💦 Zischhh! Der Dampf steigt auf.', '💦 Noch ein Aufguss – jetzt wird es richtig heiß!', '🥵 Puh! Zeit für eine Abkühlung im Schnee?'][Math.min(v?.n || 1, 3) - 1], 3500);
   else if (id === 'snowman-ready') { ui.confetti(); ui.toast('Fertig! ⛄ Er heißt ' + v + ' und freut sich riesig.', 6000); }
   else if (id === 'snowman-done') ui.toast(v + ' strahlt dich an. ⛄', 3500);
   else if (id === 'star') { paintStars(v); ui.chime(); ui.toast('⭐ Goldener Stern ' + v.found + ' von ' + v.total + ' gefunden!', 4500); }

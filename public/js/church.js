@@ -1,20 +1,22 @@
 // Dorfkirche mit Glockenturm am Dorfrand: Kirchenschiff mit Schneedach und Apsis, Turm mit Rosette, offener Glockenstube (die Glocke ist zu sehen)
-// und Spitzhelm mit Stern. Vorn am Turm hängt ein kleiner Puppentheater-Kasten: Antippen („🎭 Puppenspiel ansehen“) läutet die Glocke, die Klappe
-// schwingt nach außen hoch und drei Puppen (Schäfer, Schaf, Engel) spielen rund 25 Sekunden eine kleine Weihnachtsgeschichte; danach Pause (COOL).
+// und Spitzhelm mit Stern. Vorn am Turm ist ein Figurenspiel wie an Rathäusern: eine Nische mit Rundbogen, zwei Türflügel und ein kleiner Balkon davor.
+// Antippen („🎭 Puppenspiel ansehen“) läutet die Glocke, die Flügel gehen auf, und ein verdeckter Drehteller dreht sich langsam: starre Figuren
+// (zwei Engel, Schäfer mit Schaf, König, Sternträger, Rentier) stehen gleichmäßig auf seinem Rand, kommen wie bei einem Rathaus-Glockenspiel auf der einen
+// Seite aus der Nische, ziehen vorn über den Balkon und verschwinden auf der anderen Seite wieder (hinten im Turm); nach rund 25 Sekunden schließen
+// sich die Türen, danach Pause (COOL).
 // Kein Innenraum. Der Zufallsstrom `rng` der Welt wird nie benutzt; Bäume und Felsen auf dem Bauplatz werden weggeräumt (env.clearArea).
 // Ortskoordinaten: Ursprung Mitte Grundriss, +z = Turmseite zum Dorf, Turm vorn (z 1.7..4.3), Schiff dahinter, Apsis hinten.
 import * as THREE from 'three';
 import { mergeStatic } from './geom.js';
 
 const SHOW = 25, COOL = 60;   // Dauer des Stücks und Pause danach (Sekunden)
-const FACE = 4.3, BOX_Y0 = 2.35, BOX_Y1 = 3.95, BOX_D = 0.56, BOARD = 2.95;   // Turmfront, Theaterkasten unten/oben/Tiefe, Oberkante Spielleiste
-// Stück: [ab Sekunde, bis Sekunde, wer spricht, Text]
-const LINES = [
-  [2.2, 7.2, 'shep', 'Schäfer: Was leuchtet da so hell am Himmel?'],
-  [7.8, 12.6, 'angel', 'Engel: Fürchtet euch nicht! Ich bringe euch große Freude.'],
-  [12.9, 17.2, 'sheep', 'Schäfchen: Mäh! Dürfen wir auch mit?'],
-  [17.5, 22.4, 'angel', 'Engel: Folgt dem Stern – heute ist Weihnachten! ⭐'],
-];
+const FACE = 4.3;   // Turmfront (Ortskoordinate z)
+// Nische (ND tief: Rückwand an der Turmfront, seitlich massive Pfeiler): Boden NY0, Öffnung OW breit, Rundbogen (Radius ARCH) ab Kämpfer NSP, Scheitel NY1; Rahmen steht ND vor der Turmfront, Balkon ragt DECK weiter vor
+const NY0 = 2.6, OW = 1.24, ARCH = OW / 2, NSP = NY0 + 0.78, NY1 = NSP + ARCH, ND = 0.72, DECK = 0.42, DOOR_A = 3.05;   // Öffnungswinkel der Flügel (≈ 175°, liegen dann fast flach vor der Front)
+const ZD = FACE + 0.03 + 0.8, ZIN = FACE - 0.5;   // Fahrspur auf dem Balkon, Versteck hinter der Nischenrückwand (im Turm)
+const DOOR_T = [0, 1.4, 23.0, 24.6];   // Türen: auf ab/bis, zu ab/bis (Sekunden im Stück)
+// Drehteller (Mitte in Ortskoordinaten z = TZ0 vor der Turmfront, Radius TR): der vordere Bogen reicht bis z = TZ0 + TR (innerhalb der Brüstung), der hintere liegt hinter der undurchsichtigen Rückwand
+const TR = 0.8, TZ0 = FACE + 0.03, TURNS = 1.3;   // Mitte knapp vor der Rückwand: der vordere Halbkreis steht vor der Wand, die Figuren verschwinden seitlich hinter den Pfeilern (|x| > Öffnung), der hintere liegt ganz hinter der Rückwand
 // Grundriss als Kreise [x, z, r] (Bauplatz, Kollision)
 const FOOT = [[0, 3.0, 2.0], [0, 0.0, 2.7], [0, -2.8, 2.7], [0, -4.4, 1.6]];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -117,7 +119,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     box(g, 0.06, 0.5, 0.06, gold, 0, SY + SH + 0.15, TZ);
     const s = add(g, new THREE.ExtrudeGeometry(st, { depth: 0.08, bevelEnabled: false }), lit(0xffd75a, 1.15), 0, SY + SH + 0.62, TZ - 0.04); s.userData.dyn = true; }
   const starGlow = glow(g, 0xffd070, 0.55, 2.0, 2.0, 0, SY + SH + 0.62, TZ + 0.1);
-  // Rosette über dem Theaterkasten
+  // Rosette über der Figurennische
   const roseTex = canvasTex(256, 256, (c, w) => { const m = w / 2; c.fillStyle = '#3a2a18'; c.beginPath(); c.arc(m, m, m - 2, 0, 7); c.fill();
     const cols = ['#d8433a', '#3a6fd8', '#f2c24a', '#3fae6a', '#9a52c8', '#f08a3a'];
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; c.fillStyle = cols[i % cols.length]; c.beginPath(); c.ellipse(m + Math.cos(a) * 70, m + Math.sin(a) * 70, 40, 20, a, 0, 7); c.fill(); }
@@ -139,89 +141,116 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.max(Math.abs(c) / 2.55, Math.abs(s) / 3.7), x = c * k, z = s * k - 0.9; if (z > 3.0 && Math.abs(x) < 1.4) continue;
     const m = add(g, new THREE.IcosahedronGeometry(0.3 + (i % 3) * 0.08, 1), snow, x, 0.22, z); m.scale.set(1, 0.5, 1); }
 
-  // ---------- Puppentheater-Kasten vorn am Turm ----------
-  const BW = 1.7, BH = BOX_Y1 - BOX_Y0, ZB = FACE + BOX_D;   // Breite, Höhe, Vorderkante
-  const red = lam(0x8e1d2c), redDark = lam(0x5a1019);
-  box(g, BW + 0.16, 0.1, BOX_D + 0.08, wood, 0, BOX_Y0 - 0.05, FACE + BOX_D / 2);   // Boden
-  box(g, BW + 0.16, 0.12, BOX_D + 0.1, wood, 0, BOX_Y1 + 0.06, FACE + BOX_D / 2); box(g, BW + 0.2, 0.1, BOX_D + 0.14, snow, 0, BOX_Y1 + 0.16, FACE + BOX_D / 2);   // Deckel mit Schnee
-  for (const s of [-1, 1]) { box(g, 0.08, BH, BOX_D, wood, s * (BW / 2 + 0.04), (BOX_Y0 + BOX_Y1) / 2, FACE + BOX_D / 2); box(g, 0.2, BH - 0.12, 0.06, red, s * (BW / 2 - 0.1), (BOX_Y0 + BOX_Y1) / 2 - 0.04, ZB - 0.05); }   // Seiten, Vorhangreste
-  box(g, BW, 0.18, 0.06, red, 0, BOX_Y1 - 0.09, ZB - 0.05);   // Volant oben
-  for (let i = 0; i < 9; i++) add(g, new THREE.SphereGeometry(0.03, 6, 5), gold, -BW / 2 + 0.1 + i * (BW - 0.2) / 8, BOX_Y1 - 0.2, ZB - 0.02);
-  box(g, BW, BOARD - BOX_Y0, 0.06, redDark, 0, (BOX_Y0 + BOARD) / 2, ZB - 0.06);   // Spielleiste: dahinter tauchen die Puppen auf und ab
-  box(g, BW + 0.04, 0.05, 0.1, gold, 0, BOARD, ZB - 0.06);
-  const skyTex = canvasTex(256, 160, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0d1a46'); gr.addColorStop(1, '#3a4f9a'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#fff'; for (let i = 0; i < 40; i++) { const x = (i * 97) % w, y = (i * 53) % (h * 0.7); c.globalAlpha = 0.4 + (i % 3) * 0.2; c.fillRect(x, y, 2, 2); } c.globalAlpha = 1;
-    c.fillStyle = '#e9f1ff'; c.beginPath(); c.moveTo(0, h); c.quadraticCurveTo(w * 0.3, h * 0.62, w * 0.6, h * 0.8); c.quadraticCurveTo(w * 0.85, h * 0.68, w, h * 0.74); c.lineTo(w, h); c.fill();
-    c.fillStyle = '#26365e'; for (const [x, s] of [[40, 22], [205, 28], [228, 18]]) { c.beginPath(); c.moveTo(x, h * 0.82 - s * 2); c.lineTo(x - s, h * 0.86); c.lineTo(x + s, h * 0.86); c.fill(); }
-    c.fillStyle = '#5a3a22'; c.fillRect(120, 108, 38, 26); c.fillStyle = '#8e5a2c'; c.beginPath(); c.moveTo(114, 110); c.lineTo(139, 92); c.lineTo(164, 110); c.fill(); c.fillStyle = '#ffd27a'; c.fillRect(134, 118, 10, 16); });
-  const stage = new THREE.Group(); stage.userData.dyn = true; g.add(stage);   // alles hinter der Klappe: nur sichtbar, solange sie offen ist
-  add(stage, new THREE.PlaneGeometry(BW - 0.02, BH - 0.02), new THREE.MeshBasicMaterial({ map: skyTex, color: 0xcfcfcf }), 0, (BOX_Y0 + BOX_Y1) / 2, FACE + 0.012);
-  stage.visible = false;
-  // wandernder Stern im Bühnenhimmel
-  const pStar = new THREE.Group(); stage.add(pStar);
-  { const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.035 : 0.085; if (i) st.lineTo(Math.cos(a) * r, Math.sin(a) * r); else st.moveTo(Math.cos(a) * r, Math.sin(a) * r); } st.closePath();
-    pStar.add(new THREE.Mesh(new THREE.ShapeGeometry(st), lit(0xffe27a, 1.1))); const tail = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.025), new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.6, depthWrite: false })); tail.position.set(-0.13, 0.01, -0.001); pStar.add(tail); }
-  // Puppen: Rumpf (Kegel), Kopf, Arme an Schultergelenken; Grundlinie y = 0 an der Spielleiste
+  // ---------- Figurenspiel vorn am Turm: Nische mit Rundbogen, zwei Türflügel, Balkon mit Geländer ----------
+  // Umriss der Öffnung (Ortskoordinaten relativ zu Mitte/Boden der Nische): Rechteck bis zum Kämpfer, darüber Halbkreis
+  const archPath = (P, r, hy) => { P.moveTo(-r, 0); P.lineTo(r, 0); P.lineTo(r, hy); P.absarc(0, hy, r, 0, Math.PI, false); P.lineTo(-r, 0); return P; };
+  const SPR = NSP - NY0, NH = NY1 - NY0, FR = 0.13;   // Kämpferhöhe, Höhe der Öffnung, Rahmenbreite
+  const fitUV = (geo, x0, w, h, mirror = false) => { const p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, mirror ? -p.getX(i) / w : (p.getX(i) - x0) / w, p.getY(i) / h); uv.needsUpdate = true; return geo; };
+  // Rückwand der Nische: Nachthimmel mit goldenen Sternen (leuchtet, damit man nachts hineinsieht)
+  const nicheTex = canvasTex(144, 160, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0d1a46'); gr.addColorStop(1, '#2c3f86'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ffe08a'; for (let i = 0; i < 26; i++) { const x = (i * 53) % w, y = (i * 37) % (h * 0.8); c.globalAlpha = 0.45 + (i % 3) * 0.2; c.fillRect(x, y, 2, 2); } c.globalAlpha = 1;
+    c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 6 : 15; c.lineTo(w / 2 + Math.cos(a) * r, 30 + Math.sin(a) * r); } c.closePath(); c.fill();
+    const sh = c.createLinearGradient(0, 0, 18, 0); sh.addColorStop(0, 'rgba(0,0,0,0.55)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = sh; c.fillRect(0, 0, 18, h); c.save(); c.translate(w, 0); c.scale(-1, 1); c.fillRect(0, 0, 18, h); c.restore(); });
+  add(g, fitUV(new THREE.ShapeGeometry(archPath(new THREE.Shape(), ARCH, SPR), 12), -ARCH, OW, NH), new THREE.MeshBasicMaterial({ map: nicheTex, color: 0xd0d0d0 }), 0, NY0, FACE + 0.012);
+  // Steinrahmen (Laibung und Bogen in einem Stück), Schlussstein, kleines Schneedach
+  { const PW = 1.02, PH = NY1 - NY0 + FR + 0.1, fr = new THREE.Shape();   // massiver Block (Pfeiler und Sturz) mit Rundbogenöffnung: schließt die Nische seitlich und oben vollständig
+    fr.moveTo(-PW, -0.04); fr.lineTo(PW, -0.04); fr.lineTo(PW, PH); fr.lineTo(-PW, PH); fr.lineTo(-PW, -0.04);
+    fr.holes.push(archPath(new THREE.Path(), ARCH, SPR));
+    add(g, new THREE.ExtrudeGeometry(fr, { depth: ND, bevelEnabled: false, curveSegments: 12 }), stone, 0, NY0, FACE);
+    box(g, 0.16, 0.18, ND + 0.03, gold, 0, NY1 + 0.09, FACE + ND / 2 + 0.01);   // Schlussstein
+    box(g, 2.2, 0.08, ND + 0.14, wood, 0, NY1 + FR + 0.14, FACE + ND / 2 + 0.03); box(g, 2.26, 0.08, ND + 0.18, snow, 0, NY1 + FR + 0.21, FACE + ND / 2 + 0.04); }
+  // Balkon: Boden, Fahrschiene, Geländer (Holzpfosten, goldener Handlauf mit Schnee), Konsole darunter
+  // Die Seitengeländer beginnen erst vor den aufgeklappten Türflügeln (die liegen bis z ≈ FACE + 0.33 vor dem Rahmen)
+  const BWD = 2.1, RX = BWD / 2 - 0.02, BZ1 = FACE + ND + DECK, SZ0 = FACE + ND + 0.2;   // Balkonbreite, Geländer x, Vorderkante, Beginn Seitengeländer
+  box(g, BWD, 0.08, ND + DECK, wood, 0, NY0 - 0.04, FACE + (ND + DECK) / 2); box(g, BWD + 0.04, 0.03, 0.06, snow, 0, NY0 - 0.065, BZ1 + 0.01);
+  box(g, BWD - 0.5, 0.015, 0.05, gold, 0, NY0 + 0.008, ZD);   // Schiene, auf der die Figuren gleiten
+  for (let i = 0; i < 11; i++) box(g, 0.035, 0.3, 0.035, wood, -RX + i * RX / 5, NY0 + 0.15, BZ1 - 0.04);
+  for (const s of [-1, 1]) { box(g, 0.035, 0.3, 0.035, wood, s * RX, NY0 + 0.15, SZ0 + 0.02); box(g, 0.05, 0.04, BZ1 - SZ0, gold, s * RX, NY0 + 0.31, (SZ0 + BZ1) / 2); }
+  box(g, BWD, 0.04, 0.05, gold, 0, NY0 + 0.31, BZ1 - 0.04); box(g, BWD + 0.02, 0.03, 0.07, snow, 0, NY0 + 0.345, BZ1 - 0.04);
+  box(g, 1.3, 0.08, 0.7, stone, 0, NY0 - 0.12, FACE + 0.35); box(g, 0.8, 0.08, 0.46, stone, 0, NY0 - 0.2, FACE + 0.23); box(g, 0.34, 0.08, 0.2, stone, 0, NY0 - 0.28, FACE + 0.1);
+  for (const s of [-1, 1]) box(g, 0.06, 0.58, 0.06, wood, s * 0.8, NY0 - 0.28, FACE + 0.66).rotation.x = 0.98;   // Streben schräg von der Wand zur Balkonkante
+  // Türflügel: an den Außenkanten angeschlagen, gehen nach links und rechts auf; Holz mit Goldrand, Stern und Rundfenster (Vorder- und Rückseite bemalt)
+  const LW = ARCH;   // Breite eines Flügels
+  const doorTex = canvasTex(128, 288, (c, w, h) => { const sp = h * (1 - SPR / NH);   // Kämpfer im Bild; die Flügelmitte liegt rechts (u = 1)
+    const leaf = () => { c.beginPath(); c.moveTo(0, h); c.lineTo(w, h); c.lineTo(w, 0); c.arc(w, sp, w, -Math.PI / 2, Math.PI, true); c.closePath(); };
+    c.fillStyle = '#6e4226'; c.fillRect(0, 0, w, h); leaf(); c.save(); c.clip();
+    c.strokeStyle = '#55321c'; c.lineWidth = 3; for (let x = 18; x < w; x += 22) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); }
+    c.fillStyle = '#7e4c2c'; c.fillRect(20, sp + 10, w - 40, h - sp - 40);
+    c.strokeStyle = '#d9a640'; c.lineWidth = 16; leaf(); c.stroke(); c.lineWidth = 4; c.strokeRect(20, sp + 10, w - 40, h - sp - 40);
+    c.fillStyle = '#ffd27a'; c.strokeStyle = '#d9a640'; c.lineWidth = 5; c.beginPath(); c.arc(w * 0.62, sp - 6, 20, 0, 7); c.fill(); c.stroke(); c.beginPath(); c.moveTo(w * 0.62 - 20, sp - 6); c.lineTo(w * 0.62 + 20, sp - 6); c.moveTo(w * 0.62, sp - 26); c.lineTo(w * 0.62, sp + 14); c.stroke();
+    c.fillStyle = '#f2c24a'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 11 : 26; c.lineTo(w / 2 + Math.cos(a) * r, sp + 90 + Math.sin(a) * r); } c.closePath(); c.fill(); c.restore(); });
+  const doorMat = new THREE.MeshLambertMaterial({ map: doorTex });
+  const doors = [-1, 1].map((s) => {   // s = -1 linker Flügel (Scharnier links), +1 rechter
+    const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(-s * LW, 0); sh.lineTo(-s * LW, NH); sh.absarc(-s * LW, SPR, LW, Math.PI / 2, s < 0 ? Math.PI : 0, s > 0); sh.lineTo(0, 0);
+    // Scharnier an der Vorderseite des geschlossenen Flügels: aufgeklappt liegt er dann vor dem Rahmen statt darin
+    const pv = new THREE.Group(); pv.position.set(s * LW, NY0, FACE + ND + 0.045); pv.userData.dyn = true; g.add(pv);
+    add(pv, fitUV(new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false, curveSegments: 10 }), 0, LW, NH, s > 0), [doorMat, wood], 0, 0, -0.04);
+    for (const y of [0.22, SPR - 0.1]) box(pv, 0.12, 0.04, 0.05, gold, -s * 0.06, y, -0.01);   // Scharnierbänder
+    box(pv, 0.03, 0.12, 0.03, gold, -s * (LW - 0.06), SPR * 0.6, 0.02);   // Griff
+    return { pv, s };
+  });
+  // Schimmer sitzt dicht vor der Rückwand (hinter allen Figuren), damit er sie nicht überstrahlt
+  const nicheGlow = glow(g, 0xffc070, 0, 1.3, 1.7, 0, NY0 + 0.8, FACE + 0.04);
+  // Drehteller mit starren Figuren (eine Gruppe, am Ende zu wenigen Meshes verschmolzen): Grundlinie y = 0 = Balkonboden, Maßstab 1.4
+  const FIG = 1.4, mats = new Map(), mat = (c, o) => { const k = c + (o ? JSON.stringify(o) : ''); if (!mats.has(k)) mats.set(k, lam(c, o)); return mats.get(k); };
+  const table = new THREE.Group(); table.position.set(0, NY0, TZ0); table.visible = false; table.userData.dyn = true; g.add(table);
   function puppet(coat, skin, hat) {
-    const p = new THREE.Group(), body = add(p, new THREE.ConeGeometry(0.13, 0.36, 10), lam(coat), 0, 0.12, 0);
-    const head = new THREE.Group(); head.position.set(0, 0.35, 0); p.add(head); add(head, new THREE.SphereGeometry(0.075, 12, 9), lam(skin), 0, 0, 0);
-    for (const s of [-1, 1]) add(head, new THREE.SphereGeometry(0.011, 6, 5), lam(0x222222), s * 0.027, 0.01, 0.068);
-    if (hat) add(head, new THREE.ConeGeometry(0.085, 0.1, 10), lam(hat), 0, 0.08, 0);
-    const arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * 0.07, 0.26, 0); p.add(a); add(a, new THREE.BoxGeometry(0.035, 0.15, 0.035), lam(coat), 0, -0.07, 0); add(a, new THREE.SphereGeometry(0.022, 6, 5), lam(skin), 0, -0.15, 0); a.rotation.z = s * 0.35; return a; });
-    stage.add(p); return { g: p, body, head, arms };
+    const f = new THREE.Group(); table.add(f);
+    const p = new THREE.Group(); p.scale.setScalar(FIG); f.add(p); add(p, new THREE.ConeGeometry(0.13, 0.36, 10), mat(coat), 0, 0.18, 0);
+    const head = new THREE.Group(); head.position.set(0, 0.41, 0); p.add(head); add(head, new THREE.SphereGeometry(0.075, 12, 9), mat(skin), 0, 0, 0);
+    for (const s of [-1, 1]) add(head, new THREE.SphereGeometry(0.011, 6, 5), mat(0x222222), s * 0.027, 0.01, 0.068);
+    if (hat) add(head, new THREE.ConeGeometry(0.085, 0.1, 10), mat(hat), 0, 0.08, 0);
+    const arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * 0.07, 0.32, 0); p.add(a); add(a, new THREE.BoxGeometry(0.035, 0.15, 0.035), mat(coat), 0, -0.07, 0); add(a, new THREE.SphereGeometry(0.022, 6, 5), mat(skin), 0, -0.15, 0); a.rotation.z = s * 0.35; return a; });
+    return { f, p, head, arms };
   }
-  const shep = puppet(0x7a5230, 0xf0c8a0, 0x3a6e4a);
-  { const staff = add(shep.arms[1], new THREE.CylinderGeometry(0.008, 0.008, 0.46, 5), lam(0x8a6236), 0.02, -0.06, 0.03); staff.rotation.z = -0.35; add(shep.head, new THREE.SphereGeometry(0.05, 8, 6), lam(0x8a7a6a), 0, -0.05, 0.04).scale.set(1, 0.8, 0.6); }
-  const angel = puppet(0xf4f1ff, 0xf6d4b0, null);
-  { add(angel.head, new THREE.SphereGeometry(0.078, 10, 6, 0, Math.PI * 2, 0, 1.3), lam(0xf2c24a), 0, 0.012, -0.005);
-    add(angel.head, new THREE.TorusGeometry(0.06, 0.009, 6, 18), lit(0xffe27a, 1.1), 0, 0.11, 0).rotation.x = Math.PI / 2;
-    for (const s of [-1, 1]) { const w = add(angel.g, new THREE.BoxGeometry(0.16, 0.2, 0.012), lam(0xdfe8ff, { emissive: 0x20283a }), s * 0.1, 0.25, -0.06); w.rotation.set(0, s * 0.5, s * 0.4); } }
-  const sheep = (() => {   // Schaf: Wolle (Kugeln), dunkler Kopf, Beinchen
-    const p = new THREE.Group(), wool = lam(0xf4f1e8), face = lam(0x3a3030);
-    for (const [x, y, r] of [[0, 0.13, 0.11], [-0.08, 0.14, 0.08], [0.08, 0.15, 0.08], [0, 0.21, 0.08]]) add(p, new THREE.IcosahedronGeometry(r, 1), wool, x, y, 0);
-    const head = new THREE.Group(); head.position.set(0.13, 0.19, 0.02); p.add(head); add(head, new THREE.SphereGeometry(0.05, 10, 8), face, 0, 0, 0).scale.set(1.2, 0.9, 0.9);
-    for (const s of [-1, 1]) { add(head, new THREE.SphereGeometry(0.008, 5, 4), lam(0xffffff), 0.04, 0.015, s * 0.03); const e = add(head, new THREE.BoxGeometry(0.05, 0.02, 0.025), face, -0.01, 0.02, s * 0.045); e.rotation.x = s * 0.6; }
-    for (const [x, z] of [[-0.06, 0.03], [0.06, 0.03], [-0.06, -0.03], [0.06, -0.03]]) add(p, new THREE.CylinderGeometry(0.013, 0.013, 0.08, 5), face, x, 0.03, z);
-    stage.add(p); return { g: p, head, arms: [] };
-  })();
-  const CAST = { shep: { ...shep, x: -0.5, z: 0.2 }, sheep: { ...sheep, x: -0.05, z: 0.26 }, angel: { ...angel, x: 0.48, z: 0.18 } };
-  for (const c of Object.values(CAST)) { c.g.position.set(c.x, BOARD - 0.6, FACE + c.z); c.g.visible = false; }
-  // Klappe: oben am Kasten angeschlagen, schwingt nach außen hoch
-  const HZ = FACE + BOX_D / 2 + 0.36, HY = BOX_Y1 + 0.21, HL = HY - BOX_Y0 + 0.1;   // Scharnier an der Vorderkante des Deckels, Länge der Klappe
-  const hatch = new THREE.Group(); hatch.position.set(0, HY, HZ); hatch.userData.dyn = true; g.add(hatch);
-  const hatchTex = canvasTex(256, 240, (c, w, h) => { c.fillStyle = '#7a4a2a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#5a3420'; c.lineWidth = 3; for (let y = 30; y < h; y += 30) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
-    c.strokeStyle = '#d9a640'; c.lineWidth = 8; c.strokeRect(8, 8, w - 16, h - 16); c.font = '96px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🎭', w / 2, h / 2 - 10); c.fillStyle = '#ffe9b0'; c.font = 'bold 30px Georgia, serif'; c.fillText('Puppenspiel', w / 2, h - 36); });
-  const hatchFace = new THREE.MeshLambertMaterial({ map: hatchTex });
-  box(hatch, BW + 0.24, HL, 0.06, [wood, wood, wood, wood, hatchFace, wood], 0, -HL / 2, 0.03);
-  box(hatch, 0.1, 0.05, 0.05, gold, 0, -HL + 0.12, 0.08);   // Griff
-  const stageGlow = glow(g, 0xffc070, 0, 2.6, 1.8, 0, (BOX_Y0 + BOX_Y1) / 2, ZB + 0.25);
-  // Sprechblase über dem Kasten (immer zur Kamera)
-  const bub = { cv: document.createElement('canvas'), text: null }; bub.cv.width = 640; bub.cv.height = 200;
-  const bubTex = new THREE.CanvasTexture(bub.cv); bubTex.colorSpace = THREE.SRGBColorSpace;
-  const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubTex, color: 0xe6e6e6, transparent: true, depthWrite: false })); bubble.scale.set(2.4, 0.75, 1); bubble.position.set(0, BOX_Y1 + 0.62, HZ + 0.45); bubble.renderOrder = 10; bubble.visible = false; g.add(bubble);
-  function paintBubble(text) {
-    if (bub.text === text) return; bub.text = text; const c = bub.cv.getContext('2d'), w = bub.cv.width, h = bub.cv.height; c.clearRect(0, 0, w, h);
-    c.fillStyle = '#fffdf6'; c.strokeStyle = '#5a3a22'; c.lineWidth = 6; c.beginPath(); if (c.roundRect) c.roundRect(6, 6, w - 12, h - 40, 30); else c.rect(6, 6, w - 12, h - 40); c.moveTo(w / 2 - 22, h - 35); c.lineTo(w / 2, h - 6); c.lineTo(w / 2 + 22, h - 35); c.fill(); c.stroke();
-    c.fillStyle = '#fffdf6'; c.fillRect(w / 2 - 19, h - 40, 38, 8);
-    const words = text.split(' '), lines = []; let px = 40, cur = '';
-    c.font = `bold ${px}px Georgia, serif`;
-    for (const wd of words) { const t = cur ? cur + ' ' + wd : wd; if (c.measureText(t).width > w - 60 && cur) { lines.push(cur); cur = wd; } else cur = t; } lines.push(cur);
-    if (lines.length > 2) { px = 32; c.font = `bold ${px}px Georgia, serif`; }
-    c.fillStyle = '#3a2414'; c.textAlign = 'center'; c.textBaseline = 'middle'; const top = (h - 34) / 2 - (lines.length - 1) * px * 0.6;
-    lines.forEach((l, i) => c.fillText(l, w / 2, top + i * px * 1.2)); bubTex.needsUpdate = true;
+  function angelFig(robe, raised) {   // Engel: weißes Gewand, goldenes Haar, Heiligenschein, feste Flügel; Arme erhoben oder vor der Brust gefaltet
+    const a = puppet(robe, 0xf6d4b0, null);
+    add(a.head, new THREE.SphereGeometry(0.078, 10, 6, 0, Math.PI * 2, 0, 1.3), mat(0xf2c24a), 0, 0.012, -0.005);
+    add(a.head, new THREE.TorusGeometry(0.06, 0.009, 6, 18), lit(0xffe27a, 1.1), 0, 0.11, 0).rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) { const wp = new THREE.Group(); wp.position.set(s * 0.04, 0.32, -0.06); a.p.add(wp); const w = add(wp, new THREE.BoxGeometry(0.17, 0.22, 0.012), mat(0xdfe8ff, { emissive: 0x20283a }), s * 0.085, -0.02, 0); w.rotation.z = s * 0.4; wp.rotation.y = s * 0.6; }
+    if (raised) { a.arms[0].rotation.z = -2.5; a.arms[1].rotation.z = 2.5; }
+    else for (const [i, s] of [-1, 1].entries()) { a.arms[i].rotation.z = s * 0.9; a.arms[i].rotation.x = -0.9; }   // gefaltet: Hände vor der Brust
+    return a;
   }
+  const cast = [];
+  cast.push(angelFig(0xf4f1ff, true));
+  { const sp = puppet(0x7a5230, 0xf0c8a0, 0x3a6e4a);   // Schäfer mit Stab und Bart, ein Schaf steht neben ihm
+    const staff = add(sp.arms[1], new THREE.CylinderGeometry(0.008, 0.008, 0.46, 5), mat(0x8a6236), 0.02, -0.06, 0.03); staff.rotation.z = -0.35; add(sp.head, new THREE.SphereGeometry(0.05, 8, 6), mat(0x8a7a6a), 0, -0.05, 0.04).scale.set(1, 0.8, 0.6);
+    const sh = new THREE.Group(); sh.position.set(0.2, 0, 0.04); sh.rotation.y = -Math.PI / 2; sp.p.add(sh); const wool = mat(0xf4f1e8), face = mat(0x3a3030);   // Kopf schaut nach vorn (+z)
+    for (const [x, y, r] of [[0, 0.13, 0.11], [-0.08, 0.14, 0.08], [0.08, 0.15, 0.08], [0, 0.21, 0.08]]) add(sh, new THREE.IcosahedronGeometry(r, 1), wool, x, y, 0);
+    const head = new THREE.Group(); head.position.set(0.13, 0.19, 0.02); sh.add(head); add(head, new THREE.SphereGeometry(0.05, 10, 8), face, 0, 0, 0).scale.set(1.2, 0.9, 0.9);
+    for (const s of [-1, 1]) { add(head, new THREE.SphereGeometry(0.008, 5, 4), mat(0xffffff), 0.04, 0.015, s * 0.03); const e = add(head, new THREE.BoxGeometry(0.05, 0.02, 0.025), face, -0.01, 0.02, s * 0.045); e.rotation.x = s * 0.6; }
+    for (const [x, z] of [[-0.06, 0.03], [0.06, 0.03], [-0.06, -0.03], [0.06, -0.03]]) add(sh, new THREE.CylinderGeometry(0.013, 0.013, 0.08, 5), face, x, 0.03, z);
+    sh.scale.setScalar(0.8); sp.arms[0].rotation.z = -0.35; cast.push(sp); }
+  { const a = angelFig(0xe6efff, true); const tr = add(a.arms[0], new THREE.ConeGeometry(0.025, 0.16, 8, 1, true), mat(0xf2c24a, { emissive: 0x3a2a08 }), 0, -0.17, 0.05); tr.rotation.x = -Math.PI / 2;   // zweiter Engel mit Posaune, Arme gesenkt/gefaltet
+    a.arms[0].rotation.z = -1.5; a.arms[1].rotation.z = 0.5; cast.push(a); }
+  { const k = puppet(0x7a2a8a, 0xd8a878, 0xd9a640);   // König mit Krone und Geschenk
+    add(k.head, new THREE.CylinderGeometry(0.07, 0.07, 0.03, 10, 1, true), mat(0xd9a640, { emissive: 0x3a2a08, side: THREE.DoubleSide }), 0, 0.05, 0);
+    add(k.p, new THREE.BoxGeometry(0.09, 0.07, 0.09), mat(0xd9a640, { emissive: 0x3a2a08 }), 0, 0.27, 0.15); add(k.p, new THREE.BoxGeometry(0.095, 0.015, 0.095), mat(0xd43a3f), 0, 0.27, 0.15);
+    for (const [i, s] of [-1, 1].entries()) { k.arms[i].rotation.z = s * 0.5; k.arms[i].rotation.x = -1.0; } cast.push(k); }
+  { const b = puppet(0x2a5a9a, 0xf0c8a0, 0xf2c24a);   // Sternträger mit langem Stab
+    const arm = b.arms[1], pole = add(arm, new THREE.CylinderGeometry(0.008, 0.008, 0.7, 5), mat(0x8a6236), 0, 0.2, 0); pole.rotation.z = -arm.rotation.z;
+    const star = add(pole, new THREE.IcosahedronGeometry(0.07, 0), lit(0xffd75a, 1.15), 0, 0.38, 0); star.scale.z = 0.4; cast.push(b); }
+  { const r = new THREE.Group(); table.add(r); const q = new THREE.Group(); q.scale.setScalar(FIG * 0.9); r.add(q); const fur = mat(0x8a5a36);   // Rentier mit Geweih und roter Nase
+    add(q, new THREE.BoxGeometry(0.13, 0.13, 0.3), fur, 0, 0.2, 0); add(q, new THREE.BoxGeometry(0.07, 0.2, 0.07), fur, 0, 0.3, 0.14);
+    add(q, new THREE.BoxGeometry(0.09, 0.08, 0.13), fur, 0, 0.4, 0.18); add(q, new THREE.SphereGeometry(0.02, 6, 5), mat(0xd43a3f), 0, 0.4, 0.25);
+    for (const [x, z] of [[-0.045, 0.11], [0.045, 0.11], [-0.045, -0.11], [0.045, -0.11]]) add(q, new THREE.CylinderGeometry(0.015, 0.015, 0.15, 5), fur, x, 0.075, z);
+    for (const s of [-1, 1]) { const m = add(q, new THREE.CylinderGeometry(0.008, 0.008, 0.14, 4), mat(0xe8dcc0), s * 0.04, 0.5, 0.17); m.rotation.z = -s * 0.5; const n = add(q, new THREE.CylinderGeometry(0.006, 0.006, 0.08, 4), mat(0xe8dcc0), s * 0.085, 0.55, 0.17); n.rotation.z = s * 0.4; }
+    cast.push({ f: r }); }
+  cast.forEach((c, i) => { const a = i / cast.length * Math.PI * 2; c.f.position.set(Math.sin(a) * TR, 0, Math.cos(a) * TR); c.f.rotation.y = a; });   // gleichmäßig verteilt, jede Figur schaut nach außen
   // Glocke in der Glockenstube (schwingt beim Läuten)
   const bellPivot = new THREE.Group(); bellPivot.position.set(0, BY1 - 0.2, TZ); bellPivot.userData.dyn = true; g.add(bellPivot);
   { const pts = [[0.02, 0], [0.2, -0.05], [0.26, -0.25], [0.3, -0.55], [0.42, -0.85], [0.5, -0.95], [0.46, -0.98]].map(([r, y]) => new THREE.Vector2(r, y));
     const bronze = lam(0xc08a3a, { emissive: 0x2a1a06, side: THREE.DoubleSide }); add(bellPivot, new THREE.LatheGeometry(pts, 18), bronze, 0, 0, 0); add(bellPivot, new THREE.SphereGeometry(0.08, 8, 6), lam(0x5a4a3a), 0, -0.9, 0);
     add(bellPivot, new THREE.CylinderGeometry(0.06, 0.06, 0.14, 8), bronze, 0, 0.02, 0); }
   const bellGlow = glow(g, 0xffd080, 0.18, 2.0, 1.6, 0, BY1 - 0.7, TZ + 0.3);   // Laterne in der Glockenstube, damit man die Glocke nachts sieht
-  mergeStatic(g); g.updateMatrixWorld(true);
+  mergeStatic(g); g.updateMatrixWorld(true); mergeStatic(table);   // Drehteller samt Figuren: wenige Meshes, eine Gruppe
 
   // ---------- Kollision, Knopf ----------
   // Kreise (für Dorfbewohner und spätere Bauplätze) liegen innerhalb der Mauern; die Mauern selbst sind Kästen (collide), damit man nicht durch Ecken schaut
   for (const [lx, lz, r] of [[0, 3.0, 1.75], [0, 0.2, 2.45], [0, -2.3, 2.45], [0, -4.0, 1.5]]) { const p = wx(lx, lz); playerBlockers.push({ x: p.x, z: p.z, r }); figBlockers?.push({ x: p.x, z: p.z, r: r + 0.6 }); }
-  const M = 0.4, RECTS = [[-TH - M, TH + M, 1.6, FACE + M], [-HW - 0.2 - M, HW + 0.2 + M, NZ0 - M, 1.8], [-1.55 - M, 1.55 + M, NZ0 - 1.55 - M, NZ0]];   // [x0, x1, z0, z1] in Ortskoordinaten
+  { const p = wx(0, FACE + 0.3); playerBlockers.push({ x: p.x, z: p.z, r: 0.9 }); }   // Grundfläche von Nische und Balkon
+  const M = 0.4, RECTS = [[-TH - M, TH + M, 1.6, FACE + M], [-BWD / 2 - M, BWD / 2 + M, 1.6, BZ1 + M], [-HW - 0.2 - M, HW + 0.2 + M, NZ0 - M, 1.8], [-1.55 - M, 1.55 + M, NZ0 - 1.55 - M, NZ0]];   // [x0, x1, z0, z1] in Ortskoordinaten (2. = Balkon, reicht hinten in den Turm, damit man nur nach vorn/seitlich weggeschoben wird)
   function collide() {
     if (!player) return;
     for (const [x0, x1, z0, z1] of RECTS) {
@@ -232,64 +261,36 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
       player.x = CX + x * cR + z * sR; player.z = CZ - x * sR + z * cR;
     }
   }
-  const stand = wx(0, FACE + 4.0), see = wx(0, FACE + 0.4);   // etwas Abstand: Bühne und Sprechblase passen zugleich ins Bild
-  const S = { on: false, t: 0, next: 0, n: 0, msg: 0, bell: 0 };
+  const stand = wx(0, FACE + 4.0), see = wx(0, FACE + 0.4);   // etwas Abstand: Balkon und Sprechblase passen zugleich ins Bild
+  const S = { on: false, t: 0, next: 0, n: 0, bell: 0, door: 0, turn: 0 };
   const thing = { x: stand.x, z: stand.z, see: { x: see.x, z: see.z }, w: 1.4, up: 1.25, r: 3.4, label: '🎭 Puppenspiel ansehen', action: () => start() };
   things.push(thing);
 
+  function setDoors(k) { S.door = k; for (const d of doors) d.pv.rotation.y = d.s * k * DOOR_A; }   // k 0 = zu, 1 = ganz offen
   function start() {
     const now = performance.now() / 1000;
-    if (S.on) return;
-    if (now < S.next) { S.msg = 3; paintBubble('Die Puppen machen Pause … noch ' + Math.ceil(S.next - now) + ' s ⏳'); bubble.visible = true; return; }
-    S.on = true; S.t = 0; S.n++; S.bell = 4; S.msg = 0; stage.visible = true; bubble.visible = false; bub.text = null;
-    for (const c of Object.values(CAST)) c.g.visible = true;
+    if (S.on || now < S.next) return;   // in der Pause passiert beim Antippen nichts
+    S.on = true; S.t = 0; S.n++; S.bell = 4; S.turn = 0; table.rotation.y = 0;
     audio?.churchBell?.(1); audio?.door?.();
     onThing?.('church-show', S.n);
   }
   function stop() {
-    S.on = false; S.next = performance.now() / 1000 + COOL; stage.visible = false; bubble.visible = false; hatch.rotation.x = 0; stageGlow.material.opacity = 0;
-    for (const c of Object.values(CAST)) c.g.visible = false;
-  }
-  // Puppe c: auftauchen (in) und abtauchen (out), dazu wippen
-  function pose(c, t, tin, tout, bobF) {
-    const up = ease(ramp(t, tin, tin + 0.9)) * (1 - ease(ramp(t, tout, tout + 0.9)));
-    c.g.position.y = BOARD - 0.6 + up * 0.56 + Math.sin(t * bobF + c.x * 5) * 0.012 * up;
-    return up;
+    S.on = false; S.next = performance.now() / 1000 + COOL; setDoors(0); nicheGlow.material.opacity = 0; table.visible = false;
   }
   function update(dt) {
     const t0 = performance.now() / 1000;
     if (S.bell > 0) { S.bell = Math.max(0, S.bell - dt); bellPivot.rotation.x = Math.sin((4 - S.bell) * 4.2) * 0.42 * (S.bell / 4); }
-    if (S.msg > 0) { S.msg -= dt; if (S.msg <= 0 && !S.on) bubble.visible = false; }
     starGlow.material.opacity = 0.45 + Math.sin(t0 * 1.3) * 0.1;
     if (!S.on) return;
     const t = (S.t += dt);
     if (t >= SHOW) { stop(); return; }
-    const open = ease(ramp(t, 0, 1.2)) * (1 - ease(ramp(t, SHOW - 1.3, SHOW - 0.1)));
-    hatch.rotation.x = -2.85 * open;   // nach außen und hoch, bis sie fast senkrecht über dem Kasten steht stageGlow.material.opacity = 0.35 * open; bellGlow.material.opacity = 0.18 + 0.1 * open;
-    // Stern zieht über den Bühnenhimmel
-    const k = ramp(t, 2, 21); pStar.position.set(-BW / 2 + 0.12 + k * (BW - 0.24), BOX_Y1 - 0.3 - Math.sin(k * Math.PI) * 0.1, FACE + 0.03); pStar.rotation.z = Math.sin(t * 2) * 0.15; pStar.visible = k > 0 && k < 1;
-    const line = LINES.find(([a, b]) => t >= a && t < b), who = line ? line[2] : null, cheer = ramp(t, 20, 20.6) * (1 - ramp(t, 22.2, 22.6));
-    if (line) { paintBubble(line[3]); bubble.visible = true; } else if (S.msg <= 0) bubble.visible = false;
-    // Schäfer: von Anfang an da, nickt beim Sprechen, schaut zum Stern
-    pose(CAST.shep, t, 1.0, 22.6, 2.2);
-    CAST.shep.head.rotation.x = who === 'shep' ? Math.sin(t * 9) * 0.22 : -0.25 * (t > 2.5 && t < 7 ? 1 : 0);
-    CAST.shep.arms[0].rotation.z = -0.35 - (who === 'shep' ? 1.6 + Math.sin(t * 5) * 0.3 : 0) - cheer * 2.2;
-    CAST.shep.arms[1].rotation.z = 0.35 + cheer * 2.2;
-    // Schaf: hüpft beim Sprechen
-    const su = pose(CAST.sheep, t, 3.4, 22.8, 3.0);
-    CAST.sheep.g.position.y += (who === 'sheep' || cheer > 0 ? Math.abs(Math.sin(t * 7)) * 0.06 : 0) * su;
-    CAST.sheep.head.rotation.z = who === 'sheep' ? Math.sin(t * 10) * 0.25 : Math.sin(t * 1.3) * 0.08;
-    // Engel: taucht leuchtend auf, schwebt, Arme hoch beim Verkünden
-    pose(CAST.angel, t, 6.6, 22.4, 1.6);
-    CAST.angel.g.position.y += Math.sin(t * 2.4) * 0.025;
-    const lift = who === 'angel' ? 1 : cheer;
-    CAST.angel.arms[0].rotation.z = -0.35 - lift * (2.1 + Math.sin(t * 4) * 0.2); CAST.angel.arms[1].rotation.z = 0.35 + lift * (2.1 + Math.sin(t * 4 + 1) * 0.2);
-    CAST.angel.head.rotation.x = who === 'angel' ? Math.sin(t * 6) * 0.12 : 0;
-    // zum Schluss verbeugen sich alle
-    const bow = ramp(t, 21.2, 21.7) * (1 - ramp(t, 22.1, 22.5));
-    for (const c of Object.values(CAST)) c.g.rotation.x = bow * 0.5;
+    const open = ease(ramp(t, DOOR_T[0], DOOR_T[1])) * (1 - ease(ramp(t, DOOR_T[2], DOOR_T[3])));
+    setDoors(open); nicheGlow.material.opacity = 0.35 * open;
+    table.visible = open > 0.02;   // bei geschlossenen Türen steht der Teller hinter der Wand still
+    S.turn = TURNS * Math.PI * 2 * ramp(t, DOOR_T[0], DOOR_T[3]);   // gleichmäßig, eine starre Drehung für alle Figuren
+    table.rotation.y = S.turn;
   }
 
   const place = { x: CX, z: CZ, y: CY, rot: ROT, front: { x: stand.x, z: stand.z }, tower: wx(0, TZ), h: SY + SH + 1 };
-  return { place, thing, update, collide, get on() { return S.on; }, start, info: () => ({ on: S.on, t: S.t, n: S.n, wait: Math.max(0, S.next - performance.now() / 1000), hatch: hatch.rotation.x }) };
+  return { place, thing, update, collide, get on() { return S.on; }, start, info: () => ({ on: S.on, t: S.t, n: S.n, wait: Math.max(0, S.next - performance.now() / 1000), doors: S.door * DOOR_A, turn: S.turn }) };
 }

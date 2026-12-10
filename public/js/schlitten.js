@@ -1,6 +1,6 @@
 // Norwegische Schiebeschlitten (Spark): niedriger Holzschlitten mit rot/blauen Kufen, Rentierfell-Sitz und gebogenem Schiebegriff.
-// Aufsteigen über das Ding, mehrmals "Anschieben" für Schwung, dann gleitet er (am Hang von selbst) und wird mit links/rechts gelenkt.
-// Wird er langsam oder mit "Absteigen" verlassen, steht der Schlitten wieder an seinem Platz. Nichts wird gespeichert.
+// Aufsteigen über das Ding, mehrmals vorwärts (W / ↑ / Joystick) zum Anschieben, dann gleitet er (am Hang von selbst) und wird mit links/rechts gelenkt.
+// Wird er langsam oder mit E / "Absteigen" verlassen, steht der Schlitten wieder an seinem Platz. Nichts wird gespeichert.
 // Eigene Fahrphysik (klein, ohne Rodelbahn-Code): die Rodelbahn in world.js läuft fest die Bahn hinunter, hier gibt es freie Lenkung.
 import * as THREE from 'three';
 import { mergeStatic } from './geom.js';
@@ -44,7 +44,7 @@ export function planKicksleds({ heightAt, clear, solidAt, avoid = [], want = 2 }
   return out;
 }
 
-export function createKicksleds({ scene, camera, player, things, block, audio, puff, heightAt, sites, setPrompt, onThing, canStart, onStart, steer, esc, collide }) {
+export function createKicksleds({ scene, camera, player, things, block, audio, puff, heightAt, sites, setPrompt, onThing, canStart, onStart, steer, fwd, esc, collide }) {
   const S = { on: false, cur: null, v: 0, h: 0, pushes: 0, idle: 0, snd: 0, top: 0, dist: 0 };
   const list = sites.map((p, i) => {
     const grp = buildKicksled(), h = Math.atan2(p.dx, p.dz); grp.position.set(p.x, heightAt(p.x, p.z), p.z); grp.rotation.y = h; scene.add(grp);
@@ -53,16 +53,19 @@ export function createKicksleds({ scene, camera, player, things, block, audio, p
     it.thing = { x: p.x, z: p.z, see: { x: p.x, z: p.z }, w: 0.9, r: 2.3, label: '🛷 Schiebeschlitten fahren', action: () => mount(it) }; things.push(it.thing);
     return it;
   });
-  const pushT = { label: '🛷 Anschieben', action: () => push() }, offT = { label: '🛑 Absteigen', action: () => dismount() };
+  // Anschieben = Vorwärts (W / ↑ / Joystick nach vorn), Absteigen = E bzw. Knopf, immer
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const offT = { label: '🛑 Absteigen', action: () => dismount() };
+  const hintT = { label: touch ? '🛑 Absteigen · Joystick nach vorn zum Anschieben' : '🛑 Absteigen (E) · Vorwärts (W / ↑) zum Anschieben', action: () => dismount() };
   let shown = null;
   const prompt = (t) => { if (shown !== t) { shown = t; setPrompt(t); } };
 
   function mount(it) {
     if (S.on || !canStart()) return;
-    onStart(); S.on = true; S.cur = it; S.h = it.h; S.v = 0; S.pushes = 0; S.idle = 0; S.snd = 0; S.top = 0; S.dist = 0;
+    onStart(); S.on = true; S.cur = it; S.h = it.h; S.v = 0; S.pushes = 0; S.idle = 0; S.snd = 0; S.top = 0; S.dist = 0; S.hint = 6; S.fwd = 0; S.rep = 0;
     it.blk.r = 0; it.thing.x = 1e5;   // man sitzt ja drin
     player.x = it.p.x; player.z = it.p.z; player.vx = player.vz = 0; player.jy = player.vy = 0; player.lay = 0; player.pitch = -0.2; player.yaw = S.h + Math.PI;
-    shown = null; prompt(pushT); onThing?.('kicksled-start');
+    shown = null; prompt(hintT); onThing?.('kicksled-start');
   }
   function push() {
     if (!S.on) return; S.v = Math.min(5.5, S.v + 2.4); S.pushes++; S.idle = 0; audio?.step?.(1);
@@ -82,6 +85,9 @@ export function createKicksleds({ scene, camera, player, things, block, audio, p
     if (esc()) { dismount(); return; }
     if (blocked) return;
     const it = S.cur, g = it.grp;
+    // Vorwärts-Eingabe: steigende Flanke oder Wiederholung alle 0,45 s = ein Anschieben
+    const f = fwd?.() > 0.5; S.rep -= dt;
+    if (f && (!S.fwd || S.rep <= 0)) { push(); S.rep = 0.45; } S.fwd = f;
     const st = steer(); S.h -= st * 0.95 * Math.min(1, 0.35 + S.v / 4) * dt;   // links/rechts lenken; im Stand kaum
     const fx = Math.sin(S.h), fz = Math.cos(S.h), px = player.x, pz = player.z;
     const slope = (heightAt(px - fx * 0.8, pz - fz * 0.8) - heightAt(px + fx * 0.8, pz + fz * 0.8)) / 1.6;   // > 0 = bergab in Fahrtrichtung
@@ -96,7 +102,7 @@ export function createKicksleds({ scene, camera, player, things, block, audio, p
     player.y = y + 0.82 + Math.sin(S.dist * 2.2) * 0.012 * Math.min(1, S.v / 4); player.yaw = S.h + Math.PI; player.pitch = -0.2;
     camera.position.set(player.x - fx * 0.05, player.y, player.z - fz * 0.05); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
     if (S.v > 1.5) { S.snd -= dt; if (S.snd < 0) { S.snd = Math.max(0.16, 0.5 - S.v * 0.03); audio?.whoosh?.(); } }
-    prompt(S.v >= 3 ? offT : pushT);
+    S.hint -= dt; prompt(S.hint > 0 ? hintT : offT);   // Hinweis kurz nach dem Aufsteigen, danach nur "Absteigen"
     // nach kurzer Zeit ohne Anschieben im Stand oder am Ende der Fahrt steigt man von selbst ab
     if ((S.pushes === 0 && S.idle > 7) || (S.pushes > 0 && S.v < 0.25 && S.idle > 1.2)) dismount();
   }

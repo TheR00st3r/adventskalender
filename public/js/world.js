@@ -26,8 +26,9 @@ import { createStarJump } from './starjump.js';
 import { createLantern } from './lantern.js';
 import { createHerd, planHerd } from './herd.js';
 import { STEPS as SNOWMAN_STEPS, stageOf as snowmanStage, labelOf as snowmanLabel, loadStep as loadSnowmanStep, saveStep as saveSnowmanStep } from './snowman.js';
-import { createIgloo } from './igloo.js';
-import { createKota, planKota } from './kota.js';
+import { createIgloo, planIgloo } from './igloo.js';
+import { createSauna, planSauna } from './sauna.js';
+import { createKota, planKota, kotaWay } from './kota.js';
 import { createDeerFly } from './deerfly.js';
 import { createCabin, planCabin } from './cabin.js';
 import { createBookshop } from './bookshop.js';
@@ -63,7 +64,20 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(new T
 // Die Bahnstrecke (train.js) gleicht den Boden entlang des Gleises an (Damm, Einschnitt, Senke unter dem Viadukt): _track(x, z, h) -> neue Höhe
 let _track = null;
 const _waves = [];   // Schneewellen (siehe waveAt)
-export function heightAt(x, z) { const h = naturalHeight(x, z), t = _track ? _track(x, z, h) : h; return _waves.length ? t + waveAt(x, z) : t; }
+const _pads = [];    // ebene Bauplätze am Hang (Kota), ganz am Ende gesetzt: { x, z, y, r0, r1 } – bis r0 eben auf y, bis r1 sanft zurück ins Gelände
+export function heightAt(x, z) {
+  const h = naturalHeight(x, z), t = _track ? _track(x, z, h) : h, w = _waves.length ? t + waveAt(x, z) : t;
+  if (!_pads.length) return w;
+  let out = w; for (const p of _pads) {
+    const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < p.r1) out += (p.y - out) * (1 - smooth(p.r0, p.r1, d));
+    // Rampe zur Tür: Fülltabelle entlang der Achse (u), seitlich weich auslaufend (v)
+    const q = p.ramp; if (!q) continue; const u = dx * q.ux + dz * q.uz, v = Math.abs(-dx * q.uz + dz * q.ux);
+    if (u <= 1.5 || u >= q.umax || v >= q.w1) continue;
+    const f = u / 0.5, i = Math.min(q.fill.length - 2, f | 0), fl = q.fill[i] + (q.fill[i + 1] - q.fill[i]) * (f - i);
+    out += (w + fl - out) * smooth(1.5, 3, u) * (1 - smooth(q.w0, q.w1, v));
+  }
+  return out;
+}
 // Schneewellen im Umland (Buckel zum Springen mit dem Schneemobil): erst ganz am Ende des Aufbaus gesetzt, wenn alles steht – vorher ist die Liste leer,
 // so verschiebt sich beim Planen nichts. Je Welle { x, z, R, H }: runder Buckel H * cos²(π/2 · d/R)
 function waveAt(x, z) {
@@ -744,6 +758,7 @@ export function createWorld(canvas, opts) {
   })();
   // Höhe der gezeichneten Bodenfläche (Dreiecke des Gitters) – Auflagen wie das Streckenband sitzen darauf, sonst ragen die Dreiecke durch
   const meshH = (x, z) => {
+    for (const p of _pads) if (x >= p.box[0] && x <= p.box[1] && z >= p.box[2] && z <= p.box[3]) return heightAt(x, z);   // dort liegt ein feines Bodenstück (Kota)
     const f = (v) => { let i = 0, n = gAxis.length - 2; while (i < n && gAxis[i + 1] <= v) i++; return [i, Math.max(0, Math.min(1, (v - gAxis[i]) / (gAxis[i + 1] - gAxis[i])))]; };
     const [i, fx] = f(x), [j, fz] = f(z), h = (a, b) => heightAt(gAxis[a], gAxis[b]), ha = h(i, j), hb = h(i + 1, j), hc = h(i, j + 1), hd = h(i + 1, j + 1);
     return fx + fz <= 1 ? ha + (hb - ha) * fx + (hc - ha) * fz : hd + (hc - hd) * (1 - fx) + (hb - hd) * (1 - fz);
@@ -1427,18 +1442,18 @@ export function createWorld(canvas, opts) {
         for (const sp of steam) { const ph = (t * 0.35 + sp.userData.ph) % 1; sp.position.set(sp.userData.x + Math.sin(t * 2 + ph * 6) * 0.015, (sp.userData.y0 || 0.64) + ph * 0.35, sp.userData.z); sp.scale.setScalar(0.07 + ph * 0.13); sp.material.opacity = (1 - ph) * 0.45; }
       };
     }
-    const igBlock = { x: ig.x, z: ig.z, r: 2.5 }; extraBlockers.push(igBlock); keepClear.push({ x: ig.x, z: ig.z, r: 5.2 });   // igBlock.gone: fertiges Iglu ist begehbar (igloo.js)
+    extraBlockers.push({ x: ig.x, z: ig.z, r: 2.5 }); keepClear.push({ x: ig.x, z: ig.z, r: 5.2 });
     const frontX = ig.x + igl.getWorldDirection(new THREE.Vector3()).x * 4.3, frontZ = ig.z + igl.getWorldDirection(new THREE.Vector3()).z * 4.3;
     iglooPeek.front = { x: frontX, z: frontZ };
-    const igThing = { x: frontX, z: frontZ, see: { x: ig.x, z: ig.z }, w: 2.5, r: 3.2, label: '🏠 In das Iglu schauen', action: () => startPeek() }; things.push(igThing);
-    iglooPeek.site = createIgloo({ igl, interior: iglooPeek.group, thing: igThing, blocker: igBlock, getPlayer: () => player, puff: (p, k) => puff(p, k), audio, onThing: (id, v) => opts.onThing?.(id, v), startPeek: () => startPeek(), isPeeking: () => !!peek });   // Bauphase und Hineingehen
+    things.push({ x: frontX, z: frontZ, see: { x: ig.x, z: ig.z }, w: 2.5, r: 3.2, label: '🏠 In das Iglu schauen', action: () => startPeek() });
 
     // Bauplatz: drei Schneebälle, Hut, Schal, Karotte
     const bs = findClearing(12, 40, avoid().concat([{ x: ig.x, z: ig.z, r: 7 }]), 3.4), bg = new THREE.Group(); bg.position.set(bs.x, heightAt(bs.x, bs.z), bs.z); scene.add(bg);
     const sm = lambert(0xffffff);
     const mk = (r, y) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), sm); m.position.y = y; m.scale.setScalar(0.001); bg.add(m); return m; };
     const b1 = mk(0.62, 0.6), b2 = mk(0.45, 1.5), b3 = mk(0.32, 2.1);
-    const hat = new THREE.Group(); hat.position.y = 2.38; hat.visible = false; hat.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 12), lambert(0x1c1c24))); const hb = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 14), lambert(0x1c1c24)); hb.position.y = -0.15; hat.add(hb); bg.add(hat);
+    // Hut: Krempe (y - 0.15) oberhalb der Augen (2.18) auf dem Scheitel
+    const hat = new THREE.Group(); hat.position.y = 2.5; hat.visible = false; hat.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 12), lambert(0x1c1c24))); const hb = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 14), lambert(0x1c1c24)); hb.position.y = -0.15; hat.add(hb); bg.add(hat);
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.3, 6), lambert(0xff7a1a)); nose.rotation.x = Math.PI / 2; nose.position.set(0, 2.1, 0.4); nose.visible = false; bg.add(nose);
     const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.08, 8, 16), lambert(0xe5484d)); scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.85; scarf.visible = false; bg.add(scarf);
     const eyes = [-1, 1].map((k) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), basic(0x111111)); e.position.set(k * 0.11, 2.18, 0.29); e.visible = false; bg.add(e); return e; });
@@ -2098,6 +2113,8 @@ export function createWorld(canvas, opts) {
   let church = null;    // Dorfkirche mit Puppenspiel im Turm (church.js), nach den gestalteten Wegen
   let books = null;     // Buchhandlung von innen (bookshop.js), gleich nach dem Dorf
   let ski = null;       // Skihang mit Sessellift (skihang.js), nach dem Blockhaus
+  let igloo2 = null;   // zweites, selbst gebautes Iglu (igloo.js), ganz zuletzt platziert
+  let sauna = null;    // Fasssauna hinter dem ersten Iglu (sauna.js), nach dem zweiten Iglu
   let kick = null;      // Norwegische Schiebeschlitten im Umland (schlitten.js), ganz zuletzt bei den Schneewellen
   const ways = [];      // gestaltete Wege (ways.js)
   let herd = null;      // Rentierherde im Umland (herd.js), nach allen festen Dingen
@@ -2166,7 +2183,8 @@ export function createWorld(canvas, opts) {
       bake.collide();   // Backstube: Kasten statt Kreis
       cabin?.collide();  // Blockhaus ebenso
       church?.collide();  // Kirche: Turm, Schiff und Apsis als Kästen
-      iglooPeek.site?.collide();  // fertiges Iglu: Tunnel und Innenraum begehbar
+      igloo2?.collide();  // eigenes Iglu: Tunnel und Innenraum begehbar, sobald fertig
+      sauna?.collide();   // Fasssauna: Wand bis auf die Tür, Bänke und Ofen
       village?.collide();  // Café und Buchhandlung (Kasten)
       if (!sled) herd?.collide();  // nicht durch die Rentiere der Herde hindurch
       train?.collide(sled);  // Bahnhof (Bahnsteig nur über die Treppen), Tunnelberg, Viadukt-Pfeiler, stehender Zug
@@ -2310,7 +2328,7 @@ export function createWorld(canvas, opts) {
     if (player.jy > 0 || player.vy > 0) { player.vy -= 15 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; player.vy = 0; audio?.step(0.8); } }
     if (player.lay > 0) player.lay = Math.max(0, player.lay - dt);
     const layDip = player.lay > 0 ? Math.sin(Math.PI * Math.min(1, (1.6 - player.lay) / 1.6)) * 0.95 : 0;
-    player.y = ground + EYE + player.jy - layDip - grove.dip - (iglooPeek.site?.dip || 0) + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
+    player.y = ground + EYE + player.jy - layDip - grove.dip - (igloo2?.dip || 0) - (sauna?.dip || 0) + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
     camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
     if (snow.on) return;   // während der Schneeballschlacht setzt das Spiel selbst den Knopf
     // Was schaut man an? Vor einer Tür mit Blick darauf -> Knopf "Türchen öffnen", sonst das angeschaute Ding in Reichweite
@@ -2579,7 +2597,8 @@ export function createWorld(canvas, opts) {
     for (let i = 0; i < 3; i++) {
       const a = best.a + (i - 1) * 0.2, g = buildVillager({ coat: cols[i], hat: [0xffc83d, 0xe5484d, 0x3fbf7f][i], scarf: 0xffffff });
       g.position.set(Math.cos(a) * 5.4, 0, Math.sin(a) * 5.4); g.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a)); scene.add(g); carolers.push(g);
-      const bk = box(0.3, 0.04, 0.22, lambert(0xf3ead6), 0, 0.82, 0.3); bk.rotation.x = -0.5; g.add(bk); g.userData.parts.armL.rotation.x = -1.0; g.userData.parts.armR.rotation.x = -1.0;
+      // Liedblatt in den vorgestreckten Händen
+      const bk = box(0.3, 0.04, 0.22, lambert(0xf3ead6), 0, 0.84, 0.42); bk.rotation.x = -0.5; g.add(bk); g.userData.parts.armL.rotation.x = -1.0; g.userData.parts.armR.rotation.x = -1.0;
     }
     extraBlockers.push({ x: cx, z: cz, r: 1.5 }); playerBlockers.push({ x: cx, z: cz, r: 1.5 });
     for (let i = 0; i < 10; i++) { const n = new THREE.Sprite(new THREE.SpriteMaterial({ map: noteTex, color: 0xffe9b0, transparent: true, opacity: 0, depthWrite: false })); n.visible = false; n.userData = { life: 0 }; scene.add(n); noteSprites.push(n); }
@@ -3784,7 +3803,7 @@ function takeTool(t) {
     twinkle.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.3);
     sky.mat.uniforms.t.value = t; sky.mat.uniforms.pr.value = renderer.getPixelRatio();
     { camera.getWorldDirection(_shv); sky.lineK = Math.max(0, Math.min(1, sky.lineK + (_shv.y > 0.3 ? dt * 0.35 : -dt * 0.8))); sky.lineMat.opacity = 0.02 + 0.05 * smooth(0.35, 1, sky.lineK); }   // Sternbild-Linien: kaum sichtbar, erst bei längerem Blick nach oben deutlicher
-    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); carve.tick(t, dt); chimes?.tick(t, dt); cans?.tick(t, dt); village.update(t, dt); fly.tick(dt); herd.update(t, dt); updateDisco(t, dt); iglooPeek.site?.tick(dt); kota?.tick(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
+    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); carve.tick(t, dt); chimes?.tick(t, dt); cans?.tick(t, dt); village.update(t, dt); fly.tick(dt); herd.update(t, dt); updateDisco(t, dt); igloo2?.tick(dt); sauna?.tick(t, dt);kota?.tick(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
     for (let pi = 0; pi < 3; pi++) { const m = snowmanBuild.parts[pi]; if (!m) break; const g = m.userData.grow; if (g !== undefined) m.scale.setScalar(m.scale.x + (g - m.scale.x) * Math.min(1, dt * 7) + (g && m.scale.x < 0.99 ? 0.001 : 0)); }
     if (moonWink > 0) { moonWink = Math.max(0, moonWink - dt * 0.9); const k = 1 + Math.sin(moonWink * Math.PI) * 0.18; moon.scale.setScalar(34 * k); moonGlow.material.opacity = 0.22 + Math.sin(moonWink * Math.PI) * 0.4; }
     if (!heartDone && mode === 'walk') { camera.getWorldDirection(_fwd); heartLook = _fwd.dot(d0) > 0.95 ? heartLook + dt : Math.max(0, heartLook - dt); if (heartLook > 2.5) { heartDone = true; shoot.next = t; opts.onThing?.('heart', special); } }
@@ -4126,24 +4145,7 @@ function takeTool(t) {
     herd = createHerd({ scene, camera, player, things, site: site || { x: -50, z: 20 }, free, ground, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, onThing: (id, val) => opts.onThing?.(id, val), mode: () => (fly?.on ? 'fly' : mode) });   // im Sattel: die Herde sieht keinen Fußgänger
     features.herd = { x: herd.site.x, z: herd.site.z }; pickables.push(...herd.pick);
   }
-  // ---- Samen-Kota (kota.js): begehbares Zelt am Waldrand, abseits von Wegen, Loipe, Gleis, Pisten, Markt, Kirche, Iglu und Herde (ohne rng()) ----
-  let kota = null;
-  {
-    const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), L = sled.lane;
-    const far = (list, x, z, d) => list.every((p) => !((p.r ?? 1) > 0) || Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= (p.r || 0) + d);
-    const shops = [[village.place.cafe, 7], [village.place.bookshop, 7], [cabin?.place, 10], [village.place.crib, 7], [stall, 6], [bake.place, 7], [village.place.market, 16], [features.church, 16], [herd?.site, 24], [snowmanBuild.ig, 9], [snowmanBuild.at, 4]].filter(([q]) => q).map(([q, r]) => ({ x: q.x, z: q.z, r }));
-    const spots = things.filter((t) => t.r > 0 && t.x < 1e4).map((t) => ({ x: t.x, z: t.z, r: 3 })), solid = playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z));   // Felsen räumt clearArea weg
-    const free = (x, z, m) => !(skiMask(x, z) > 0.02 || skiSite.inside(x, z) || waveAt(x, z) > 0.02 || pondSd(x, z) < m + 3 || onPath(x, z, m + 1) || !snowArena.free(x, z, m) || !bakeSite.free(x, z) || !trainSite.free(x, z) || !raceSite.free(x, z, m + 3))
-      && !(L && (x - L.x) * L.ux + (z - L.z) * L.uz > -10 && (x - L.x) * L.ux + (z - L.z) * L.uz < L.L + 4 && Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz) < L.edge + m + 2)
-      && far(solid, x, z, m) && far(blockers, x, z, m) && far(extraBlockers, x, z, m) && far(houseObstacles, x, z, m + 4) && far(shops, x, z, m) && far(spots, x, z, m) && far(lampSpots, x, z, m)
-      && hollies.every((h) => h.gone || Math.hypot(h.x - x, h.z - z) > h.r + m) && far(train.feature.pts, x, z, m + 6) && far(loop, x, z, m + 3) && lines.every((l) => far(l, x, z, m + 2));
-    const site = planKota({ free, trees: treeObs, ground: meshH || heightAt });
-    if (site) {
-      clearArea(site.x, site.z, 3.4);
-      kota = createKota({ scene, site, things, playerBlockers, figBlockers: blockers, player, say, hearts: (p, n) => spawnHearts(p, n), puff, audio, glowTex, softTex, ground: meshH || heightAt, onThing: (id, v) => opts.onThing?.(id, v) });
-      features.kota = kota.place; features.things.push({ x: kota.place.x, z: kota.place.z, label: '⛺ Kota' }); pickables.push(...kota.pick); colliders = null;
-    } else console.warn('Kota: kein freier Platz gefunden');
-  }
+  let kota = null;   // Kota (kota.js): erst nach Sternschanze und Schiebeschlitten gebaut (s. u.), damit deren Plätze unverändert bleiben
   { // Orte mit eigenem Haus, durch die niemand schleichen soll
     const spots = [village.place.cafe, village.place.bookshop, cabin?.place, bake.place].filter(Boolean);
     griesgram = createGriesgram({ scene, camera, player, trees, heightAt, free: (x, z) => featuresFree(x, z), pondSd, houses: houseObstacles.concat(spots), blockers: playerBlockers, audio, puff });
@@ -4287,6 +4289,7 @@ function takeTool(t) {
           scene, camera, player, audio, puff, heightAt: meshH || heightAt, sites, things, collide: () => collidePlayer(true),
           block: (x, z, r) => { const o = { x, z, r }; playerBlockers.push(o); colliders = null; return o; },
           steer: () => (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x,
+          fwd: () => (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + Math.max(0, joy.y),   // Anschieben
           esc: () => { if (keys.has('Escape')) { keys.delete('Escape'); return true; } return false; },
           setPrompt: roomHooks.setPrompt, onThing: (id, v) => opts.onThing?.(id, v),
           canStart: () => mode === 'walk' && !uiBlocked() && !groveBusy() && !ski?.busy && !village?.sitting, onStart: () => { stopChop(); endPeek(); wtween = null; keys.clear(); },
@@ -4294,6 +4297,112 @@ function takeTool(t) {
         features.kicksleds = kick.sites;
       } else console.warn('Schiebeschlitten: keine freie Stelle');
     }
+  }
+  { // ---- Kota (kota.js): achteckige Blockhütte in der Senke vor dem Viadukt (Dorfseite), dazu ein Weg vom äußeren Ringweg zwischen Schneeballschlacht und Tannen hindurch.
+    // Erst nach Schneewellen, Sternschanze und Schiebeschlitten (deren Plätze bleiben, wie sie waren); fällt keine Bäume (ohne rng()) ----
+    const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), L = sled.lane, G = meshH || heightAt;
+    const far = (list, x, z, d) => list.every((p) => !((p.r ?? 1) > 0) || Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= (p.r || 0) + d);
+    const sj = starJump?.site, sjPts = sj ? [{ x: sj.x, z: sj.z, r: sj.len + 10 }, { x: sj.tree.x, z: sj.tree.z, r: 10 }] : [];
+    const runs = (features.kicksleds || []).flatMap((q) => { const gx = heightAt(q.x + 1.5, q.z) - heightAt(q.x - 1.5, q.z), gz = heightAt(q.x, q.z + 1.5) - heightAt(q.x, q.z - 1.5), l = Math.hypot(gx, gz) || 1;
+      return [0, 4, 8, 12, 15].map((d) => ({ x: q.x - gx / l * d, z: q.z - gz / l * d, r: d ? 2.2 : 8 })); });   // Schiebeschlitten samt Auslauf bergab
+    const shops = [[village.place.cafe, 7], [village.place.bookshop, 7], [cabin?.place, 10], [village.place.crib, 7], [stall, 6], [bake.place, 7], [village.place.market, 16], [features.church, 16], [herd?.site, 24], [snowmanBuild.ig, 9], [snowmanBuild.at, 4]].filter(([q]) => q).map(([q, r]) => ({ x: q.x, z: q.z, r }));
+    const spots = things.filter((t) => t.r > 0 && t.x < 1e4).map((t) => ({ x: t.x, z: t.z, r: 3 })), solid = playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z));
+    // open: weder Welle, Schlittenauslauf, Schanze, Spielfeld der Arena, Rennstrecke noch Gleis (gilt auch für den Weg)
+    const A = snow.place, field = (x, z, m) => { const dx = x - A.x, dz = z - A.z; return Math.abs(dx * A.ux + dz * A.uz + 0.4) > 7.4 + m || Math.abs(dz * A.ux - dx * A.uz) > 6.5 + m; };
+    const open = (x, z, m, mr = m) => _waves.every((w) => Math.hypot(w.x - x, w.z - z) > w.R + 1.5 + m) && far(runs, x, z, mr) && far(sjPts, x, z, m) && field(x, z, m) && raceSite.free(x, z, m + 2) && far(train.feature.pts, x, z, m + 4);
+    const free = (x, z, m) => open(x, z, m, Math.min(m, 2.7)) && snowArena.free(x, z, m) && !(skiMask(x, z) > 0.02 || skiSite.inside(x, z) || pondSd(x, z) < m + 3 || onPath(x, z, m + 1) || !bakeSite.free(x, z) || !trainSite.free(x, z))
+      && !(L && (x - L.x) * L.ux + (z - L.z) * L.uz > -10 && (x - L.x) * L.ux + (z - L.z) * L.uz < L.L + 4 && Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz) < L.edge + m + 2)
+      && far(treeObs, x, z, m + 1.0) && far(solid, x, z, m) && far(blockers, x, z, m) && far(extraBlockers, x, z, m) && far(houseObstacles, x, z, m + 4) && far(shops, x, z, m) && far(spots, x, z, m) && far(lampSpots, x, z, m)
+      && hollies.every((h) => h.gone || Math.hypot(h.x - x, h.z - z) > h.r + m) && far(train.feature.pts, x, z, m + 5.5) && far(loop, x, z, m + 3) && lines.every((l) => far(l, x, z, m + 2));
+    // Bauplatz am Hang: bis r0 eben, bis r1 zurück ins Gelände; die groben Gitterzellen darüber (box) bekommen ein feines Bodenstück, das keine Schneewelle berühren darf
+    const PAD = { r0: 3.3, r1: 4.4, u0: 4.6, slope: 0.22, umax: 16, w0: 2.6, w1: 7 }, cell = (v) => { let i = 0; while (i < gAxis.length - 2 && gAxis[i + 1] <= v) i++; return i; };
+    // Kasten um den Bauplatz samt Rampe zur Tür (ramp: Achse und Länge/Breite); ohne Rampe nur der Kreis r1 (für die Platzsuche)
+    const boxOf = (x, z, ramp) => {
+      let x0 = x - PAD.r1, x1 = x + PAD.r1, z0 = z - PAD.r1, z1 = z + PAD.r1;
+      if (ramp) for (const [u, v] of [[0, -1], [0, 1], [1, -1], [1, 1]]) { const a = u * ramp.umax, b = v * ramp.w1, px = x + ramp.ux * a - ramp.uz * b, pz = z + ramp.uz * a + ramp.ux * b; x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
+      const i0 = cell(x0), i1 = cell(x1), j0 = cell(z0), j1 = cell(z1); return { i0, i1, j0, j1, box: [gAxis[i0], gAxis[i1 + 1], gAxis[j0], gAxis[j1 + 1]] };
+    };
+    const padOk = (x, z) => { const { box: b } = boxOf(x, z); return _waves.every((w) => Math.hypot(Math.max(b[0] - w.x, 0, w.x - b[1]), Math.max(b[2] - w.z, 0, w.z - b[3])) > w.R + 1.4); };
+    const keepTrees = (x, z, r) => { if (far(treeObs, x, z, r + 0.4)) clearArea(x, z, r); };   // nie Bäume fällen (Tannen an der Arena, Stern-Tanne): nur Felsen, wo kein Baum steht
+    // Wegführung im Rahmen der Arena (u vom Dorf weg, v quer): an der Arena entlang, zwischen Fahnenstange und Tannen hindurch, dann hinunter in die Senke
+    const P = (u, v) => ({ x: A.x + u * A.ux - v * A.uz, z: A.z + u * A.uz + v * A.ux });
+    const route = [P(-7, 8.4), P(1, 8.5), P(8, 7.8), P(14, 2.5), P(16.5, -2.8), P(20, -8.5), P(26.2, -9.9)];   // hinter den Tannen hinunter, unterhalb der Schneewelle an der Tanne vorbei
+    const site = planKota({ free: (x, z, m) => free(x, z, m) && (m < 3 || padOk(x, z)), ground: G, via: trainSite.via, from: route[route.length - 1] });
+    if (site) {
+      { // Hang eben machen: Felsen weg, Höhe einstellen, grobe Gitterpunkte im Kasten unter das feine Bodenstück (Normalen bleiben, die Punkte sind verdeckt)
+        // Rampe: von der Schwelle (u0) fällt die Fläche höchstens um slope je Meter, bleibt aber nie unter dem Gelände; nur aufgefüllt, nie abgegraben
+        const ux = Math.sin(site.rot), uz = Math.cos(site.rot), nf = Math.ceil(PAD.umax / 0.5) + 1, fill = new Float32Array(nf); let ly = site.y;
+        for (let k = 0; k < nf; k++) { const u = k * 0.5, hn = heightAt(site.x + ux * u, site.z + uz * u); ly = u <= PAD.u0 ? site.y : Math.max(hn, ly - PAD.slope * 0.5); fill[k] = u <= PAD.u0 ? Math.max(0, site.y - hn) : ly - hn; }
+        for (let k = nf - 5; k < nf; k++) fill[k] *= (nf - 1 - k) / 4;   // am Ende ins Gelände auslaufen
+        const ramp = { ux, uz, fill, umax: PAD.umax, w0: PAD.w0, w1: PAD.w1 };
+        const { i0, i1, j0, j1, box } = boxOf(site.x, site.z, ramp); keepTrees(site.x, site.z, PAD.r1);
+        _pads.push({ x: site.x, z: site.z, y: site.y, r0: PAD.r0, r1: PAD.r1, ramp, box });
+        const GP = gg.attributes.position, NG = gAxis.length;
+        for (let j = j0 + 1; j <= j1; j++) for (let i = i0 + 1; i <= i1; i++) GP.setY(j * NG + i, heightAt(gAxis[i], gAxis[j]) - 1.5);
+        GP.needsUpdate = true;
+        const n = Math.round((box[1] - box[0]) / 0.25), m = Math.round((box[3] - box[2]) / 0.25), pos = [], uv = [], idx = [];
+        for (let b = 0; b <= m; b++) for (let a = 0; a <= n; a++) { const x = box[0] + (box[1] - box[0]) * a / n, z = box[2] + (box[3] - box[2]) * b / m; pos.push(x, heightAt(x, z), z); uv.push((x + 220) / 440, 1 - (z + 220) / 440); }
+        for (let b = 0; b < m; b++) for (let a = 0; a < n; a++) { const k = b * (n + 1) + a; idx.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+        const pm = new THREE.Mesh(g, lambert(0xdce6fa, { map: ground.material.map, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })); pm.name = 'kota-bauplatz'; scene.add(pm);
+      }
+      kota = createKota({ scene, site, things, playerBlockers, figBlockers: blockers, player, say, hearts: (p, n) => spawnHearts(p, n), puff, audio, glowTex, softTex, ground: G, onThing: (id, v) => opts.onThing?.(id, v) });
+      features.kota = kota.place; features.things.push({ x: kota.place.x, z: kota.place.z, label: '🛖 Kota' }); pickables.push(...kota.pick);
+      const s0 = P(-12.5, 7.6), a0 = Math.atan2(s0.z, s0.x), R2 = ROADS[2] + ringOff(ROADS[2], a0), door = kota.place.door;
+      const way = kotaWay([{ x: Math.cos(a0) * R2, z: Math.sin(a0) * R2 }, ...route, { x: door.x + Math.sin(site.rot) * 2.2, z: door.z + Math.cos(site.rot) * 2.2 }, door]);
+      for (let d = 2; d < way.len - 1; d += 1) { const q = way.at(d); if (!open(q.x, q.z, 0.9) || !far(treeObs, q.x, q.z, 1.0)) console.warn('Kota-Weg: eng bei', q.x.toFixed(1), q.z.toFixed(1)); }
+      const deco = (x, z, r) => far(loop, x, z, r + 0.9) && houseObstacles.every((h) => Math.hypot(h.x - x, h.z - z) >= r + 2.6) && far(lampSpots, x, z, r + 0.6) && far(treeObs, x, z, r + 0.3) && open(x, z, r)
+        && Math.hypot(x - kota.place.x, z - kota.place.z) > kota.place.r + r + 0.3;
+      ways.push(buildWay({ scene, heightAt: G, way, style: 'kota', glowTex, playerBlockers, clearArea: keepTrees, free: deco }));
+      for (let i = 1; i < way.pts.length; i++) pathSegs.push({ ax: way.pts[i - 1].x, az: way.pts[i - 1].z, bx: way.pts[i].x, bz: way.pts[i].z, hw: 0.95 });   // zählt für onPath
+      features.ways = ways.map((w) => w.way.pts); colliders = null;
+    } else console.warn('Kota: kein freier Platz in der Senke vor dem Viadukt');
+  }
+  { // ---- Zweites Iglu zum Selberbauen (igloo.js): freie Stelle abseits von Wegen, Loipe, Gleis, Pisten, Markt, Kirche, Sternschanze, Schlitten und erstem Iglu; fällt keine Bäume (ohne rng()) ----
+    const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), L = sled.lane;
+    const far = (list, x, z, d) => list.every((p) => !((p.r ?? 1) > 0) || Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= (p.r || 0) + d);
+    const sj = starJump?.site, sjPts = sj ? [{ x: sj.x, z: sj.z, r: (sj.len || 10) + 10 }, { x: sj.x + sj.dx * (sj.len || 10) * 0.5, z: sj.z + sj.dz * (sj.len || 10) * 0.5, r: (sj.len || 10) * 0.5 + 10 }, ...(sj.tree ? [{ x: sj.tree.x, z: sj.tree.z, r: 12 }] : [])] : [];
+    const shops = [[village.place.cafe, 7], [village.place.bookshop, 7], [cabin?.place, 10], [village.place.crib, 7], [stall, 6], [bake.place, 7], [village.place.market, 16], [features.church, 16], [features.kota, 12], [herd?.site, 20], [snowmanBuild.ig, 9], [snowmanBuild.at, 6], ...(features.kicksleds || []).map((q) => [q, 12])].filter(([q]) => q).map(([q, r]) => ({ x: q.x, z: q.z, r }));
+    const spots = things.filter((t) => t.r > 0 && t.x < 1e4).map((t) => ({ x: t.x, z: t.z, r: 3 })), solid = playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z));
+    const free = (x, z, m) => !(skiMask(x, z) > 0.02 || skiSite.inside(x, z) || waveAt(x, z) > 0.02 || pondSd(x, z) < m + 3 || onPath(x, z, m + 1) || !snowArena.free(x, z, m) || !bakeSite.free(x, z) || !trainSite.free(x, z) || !raceSite.free(x, z, m + 3))
+      && !(L && (x - L.x) * L.ux + (z - L.z) * L.uz > -10 && (x - L.x) * L.ux + (z - L.z) * L.uz < L.L + 4 && Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz) < L.edge + m + 2)
+      && far(treeObs, x, z, m) && far(rockSpots, x, z, m) && far(solid, x, z, m) && far(blockers, x, z, m) && far(extraBlockers, x, z, m) && far(houseObstacles, x, z, m + 4) && far(shops, x, z, m) && far(spots, x, z, m) && far(lampSpots, x, z, m) && far(sjPts, x, z, m)
+      && hollies.every((h) => h.gone || Math.hypot(h.x - x, h.z - z) > h.r + m) && Math.hypot(train.feature.station.x - x, train.feature.station.z - z) > 20 + m
+      && far(train.feature.pts, x, z, m + 6) && far(loop, x, z, m + 3) && lines.every((l) => far(l, x, z, m + 2));
+    const site2 = planIgloo({ free, trees: treeObs, ground: meshH || heightAt, from: snowmanBuild.ig, minFrom: 25 });
+    if (site2) {
+      igloo2 = createIgloo({ scene, site: site2, things, blockers: playerBlockers, getPlayer: () => player, puff: (p, k) => puff(p, k), audio, glowTex, onThing: (id, v) => opts.onThing?.(id, v) });
+      features.igloo2 = { x: site2.x, z: site2.z }; features.things.push({ x: site2.x, z: site2.z, label: '🧱 Iglu zum Bauen' }); colliders = null;
+    } else console.warn('Zweites Iglu: kein freier Platz gefunden');
+  }
+  { // ---- Fasssauna (sauna.js) hinter dem ersten Iglu, zwischen den Bäumen, mit beleuchtetem Weg vom äußeren Ringweg; ganz zuletzt (ohne rng()) ----
+    const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), L = sled.lane, G = meshH || heightAt;
+    const far = (list, x, z, d) => list.every((p) => !((p.r ?? 1) > 0) || Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= (p.r || 0) + d);
+    const sj = starJump?.site, sjPts = sj ? [{ x: sj.x, z: sj.z, r: (sj.len || 10) + 6 }, ...(sj.tree ? [{ x: sj.tree.x, z: sj.tree.z, r: 8 }] : [])] : [];
+    const shops = [[village.place.cafe, 7], [village.place.bookshop, 7], [cabin?.place, 10], [village.place.crib, 7], [stall, 6], [bake.place, 7], [village.place.market, 16], [features.church, 14], [features.kota, 10], [features.igloo2, 8], [herd?.site, 20], [snowmanBuild.ig, 4.4], [snowmanBuild.at, 5], ...(features.kicksleds || []).map((q) => [q, 10])].filter(([q]) => q).map(([q, r]) => ({ x: q.x, z: q.z, r }));
+    const spots = things.filter((t) => t.r > 0 && t.x < 1e4).map((t) => ({ x: t.x, z: t.z, r: 2.5 })), solid = playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z));
+    const zones = (x, z, m) => !(skiMask(x, z) > 0.02 || skiSite.inside(x, z) || waveAt(x, z) > 0.02 || pondSd(x, z) < m + 2 || !snowArena.free(x, z, m) || !bakeSite.free(x, z) || !trainSite.free(x, z) || !raceSite.free(x, z, m + 2))
+      && !(L && (x - L.x) * L.ux + (z - L.z) * L.uz > -10 && (x - L.x) * L.ux + (z - L.z) * L.uz < L.L + 4 && Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz) < L.edge + m + 2);
+    const loopOff = (x, z) => loop.reduce((b, p, i) => { const q = loop[(i + 1) % loop.length], dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.min(b, Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z)); }, 1e9);   // Abstand zur Loipe (Strecke, nicht nur Stützpunkte)
+    const free = (x, z, m) => zones(x, z, m) && !onPath(x, z, m + 0.5) && far(treeObs, x, z, m) && far(rockSpots, x, z, m) && far(solid, x, z, m) && far(blockers, x, z, m) && far(extraBlockers, x, z, m) && far(houseObstacles, x, z, m + 3.5)
+      && far(shops, x, z, m) && far(spots, x, z, m) && far(lampSpots, x, z, m) && far(sjPts, x, z, m) && hollies.every((h) => h.gone || Math.hypot(h.x - x, h.z - z) > h.r + m) && far(train.feature.pts, x, z, m + 6) && loopOff(x, z) > m + 1 && lines.every((l) => far(l, x, z, m + 1.5));
+    const pathFree = (x, z) => zones(x, z, 0.5) && far(extraBlockers, x, z, 1.0) && far(houseObstacles, x, z, 3.2) && far(lampSpots, x, z, 0.9) && far(solid, x, z, 0.7) && far(rockSpots, x, z, 0.3) && loopOff(x, z) > 1.2 && lines.every((l) => far(l, x, z, 1.4)) && far(sjPts, x, z, 0);
+    const ring = (a) => { const r = ROADS[2] + ringOff(ROADS[2], a) + 1.0; return { x: Math.cos(a) * r, z: Math.sin(a) * r }; };   // Rand des äußeren Ringwegs
+    const site = planSauna({ ig: snowmanBuild.ig, free, pathFree, trees: treeObs, ground: G, ring });
+    if (site) {
+      const way = curveWay(site.start, site.end, { s: 0.35 });
+      const deco = (x, z, r) => far(loop, x, z, r + 0.9) && houseObstacles.every((h) => Math.hypot(h.x - x, h.z - z) >= r + 2.6) && far(lampSpots, x, z, r + 0.6) && far(treeObs, x, z, r + 0.3) && far(extraBlockers, x, z, r + 0.3) && far(solid, x, z, r + 0.2)
+        && Math.hypot(x - site.x, z - site.z) > r + 2.5;
+      ways.push(buildWay({ scene, heightAt: G, way, style: 'sauna', glowTex, playerBlockers, clearArea: (x, z, r) => clearArea(x, z, Math.min(r, 0.5)), free: deco }));   // nur was direkt im Weg steht
+      for (let i = 1; i < way.pts.length; i++) pathSegs.push({ ax: way.pts[i - 1].x, az: way.pts[i - 1].z, bx: way.pts[i].x, bz: way.pts[i].z, hw: 0.95 });   // zählt für onPath
+      const none = new THREE.Matrix4().makeScale(0, 0, 0);
+      for (const h of hollies) if (!h.gone && (onPath(h.x, h.z, h.r + 0.2) || Math.hypot(h.x - site.x, h.z - site.z) < h.r + 2.6)) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }
+      for (const k of [2.0, 2.9]) { const x = site.x + site.fx * k, z = site.z + site.fz * k; if (far(treeObs, x, z, 1.4)) clearArea(x, z, 1.0); }   // Felsen vor dem Podest weg (Bäume bleiben)
+      sauna = createSauna({ scene, site, things, figBlockers: blockers, player, audio, glowTex, softTex, reduced: REDUCED, onThing: (id, v) => opts.onThing?.(id, v),
+        onFoot: () => mode === 'walk' && !indoor.on && !train.on && !np.active && !fly?.on });
+      features.sauna = { ...sauna.place }; features.things.push({ x: site.x, z: site.z, label: '🧖 Sauna' });
+      features.ways = ways.map((w) => w.way.pts); colliders = null;
+    } else console.warn('Sauna: kein freier Platz hinter dem Iglu gefunden');
   }
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
@@ -4310,7 +4419,8 @@ function takeTool(t) {
     glockenInfo: () => chimes.info(), glockenStart: () => chimes.start(), glockenStop: () => chimes.stop(), glockenTap: (i) => chimes.tap(i),
     drunkInfo: drunk.info, drunkSkip: drunk.skip,
     griesgramInfo: griesgram.info, griesgramNow: griesgram.trigger, griesgramSkip: griesgram.skip,
-    lostInfo: () => lost.info(), lostDrop: (x, z) => lost.drop(x, z), lostChance: (p) => lost.setChance(p),   // für Tests
+    saunaInfo: () => sauna?.info() || null, saunaAufguss: () => sauna?.aufguss() || false,   // Fasssauna (Tests)
+    lostInfo: () => lost.info(), lostDrop:(x, z) => lost.drop(x, z), lostChance: (p) => lost.setChance(p),   // für Tests
     villageInfo: () => village.info(), villageStep: (s) => village.step(s),
     lanternMark: () => lantern.mark(), lanternInfo: () => lantern.info(), lanternStart: () => lantern.start(), lanternStep: (s) => lantern.step(s), lanternNext: (s) => lantern.setNext(s),   // Laternenumzug (Karte, Tests)
     herd, herdInfo: () => herd.info(), herdStep: (s) => herd.step(s),
