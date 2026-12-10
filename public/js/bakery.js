@@ -82,7 +82,7 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
   // Kollision außen: Kasten in Hauskoordinaten (x -2.5…2.1, z ±1.77) plus Körperbreite
   function collide() {
     const dx = player.x - HX, dz = player.z - HZ; if (dx * dx + dz * dz > 30) return;
-    const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR, x0 = -2.85, x1 = 2.45, z0 = -2.12, z1 = 2.12;
+    const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR, x0 = -2.85, x1 = 2.55, z0 = -2.2, z1 = 2.42;
     if (lx <= x0 || lx >= x1 || lz <= z0 || lz >= z1) return;
     const m = Math.min(lx - x0, x1 - lx, lz - z0, z1 - lz); let nx = lx, nz = lz;
     if (m === lx - x0) nx = x0; else if (m === x1 - lx) nx = x1; else if (m === lz - z0) nz = z0; else nz = z1;

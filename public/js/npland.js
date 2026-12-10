@@ -19,6 +19,9 @@ export function dune(x, z) {
   const d = Math.max(-200 - x, x - 85, -65 - z, z - 62, 0);
   return d > 0 ? ss(d, 0, 70) * (2.2 + 1.8 * Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017) + 1.2 * Math.sin(x * 0.07 + z * 0.05)) : 0;
 }
+// Korridor zwischen Bergrücken (Portale) und Siedlung, in dem man mit dem Schneemobil frei fährt (northpole.js: ZONES); Tannen darin haben Kollision
+export const CORRIDOR = { x0: -190, x1: -44, z0: -53.5, z1: 50.4 };
+const inCorridor = (x, z) => x > -150 && x < CORRIDOR.x1 + 3 && z > CORRIDOR.z0 - 3 && z < CORRIDOR.z1 + 3;
 const hillAt = (x, z) => dune(x, z) + HILL.top * ss(Math.hypot(x - HILL.x, z - HILL.z), HILL.r, HILL.flat);
 
 // ---------- Boden und Wände der Kuppel ----------
@@ -191,17 +194,27 @@ export function createLand(env) {
       for (let i = 0; i < 7; i++) { const x = cx + (rnd() - 0.5) * 13, z = cz + (rnd() - 0.5) * 13; if (free(x, z)) spots.push([x, z, 0.8 + rnd() * 1.05]); }
     }
     for (let i = 0; i < 70; i++) { const a = rnd() * 6.283, r = 19 + rnd() * 20, x = HILL.x + Math.cos(a) * r, z = HILL.z + Math.sin(a) * r; if (free(x, z) && !(z > HILL.z + 8 && x > HILL.x - 14 && x < HILL.x + 24)) spots.push([x, z, 0.8 + rnd() * 0.7]); }
+    // Korridor vom Bergrücken zur Siedlung: dort fährt man mit dem Schneemobil querfeldein. Dichte Gruppen werden ausgedünnt (es bleiben Lücken zum
+    // Durchfahren), jede Tanne, die stehen bleibt, bekommt Kollision (Radius etwa der unteren Zweige)
+    const lanes = [];
+    for (const sp of spots) { const [x, z, s] = sp; if (!inCorridor(x, z)) continue;
+      if (lanes.some(([a, b, t]) => Math.hypot(a - x, b - z) < 2.0 * (s + t))) { sp.drop = true; thinned++; continue; }
+      lanes.push(sp); CIRC.push([x, z, 1.1 * s]); }
+    corridor = lanes.length;
     // einzelne Tannen in den Ecken der Siedlung (mit Kollision)
     for (const [x, z, s] of [[-41, -2, 1.25], [-39.5, 4.5, 0.85], [-43, 8, 1.05], [-41, 37, 1.2], [-37, 40.5, 0.8], [42.5, 38, 1.15], [45, 24, 0.9], [43.5, 30, 1.3], [-39, -39, 1.3], [-43.5, -17, 1.0], [44, -34, 1.2], [38, -40, 0.9], [29, -41, 1.1], [-31, -41, 0.95], [19, 39, 0.75], [-20, 38.5, 0.9]]) { spots.push([x, z, s]); CIRC.push([x, z, 0.9 * s]); }
-    const mesh = new THREE.InstancedMesh(firGeometry(), lam(0xffffff, { vertexColors: true, flatShading: true, emissive: 0x07101c }), spots.length), o = new THREE.Object3D();
-    spots.forEach(([x, z, s], i) => { o.position.set(OX + x, hillAt(x, z) - 0.15, z); o.rotation.y = rnd() * 6.283; o.scale.set(s, s * (0.9 + rnd() * 0.35), s); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); });
+    const kept = spots.filter((sp) => !sp.drop).length;
+    const mesh = new THREE.InstancedMesh(firGeometry(), lam(0xffffff, { vertexColors: true, flatShading: true, emissive: 0x07101c }), kept), o = new THREE.Object3D();
+    let k = 0;   // Drehung und Wuchs immer ziehen, auch für ausgedünnte Tannen: der Rest des Waldes sieht aus wie zuvor
+    spots.forEach(([x, z, s], i) => { o.position.set(OX + x, hillAt(x, z) - 0.15, z); o.rotation.y = rnd() * 6.283; o.scale.set(s, s * (0.9 + rnd() * 0.35), s); o.updateMatrix(); if (!spots[i].drop) mesh.setMatrixAt(k++, o.matrix); });
     mesh.frustumCulled = false; scene.add(mesh);
+    trees = spots.filter((sp) => !sp.drop).map(([x, z, s]) => [x, z, s]);
     // sanfte Schneeberge in der Ferne (vor den dunklen Gipfeln)
     const hillM = lam(0x93a6da, { emissive: 0x101a3a, flatShading: true });
     for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283 + rnd() * 0.2, R = 235 + rnd() * 70, x = Math.cos(a) * R, z = Math.sin(a) * R; if (x < -140) continue;
       const g = new THREE.SphereGeometry(1, 14, 7, 0, 6.283, 0, Math.PI / 2); const P = g.attributes.position; for (let k = 0; k < P.count; k++) { const n = 1 + 0.16 * Math.sin(P.getX(k) * 9 + i) * Math.cos(P.getZ(k) * 7); P.setXYZ(k, P.getX(k) * n, P.getY(k) * n, P.getZ(k) * n); }
       g.computeVertexNormals(); const m = new THREE.Mesh(g, hillM); m.scale.set(38 + rnd() * 35, 14 + rnd() * 20, 38 + rnd() * 35); put(m, x, -1, z, rnd() * 6); }
-    return spots.length;
+    return kept;
   }
 
   // ---------- Lichtergirlanden über dem Weg vom Bahnsteig ----------
@@ -220,7 +233,7 @@ export function createLand(env) {
       m.frustumCulled = false; scene.add(m); blink.push({ m: mat, c: new THREE.Color(c), ph: j * 1.9 }); });
   }
 
-  let firs = 0;
+  let firs = 0, corridor = 0, thinned = 0, trees = [];
   function build(workshop) {
     buildDome(); buildHill(); buildSlide(); buildRunway(); buildGift(); firs = buildForest(); buildGarlands();
     for (let i = 1; i <= 3; i++) { const g = workshop?.getObjectByName('ws_gear_' + i); if (g) gears.push({ g, v: [0.5, -0.8, 0.65][i - 1] }); }
@@ -240,5 +253,5 @@ export function createLand(env) {
       s.o.scale.setScalar(Math.min(1, s.u * 40, (1 - s.u) * 40) + 0.001);
     }
   }
-  return { build, update, info: () => ({ dome: DOME, firs, sliders: sliders.map((s) => s.u), gears: gears.length, house: !!slide, runway: RUNWAY }) };
+  return { build, update, info: () => ({ dome: DOME, firs, corridor, thinned, sliders: sliders.map((s) => s.u), gears: gears.length, house: !!slide, runway: RUNWAY }), trees: () => trees };
 }

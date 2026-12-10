@@ -10,6 +10,9 @@
 // Dazu: das Goldene Buch neben dem Weihnachtsmann (npbook.js), das Postamt mit den Wunschzetteln (nppost.js), der Packtisch in der Werkstatt
 // (nppack.js) und das Mitfliegen im Schlitten bis über das Dorf (npflight.js); Modelle dafür in npfun.glb.
 // Das Glöckchen lässt sich überall läuten (Knopf 🔔, Taste G); Dorfbewohner und Rentiere in der Nähe reagieren.
+// Geheimer Weg (unabhängig vom Datum, ohne Hinweis im Dorf): mit dem Schneemobil in den Eisberg-Tunnel – Überblendung – heraus aus dem Südportal
+// des Bergrückens. Am Nordpol fährt man querfeldein durch den Korridor bis zur Siedlung (eigene Kollision, flacher Boden), steigt ab, nutzt alles; zurück durch eines der beiden Portale
+// (Überblendung), dann rollt man auf der anderen Seite aus dem Dorftunnel. Abbruch/Neuladen: das Mobil steht wieder an seinem Platz im Dorf.
 // Der Zufallsstrom der Welt wird hier nie benutzt (Math.random bzw. eigener Zufall).
 import * as THREE from 'three';
 import { pickLooked } from './look.js';
@@ -23,7 +26,7 @@ import { createIceRace } from './icerace.js';
 import { createAurora } from './aurora.js';
 import { createPacking, PACK_SPOT } from './nppack.js';
 import { createFlight } from './npflight.js';
-import { createLand, domeFloor, domeWall } from './npland.js';
+import { createLand, domeFloor, domeWall, DOME, CORRIDOR } from './npland.js';
 import { api as server } from './api.js';
 
 const OX = 3000;   // Ursprung des Nordpols (lokal: +z = Süden zum Bahnhof, Platz bei 0/0)
@@ -46,13 +49,14 @@ const SANTA_LINES = ['Ho ho ho! Da bist du ja! Willkommen am Nordpol! 🎅', 'De
   'Bevor heute Nacht die Geschenke verteilt werden, darf ein Gast das allererste Geschenk von Weihnachten bekommen …', '… und dieses Jahr bist das du! Schau mal, was ich hier habe. ✨',
   'Ein silbernes Glöckchen vom Geschirr meiner Rentiere. Wenn du es läutest, spitzen sie die Ohren – ganz egal, wie weit weg sie sind.',
   'Pass gut darauf auf! Und jetzt muss ich los – heute Nacht ist viel zu tun. Frohe Weihnachten! 🎄'];
-const GIFT_LINE = 4;
+const GIFT_LINE = 4, SLED_LINE = 'Mit dem Schneemobil durch den Eisberg? Den geheimen Weg finden nur ganz wenige. Das traut sich nicht jeder!';
 const SANTA_CHAT = ['Ho ho ho! Läutest du auch fleißig dein Glöckchen?', 'Die Wichtel sind dieses Jahr schneller als je zuvor!', 'Rudolf hat schon nach dir gefragt.', 'Gute Heimfahrt – und frohe Weihnachten!'];
 const RING_LINES = ['Oh, ein Glöckchen! Jetzt ist wirklich Weihnachten! 🔔', 'Klingt das schön – wie vom Schlitten des Weihnachtsmanns!', 'Hörst du? Da klingt Weihnachten! ✨', 'Woher hast du das denn? Doch nicht etwa vom Nordpol?'];
 const RING_DEER = ['*spitzt die Ohren* Das kenne ich! 🦌', 'Schnaub! Das klingt nach Zuhause!', 'Klingeling! Das ist doch vom Schlitten!'];
 
 export function createNorthPole(opts) {
   const { camera, player, train, audio, say, glowTex, softTex, onThing, setPrompt, canStart, onStart, compile, figures, hearts, callSleigh, touch } = opts;
+  const SM = opts.snowmobile || null;   // Schneemobil der Welt (geheimer Weg durch den Tunnel)
   const scene = new THREE.Scene();
   const $ = (id) => document.getElementById(id);
   const hudEl = $('np-hud'), fadeEl = $('np-fade'), fadeTxt = fadeEl?.querySelector('span'), cardEl = $('np-gift'), bellBtn = $('bell');
@@ -65,6 +69,7 @@ export function createNorthPole(opts) {
   const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* egal */ } };
   const B = rd('bell') || {}, V = rd('nordpol') || {};
   const hasBell = () => !!B.got;
+  let bySled = false, sledDir = 1;   // Besuch mit dem Schneemobil (statt mit dem Zug); Richtung, in der man durch den Dorftunnel gefahren ist
   let open = false, active = false, ready = false, loading = null, fade = null, cer = null, cardOpen = false, lastRing = 0, lastCall = -1e9;
 
   // ---------- Strecke ----------
@@ -75,21 +80,22 @@ export function createNorthPole(opts) {
   const npTrack = { at: (s, o) => path.at(s, o), railY: () => 0.2, len: NL };
 
   // ---------- Routen (das Dorf kennt nur 'nordpol'; die übrigen sind intern) ----------
-  const dorfSpeed = (s) => train.routes.dorf.speed(s);
+  const NP_FAST = 1.4, NP_ACC = 1.05;   // die lange Nordpol-Fahrt geht zügiger als die Dorfrunde (auch in den Langsamfahrstellen), Halte bremsen weich wie sonst
+  const dorfSpeed = (s) => train.routes.dorf.speed(s) * NP_FAST;
   const OUT_SIGHTS = train.routes.dorf.sights.filter((g) => g.id !== 'bakery').map((g) => g.id === 'tunnel' ? { ...g, text: '⛰️ Festhalten! Heute nehmen wir im Eisberg-Tunnel die geheime Abzweigung – zum Nordpol! ✨' } : g);
-  train.addRoute({ id: 'nordpol', name: 'Zum Nordpol', emoji: '🎅', available: () => open, start: STOPV, len: LV, cruise: train.routes.dorf.cruise, speed: dorfSpeed, sights: OUT_SIGHTS,
+  train.addRoute({ id: 'nordpol', name: 'Zum Nordpol', emoji: '🎅', available: () => open, start: STOPV, len: LV, accel: NP_ACC, speed: dorfSpeed, sights: OUT_SIGHTS,
     boardText: '🎅 Heute geht es zum Nordpol! Such dir einen Fensterplatz – die Fahrt geht durch den Eisberg-Tunnel.', departText: 'Abfahrt zum Nordpol! 🎅🚂',
     onDepart: () => { ensure(); onThing?.('np-depart'); },
     tick: (api) => { const r = api.ride(); if (!fade && r.on && r.sL - 14 >= T0 - 17) startFade('to'); } });
-  train.addRoute({ id: 'np-hin', name: 'Nordpol', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_START, len: NP_STOP - NP_START, cruise: 6.25, speed: () => 6.25,
+  train.addRoute({ id: 'np-hin', name: 'Nordpol', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_START, len: NP_STOP - NP_START, accel: NP_ACC, speed: () => 6.25 * NP_FAST,
     sights: [{ s: S_EXIT + 23, id: 'aurora', text: '🌌 Schaut nach oben – Nordlichter! So weit im Norden waren wir noch nie.' }, { s: S_ST - 78, id: 'lights', text: '🎄 Links leuchtet es: der Nordpol! Seht ihr die große Glaskuppel? Das ist die Werkstatt!' },
       { s: S_ST - 32, id: 'np-station', text: '🎅 Nächster Halt: Nordpol! Bitte alle aussteigen – der Weihnachtsmann wartet schon.' }],
     onArrive: (api) => arriveNP(api) });
-  train.addRoute({ id: 'np-heim', name: 'Heimfahrt', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_STOP, len: NL, cruise: 6.5, speed: () => 6.5, departText: 'Abfahrt ins Dorf! 🏠🚂',
+  train.addRoute({ id: 'np-heim', name: 'Heimfahrt', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_STOP, len: NL, accel: NP_ACC, speed: () => 6.5 * NP_FAST, departText: 'Abfahrt ins Dorf! 🏠🚂',
     sights: [{ s: NP_STOP - 2, id: 'bye', text: '👋 Tschüss, Nordpol! Winkt den Wichteln zu!' }, { s: S_ST + 120, id: 'deer', text: '🦌 Da drüben an der Futterkrippe stehen Rentiere – eins hat eine leuchtend rote Nase.' },
       { s: S_ENTRY - 155, id: 'workshop', text: '🏰 Da oben auf dem Berg: das Haus des Weihnachtsmanns – und die Rutsche hinunter zur Werkstatt!' }, { s: S_ENTRY - 45, id: 'mountain', text: '⛰️ Gleich geht es in den Berg – auf der anderen Seite ist unser Dorf!' }],
     tick: (api) => { const r = api.ride(); if (!fade && r.on && r.sL - 14 >= S_ENTRY - 2) startFade('home'); } });
-  train.addRoute({ id: 'heim', name: 'Heim', hidden: true, available: () => false, start: T0 + 15, len: LV - (T0 + 15) + STOPV, cruise: train.routes.dorf.cruise, speed: dorfSpeed,
+  train.addRoute({ id: 'heim', name: 'Heim', hidden: true, available: () => false, start: T0 + 15, len: LV - (T0 + 15) + STOPV, accel: NP_ACC, speed: dorfSpeed,
     sights: [{ s: T0 + 1, id: 'back', text: '🏠 Wieder im Eisberg-Tunnel – gleich sind wir zu Hause!' }, { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir am Bahnhof.', need: 'bakery', alt: '🏡 Links liegt das Dorf. Gleich sind wir am Bahnhof.' },
       { s: 486, id: 'station', text: '🚉 Nächster Halt: Dorfbahnhof. Willkommen zurück!' }],
     onArrive: (api) => { api.arriveHome(false); api.say('Dorfbahnhof! Willkommen zu Hause! 🏠'); onThing?.('np-home', { bell: hasBell() }); } });
@@ -390,19 +396,33 @@ export function createNorthPole(opts) {
   const R0 = 0.3;
   function pushBox(q, x0, x1, z0, z1) { const a0 = x0 - R0, a1 = x1 + R0, b0 = z0 - R0, b1 = z1 + R0; if (q.x <= a0 || q.x >= a1 || q.z <= b0 || q.z >= b1) return; const m = Math.min(q.x - a0, a1 - q.x, q.z - b0, b1 - q.z); if (m === q.x - a0) q.x = a0; else if (m === a1 - q.x) q.x = a1; else if (m === q.z - b0) q.z = b0; else q.z = b1; }
   function pushCirc(q, x, z, r) { const dx = q.x - x, dz = q.z - z, d = Math.hypot(dx, dz), rr = r + R0 * 0.6; if (d < rr && d > 1e-5) { q.x = x + dx / d * rr; q.z = z + dz / d * rr; } }
-  function collide(q) {
+  // Mit dem Schneemobil gibt es mehr Platz: die Siedlung, die Schneisen am Gleis entlang und dazwischen der ganze Korridor bis an den Fuß des Bergrückens
+  // (querfeldein; die Tannen dort sind ausgedünnt und haben Kollision, npland.js). Der Boden bleibt flach.
+  // FAR liegt weit hinter den Portalen: während der Überblendung rollt das Mobil weiter (bis ~20 m) und darf nirgends anstoßen
+  const FAR = CORRIDOR.x0, ZONES = [[-45, 48, -44, PLAT.z1 - 0.35], [FAR, -14, 41.6, CORRIDOR.z1], [FAR, 48, CORRIDOR.z0, -42], [FAR, CORRIDOR.x1, CORRIDOR.z0, CORRIDOR.z1]], BORES = [46, -50], FACE = -144.3, DEEP = -146.8;
+  const boreAt = (z) => BORES.find((zt) => Math.abs(z - zt) < 1.9);
+  function bounds(q, sled) {
+    if (!bySled) { q.x = clamp(q.x, -45, 48); q.z = clamp(q.z, -44, PLAT.z1 - 0.35); return; }
+    let bx = q.x, bz = q.z, bd = Infinity; for (const [x0, x1, z0, z1] of ZONES) { const x = clamp(q.x, x0, x1), z = clamp(q.z, z0, z1), d = (x - q.x) ** 2 + (z - q.z) ** 2; if (d < bd) { bd = d; bx = x; bz = z; } }
+    q.x = bx; q.z = bz;
+    if (q.x < FACE) { const zt = boreAt(q.z); if (sled && zt !== undefined) q.z = clamp(q.z, zt - 1.45, zt + 1.45); else q.x = FACE; }   // Bergrücken: nur das Mobil passt in die Röhren
+  }
+  function collide(q, sled = false) {
     for (let it = 0; it < 2; it++) {
       for (const b of BOXES) pushBox(q, ...b);
-      domeWall(q);
+      if (sled) { const dx = q.x - DOME.x, dz = q.z - DOME.z, d = Math.hypot(dx, dz); if (d < 14.6 && d > 1e-5) { q.x = DOME.x + dx / d * 14.6; q.z = DOME.z + dz / d * 14.6; } pushBox(q, PLAT.x0, PLAT.x1, 39.3, PLAT.z1 + 1); }   // nicht in die Werkstatt, nicht auf den Bahnsteig
+      else { domeWall(q); const pk = SM?.parked(); if (pk) pushCirc(q, pk.x - OX, pk.z, 1.0); }   // zu Fuß: das abgestellte Schneemobil
       if (SL.state === 'parked') pushBox(q, ...SL.box);
       for (const [cx, cz, hx, hz, r] of OBOX) { const c = Math.cos(r), s = Math.sin(r), dx = q.x - cx, dz = q.z - cz, l = { x: dx * c - dz * s, z: dx * s + dz * c }; pushBox(l, -hx, hx, -hz, hz); q.x = cx + l.x * c + l.z * s; q.z = cz - l.x * s + l.z * c; }
       for (const c of CIRC) pushCirc(q, ...c);
       arctic?.collide(q, pushCirc);
       for (const e of elves) pushCirc(q, e.g.position.x - OX, e.g.position.z, 0.32);
       if (santa && (santa.state === 'wait' || santa.state === 'talk' || santa.state === 'walk')) pushCirc(q, santa.g.position.x - OX, santa.g.position.z, 0.45);
-      q.x = clamp(q.x, -45, 48); q.z = clamp(q.z, -44, PLAT.z1 - 0.35);
+      bounds(q, sled);
     }
   }
+  // Umgebung für das Schneemobil am Nordpol (world.js fährt, Boden und Kollision kommen von hier)
+  const sledEnv = { scene, ground: () => 0, collide: () => { const q = lp(); collide(q, true); player.x = q.x + OX; player.z = q.z; } };
 
   // ---------- Gehen am Nordpol ----------
   const W_ = { vx: 0, vz: 0, bob: 0, stride: 0, fl: 0 };
@@ -419,6 +439,7 @@ export function createNorthPole(opts) {
     fly: { label: '🛷 Einsteigen und mitfliegen', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; onStart?.(); flight.start(); paintHud(true); } } },
     pole: { label: '🧭 Den Nordpol anfassen', action: () => { audio?.whoosh?.(); onThing?.('np-pole'); } },
     elf: { label: '🧝 Wichtel ansprechen', action: () => { const e = nearElf(); if (e) { say(elfFig(e), pick(ELF_LINES)); audio?.pop?.(); } } },
+    sled: { label: '🏍️ Schneemobil fahren', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; SM?.ride(); } } },
     deer: { label: '🦌 Rentier streicheln', action: () => { const d = nearDeer(); if (d) { d.nod = 1.2; audio?.grunt?.(0.8); onThing?.('np-deer'); } } },
   };
   // Sprechblasen: je Figur ein fester Stellvertreter (die Blase hängt an g.position in Weltkoordinaten; say() setzt hop/wave)
@@ -438,7 +459,7 @@ export function createNorthPole(opts) {
   function boardHome() { const i = nearDoor(); if (i >= 0) { setP(null); train.board(i); } }
   function chooseAct() {   // in Reichweite und angeschaut; was man am genauesten ansieht, gewinnt
     const q = lp(), d = (x, z) => Math.hypot(q.x - x, q.z - z);
-    const door = nearDoor(), car = door >= 0 ? train.boardSpots()[door] : null, elf = nearElf(), rd = nearDeer();
+    const door = nearDoor(), car = door >= 0 ? train.boardSpots()[door] : null, elf = nearElf(), rd = nearDeer(), pk = SM?.parked();
     if (rd) rd.g.getWorldPosition(_dp);
     return pickLooked(me(), [
       [d(BOOK.x, BOOK.z + 0.3) < 1.6 && acts.book, BOOK.x, BOOK.z, 0.7],
@@ -450,6 +471,7 @@ export function createNorthPole(opts) {
       [d(PACK_SPOT.x, PACK_SPOT.z + 1.3) < 1.7 && acts.pack, PACK_SPOT.x, PACK_SPOT.z, 1.2],
       [elf && acts.elf, elf && elf.g.position.x - OX, elf?.g.position.z, 0.5],
       [rd && acts.deer, rd && _dp.x - OX, rd && _dp.z, 0.7],
+      [pk && d(pk.x - OX, pk.z) < 3.0 && acts.sled, pk && pk.x - OX, pk?.z, 1.2],
       ...(arctic ? arctic.targets() : []),
       ...(race ? race.targets() : []),
     ], prompt);
@@ -503,7 +525,7 @@ export function createNorthPole(opts) {
     if (cer.i === GIFT_LINE && cer.gift === 0) { cer.gift = 1; cer.fly = 0; audio?.magic?.(); return; }   // Glöckchen fliegt herüber
     cer.i++;
     if (cer.i >= SANTA_LINES.length) { endCeremony(); return; }
-    const line = SANTA_LINES[cer.i]; say(santaFig(), line); santa.wave = 1.2; cer.next = cer.t + 2.4 + line.length * 0.05; cer.line = line; paintHud(true);
+    const line = cer.i === 1 && bySled ? SLED_LINE : SANTA_LINES[cer.i]; say(santaFig(), line); santa.wave = 1.2; cer.next = cer.t + 2.4 + line.length * 0.05; cer.line = line; paintHud(true);
     if (cer.i === 3) { bellObj.visible = true; audio?.silverBell?.(0.5); }
   }
   const _a = new THREE.Vector3(), _b = new THREE.Vector3();
@@ -563,7 +585,7 @@ export function createNorthPole(opts) {
   bellBtn?.addEventListener('click', (e) => { e.preventDefault(); bellBtn.blur?.(); ring(); });
 
   // ---------- Überblendungen (Tunnel <-> Nordpol) ----------
-  function startFade(kind) { fade = { kind, phase: 'out', k: 0, t: 0, wait: 0 }; if (kind === 'to') ensure(); audio?.magic?.(); }
+  function startFade(kind) { fade = { kind, phase: 'out', k: 0, t: 0, wait: 0 }; if (kind === 'to' || kind === 'sled-to') ensure(); audio?.magic?.(); }
   function cancelFade() { fade = null; if (fadeEl) { fadeEl.hidden = true; fadeEl.style.opacity = 0; } }
   function enterNP() {
     build(); stopActivity(); train.transfer('np-hin', NP_START); train.stage(scene); active = true; document.body.classList.add('nordpol');
@@ -571,20 +593,34 @@ export function createNorthPole(opts) {
     parkAll(); loadLetters();
     greeted = false; santaHello = false; cer = null; W_.vx = W_.vz = 0;
   }
+  // Mit dem Schneemobil: hinüber (rollt aus dem Südportal des Bergrückens) bzw. zurück (rollt auf der anderen Seite aus dem Dorftunnel, Richtung wie hinein)
+  function enterSled() {
+    build(); stopActivity(); active = true; bySled = true; document.body.classList.add('nordpol');
+    parkAll(); loadLetters(); greeted = false; santaHello = false; cer = null; W_.vx = W_.vz = 0;
+    SM.move(sledEnv, OX + FACE - 1.4, 46, Math.PI / 2, 6);
+    V.sled = (V.sled | 0) + 1; wr('nordpol', V);
+    onThing?.('np-sled', { first: V.sled === 1, bell: hasBell() });
+  }
+  function leaveSled() {
+    stopActivity(); closeCard(); cer = null; active = false; bySled = false; document.body.classList.remove('nordpol'); setP(null); paintHud(true);
+    const e = train.tube.end(sledDir); SM.move(null, e.x, e.z, e.h, 6);
+    onThing?.('np-home', { bell: hasBell(), sled: true });
+  }
   function leaveNP() { stopActivity(); closeCard(); cer = null; train.transfer('heim', T0 + 15); train.stage(null); active = false; document.body.classList.remove('nordpol'); setP(null); paintHud(true); }
   function tickFade(dt) {
     if (!fade) return;
-    const r = train.ride();
-    if (fade.phase === 'out' && (r.state !== 'ride' || !r.on)) { cancelFade(); return; }   // unterwegs unterbrochen (ausgestiegen, Übersicht …)
+    const r = train.ride(), sled = fade.kind.startsWith('sled'), to = fade.kind === 'to' || fade.kind === 'sled-to';
+    if (fade.phase === 'out' && (sled ? !SM.driving() : r.state !== 'ride' || !r.on)) { cancelFade(); return; }   // unterwegs unterbrochen (ausgestiegen, Übersicht …)
     if (fade.phase === 'out') {
       fade.k = Math.min(1, fade.k + dt / 0.9);
       if (fade.k >= 1) {
-        if (fade.kind === 'to') { if (!ready && fade.wait < 12) { fade.wait += dt; } else { enterNP(); fade.phase = 'hold'; fade.t = 0; } }
-        else { leaveNP(); fade.phase = 'hold'; fade.t = 0; }
+        if (to) { if (!ready && fade.wait < 12) { fade.wait += dt; } else { if (sled) enterSled(); else enterNP(); fade.phase = 'hold'; fade.t = 0; } }
+        else { if (sled) leaveSled(); else leaveNP(); fade.phase = 'hold'; fade.t = 0; }
       }
-    } else if (fade.phase === 'hold') { fade.t += dt; if (fade.t > (fade.kind === 'to' ? 1.9 : 1.2)) fade.phase = 'in'; }
+    } else if (fade.phase === 'hold') { fade.t += dt; if (fade.t > (to ? 1.9 : 1.2)) fade.phase = 'in'; }
     else { fade.k -= dt / 1.4; if (fade.k <= 0) { fade = null; } }
-    if (fadeEl) { const o = fade ? fade.k : 0; fadeEl.hidden = !o; fadeEl.style.opacity = o; if (fadeTxt) { const txt = !fade ? '' : fade.kind === 'to' ? (fade.wait > 0.3 ? '✨ Der Nordpol ist gleich da …' : '✨ Geheime Abzweigung … der PolarXpress fährt zum Nordpol!') : '🏠 Zurück durch den Berg … gleich sind wir im Dorf.'; if (fadeTxt.textContent !== txt) fadeTxt.textContent = txt; fadeTxt.hidden = !(fade && fade.k > 0.6); } }
+    if (fadeEl) { const o = fade ? fade.k : 0; fadeEl.hidden = !o; fadeEl.style.opacity = o; if (fadeTxt) { const txt = !fade ? '' : fade.kind === 'to' ? (fade.wait > 0.3 ? '✨ Der Nordpol ist gleich da …' : '✨ Geheime Abzweigung … der PolarXpress fährt zum Nordpol!')
+        : fade.kind === 'sled-to' ? (fade.wait > 0.3 ? '✨ Da vorn schimmert Nordlicht …' : '❄️ Der Tunnel nimmt gar kein Ende … wohin führt der bloß?') : fade.kind === 'sled-home' ? '🏠 Zurück durch den Berg … gleich bist du wieder im Dorf.' : '🏠 Zurück durch den Berg … gleich sind wir im Dorf.'; if (fadeTxt.textContent !== txt) fadeTxt.textContent = txt; fadeTxt.hidden = !(fade && fade.k > 0.6); } }
   }
 
   // ---------- Anzeige ----------
@@ -594,7 +630,8 @@ export function createNorthPole(opts) {
     if (!show) { if (!hudEl.hidden) hudEl.hidden = true; return; }
     if (cer) { if (!hudEl.hidden) hudEl.hidden = true; return; }   // während der Ansprache sprechen Blase und ▶-Knopf
     const A = activity(); if (A) { const h = A.hud(); if (h !== hudText || force) { hudText = h; hudEl.textContent = h; } hudEl.hidden = false; return; }
-    const t = cer ? (cer.gift === 1 ? '🔔 Das Glöckchen schwebt zu dir herüber …' : '🎅 Der Weihnachtsmann spricht mit dir … ' + (touch ? '(▶ = weiter)' : '(E = weiter, Esc = vorspulen)')) : SL.state === 'parked' && santa?.state === 'wait' ? (hasBell() && V.cer ? '🎅 Der Weihnachtsmann ist am Pfahl. Schau dich um: Werkstatt, Wichtel, Rentiere – der Zug wartet am Bahnsteig.' : '🎅 Der Weihnachtsmann wartet am rot-weißen Nordpol mitten auf dem Platz!') : '🚂 Der PolarXpress wartet am Bahnsteig – einsteigen, wenn du heim willst. Schau dich ruhig noch um!';
+    const t = cer ? (cer.gift === 1 ? '🔔 Das Glöckchen schwebt zu dir herüber …' : '🎅 Der Weihnachtsmann spricht mit dir … ' + (touch ? '(▶ = weiter)' : '(E = weiter, Esc = vorspulen)')) : SL.state === 'parked' && santa?.state === 'wait' ? (hasBell() && V.cer ? '🎅 Der Weihnachtsmann ist am Pfahl. Schau dich um: Werkstatt, Wichtel, Rentiere – ' + (bySled ? 'dein Schneemobil wartet auf dich.' : 'der Zug wartet am Bahnsteig.') : '🎅 Der Weihnachtsmann wartet am rot-weißen Nordpol mitten auf dem Platz!')
+      : bySled ? '🏍️ Heim geht es mit dem Schneemobil durch den Berg im Westen – so, wie du gekommen bist. Schau dich ruhig noch um!' : '🚂 Der PolarXpress wartet am Bahnsteig – einsteigen, wenn du heim willst. Schau dich ruhig noch um!';
     if (t !== hudText || force) { hudText = t; hudEl.textContent = t; } hudEl.hidden = false;
   }
 
@@ -602,7 +639,7 @@ export function createNorthPole(opts) {
   const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
   let lastBlocked = null;
   function update(dt, blocked) {
-    const k = api.speed; tickFade(dt);
+    const k = api.speed; tickFade(dt); sledCheck();
     const hide = blocked || document.body.classList.contains('curling') || document.body.classList.contains('snowfight') || document.body.classList.contains('bakery') || document.body.classList.contains('train');
     if (hide !== lastBlocked) { lastBlocked = hide; bellHidden = hide; paintBell(); }
     if (!active) return;
@@ -619,11 +656,17 @@ export function createNorthPole(opts) {
     for (const s of sparks) { if (!s.visible) continue; const u = s.userData; u.life -= dt; if (u.life <= 0) { s.visible = false; continue; } s.position.addScaledVector(u.v, dt); u.v.y -= dt * 0.6; s.material.opacity = Math.min(1, u.life * 1.6) * 0.9; }
     paintHud();
   }
+  // geheimer Weg: wer mit dem Schneemobil tief genug in eine Röhre fährt (Dorf: Eisberg-Tunnel, egal von welcher Seite; Nordpol: eines der beiden Portale)
+  function sledCheck() {
+    const d = !fade && SM?.driving(); if (!d) return;
+    if (!active && !d.away && train.tube.deep(d.x, d.z)) { sledDir = train.tube.dir(d.h); startFade('sled-to'); }
+    else if (active && bySled && d.away && d.x - OX < DEEP && boreAt(d.z) !== undefined) startFade('sled-home');
+  }
   function sparkle(p, n) { for (let i = 0; i < n; i++) { const s = sparks.find((x) => !x.visible); if (!s) return; s.visible = true; s.position.copy(p); s.userData.life = 0.8 + Math.random() * 0.6; s.userData.v.set((Math.random() - 0.5) * 0.8, Math.random() * 0.6, (Math.random() - 0.5) * 0.8); } }
   function step(dt, blocked) {
     const t = performance.now() / 1000;
     if (!blocked) tickCeremony(dt);
-    arctic.update(t, dt);
+    arctic.setHerd(!flight?.on); arctic.update(t, dt);
     // Förderband: Spielzeug wandert von der Maschine zur Kiste
     for (const b of belt) { b.x += dt * 0.55; if (b.x > 8.2) b.x -= 16.6; b.o.position.x = OX + b.x; const g = b.x < -7.4 ? ss(b.x, -8.2, -7.4) : b.x > 7.9 ? 1 - ss(b.x, 7.9, 8.2) : 1; b.o.scale.setScalar(1.25 * Math.max(0.01, g)); b.o.rotation.y += dt * 0.2; }
     const ear = (x, z) => Math.max(0, 1 - Math.hypot(x - player.x, z - player.z) / 14);
@@ -633,7 +676,7 @@ export function createNorthPole(opts) {
       if (e.role === 'bench') { const s = Math.sin(e.ph * 6.5), prev = e.s || 0; P.armR && (P.armR.rotation.x = -1.1 - Math.max(0, s) * 1.3); if (prev > 0.2 && s <= 0.2) audio?.hammer?.(ear(g.position.x, g.position.z) * 0.7); e.s = s; P.head && (P.head.rotation.x = 0.25); }
       else if (e.role === 'belt') { const s = Math.sin(e.ph * 2.2); if (P.armL) { P.armL.rotation.x = -1.0 + s * 0.25; P.armR.rotation.x = -1.0 - s * 0.25; } P.head && (P.head.rotation.x = 0.3 + Math.sin(e.ph * 0.7) * 0.1); }
       else if (e.role === 'groom') { P.armR && (P.armR.rotation.x = -0.9 + Math.sin(e.ph * 3) * 0.5); }
-      else if (e.role === 'greet') { if (P.armR) { P.armR.rotation.z = e.wave > 0 || Math.sin(e.ph * 0.5) > 0.6 ? -2.5 + Math.sin(e.ph * 12) * 0.35 : 0; } }
+      else if (e.role === 'greet') { if (P.armR) { const up = e.wave > 0 || Math.sin(e.ph * 0.5) > 0.6; P.armR.rotation.x = up ? 0.55 : 0; P.armR.rotation.z = up ? 2.4 + Math.sin(e.ph * 12) * 0.35 : 0; } }
       else if (e.role === 'post') { e.stampT = Math.max(0, (e.stampT || 0) - dt); const k = e.stampT > 0 ? Math.sin(Math.min(1, (0.7 - e.stampT) / 0.5) * Math.PI) : 0; if (P.armR) P.armR.rotation.x = e.stampT > 0 ? -1.9 + k * 1.0 : -0.5 + Math.sin(e.ph * 1.7) * 0.12; if (stampObj) { stampObj.position.y = stampObj.userData.y + (e.stampT > 0 ? Math.abs(0.45 - e.stampT) * 0.45 : 0); } }
       else if (e.role === 'pack') { if (P.armL) { P.armR.rotation.x = -0.7 + Math.sin(e.ph * 2.4) * 0.2; } P.head && (P.head.rotation.x = 0.15); }
       else if (e.role === 'stroll') {   // gemütliche Runde über feste Wege
@@ -649,7 +692,8 @@ export function createNorthPole(opts) {
         if (P.armL) { P.armL.rotation.x = e.carry.visible ? -2.9 : -Math.sin(e.ph * 9) * 0.6; P.armR.rotation.x = e.carry.visible ? -2.9 : Math.sin(e.ph * 9) * 0.6; }
       }
       if (P.legL) { const sw = walking ? Math.sin(e.ph * 9) * 0.7 : 0; P.legL.rotation.x = sw; P.legR.rotation.x = -sw; }
-      if (e.wave > 0 && e.role !== 'greet' && e.role !== 'carry' && P.armL) { P.armL.rotation.z = 2.4 + Math.sin(e.ph * 12) * 0.3; } else if (P.armL) P.armL.rotation.z = 0;
+      if (e.wave > 0 && e.role !== 'greet' && e.role !== 'carry' && P.armL) { P.armL.rotation.x = 0.55; P.armL.rotation.z = -2.4 + Math.sin(e.ph * 12) * 0.3; e.waved = true; }
+      else if (P.armL) { P.armL.rotation.z = 0; if (e.waved) { e.waved = false; P.armL.rotation.x = 0; } }
       if (!walking) g.position.y = (e.lift || 0) + floorAt(e.x, e.z) + (e.hop > 0 ? Math.sin((1 - e.hop) * Math.PI) * 0.35 : 0);
     }
     for (const d of deer) { const P = d.P; d.ph += dt; d.nod = Math.max(0, (d.nod || 0) - dt);
@@ -661,7 +705,8 @@ export function createNorthPole(opts) {
       if (santa.state === 'wait' || santa.state === 'talk') {
         const dx = player.x - santa.g.position.x, dz = player.z - santa.g.position.z; if (Math.hypot(dx, dz) < 16) santa.g.rotation.y += angDiff(santa.g.rotation.y, Math.atan2(dx, dz)) * Math.min(1, dt * 3);
         const holding = cer && cer.i >= 3 && cer.gift === 0;
-        if (P.armR) { P.armR.rotation.x = holding ? -2.3 : 0; P.armR.rotation.z = !holding && santa.wave > 0 ? -2.4 + Math.sin(t * 11) * 0.35 : 0; }
+        const waving = !holding && santa.wave > 0;
+        if (P.armR) { P.armR.rotation.x = holding ? -2.3 : waving ? 0.55 : 0; P.armR.rotation.z = waving ? 2.4 + Math.sin(t * 11) * 0.35 : 0; }
         if (P.head) P.head.rotation.z = Math.sin(t * 1.3) * 0.06;
         santa.g.position.y = santa.hop > 0 ? Math.sin((1 - santa.hop) * Math.PI) * 0.25 : 0;
         if (holding) { bellHand(_v); bellObj.position.copy(_v); bellObj.rotation.set(Math.sin(t * 5) * 0.3, t, 0); if (Math.random() < dt * 8) sparkle(_v, 1); }
@@ -696,11 +741,12 @@ export function createNorthPole(opts) {
     if (fade && !active) { cancelFade(); return; }
     if (!active && !fade) return;
     stopActivity(); cancelFade(); closeCard(); cer = null; active = false; document.body.classList.remove('nordpol'); setP(null);
+    if (bySled) { bySled = false; SM.home(); paintHud(true); return; }   // mit dem Schneemobil da: es steht wieder an seinem Platz im Dorf, man selbst daneben
     const inTrain = train.on; train.home();   // Zug zurück ins Dorf (wer drin sitzt, steht danach auf dem Dorfbahnsteig)
     if (!inTrain) { const p = train.safePose(); player.x = p.x; player.z = p.z; player.yaw = p.yaw; player.pitch = p.pitch; player.vx = player.vz = 0; }
     paintHud(true);
   }
-  train.onHome = () => { if (active) { stopActivity(); active = false; document.body.classList.remove('nordpol'); cancelFade(); closeCard(); cer = null; paintHud(true); } };
+  train.onHome = () => { if (active && !bySled) { stopActivity(); active = false; document.body.classList.remove('nordpol'); cancelFade(); closeCard(); cer = null; paintHud(true); } };
 
   function trainEvent(id, v) {
     if (id === 'train-board' && open && !hasBell() && train.ride().stop === 'dorf') train.chooseRoute('nordpol');
@@ -713,7 +759,7 @@ export function createNorthPole(opts) {
   function setOpen(o, isXmas = true) {
     xmas = isXmas; const was = open; open = !!o;
     if (open === was) return;
-    if (!open && (active || fade || train.ride().route === 'nordpol' || train.ride().stop === 'nordpol')) { exit(); if (train.on || train.ride().route) train.home(); }
+    if (!open && !bySled && !fade?.kind.startsWith('sled') && (active || fade || train.ride().route === 'nordpol' || train.ride().stop === 'nordpol')) { exit(); if (train.on || train.ride().route) train.home(); }
     if (!open) train.chooseRoute('dorf');
     if (open && !hasBell() && train.ride().state === 'boarding' && train.ride().stop === 'dorf') train.chooseRoute('nordpol');
     onThing?.(open ? 'np-open' : 'np-closed', { bell: hasBell() });
@@ -722,12 +768,13 @@ export function createNorthPole(opts) {
 
   const api = {
     scene, speed: 1, update, walk, exit, setOpen, ring, trainEvent, ensure, tap,
-    get active() { return active; }, get here() { return active && !train.on; }, get over() { return active && !!flight?.over; }, get aiming() { return active && !!packing?.on; }, get open() { return open; },
+    get active() { return active; }, get sledVisit() { return active && bySled; },
+    get sledFade() { return fade?.kind.startsWith('sled') && fade.phase === 'out' ? (fade.k >= 1 ? 'black' : 'out') : null; }, get here() { return active && !train.on; }, get flying() { return active && !!flight?.on; }, get over() { return active && !!flight?.over; }, get aiming() { return active && !!packing?.on; }, get open() { return open; },
     gameKey: (code, repeat) => { const A = active && !train.on ? activity() : null; if (!A?.key) return false; if (repeat) return /^(Key[EF]|Space|Enter|Digit|Numpad)/.test(code); const used = A.key(code === 'Enter' ? 'KeyE' : code); if (used) paintHud(); return used; },
     key: (code) => { if (code === 'KeyG') return ring(); if (code === 'Escape' && active && activity()) { activity().stop(); paintHud(true); return true; } if (code === 'Escape' && cardOpen) { closeCard(); return true; } if (code === 'Escape' && cer) { while (cer && cer.gift === 0) { cer.next = 0; cer.i = Math.max(cer.i, GIFT_LINE); tickCeremony(0); } return true; } return false; },
     escape: () => { if (cardOpen) { closeCard(); return true; } return false; },
     sleighDist: () => (active && sleighG?.visible && SL.state === 'fly' ? camera.position.distanceTo(sleighG.position) : null),
-    info: () => ({ open, active, land: land?.info(), here: active && !train.on, ready, models: hasModel('nordpol'), fade: fade ? fade.phase + ':' + fade.kind : null, cer: cer ? { i: cer.i, gift: cer.gift } : null, card: cardOpen, bell: hasBell(), rings: B.rings | 0, visits: V.visits | 0,
+    info: () => ({ open, active, bySled, sledDir, sledFade: api.sledFade, land: land?.info(), here: active && !train.on, ready, models: hasModel('nordpol'), fade: fade ? fade.phase + ':' + fade.kind : null, cer: cer ? { i: cer.i, gift: cer.gift } : null, card: cardOpen, bell: hasBell(), rings: B.rings | 0, visits: V.visits | 0,
       santa: santa?.state || null, sleigh: SL.state, sleighAt: sleighG ? { x: sleighG.position.x - OX, y: sleighG.position.y, z: sleighG.position.z } : null, elves: elves.length, prompt: prompt?.label || null, pos: { x: player.x - OX, z: player.z, y: player.y }, hud: hudEl && !hudEl.hidden ? hudEl.textContent : null,
       pack: packing?.info() || null, flight: flight?.info() || null, letters: letters.filter((l) => l.visible).length, arctic: arctic?.info() || null, aurora: aurora?.info() || null, husky: husky?.info() || null, race: race?.info() || null, onIce,
       s: { stop: NP_STOP, start: NP_START, exit: S_EXIT, entry: S_ENTRY, st: S_ST, len: NL }, bellBtn: bellBtn ? !bellBtn.hidden : false }),
@@ -742,7 +789,7 @@ export function createNorthPole(opts) {
       simulate: () => { const A = activity(); if (!A) return false; for (let s = 0; s < v.sec && A.on; s += 0.05) { A.update(0.05, v.kf || 0, v.ks || 0, { x: 0, y: 0 }, false); arctic.update(performance.now() / 1000 + s, 0.05); } paintHud(true); return true; },
       enter: () => { enterNP(); },   // nur für Tests: direkt hin (ohne Fahrt)
       dump: () => scene.children.map((o) => (o.name || o.type) + '@' + o.position.x.toFixed(0) + ',' + o.position.z.toFixed(0) + (o.visible ? '' : ' (aus)')).join(' | '),
-      give: () => { B.got = '2026-12-24'; B.rings |= 0; wr('bell', B); paintBell(); }, floor: () => floorAt(player.x - OX, player.z), collideAt: () => { const q = { x: v.x, z: v.z }; collide(q); return q; },
+      give: () => { B.got = '2026-12-24'; B.rings |= 0; wr('bell', B); paintBell(); }, floor: () => floorAt(player.x - OX, player.z), collideAt: () => { const q = { x: v.x, z: v.z }; collide(q, !!v.sled); return q; }, trees: () => land?.trees() || [],
     })[k]?.(),
   };
   return api;

@@ -233,8 +233,8 @@ export function createCrib(env) {
 
   // ---------- Hindernisse, Geschichte ----------
   const solid = (x, z, r, part) => { const p = world(x, z), c = block(p.x, p.z, r, 'krippe'); if (part) parts[part].blocks.push(c); };
-  for (const x of [-1.65, -0.55, 0.55, 1.65]) solid(x, -2.05, 0.4);   // Rückwand
-  for (const x of [-2.1, 2.1]) for (const z of [-1.45, -0.65, 0.15]) solid(x, z, 0.34);   // Seiten und Pfosten
+  for (let x = -2.1; x < 2.15; x += 0.42) solid(x, -2.1, 0.5);   // Rückwand (dicht an dicht, sonst steht man mit der Nase in den Brettern)
+  for (const x of [-2.1, 2.1]) for (let z = -1.7; z < 0.2; z += 0.4) solid(x, z, 0.47);   // Seiten und Pfosten
   solid(0, -0.55, 0.75, 'manger'); solid(-1.25, -1.2, 0.9, 'donkey'); solid(1.35, -1.2, 0.95, 'ox');
   solid(lambA.x, lambA.z, 0.36, 'sheep'); solid(lambB.x, lambB.z, 0.36, 'flock');
   for (const p of [s1, s2]) solid(p.g.position.x, p.g.position.z, 0.34, p.id);

@@ -39,7 +39,7 @@ const unlockArg = () => ({ upTo: state.unlockedUpTo, days: state.config.freischa
 
 // Fortschritt an den Server melden (fürs Adminpanel). Ohne Warten: offline geht höchstens ein Zähler verloren.
 const report = (body) => { api.progress(body).catch(() => {}); };
-const COUNTED = { heart: 'heart', snowhit: 'snowhit', snowking: 'snowking', angel: 'angel', angels: 'angels', gift: 'gift', cocoa: 'cocoa', mailbox: 'mailbox', 'sled-start': 'sled', fireworks: 'fireworks', igloo: 'igloo', 'snowman-done': 'snowpet', 'curling-end': 'curling', 'bake-packed': 'bake', 'bake-gift': 'bakegift', 'train-depart': 'train', 'np-arrive': 'nordpol', 'np-bell': 'bell', fish: 'fish', 'skate-start': 'skate', 'cabin-enter': 'cabin', 'cabin-sip': 'cabinsip', 'grove-felled': 'felled', 'cafe-sit': 'cafesit', 'crib-visit': 'crib', 'husky-end': 'huskyrun', 'ice-end': 'icerace', 'np-book': 'npbook', 'np-stamp': 'nppost', 'pack-end': 'pack', 'fly-end': 'sleighfly' };
+const COUNTED = { squirrel: 'squirrel', heart: 'heart', snowhit: 'snowhit', snowking: 'snowking', angel: 'angel', angels: 'angels', gift: 'gift', cocoa: 'cocoa', mailbox: 'mailbox', 'sled-start': 'sled', fireworks: 'fireworks', igloo: 'igloo', 'snowman-done': 'snowpet', 'curling-end': 'curling', 'carve-done': 'icecarve', 'dosen-end': 'dosenwerfen', 'bake-packed': 'bake', 'bake-gift': 'bakegift', 'train-depart': 'train', 'np-arrive': 'nordpol', 'np-sled': 'nordpol', 'np-bell': 'bell', fish: 'fish', 'skate-start': 'skate', 'cabin-enter': 'cabin', 'books-enter': 'books', 'cabin-sip': 'cabinsip', 'grove-felled': 'felled', 'cafe-sit': 'cafesit', 'crib-visit': 'crib', 'husky-end': 'huskyrun', 'ice-end': 'icerace', 'np-book': 'npbook', 'np-stamp': 'nppost', 'pack-end': 'pack', 'fly-end': 'sleighfly', 'ski-gear': 'ski', 'lift-ride': 'skilift', 'ski-down': 'skirun', 'ski-run': 'slalom', 'deerfly-start': 'deerfly', 'lostgift-return': 'lostgift', 'lantern-arrive': 'lantern', 'glocken-win': 'glockenspiel' };
 function track(id, v) {
   if (id === 'star') report({ type: 'star', i: v.i });
   else if (id === 'snowman-step') report({ type: 'snowman', stage: v.stage, name: v.name });
@@ -54,7 +54,7 @@ function track(id, v) {
 function applyReset(id) {
   try {
     if (!id || localStorage.getItem('progressReset') === id) return;
-    for (const k of ['stars', 'snowman', 'album', 'huskyrun', 'icerace', 'cribNews']) localStorage.removeItem(k); localStorage.setItem('progressReset', id);
+    for (const k of ['stars', 'snowman', 'album', 'huskyrun', 'icerace', 'cribNews', 'ski', 'lostgift', 'icecarve', 'glockenspiel', 'dosenwerfen', 'race', 'curling', 'snowfight', 'bakery', 'bakery-visit', 'bookshop', 'cabin', 'train', 'grove', 'nordpol', 'bell', 'packing', 'npstamps', 'wishdraft', 'pos']) localStorage.removeItem(k); localStorage.setItem('progressReset', id);
   } catch { /* egal */ }
 }
 
@@ -110,7 +110,7 @@ function showAlbum() {
 }
 // Ein neuer Sticker lässt den Knopf selbst aufleuchten (er braucht keinen eigenen Platz auf dem Bildschirm)
 function nextSticker() {
-  if (['race', 'snowfight', 'curling', 'bakery', 'train'].some((c) => document.body.classList.contains(c))) { stickerTimer = setTimeout(nextSticker, 2500); return; }   // dort ist der Knopf ausgeblendet: später zeigen
+  if (['race', 'snowfight', 'curling', 'carving', 'chiming', 'dosing', 'bakery', 'train'].some((c) => document.body.classList.contains(c))) { stickerTimer = setTimeout(nextSticker, 2500); return; }   // dort ist der Knopf ausgeblendet: später zeigen
   const q = stickerQueue.shift();
   if (!q) { stickerTimer = 0; paintAlbum(); return; }
   const { s, info } = q, el = $('album-chip');
@@ -138,21 +138,52 @@ function onThing(id, v) {
   else if (id === 'blizzard') ui.toast(v ? '❄️ Ein Schneesturm zieht auf – halt dich warm!' : '✨ Der Sturm legt sich.', 4000);
   else if (id === 'fireworks') ui.toast('🎆 Frohes Fest!', 3000);
   else if (id === 'igloo') ui.toast('Wie gemütlich! 🏠 Kakao, Plätzchen, ein Mini-Tannenbaum – und ein Hase schläft tief und fest. 🐰 Zum Rausgehen einfach loslaufen.', 9000);
+  else if (id === 'sauna') ui.toast('🧖 Puh, ist das warm hier! Gleich beschlägt alles … Mit 🪣 Aufguss wird es noch heißer. Zum Abkühlen einfach wieder rausgehen.', 7000);
+  else if (id === 'sauna-aufguss') ui.toast(['💦 Zischhh! Der Dampf steigt auf.', '💦 Noch ein Aufguss – jetzt wird es richtig heiß!', '🥵 Puh! Zeit für eine Abkühlung im Schnee?'][Math.min(v?.n || 1, 3) - 1], 3500);
   else if (id === 'snowman-ready') { ui.confetti(); ui.toast('Fertig! ⛄ Er heißt ' + v + ' und freut sich riesig.', 6000); }
   else if (id === 'snowman-done') ui.toast(v + ' strahlt dich an. ⛄', 3500);
   else if (id === 'star') { paintStars(v); ui.chime(); ui.toast('⭐ Goldener Stern ' + v.found + ' von ' + v.total + ' gefunden!', 4500); }
   else if (id === 'allstars') { ui.confetti(); ui.toast((v && v.starsMessage) || '🌟 Alle sieben goldenen Sterne gefunden! Du bist der beste Sternensucher der Welt. ❤️', 10000); }
   else if (id === 'cocoa') ui.toast('☕ Eine heiße Schokolade mit Sahne – Prost! Jetzt ist dir wieder warm.', 5000);
+  else if (id === 'gluehwein') {   // die ersten Becher sind harmlos, danach merkt man es immer mehr (drunk.js); der siebte endet im Blackout
+    const lines = ['🍷 Ein Becher Glühwein – das wärmt bis in die Zehen. Prost!', '🍷 Noch einer? Na gut, es ist ja Advent.', '🥴 Hoppla – hat der Boden gerade gewackelt?', '🥴 Zwei Weihnachtsbäume! Wie schön. Moment … war da nicht nur einer?', '🥴 Du erzählst dem Kessel, wie lieb du ihn hast. Er schweigt gerührt.', '🥴 Das Dorf fährt Karussell – und keiner hat eine Fahrkarte. Vielleicht reicht es jetzt?'];
+    if (!v.blackout) ui.toast(lines[Math.min(v.cups, lines.length) - 1], 5000);
+  }
+  else if (id === 'glueh-aufgewacht') ui.toast('😴 Ausgeschlafen! Jemand hat dir eine Decke umgelegt und Tee hingestellt. Der Kopf ist wieder klar.', 7000);
+  else if (id === 'glueh-hicks') { if ($('toast').hidden) ui.toast(['*Hicks!* 🫧', '*Hicks!* Wer dreht denn hier am Dorf?', '*Hicks!* Die Laternen tanzen heute aber schön.', '*Hicks!* Immer schön der Nase nach … welche der beiden?'][Math.random() * 4 | 0], 2500); }
+  else if (id === 'glueh-nuechtern') ui.toast('😌 Der Kopf ist wieder klar. Das Dorf steht still – wie es sich gehört.', 4000);
+  else if (id === 'lostgift-take') ui.toast('🎁 Jemand hat ein Geschenk verloren! Am Anhänger steht: „Gehört ' + v.name + '“ – wird sicher gleich abgeholt!', 6500);
+  else if (id === 'lostgift-return') { ui.chime(); if (v.n === 1) ui.confetti(); ui.toast('💝 ' + v.name + ' hat das Geschenk wieder' + (v.n > 1 ? ' – schon ' + v.n + ' zurückgebracht!' : '. Was für eine Freude!'), 5000); }
   else if (id === 'gift') { ui.confetti(); ui.chime(); ui.toast('🎁 ' + v, 9000); }
   else if (id === 'pet') {   // Rentier streicheln: Komet und Tänzer, beim 5. Mal insgesamt eine Sondermeldung
     const n = v.name, lines = [n + ' grunzt zufrieden und stupst dich mit der Nase an. 🦌', 'Weiches Winterfell! ' + n + ' nickt dir dankbar zu. 🦌', n + ' schnaubt wohlig und schließt kurz die Augen. 😌', 'Die Glöckchen am Geschirr bimmeln leise mit – ' + n + ' genießt die Streicheleinheit. 🔔'];
     if (v.total === 5) { ui.confetti(); ui.toast('Fünfmal gestreichelt! Komet und Tänzer halten dich ab jetzt für ihren besten Freund. ❤️🦌', 8000); }
     else ui.toast(lines[v.total % lines.length], 3500);
   }
+  else if (id === 'deer-mug') ui.toast('☕ Eine Tasse heißer Punsch zum Mitnehmen – ganz ohne Schwips, die ist für ein Rentier. Geh zu einem und ' + (TOUCH ? 'drück den Knopf.' : 'drück E.') + ' 🦌', 6500);
+  else if (id === 'deer-mug-back') ui.toast('☕ Tasse zurückgegeben.', 2500);
+  else if (id === 'deer-drink') ui.toast('🦌 ' + v.name + ' schlürft den Punsch … und fängt an zu glitzern! ✨', 3500);
+  else if (id === 'deerfly-drunk') ui.toast('🥴 Mit Schwips wird nicht geflogen – das Rentier wartet, bis du wieder klar bist.', 5000);
+  else if (id === 'deerfly-start') ui.toast((TOUCH ? '🦌 Festhalten! Knüppel = lenken und Tempo · ⬆️⬇️ = steigen/sinken · 🎁 = Geschenk abwerfen · 🛬 = landen · wischen = umschauen.' : '🦌 Festhalten! W/S Tempo · A/D lenken · Leertaste steigen · Shift sinken · E Geschenk abwerfen · Esc oder L landen · Maus = umschauen.'), 8000);
+  else if (id === 'deerfly-end') ui.toast('🛬 Sanft gelandet' + (v.gifts ? ' – ' + v.gifts + ' Geschenk' + (v.gifts === 1 ? '' : 'e') + ' verteilt' : '') + '! ' + v.name + ' fliegt zurück an seinen Platz.', 5500);
+  else if (id === 'deerfly-edge') ui.toast('❄️ Dahinter wird es zu kalt – das Rentier dreht von selbst um.', 3500);
+  else if (id === 'herd-pet') { if (v.n === 1) ui.toast(v.calf ? '🦌 Ganz weiches Fell – das Kalb schnuppert neugierig an deiner Hand.' : '🦌 Das wilde Rentier lässt sich streicheln. Wer leise kommt, ist willkommen.', 4500); }
+  else if (id === 'lantern-soon') ui.toast(v.auto ? '🏮 Gleich zieht der Laternenumzug ' + (v.dest === 'krippe' ? 'zur Krippe' : 'zum Weihnachtsmarkt') + ' – Treffpunkt am Laternenständer beim Dorfplatz.' : '🏮 Alle holen ihre Laternen – gleich geht es los! Nimm dir auch eine.', v.auto ? 7000 : 4500);
+  else if (id === 'lantern-start') ui.toast('🏮 Der Laternenumzug zieht ' + (v.dest === 'krippe' ? 'zur Krippe' : 'zum Weihnachtsmarkt') + ' los!', 3500);
+  else if (id === 'lantern-take') ui.toast('🏮 Du hast deine Laterne! Lauf einfach in der Reihe mit' + (TOUCH ? ' – 🎵 = mitsingen.' : ' – L oder 🎵 = mitsingen.'), 5500);
+  else if (id === 'lantern-hang') ui.toast('🏮 Laterne zurückgehängt.', 2500);
+  else if (id === 'lantern-sing') { ui.chime(); ui.toast('🎶 Du singst mit – wie schön!', 3000); }
+  else if (id === 'lantern-arrive') { ui.chime(); ui.confetti(); ui.toast(v.dest === 'krippe' ? '🏮✨ Angekommen! Alle Laternen leuchten vor der Krippe.' : '🏮✨ Angekommen! Der ganze Weihnachtsmarkt leuchtet.', 5500); }
+  else if (id === 'lantern-home') { if (v.had) ui.toast('🏮 Wieder daheim. Die Laternen sind aus – bis zum nächsten Umzug!', 4500); }
   else if (id === 'sled-start') ui.toast('🛷 Festhalten! Mit A/D lenken.', 3000);
   else if (id === 'sled-end') ui.toast('Das war wild! 🎿 Nochmal? Der Schlitten steht oben am Hügel.', 5000);
   else if (id === 'skate-start') { $('act-flip').hidden = false; ui.toast(TOUCH ? '⛸️ Schlittschuhe an! Joystick = abstoßen, umschauen = lenken, 👼 = Pirouette, 🤸 = Rückwärtssalto. Ausziehen an der Bank.' : '⛸️ Schlittschuhe an! W = abstoßen, S = bremsen, Maus = lenken, Leertaste = Sprung, X = Pirouette, Q = Rückwärtssalto. E an der Bank oder Esc = ausziehen.', 7000); }
   else if (id === 'skate-end') { $('act-flip').hidden = true; ui.toast('Schön war\'s! ⛸️ Die Schlittschuhe liegen wieder auf der Bank.', 4000); }
+  else if (id === 'carve-start') ui.toast(TOUCH ? '🧊 Motiv antippen, dann die leuchtenden Stellen antippen · ✕ = aufhören.' : '🧊 Klick oder 1–6 = Motiv · Klick, E oder Leertaste = Schlag · Esc = aufhören.', 3500);
+  else if (id === 'carve-done') { ui.chime(); ui.confetti(); ui.toast(v.emoji + ' ' + v.done + ' aus Eis ist fertig und bleibt am Teich stehen!', 4000); }
+  else if (id === 'glocken-win') ui.chime();
+  else if (id === 'dosen-win') ui.confetti();
+  else if (id === 'carve-quit') ui.toast('🧊 Pause an der Schnitzecke.', 2500);
   else if (id === 'curling-start') ui.toast((TOUCH ? '🥌 Wischen = zielen · Knopf halten = Kraft, loslassen = werfen.' : '🥌 Maus oder A/D = zielen · E halten = Kraft, loslassen = werfen · B = beenden.') + (v.wins ? ' Deine Siege: ' + v.wins + ', bestes Spiel: ' + v.best + (v.best === 1 ? ' Punkt.' : ' Punkte.') : ''), 5000);
   else if (id === 'curling-end') {
     const P = v.points + (v.points === 1 ? ' Punkt' : ' Punkte'), sum = ' (Siege: ' + v.record.wins + ' von ' + v.record.games + ' Spielen)';
@@ -184,7 +215,7 @@ function onThing(id, v) {
   else if (id === 'fish') { ui.toast((v.emoji || '❓') + ' ' + v.text + (v.n === 5 ? ' Fünf Fänge – und kein einziger Fisch. Der Teich ist wohl eher ein Schuhgeschäft.' : ''), v.n === 5 ? 8000 : 5000); if (v.n === 5) ui.chime(); }
   else if (id === 'ride-start') ui.toast(TOUCH ? '🦌 Los geht\'s – einmal rund ums Dorf! Lehn dich zurück und schau dich um.' : '🦌 Los geht\'s – einmal rund ums Dorf! Maus = umschauen, E oder Esc = aussteigen.', 6000);
   else if (id === 'ride-end') ui.toast(v ? 'Danke fürs Mitfahren! 🦌✨ Die Rentiere freuen sich schon auf die nächste Runde.' : 'Ausgestiegen. 🦌 Der Schlitten fährt allein zur Haltestelle zurück.', 5000);
-  else if (id === 'snowmobile-start') ui.toast(TOUCH ? '🏍️ Brumm! Joystick = Gas und Lenken. Absteigen mit dem Knopf; an der Startlinie startet er ein Rennen.' : '🏍️ Brumm! W = Gas, S = Bremse/rückwärts, A/D = lenken, Shift = Turbo, E oder Esc = absteigen. An der Startlinie im Westen startet E ein Rennen.', 6500);
+  else if (id === 'snowmobile-start') ui.toast(TOUCH ? '🏍️ Brumm! Joystick = Gas und Lenken. Absteigen mit dem Knopf; an der Startlinie startet er ein Rennen. Mit Schwung über die Schneewellen springst du!' : '🏍️ Brumm! W = Gas, S = Bremse/rückwärts, A/D = lenken, Shift = Turbo, E oder Esc = absteigen. An der Startlinie im Westen startet E ein Rennen. Mit Schwung über die Schneewellen im Umland – je schneller, desto weiter fliegst du!', 7000);
   else if (id === 'race-start') ui.toast((TOUCH ? '🏁 Joystick = Gas und Lenken. ' : '🏁 W Gas · S Bremse · A/D lenken · Shift Turbo · Esc oder ✕ Verlassen = abbrechen. ') + 'Zwei Runden, durch jedes Tor – ausgelassene geben +3 s.' + (v.best ? ' Dein Rekord: ' + raceTime(v.best) + '.' : ''), 3600);   // nur während des Countdowns (Los nach 3,6 s) sichtbar, danach freie Sicht auf Startbogen und Strecke
   else if (id === 'race-lap') ui.toast('🏁 Runde ' + v.lap + ' geschafft: ' + raceTime(v.time), 3000);
   else if (id === 'race-miss') ui.toast('🚩 Tor ' + v.n + ' ausgelassen! Zeitstrafe insgesamt: +' + v.pen + ' s', 3500);
@@ -193,6 +224,16 @@ function onThing(id, v) {
     if (v.rank === 1) { ui.chime(); ui.confetti(); ui.toast('🏆 Gewonnen!' + sum, 8000); }
     else ui.toast('🏁 Platz ' + v.rank + ' von 3.' + sum + ' Sieger: ' + v.winner + '. Revanche?' + (TOUCH ? '' : ' E = nochmal, Esc = verlassen.'), 8000);
   }
+  else if (id === 'ski-gear') ui.toast((v.kind === 'board' ? '🏂 Brett angeschnallt! ' : '⛷️ Ski angeschnallt! ') + (TOUCH ? 'Knüppel quer = lenken, vor = Hocke/anschieben, zurück = bremsen · ⤴️ = springen · rechter Knüppel = umschauen. Zum Lift: an die gelbe Linie, Knopf drücken.' : 'A/D lenken · W Hocke (schneller, in der Ebene anschieben) · S bremsen · Leertaste springen · Maus umschauen · E am Lift = einsteigen · Esc = abschnallen.'), 7500);
+  else if (id === 'ski-off') ui.toast('Ausrüstung abgegeben. 🎿 Sie wartet am Verleih auf dich.', 3500);
+  else if (id === 'ski-leave') ui.toast('🎿 Ski und Brett bleiben am Hang – sie stehen wieder im Verleih.', 4000);
+  else if (id === 'lift-ride') { if (!v.kind && v.dir === 'up') ui.toast('🚡 Auch zu Fuß darfst du mitfahren – oben hast du einen herrlichen Blick.', 4000); }
+  else if (id === 'ski-run') {
+    const sum = ' ' + raceTime(v.total) + (v.pen ? ' (mit +' + v.pen + ' s Strafe)' : '') + (v.isBest ? ' – neuer Rekord!' : ' · Rekord ' + raceTime(v.best));
+    if (!v.missed) { ui.chime(); if (v.isBest) ui.confetti(); ui.toast('🏁 Alle Tore!' + sum, 7000); } else ui.toast('🏁 Im Ziel: ' + v.ok + ' von 6 Toren.' + sum, 7000);
+  }
+  else if (id === 'sm-air') { if (v.t > 0.9) ui.toast('🏍️ Hui! ' + v.t.toFixed(1).replace('.', ',') + ' s in der Luft, ' + Math.round(v.dist) + ' m weit!', 2600); }
+  else if (id === 'ski-air') { if (v.t > 1.0) ui.toast('✈️ Was für ein Sprung! ' + v.t.toFixed(1).replace('.', ',') + ' s in der Luft.', 3000); }
   else if (id === 'race-quit') ui.toast('🏁 Rennen abgebrochen. Du kannst weiterfahren oder absteigen.', 3500);
   else if (id === 'snowmobile-end') ui.toast('Motor aus. 🏍️ Das Schneemobil wartet hier auf dich.', 3500);
   else if (id === 'pirouette' && v === 3) { ui.chime(); ui.toast('Drei Pirouetten – reif für die Eiskunstlauf-WM! ⛸️✨', 5000); }
@@ -254,7 +295,11 @@ function onThing(id, v) {
   else if (id === 'fire-sit') ui.toast('🪵 Ein warmer Platz am Feuer. ' + (TOUCH ? 'Knopf = Hände wärmen · wischen = umschauen · Joystick = aufstehen.' : 'E = Hände wärmen · Maus = umschauen · loslaufen oder Esc = aufstehen.'), 5500);
   else if (id === 'fire-warm') ui.toast(v.text, 2800);
   else if (id === 'bookshop') ui.toast(v, 12000);
+  else if (id === 'books-enter') ui.toast(v.first ? '📖 Willkommen in der Eulenfeder! Im Regal stöbern, die Eule fragen und im Sessel am Kamin ein Gedicht lesen.' : '📖 Die Ladenglocke bimmelt. Schön warm hier!', v.first ? 6500 : 2500);
+  else if (id === 'books-read') ui.toast(innerWidth < 700 ? v.text : '📖 ' + v.author + ': „' + v.title + '“' + (v.first ? (TOUCH ? ' · Knopf = umblättern · Joystick = aufstehen' : ' · E = umblättern · loslaufen oder Esc = aufstehen') : ''), innerWidth < 700 ? 12000 : 4500);   // auf dem Handy ist die Schrift im Buch klein: das ganze Gedicht als Meldung
+  else if (id === 'books-hint' || id === 'books-owl') ui.toast(v, 4500);
   else if (id === 'stall') ui.toast(v.text, 4000);
+  else if (id === 'squirrel') { if (v.n === 1) ui.toast('🐿️ Knabber, knabber … die Nuss schmeckt!', 3500); else if (v.n === 3) ui.toast('🐿️ Es kennt dich jetzt und läuft nicht mehr weg.', 4000); }
   else if (id === 'fox') { if (v.n === 1) ui.toast('🦊 Ganz vorsichtig … der Schneefuchs lässt sich streicheln!', 4000); }
   else if (id === 'ways') ui.toast('🧭 ' + v.map((b) => b.name + ' ' + b.dist + ' m').join(' · '), 7000);
   else if (id === 'cabin-enter') ui.toast(v.first ? '🏡 Willkommen zu Hause! Hier darf man einfach bleiben: Holz nachlegen, aufs Sofa kuscheln, Kakao für zwei kochen, die Katze kraulen …' : v.cocoa ? '🏡 Schön, wieder da zu sein. Der Kakao wartet noch. ☕' : '🏡 Schön, wieder da zu sein.', v.first ? 7000 : 3000);
@@ -294,6 +339,7 @@ function onThing(id, v) {
   else if (id === 'np-open') setTimeout(() => ui.toast(/-12-24$/.test(state.today) ? '🎅 Heiligabend! Heute fährt der PolarXpress zum Nordpol – ab zum Bahnhof im Nordwesten!' : '🎅 Der PolarXpress fährt jetzt auch zum Nordpol – ab zum Bahnhof im Nordwesten!', 7000), 1200);
   else if (id === 'np-depart') ui.toast('✨ Nächster Halt: Nordpol! Erst geht es durchs Dorf – im Eisberg-Tunnel nimmt der Zug die geheime Abzweigung.', 6000);
   else if (id === 'np-arrive') { ui.chime(); ui.toast(v.bell ? '🎅 Wieder am Nordpol! Schau dich um – der Zug wartet am Bahnsteig.' : '🎅 Willkommen am Nordpol! Steig aus – der Weihnachtsmann wartet am rot-weißen Pfahl auf dem Platz.', 7000); }
+  else if (id === 'np-sled') { ui.chime(); ui.toast(v.first ? '❄️ Nanu – dieser Tunnel führt ja zum Nordpol! Fahr bis zur Siedlung, der Weihnachtsmann wartet am rot-weißen Pfahl. Heim geht es durch den Berg, wie du gekommen bist.' : '❄️ Wieder am Nordpol – auf dem geheimen Weg! Heim geht es durch den Berg, wie du gekommen bist.', 8000); }
   else if (id === 'np-santa') ui.toast(TOUCH ? '🎅 Hör gut zu! ▶ = weiter.' : '🎅 Hör gut zu! E = weiter, Esc = vorspulen.', 4000);
   else if (id === 'np-bell') { ui.chime(); ui.confetti(); }
   else if (id === 'np-takeoff') ui.toast('🛷 Der Weihnachtsmann startet! Schau nach oben!', 5000);
@@ -324,7 +370,7 @@ async function boot() {
     : ['W A S D zum Laufen, Maus zum Umschauen (Klick aktiviert die Maus, Esc gibt sie frei).', 'Mit T siehst du alle Türchen auf einen Blick.', 'Es gibt sieben goldene Sterne im Dorf zu finden.', 'Manchmal fliegt der Weihnachtsmann über das Dorf.', 'Im Westen wartet ein Schneemobil-Rennen gegen Schneemann und Wichtel.'];
   if (tipEl) tipEl.textContent = '💡 ' + TIPS[Math.floor(Math.random() * TIPS.length)];
   progress(0.05);
-  await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof', 'snowmobile', 'ridesleigh', 'catch', 'tools', 'decor', 'skates', 'bakery', 'blockhaus', 'fox', 'ox', 'donkey', 'sheep', 'baby', 'maria', 'josef', 'shepherd', 'shepherdess', 'angel'], (d, n) => progress(0.05 + 0.55 * d / n));
+  await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof', 'snowmobile', 'ridesleigh', 'catch', 'tools', 'decor', 'skates', 'bakery', 'blockhaus', 'fox', 'squirrel', 'ox', 'donkey', 'sheep', 'baby', 'maria', 'josef', 'shepherd', 'shepherdess', 'angel', 'griesgram'], (d, n) => progress(0.05 + 0.55 * d / n));
   progress(0.62); await frame(); await frame();
   // Hinweise für Dorfbewohner (Sprechblasen): heutiges Türchen und was heute im Dorf neu aufgemacht hat; auch für Tests erreichbar (window.__advent.hints)
   const hintsNow = () => {
@@ -411,6 +457,9 @@ async function boot() {
       + when('skate', '<h3 style="margin-top:14px">Schlittschuhlaufen</h3>Am Teich liegen auf einer Bank Schlittschuhe. '
       + (TOUCH ? 'An der Bank den Knopf drücken = anziehen · Joystick = abstoßen · umschauen = lenken · ⤴️ Sprung · 👼 Pirouette · an der Bank wieder ausziehen'
                : '<kbd>E</kbd> an der Bank = anziehen · <kbd>W</kbd> abstoßen · <kbd>S</kbd> bremsen · Maus = lenken · <kbd>Shift</kbd> kräftiger · <kbd>Leertaste</kbd> Sprung · <kbd>X</kbd> Pirouette · <kbd>Q</kbd> Rückwärtssalto · <kbd>E</kbd> an der Bank oder <kbd>Esc</kbd> = ausziehen'))
+      + '<h3 style="margin-top:14px">Glockenspiel 🔔</h3>Auf dem Weihnachtsmarkt hängen sechs Glocken an einem Holzgestell. ' + (TOUCH ? 'Den Knopf drücken' : '<kbd>E</kbd> drücken') + ', gut zuhören und hinschauen, dann die Glocken in derselben Reihenfolge ' + (TOUCH ? 'antippen' : 'anklicken oder mit <kbd>1</kbd>–<kbd>6</kbd> läuten') + '. Jede Runde kommt ein Ton dazu; wer das Lied lange genug spielt, erkennt es vielleicht. Einmal je Runde darfst du ' + (TOUCH ? '👂 nochmal hören' : 'mit <kbd>R</kbd> nochmal hören') + '. Es geht auch ganz ohne Ton: die Glocken leuchten und schwingen.'
+      + '<h3 style="margin-top:14px">Dosenwerfen 🥫</h3>Auf dem Weihnachtsmarkt steht eine Wurfbude. ' + (TOUCH ? 'Den Knopf drücken, dann dorthin tippen, wohin der Schneeball fliegen soll (oder wischen).' : '<kbd>E</kbd> drücken, dann klicken – oder mit Pfeiltasten/<kbd>WASD</kbd> zielen und mit <kbd>Leertaste</kbd> werfen. <kbd>Esc</kbd> beendet.') + ' Drei Bälle je Runde: Sind alle Dosen unten, kommt die nächste, schwerere. Übrige Bälle geben Bonuspunkte.'
+      + '<h3 style="margin-top:14px">Eisschnitzerei 🧊</h3>Am Ufer des Teichs, nahe der Schlittschuhbank, steht ein Eisblock mit Werkbank. Dort ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ', ein Motiv wählen (Stern, Schwan, Tannenbaum, Rentier, Eule oder Herz) und die leuchtenden Stellen ' + (TOUCH ? 'antippen (oder ⛏️)' : 'anklicken oder <kbd>E</kbd> bzw. <kbd>Leertaste</kbd> drücken') + ' – Schlag für Schlag kommt die Figur aus dem Eis. Sie bleibt stehen, bis du eine neue schnitzt.'
       + when('curling', '<h3 style="margin-top:14px">Eisstockschießen</h3>🥌 Hinter der Bande am Teich liegt die Eisstockbahn, Gegner ist der Schneemann Herr Eisbein (je 4 Stöcke, abwechselnd). Am Gestell oder an der Abwurfstelle '
       + (TOUCH ? 'den Knopf drücken · wischen = zielen · Knopf halten = Kraft aufbauen, loslassen = werfen · ✕ = beenden. ' : '<kbd>E</kbd> · Maus oder <kbd>A</kbd><kbd>D</kbd> = zielen · <kbd>E</kbd> halten = Kraft aufbauen, loslassen = werfen · <kbd>B</kbd>, <kbd>Esc</kbd> oder ✕ = beenden. ')
       + 'Wer am nächsten an der Daube liegt, gewinnt; jeder eigene Stock, der näher ist als der beste gegnerische, zählt einen Punkt.')
@@ -431,7 +480,10 @@ async function boot() {
       + '<h3 style="margin-top:14px">' + [on('skate') && 'Eisfischen', on('sleigh') && 'Rentierschlitten', 'Schneemobil'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/, ' und ') + '</h3>'
       + when('skate', '🎣 Am Eisloch im Teich die Angel auswerfen, bei Biss schnell ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (was da wohl anbeißt …) · ')
       + when('sleigh', '🦌 An der Haltestelle am äußeren Ringweg wartet ein Rentierschlitten für eine Runde ums Dorf · ')
-      + '🏍️ Am Dorfrand parkt ein Schneemobil: ' + (TOUCH ? 'Joystick = Gas und Lenken' : '<kbd>W</kbd> Gas · <kbd>S</kbd> Bremse · <kbd>A</kbd><kbd>D</kbd> lenken · <kbd>Shift</kbd> Turbo · <kbd>E</kbd>/<kbd>Esc</kbd> absteigen')
+      + '🏍️ Am Dorfrand parken zwei Schneemobile (ein blaues, getuntes im Osten – schneller, aber nicht rennberechtigt – und eines an der Rennstrecke im Westen): ' + (TOUCH ? 'Joystick = Gas und Lenken' : '<kbd>W</kbd> Gas · <kbd>S</kbd> Bremse · <kbd>A</kbd><kbd>D</kbd> lenken · <kbd>Shift</kbd> Turbo · <kbd>E</kbd>/<kbd>Esc</kbd> absteigen')
+      + '<h3 style="margin-top:14px">Skihang ⛷️🏂</h3>Im Norden hinter Bahnhof und Häuschen (auf der Karte ⛷️) liegt ein Hang mit Sessellift. Am Verleih Ski oder Snowboard nehmen, an der gelben Linie ' + (TOUCH ? 'den Knopf 🚡 drücken' : '<kbd>E</kbd>') + ' – der Sessel kommt von hinten, oben steigst du von selbst aus. '
+      + (TOUCH ? 'Knüppel quer = lenken, nach vorn = Hocke (schneller, in der Ebene anschieben), zurück = bremsen · ⤴️ springen · rechter Knüppel = umschauen · ✕ = abschnallen. ' : '<kbd>A</kbd><kbd>D</kbd> lenken · <kbd>W</kbd> Hocke/anschieben · <kbd>S</kbd> bremsen · <kbd>Leertaste</kbd> springen · <kbd>Esc</kbd> abschnallen. ')
+      + 'Durch den Startbogen läuft die Zeit für den Torlauf (6 Tore, ausgelassene +2 s), links wartet eine Schanze. Zu Fuß fährt der Lift auch – und oben wieder ins Tal.'
       + '<h3 style="margin-top:14px">Schneemobil-Rennen 🏁</h3>Am Dorfrand im Westen parkt das Schneemobil an der Startlinie (auf der Karte ein Zielflaggen-Zeichen) – daneben warten der Schneemann Frosti und Wichtel Flink auf ihren eigenen Mobilen. Aufsteigen, dann ' + (TOUCH ? 'den Knopf 🏁 drücken' : '<kbd>E</kbd> drücken') + ': Die Ampel zählt herunter, danach zwei Runden durch sieben Slalomtore (rot/blau) über die Westschleife. Ein ausgelassenes Tor gibt <b>+3 s</b> Zeitstrafe, nur der Reihe nach gefahrene Strecke zählt (Abkürzen bringt nichts); die Schanze auf der Gegengerade kann man springen. '
       + (TOUCH ? 'Joystick = Gas und Lenken · ✕ Verlassen = abbrechen. ' : '<kbd>W</kbd> Gas · <kbd>S</kbd> Bremse · <kbd>A</kbd><kbd>D</kbd> lenken · <kbd>Shift</kbd> Turbo · <kbd>Esc</kbd> oder ✕ Verlassen = abbrechen. ') + 'Rundenzeiten, Platz und dein Rekord stehen oben; am Ende gibt es „Nochmal“.'
       + when('grove', '<h3 style="margin-top:14px">Weihnachtsbaum selbst schlagen</h3>🌲 Im Tannenwäldchen am Dorfrand (Trampelpfad vom äußeren Ringweg) liegen am Hackklotz eine 🪓 Axt und eine 🪚 Handsäge. '
@@ -441,9 +493,13 @@ async function boot() {
       + 'Kugeln (3×), Zuckerstangen und Lebkuchen (je 2×) kommen rundenweise dazu; Lichterkette, Lametta und Spitze je einmal. Dasselbe Teil an einem vollen Baum nimmt es wieder ab. '
       + '🥒 Die Weihnachtsgurke gibt es nur ein einziges Mal – versteck sie gut!')
       + (Object.entries(world.unlocks().open).some(([k, o]) => !o && k !== 'nordpol') ? '<h3 style="margin-top:14px">Bald im Dorf</h3>⏳ Manches öffnet erst im Lauf des Dezembers. Wo ein kleines Schild hängt, schau später wieder vorbei! ❄️' : '')
-      + '<h3 style="margin-top:14px">Leben im Dorf</h3>☕ Im Café Zimtstern gibt es etwas Warmes – am Tischchen davor kannst du dich hinsetzen, Kakao trinken und dem Dorf zuschauen, 🪵 auf die Baumstämme am Lagerfeuer ebenso (und die Hände wärmen), in der Buchhandlung 📖 Wintergedichte, auf dem Weihnachtsmarkt darf man probieren und stöbern. 🧭 Rund um den Platz stehen drei kleine Wegweiser, jeder zeigt in seine Richtung. ✉️ In den Briefkasten kommt dein Wunschzettel – am nächsten Tag liegt die Antwort vom Weihnachtsmann darin. 🦊 Schneefüchse lassen sich streicheln, wenn man langsam kommt. ⛷️ Die Skilangläufer drehen ihre Runde um das Dorf. Füchse und Läufer reagieren auch aufs Antippen, auf Schneebälle, Fahrzeuge und das Glöckchen – und die Läufer freuen sich über ein Plätzchen.'
+      + '<h3 style="margin-top:14px">Rentierflug 🦌</h3>Am Glühweinstand gibt es in der Mitte eine Tasse Punsch zum Mitnehmen (macht nicht beschwipst). Gib sie einem großen Rentier – in der Herde draußen, Rudolf, Blitzen oder Donner im Dorf' + (on('sleigh') ? ', Komet oder Tänzer am Schlitten' : '') + ' –, dann steigst du auf und fliegst selbst: '
+      + (TOUCH ? 'Knüppel = lenken und Tempo · ⬆️ ⬇️ = steigen und sinken · 🎁 = Geschenk abwerfen · 🛬 = landen und absteigen · wischen = umschauen. ' : '<kbd>W</kbd>/<kbd>S</kbd> Tempo · <kbd>A</kbd>/<kbd>D</kbd> lenken · <kbd>Leertaste</kbd> steigen · <kbd>Shift</kbd> sinken · <kbd>E</kbd> Geschenk abwerfen · <kbd>Esc</kbd> oder <kbd>L</kbd> landen · Maus = umschauen. ')
+      + 'Danach fliegt das Rentier allein an seinen Platz zurück. Mit Schwips wird nicht geflogen.'
+      + '<h3 style="margin-top:14px">Leben im Dorf</h3>☕ Im Café Zimtstern gibt es etwas Warmes – am Tischchen davor kannst du dich hinsetzen, Kakao trinken und dem Dorf zuschauen, 🪵 auf die Baumstämme am Lagerfeuer ebenso (und die Hände wärmen), in der Buchhandlung 📖 (hineingehen, bei der Eule im Regal stöbern und im Lesesessel am Kamin lesen) Wintergedichte, auf dem Weihnachtsmarkt darf man probieren und stöbern. 🧭 Rund um den Platz stehen drei kleine Wegweiser, jeder zeigt in seine Richtung. ✉️ In den Briefkasten kommt dein Wunschzettel – am nächsten Tag liegt die Antwort vom Weihnachtsmann darin. 🦊 Schneefüchse lassen sich streicheln, wenn man langsam kommt. ⛷️ Die Skilangläufer drehen ihre Runde um das Dorf. Füchse und Läufer reagieren auch aufs Antippen, auf Schneebälle, Fahrzeuge und das Glöckchen – und die Läufer freuen sich über ein Plätzchen.'
       + '<h3 style="margin-top:14px">Unser Häuschen 🏡</h3>Etwas außerhalb, hinter dem großen Baum, steht ein Blockhaus nur für euch (auf der Karte ein Häuschen, auch der Dorfwegweiser zeigt hin). An der Tür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = hinein. Drinnen: 🔥 Holz nachlegen · ☕ Kakao für zwei kochen und auf dem 🛋️ Sofa trinken (loslaufen' + (TOUCH ? '' : ' oder <kbd>Esc</kbd>') + ' = aufstehen) · 🐈 Katze kraulen · 🎄 Baumlichter umschalten · 🎶 Schallplatte auflegen · 🪟 aus dem Fenster schauen · 📖 im Regal stöbern.'
       + when('krippe', '<h3 style="margin-top:14px">Lebende Krippe ⭐</h3>Am Stall (auf der Karte ★) kommt alle paar Tage etwas dazu – bis an Heiligabend das Kind in der Krippe liegt. Tiere lassen sich streicheln, an der Krippe hörst du die Weihnachtsgeschichte.')
+      + '<h3 style="margin-top:14px">Laternenumzug 🏮</h3>Alle paar Minuten ziehen Dorfbewohner mit Laternen singend durchs Dorf' + (on('krippe') ? ' zur Krippe' : ' zum Weihnachtsmarkt') + ' und wieder heim. Am Laternenständer beim Dorfplatz (auf der Karte 🏮) kannst du ihn jederzeit starten. Nimm dir eine Laterne (dort oder unterwegs), lauf mit und sing mit (' + (TOUCH ? '🎵' : '<kbd>L</kbd> oder 🎵') + ').'
       + '<h3 style="margin-top:14px">Sammelheft 📔</h3>Für vieles, was du erlebst, gibt es einen Sticker. ' + (TOUCH ? 'Der 📔-Knopf' : '<kbd>J</kbd> oder der 📔-Knopf') + ' oben links öffnet das Heft.'
       + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d">'
       + '<h3 style="margin-top:14px">Türchen</h3>Nur das heutige und die vergangenen Türchen lassen sich öffnen. Auf der Karte leuchten sie gelb.'
@@ -524,6 +580,11 @@ async function boot() {
         if (op('train')) { const [sx, sz] = P(t.station.x, t.station.z); g.fillStyle = '#8e1d26'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.roundRect(sx - 11, sz - 9, 22, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.fillText('🚂', sx, sz + 1); g.font = 'bold 20px system-ui, sans-serif'; }   // Bahnhof
         const tp = world.trainPos?.(); if (tp) { const [tx, tz] = P(tp.x, tp.z); g.fillStyle = '#ff5a4a'; g.beginPath(); g.arc(tx, tz, 6, 0, 7); g.fill(); } }
       if (feat.snowfight && op('snowfight')) { const [ax, az] = P(feat.snowfight.x, feat.snowfight.z); g.fillStyle = '#eef5ff'; g.beginPath(); g.arc(ax, az, 11, 0, 7); g.fill(); g.strokeStyle = '#3a72d8'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(ax - Math.cos(a) * 8, az - Math.sin(a) * 8); g.lineTo(ax + Math.cos(a) * 8, az + Math.sin(a) * 8); } g.stroke(); }   // Schneeballschlacht: Schneeflocke
+      if (feat.ski) { const k = feat.ski; g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); k.piste.forEach(([a], i) => { const [px, pz] = P(a[0], a[1]); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); [...k.piste].reverse().forEach(([, b]) => { const [px, pz] = P(b[0], b[1]); g.lineTo(px, pz); }); g.closePath(); g.fill();   // Piste
+        const [l0x, l0z] = P(k.lift[0].x, k.lift[0].z), [l1x, l1z] = P(k.lift[1].x, k.lift[1].z); g.strokeStyle = '#2a3150'; g.lineWidth = 3; g.setLineDash([2, 5]); g.beginPath(); g.moveTo(l0x, l0z); g.lineTo(l1x, l1z); g.stroke(); g.setLineDash([]);   // Sessellift
+        const [sx, sz] = P(k.base.x, k.base.z); g.fillStyle = '#2a3a6e'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.roundRect(sx - 11, sz - 9, 22, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.fillText('⛷️', sx, sz + 1); g.font = 'bold 20px system-ui, sans-serif'; }   // Talstation
+      { const l = world.lanternMark?.(); if (l) { g.font = '15px system-ui, sans-serif'; for (const q of [l, l.head]) { if (!q) continue; const [px, pz] = P(q.x, q.z); g.fillText('🏮', px, pz + 1); } g.font = 'bold 20px system-ui, sans-serif'; } }   // Laternenumzug: Treffpunkt und Spitze
+      if (feat.herd) { const [dx, dz] = P(feat.herd.x, feat.herd.z); g.fillStyle = '#6a4a2e'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.arc(dx, dz, 10, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🦌', dx, dz + 1); }
       if (feat.race) { const r = feat.race; g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 3; g.beginPath(); r.pts.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.closePath(); g.stroke();   // Rennstrecke
         const [rx, rz] = P(r.start.x, r.start.z); g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 2; g.beginPath(); g.arc(rx, rz, 9, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#111'; for (const [dx, dy] of [[-6, -6], [0, -6], [-3, -3], [3, -3], [-6, 0], [0, 0], [-3, 3], [3, 3]]) g.fillRect(rx + dx, rz + dy, 3, 3); }   // Startlinie: Zielflagge (Karo)
       g.restore(); g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 3; g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 10, C + 10); g.lineTo(C, C + 5); g.lineTo(C - 10, C + 10); g.closePath(); g.stroke(); g.fill();

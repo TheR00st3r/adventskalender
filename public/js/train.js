@@ -362,7 +362,7 @@ export function createTrain(opts) {
     crew.singers = crew.passengers.slice(0, 3);
     const cond = buildVillager({ coat: 0x1d2a5a, hat: 0x1d2a5a, scarf: 0xc4262e, hair: 0x3a2a20, beard: true });
     { const head = cond.userData.parts.head; head?.traverse((o) => { if (/^hat/.test(o.name)) o.visible = false; });   // Schaffnermütze statt Zipfelmütze
-      const cap = new THREE.Group(); cap.position.set(0, 0.15, 0); (head || cond).add(cap);
+      const cap = new THREE.Group(); cap.position.set(0, 0.26, 0); (head || cond).add(cap);   // sitzt auf dem Kopf (Kopfkugel r 0.2), nicht im Gesicht
       const navy = lam(0x1d2a5a), gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe8b13a).multiplyScalar(1.1) });
       const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.19, 0.16, 18), navy); c1.position.y = 0.04; cap.add(c1);
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.202, 0.202, 0.035, 18), gold); band.position.y = -0.01; cap.add(band);
@@ -436,9 +436,11 @@ export function createTrain(opts) {
     if ((sc || null) === stage) return; stage = sc || null; const t = stage || scene;
     t.add(trainG); for (const s of steam) t.add(s); if (mugT) t.add(mugT);
   }
+  // Pfiffe, die der Zug von selbst macht, hört man nur im Dorf: wer z. B. mit dem Schneemobil am Nordpol ist, ist weit weg
+  const hoot = (v) => { if (camera.position.distanceTo(vehicles[0].g.position) < 400) audio?.whistle?.(v); };
   function startArrival() {
     if (!trainBuilt || U.locked) return;   // noch nicht freigeschaltet: es kommt kein Zug
-    clearMugs(); R.state = 'arriving'; R.sL = STOP - 115; R.v = 9; R.whistled = 0; R.braked = false; trainG.visible = true; placeTrain(R.sL); doors(false); crewOnBoard(); audio?.whistle?.(0.5); R.whistled = 1;
+    clearMugs(); R.state = 'arriving'; R.sL = STOP - 115; R.v = 9; R.whistled = 0; R.braked = false; trainG.visible = true; placeTrain(R.sL); doors(false); crewOnBoard(); hoot(0.5); R.whistled = 1;
     onThing?.('train-coming');
   }
   function crewOnBoard() { const c = crew.cond; if (!c) return; cars[0].m.add(c); c.position.set(0.62, 0.8, 3.85); c.rotation.y = Math.PI - 0.5; }   // neben der Stirntür (der Weg zur Bühne bleibt frei)
@@ -526,12 +528,12 @@ export function createTrain(opts) {
     if (st === 'arriving' || st === 'return') {
       const rem = ((STOP - R.sL) % L + L) % L, vmax = st === 'return' ? 7 : 9;
       R.v = Math.min(vmax, Math.sqrt(2 * 0.85 * Math.max(0, rem)) + 0.25, R.v + 1.5 * dt); ds = Math.min(rem, R.v * dt);
-      if (st === 'arriving' && rem < 45 && R.whistled < 2) { R.whistled = 2; audio?.whistle?.(0.9); }
+      if (st === 'arriving' && rem < 45 && R.whistled < 2) { R.whistled = 2; hoot(0.9); }
       if (rem < 14 && !R.braked) { R.braked = true; audio?.brake?.(0.7); }
       if (rem - ds < 0.01) { spin(rem); R.state = 'arriving'; arrive(); return; }
     } else if (st === 'waiting') {
       R.idle = !at.hold && distStation() > 70 ? R.idle + dt : 0; setBoardThings(!IN.on);
-      if (R.idle > 15) { R.state = 'leaving'; R.u = 0; doors(false); crewOnBoard(); audio?.whistle?.(0.6); setBoardThings(false); }
+      if (R.idle > 15) { R.state = 'leaving'; R.u = 0; doors(false); crewOnBoard(); hoot(0.6); setBoardThings(false); }
       if (Math.random() < dt * 0.4) idlePuff();
     } else if (st === 'boarding') {
       R.t += dt; if (R.t > 3.2) depart(); if (Math.random() < dt * 0.6) idlePuff();
@@ -541,7 +543,7 @@ export function createTrain(opts) {
       const rt = R.route || routes.dorf;
       if (st === 'ride') {
         const tl = rt.track.len, rem = rt.len - R.u, sMid = R.sL - 12, vw = rt.speed(((sMid % tl) + tl) % tl);
-        R.v = Math.min(R.v + 0.7 * dt, vw + Math.max(0, R.v - vw) * Math.exp(-dt * 0.8), Math.sqrt(2 * 0.8 * Math.max(0, rem)) + 0.2); ds = Math.min(rem, R.v * dt);
+        R.v = Math.min(R.v + (rt.accel || 0.7) * dt, vw + Math.max(0, R.v - vw) * Math.exp(-dt * 0.8), Math.sqrt(2 * 0.8 * Math.max(0, rem)) + 0.2); ds = Math.min(rem, R.v * dt);
         sights(); if (rem < 14 && !R.braked) { R.braked = true; audio?.brake?.(0.6); } if (rem > 30) R.braked = false;
         if (rem - ds < 0.01) { R.u = rt.len; if (rt.onArrive) { rt.onArrive(api); paint(true); return; } R.sL = STOP; arrive(); punch(); paint(true); return; }   // anderes Ziel: die Route übernimmt (eigener Bahnsteig, eigene Szene)
         R.u += ds;
@@ -729,7 +731,10 @@ export function createTrain(opts) {
     return 0;
   }
   const pushOut = (q, x0, x1, z0, z1, r = R0) => { const a0 = x0 - r, a1 = x1 + r, b0 = z0 - r, b1 = z1 + r; if (q.x <= a0 || q.x >= a1 || q.z <= b0 || q.z >= b1) return false; const m = Math.min(q.x - a0, a1 - q.x, q.z - b0, b1 - q.z); if (m === q.x - a0) q.x = a0; else if (m === a1 - q.x) q.x = a1; else if (m === q.z - b0) q.z = b0; else q.z = b1; return true; };
-  function collide() {
+  // sled = Schneemobil: es passt durch die Röhre des Tunnelbergs (seitlich geführt, ein Trichter am Portal); zu Fuß bleibt der Berg zu
+  const BORE = 1.45, E_T = TL / 2 + 0.7;
+  const inBore = (q) => Math.abs(q.x) < E_T + 0.3 && Math.abs(q.z) < 2.0;
+  function collide(sled = false) {
     if (IN.on) return;
     const sx = player.x - STA.O.x, sz = player.z - STA.O.z;
     if (sx * sx + sz * sz < 400) {
@@ -741,11 +746,14 @@ export function createTrain(opts) {
       fl = floorAt(q.x, q.z);
     } else fl = 0;
     // Tunnelberg
-    { const q = TUN.local(player.x, player.z); if (Math.abs(q.x) < 20 && Math.abs(q.z) < 12 && pushOut(q, -TL / 2 - 0.7, TL / 2 + 0.7, -7.4, 7.4, 0.3)) { const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } }
+    let bore = false;
+    { const q = TUN.local(player.x, player.z);
+      if (sled && inBore(q)) { bore = true; if (Math.abs(q.z) > BORE) { q.z = clamp(q.z, -BORE, BORE); const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } }
+      else if (Math.abs(q.x) < 20 && Math.abs(q.z) < 12 && pushOut(q, -E_T, E_T, -7.4, 7.4, 0.3)) { const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } }
     // Viadukt-Pfeiler (nur unten in der Senke spürbar; oben läuft man über den Damm)
     { const q = VIA.local(player.x, player.z); if (Math.abs(q.x) < 24 && Math.abs(q.z) < 4) { for (let i = 0; i <= VN; i++) { const px = (i - VN / 2) * 8; if (pushOut(q, px - 0.85, px + 0.85, -2.0, 2.0)) { const w = VIA.world(q.x, q.z); player.x = w.x; player.z = w.z; } } } }
     // der Zug selbst
-    if (trainG.visible) for (const v of vehicles) {
+    if (trainG.visible && !bore) for (const v of vehicles) {   // in der Röhre wird es gleich schwarz (Überblendung): dort kein Schieben durch den Zug
       const dx = player.x - v.g.position.x, dz = player.z - v.g.position.z; if (dx * dx + dz * dz > 49) continue;
       const c = Math.cos(v.yaw), s = Math.sin(v.yaw), q = { x: dx * c - dz * s, z: dx * s + dz * c };
       if (pushOut(q, -1.65, 1.65, -v.len, v.len)) { player.x = v.g.position.x + q.x * c + q.z * s; player.z = v.g.position.z - q.x * s + q.z * c; }
@@ -830,6 +838,12 @@ export function createTrain(opts) {
     walk, update, collide, ground: (dt) => ground(dt), escape, key, exit,
     safePose: () => { const p = platformSpot(); return { x: p.x, z: p.z, yaw: p.yaw, pitch: -0.05 }; },
     routes, feature: site.feature, ensure: () => ensureModels(),
+    // Röhre des Tunnelbergs (für das Schneemobil, northpole.js): local = Tunnelachse (x längs, Portale bei ±TL/2; z quer), deep = tief genug drin,
+    // end(dir) = Stelle kurz vor dem Portal in Richtung dir (+1 = Fahrtrichtung des Zugs), Kurs hinaus; out(x, z) = Stellplatz neben dem nächsten Portal, falls (x, z) in der Röhre liegt
+    tube: { len: TL, local: (x, z) => TUN.local(x, z), dir: (h) => (Math.sin(h) * TUN.f.x + Math.cos(h) * TUN.f.z >= 0 ? 1 : -1),
+      deep: (x, z) => { const q = TUN.local(x, z); return Math.abs(q.x) < TL / 2 - 2 && Math.abs(q.z) < 2.0; },
+      end: (dir) => { const w = TUN.world(dir * (TL / 2 - 0.6), 0); return { x: w.x, z: w.z, h: TUN.yaw + (dir > 0 ? 0 : Math.PI) }; },
+      out: (x, z) => { const q = TUN.local(x, z); if (!inBore(q)) return null; const sg = q.x < 0 ? -1 : 1, w = TUN.world(sg * (TL / 2 + 3.5), -3.4); return { x: w.x, z: w.z, h: TUN.yaw + (sg > 0 ? 0 : Math.PI) }; } },
     addRoute: (r) => { routes[r.id] = { available: () => true, speed() { return this.cruise || 5; }, sights: [], track: baseTrack, ...r }; paint(true); return routes[r.id]; },   // weiteres Ziel (z. B. Nordpol, Aufgabe 9)
     chooseRoute: (id) => { if (routes[id]) { R.next = id; paint(true); } },
     // für Routen zu einem anderen Ziel: umsteigen auf eine andere Route/Strecke (Tempo bleibt), an fremdem Halt halten, im Dorf ankommen, Szene wechseln
