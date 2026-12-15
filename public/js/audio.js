@@ -276,7 +276,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     },
     // Klang aus der Richtung (x, z) abspielen (ohne play: Quelle nur nachführen); false = zu weit weg
     at(key, x, z, range, play) {
-      if (!ctx || bare || !ear) { play?.(); return !!ctx; }   // ohne Hörer (drinnen): ungerichtet wie bisher
+      if (!ctx || bare || !ear || !Number.isFinite(x + z)) { play?.(); return !!ctx; }   // ohne Hörer (drinnen) oder ohne Ort: ungerichtet
       const s = spot(key, x, z, range); if (!play) return true;
       if (s.v < 0.02) return false;
       via = s.g; try { play(); } finally { via = null; }
@@ -286,7 +286,8 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     from(key, o, play, range = Infinity) {
       if (!o) { play?.(); return false; }
       if (o.updateWorldMatrix) { o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; return this.at(key, e[12], e[14], range, play); }
-      return this.at(key, o.x, o.z, range, play);
+      const q = o.position || o;   // auch Stellvertreter wie { position } (Figuren an der Krippe)
+      return this.at(key, q.x, q.z, range, play);
     },
     murmur(x, z) {   // Stimmengewirr und Tassenklirren am Weihnachtsmarkt; einmal angelegt, läuft es mit
       if (!ctx || bare || spots.get('market')?.loop) return;
