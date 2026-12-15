@@ -2406,11 +2406,12 @@ export function createWorld(canvas, opts) {
   document.addEventListener('pointerlockchange', () => { if (locked()) relock = false; else setTimeout(() => { relock = uiBlocked(); }, 60); });
   const tryRelock = () => setTimeout(() => { if (relock && mode === 'walk' && !uiBlocked() && !locked()) { relock = false; try { canvas.requestPointerLock?.(); } catch { /* egal */ } } }, 30);
   addEventListener('click', tryRelock, true); addEventListener('keyup', tryRelock, true);
-  // Nach Esc sperrt der Browser das Fangen ~1,3 s: jeder Mausklick aufs Bild versucht es, und ein abgelehnter Versuch wird einmal nachgeholt
+  // Klick ins Leere fängt die Maus (nicht jeder Klick: sonst verschwindet der Zeiger beim Antippen von Figuren, beim Werfen oder vor Knöpfen).
+  // Nach Esc sperrt der Browser das Fangen ~1,3 s: ein abgelehnter Versuch wird einmal nachgeholt.
   let retry = 0;
-  const grab = () => { if (mode === 'walk' && !uiBlocked() && !locked() && !skate.on && !carve?.on && !chimes?.on && !cans?.on && !indoor.on) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } } };
-  addEventListener('click', (e) => { if (e.target === canvas && e.pointerType !== 'touch' && !('ontouchstart' in window && touchCapable)) { retry = 1; grab(); } }, true);
-  document.addEventListener('pointerlockerror', () => { if (retry-- > 0) setTimeout(grab, 1400); });
+  const askLock = () => { if (mode === 'walk' && !uiBlocked() && !locked()) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } } };
+  const grabMouse = () => { retry = 1; askLock(); };
+  document.addEventListener('pointerlockerror', () => { if (retry-- > 0) setTimeout(askLock, 1400); });
   addEventListener('pointermove', (e) => {
     if (mode === 'walk' && locked() && e.pointerType === 'mouse') {   // Maus gefangen: Blickrichtung direkt aus der Mausbewegung
       if (uiBlocked()) { document.exitPointerLock?.(); return; }
@@ -3636,7 +3637,7 @@ function takeTool(t) {
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t; down = null;
     if (moved > 8 || dt > 600 || carve?.on || chimes?.on || cans?.on) return;
     if (indoor.on) {   // Backstube: Antippen an der Station (Platz zum Ausstechen, Plätzchen wählen); sonst Maus fangen wie draußen
-      if (mode === 'walk' && !uiBlocked() && !indoor.tap(e.clientX, e.clientY) && indoor.inside && e.pointerType === 'mouse' && !locked()) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } }
+      if (mode === 'walk' && !uiBlocked() && !indoor.tap(e.clientX, e.clientY) && indoor.inside && e.pointerType === 'mouse') grabMouse();
       return;
     }
     if (snow.playing() && mode === 'walk' && !uiBlocked()) {   // Schneeballschlacht: Klick/Antippen wirft dorthin (mit gefangener Maus: geradeaus)
@@ -3645,7 +3646,7 @@ function takeTool(t) {
     }
     if (np.here && mode === 'walk' && !uiBlocked()) {   // Nordpol (eigene Szene): Tiere, Wichtel und Weihnachtsmann antippen
       const r = canvas.getBoundingClientRect(); if (locked()) ndc.set(0, 0); else ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
-      if (!np.tap(ray) && e.pointerType === 'mouse' && !locked()) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } }
+      if (!np.tap(ray) && e.pointerType === 'mouse') grabMouse();
       return;
     }
     const u = locked() ? pick3d(innerWidth / 2, innerHeight / 2) : pick3d(e.clientX, e.clientY);
@@ -3658,7 +3659,7 @@ function takeTool(t) {
         }
         return;
       }
-      if (mode === 'walk' && e.pointerType === 'mouse' && !locked() && !uiBlocked()) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } }   // Klick ins Leere: Maus fangen
+      if (e.pointerType === 'mouse') grabMouse();   // Klick ins Leere: Maus fangen
       return;
     }
     if (u.fig?.tap) { u.fig.tap(u.dist ?? 0); } else if (u.fig) { if (u.fig.owl) audio?.from?.('owl', u.fig.g, () => audio.hoot(0.9)); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) { if (mode !== 'walk' || (u.dist < 7 && beforeDoor(u.doorN))) onDoorClick(u.doorN); else if (u.dist < 7) opts.onThing?.('door-side', u.doorN); } else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
