@@ -258,9 +258,11 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
         if (v > 0.02 && Math.random() < 0.8) tone(rnd(2400, 5200), { dur: 0.35, gain: 0.05 * v, type: 'triangle' });
       }
     },
-    step(speed01) {   // Schritt im Schnee: Knirschen
+    step(speed01, surf = 'snow') {   // Schritt: Knirschen im Schnee; auf dem Pflaster dumpfes Klacken, auf festgetretenem Weg dunkleres Knarzen
       if (!ctx || muted) return;
       const v = 0.07 + speed01 * 0.12;
+      if (surf === 'stone') { tone(rnd(170, 230), { dur: 0.07, gain: v * 0.9, type: 'sine', glide: 0.6 }); burst({ freq: rnd(2800, 3600), q: 1.2, dur: 0.035, gain: v * 0.5, attack: 0.002 }); burst({ freq: rnd(1700, 2300), q: 0.8, dur: 0.06, gain: v * 0.3, attack: 0.006 }); return; }
+      if (surf === 'path') { burst({ freq: rnd(1000, 1500), q: 0.9, dur: 0.08, gain: v * 0.9, attack: 0.006 }); burst({ freq: rnd(3500, 5000), q: 0.6, dur: 0.04, gain: v * 0.3, type: 'highpass', when: 0.01 }); return; }
       burst({ freq: rnd(1700, 2600), q: 0.8, dur: 0.1, gain: v, attack: 0.006 }); burst({ freq: rnd(5000, 7500), q: 0.6, dur: 0.05, gain: v * 0.5, type: 'highpass', when: 0.01 });
     },
     door() {   // Holztür knarrt auf, dazu ein kurzes Klopfen

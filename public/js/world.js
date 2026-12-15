@@ -2186,7 +2186,7 @@ export function createWorld(canvas, opts) {
   function addPrint() {
     foot = -foot; const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), x = player.x + cy * 0.15 * foot, z = player.z - sy * 0.15 * foot;
     _po.position.set(x, heightAt(x, z) + 0.035, z); _po.rotation.set(-Math.PI / 2, player.yaw, 0); _po.updateMatrix();
-    audio?.step(Math.min(1, Math.hypot(player.vx, player.vz) / 7.5)); prints.setMatrixAt(pn % FP, _po.matrix); pn++; prints.count = Math.min(FP, pn); prints.instanceMatrix.needsUpdate = true;
+    audio?.step(Math.min(1, Math.hypot(player.vx, player.vz) / 7.5), Math.hypot(x, z) < 7.3 ? 'stone' : onPath(x, z, 0.3) ? 'path' : 'snow'); prints.setMatrixAt(pn % FP, _po.matrix); pn++; prints.count = Math.min(FP, pn); prints.instanceMatrix.needsUpdate = true;
   }
 
   let colliders = null;   // Bäume + feste Hindernisse, beim ersten Aufruf einmal zusammengesetzt (danach kommt nichts mehr dazu)
