@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry } from './props.js';
+import { createContacts } from './contact.js';
 import { grain, bumped, setDetail, sparkle } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
@@ -462,7 +463,7 @@ function buildHouse(n) {
     const lp = logPile(snowMat); lp.position.set(wx, 0, -0.1); H.add(lp);
   }
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(w, d) * 3.0, Math.max(w, d) * 3.0), new THREE.MeshBasicMaterial({ map: shadowTex(), color: 0x050a20, transparent: true, opacity: 0.5, depthWrite: false }));
-  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.025; H.add(blob);
+  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.025; H.add(blob); H.userData.hasContact = true;   // Häuser haben ihren eigenen weichen Fleck
 
   // Persönliche Dekoration: je Haus zwei von sechs Motiven
   const iron = lambert(0x2a2d3c), goldB = new THREE.MeshBasicMaterial({ color: hot(0xffd060, 1.3) });
@@ -2104,7 +2105,7 @@ export function createWorld(canvas, opts) {
     tween = { t: 0, dur, fromT: controls.target.clone(), toT: toTarget, fromP: camera.position.clone(), toP: toPos };
     controls.autoRotate = false;
   }
-  const shakeDoor = (n) => { houses[n].userData.shake = 0.5; };
+  const shakeDoor = (n) => { houses[n].userData.shake = 0.7; audio?.woodStep?.(0.9); setTimeout(() => audio?.woodStep?.(0.7), 140); };   // verschlossen: zweimal Klopfen und das Türschild blinkt kurz rot
 
   // ---------- Spaziergang (Ich-Perspektive) ----------
   // Rechner: WASD / Pfeiltasten laufen, Maus ziehen = umschauen, Shift = rennen, E / Klick = Haus öffnen.
@@ -2398,6 +2399,16 @@ export function createWorld(canvas, opts) {
   const isMoveSide = (e) => e.pointerType === 'touch' && touchCapable && !curl.on && !bake.station() && !np.aiming && !!joyEl && e.clientX < innerWidth * 0.5;   // linke Bildschirmhälfte = laufen, rechte = umschauen
   canvas.addEventListener('pointerdown', (e) => { if (mode === 'walk' && !look && !isMoveSide(e)) { look = { id: e.pointerId, x: e.clientX, y: e.clientY }; wtween = null; } });
   const locked = () => document.pointerLockElement === canvas;
+  // Nach Brief/Fenster die Maus wieder fangen: war sie beim Öffnen gefangen, genügt Klick oder Taste zum Schließen
+  let relock = false;
+  document.addEventListener('pointerlockchange', () => { if (locked()) relock = false; else setTimeout(() => { relock = uiBlocked(); }, 60); });
+  const tryRelock = () => setTimeout(() => { if (relock && mode === 'walk' && !uiBlocked() && !locked()) { relock = false; try { canvas.requestPointerLock?.(); } catch { /* egal */ } } }, 30);
+  addEventListener('click', tryRelock, true); addEventListener('keyup', tryRelock, true);
+  // Nach Esc sperrt der Browser das Fangen ~1,3 s: jeder Mausklick aufs Bild versucht es, und ein abgelehnter Versuch wird einmal nachgeholt
+  let retry = 0;
+  const grab = () => { if (mode === 'walk' && !uiBlocked() && !locked() && !skate.on && !carve?.on && !chimes?.on && !cans?.on && !indoor.on) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } } };
+  addEventListener('click', (e) => { if (e.target === canvas && e.pointerType !== 'touch' && !('ontouchstart' in window && touchCapable)) { retry = 1; grab(); } }, true);
+  document.addEventListener('pointerlockerror', () => { if (retry-- > 0) setTimeout(grab, 1400); });
   addEventListener('pointermove', (e) => {
     if (mode === 'walk' && locked() && e.pointerType === 'mouse') {   // Maus gefangen: Blickrichtung direkt aus der Mausbewegung
       if (uiBlocked()) { document.exitPointerLock?.(); return; }
@@ -3751,6 +3762,9 @@ function takeTool(t) {
   const perf = { frames: 0, t0: 0, level: 0, bad: 0, warm: 0, auto: !navigator.webdriver, cap: renderer.getPixelRatio(), dpr: renderer.getPixelRatio() };
   const applyDpr = () => { renderer.setPixelRatio(perf.dpr); resize(); };
   // ---- Grafik: Schatten und Feindetail. 'auto' = Schatten am Rechner, am Handy aus, bei Ruckeln schaltet degrade() zuerst die Schatten ab; hoch/mittel/niedrig = feste Wahl ----
+  // Kontaktschatten (contact.js): weiche Flecken unter allem, was fest steht; sammelt 3,5 s nach dem Start und nach dem Freischalten neu
+  const contacts = createContacts({ scene, ground: meshH, tex: shadowTex() });
+  let contactAt = performance.now() + 3500, contactPhase = 0, contactRuns = 0;
   const GFX = ['auto', 'hoch', 'mittel', 'niedrig'];
   let gfx = 'auto', shadowsOn = false, shSweep = 0; try { const v = localStorage.getItem('gfx'); if (GFX.includes(v)) gfx = v; } catch { /* egal */ }
   ground.userData.noCast = true;   // das Gelände wirft keinen Schatten auf sich selbst (Streifen an Hängen)
@@ -3763,7 +3777,8 @@ function takeTool(t) {
       o.castShadow = true;
     });
   }
-  function setShadows(on) { if (on === shadowsOn) return; shadowsOn = on; moonLight.castShadow = on; if (on) { shadowSweep(); shSweep = performance.now(); } }
+  function setShadows(on) { if (on === shadowsOn) return; shadowsOn = on; contacts.mesh.material.opacity = on ? 0.6 : 1;   // mit echten Schatten nur noch als leichte Erdung
+    moonLight.castShadow = on; if (on) { shadowSweep(); shSweep = performance.now(); } }
   const _shD = new THREE.Vector3(), _shL = MOON_DIR.clone().multiplyScalar(100);
   function updateShadow(now) {
     if (now - shSweep > 4000) { shadowSweep(); shSweep = now; }   // später dazugekommene Teile (Modelle, Kota, Sauna ...)
@@ -3803,6 +3818,9 @@ function takeTool(t) {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
     simT += dt;   // Spielzeit (dt begrenzt) – für Tests
     if (shadowsOn) updateShadow(now);
+    if (contactAt && now > contactAt) {   // erst merken, 1,5 s später prüfen, wer stillsteht, dann bauen; einmal später nochmal (Nachzügler)
+      if (!contactPhase) { contacts.collect(); contactPhase = 1; contactAt = now + 1500; } else { contacts.build(); contactPhase = 0; contactAt = contactRuns++ < 1 ? now + 12000 : 0; }
+    }
     { const ev = drunk.update(uiBlocked() || mode !== 'walk' || !!bake.station() || curl.on || np.over || np.aiming); if (ev) { if (ev === 'hicks') audio?.hicks?.(); opts.onThing?.('glueh-' + ev); } }
     griesgram.update(dt, mode === 'walk' && !indoor.on && !train.on && !np.active && !np.flying && !fly.on && !vehicleBusy() && !sled.on && !skate.on && !curl.on && !carve?.on && !chimes?.on && !cans?.on && !snow.on && !peek, uiBlocked());
     lost.update(dt);   // verlorenes Geschenk: liegt im Schnee oder wird getragen
@@ -3919,7 +3937,6 @@ function takeTool(t) {
     for (let n = 1; n <= 24; n++) {
       const h = houses[n], u = h.userData;
       u.doorAngle += (u.doorTarget - u.doorAngle) * Math.min(1, dt * 4); u.pivot.rotation.y = u.doorAngle;
-      u.hover += ((hoverN === n ? 1 : 0) - u.hover) * Math.min(1, dt * 10); h.scale.setScalar(1 + u.hover * 0.04);
       // Türschild: pulsierendes Leuchten, wenn das Türchen offen werden darf
       const pulse = 0.5 + Math.sin(t * 3 + n) * 0.5;
       if (u.state !== 'locked') { u.halo.material.opacity = u.state === 'available' ? 0.45 + pulse * 0.45 : 0.18; if (u.haloState !== u.state) { u.haloState = u.state; u.halo.material.color.set(u.state === 'opened' ? 0x6dffb0 : 0xffd25a); } }
@@ -3935,7 +3952,7 @@ function takeTool(t) {
       if (u.catEyes) { const bl = Math.sin(t * 0.9 + n * 3) > 0.985 ? 0.1 : 1; u.catEyes.forEach((e) => { e.scale.y = bl; }); }
       if (u.vane) u.vane.rotation.y = Math.sin(t * 0.5 + n) * 1.2 + t * 0.15;
       if (u.deco) u.deco.rotation.y = Math.sin(t * 0.9 + n) * 0.5;
-      if (u.shake > 0) { u.shake -= dt; u.inner.rotation.z = Math.sin(u.shake * 50) * 0.03; if (u.shake <= 0) u.inner.rotation.z = 0; }
+      if (u.shake > 0) { u.shake -= dt; const k = u.shake > 0 ? Math.max(0, Math.sin(u.shake * 14)) : 0; u.halo.material.color.set(0xff5a4a); u.halo.material.opacity = k * 0.9; if (u.shake <= 0) { u.haloState = null; if (u.state === 'locked') u.halo.material.opacity = 0; } }
     }
 
     for (let i = 0; i < trees.length; i++) { const tr = trees[i]; tr.rotation.z = Math.sin(t * 0.7 + i * 1.3) * (0.008 + gust * 0.016) * tr.userData.sway; tr.rotation.x = Math.cos(t * 0.55 + i) * 0.008 * tr.userData.sway; }
@@ -4024,6 +4041,7 @@ function takeTool(t) {
     },
   };
   function setDay(iso, info = {}) {
+    if (!contactPhase) contactAt = performance.now() + 800;   // freigeschaltete Dinge brauchen auch einen Fleck
     if ('days' in info || !LK.days) LK.days = unlockDays(info.days);
     const upTo = Number.isFinite(info.upTo) ? info.upTo : upToFromIso(iso), before = LK.open;
     const riding = train.on || np.active, sledVisit = np.sledVisit;
@@ -4455,7 +4473,7 @@ function takeTool(t) {
   greet.setDay(LK.upTo);
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
-  return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, shadowInfo: () => { let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
+  return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), shadowInfo: () => { let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
     setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })
     greetMark: () => greet?.mark() || null, greetCount: () => greet?.count | 0, greetInfo: () => greet?.info(), greetSkip: () => greet?.skipWait(),
