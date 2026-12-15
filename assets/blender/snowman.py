@@ -17,7 +17,6 @@ berries = join([ellipsoid('b%d' % i, p, (0.016, 0.016, 0.016), M['berry'], seg=1
 band = torus('band', (0, 0, 1.70), 0.157, 0.022, M['band'])
 carrot = cone('carrot', (0, -0.36, 1.42), 0.047, 0.006, 0.34, M['carrot'], rot=(math.radians(96), 0, 0)); carrot.data.materials.clear(); carrot.data.materials.append(M['carrot'])
 for p in carrot.data.polygons: p.use_smooth = True
-ridges = join([torus('rg%d' % i, (0, -0.2 - 0.07 * i, 1.4 + 0.0075 * i), 0.04 - 0.0075 * i, 0.0045, M['carrot'], rot=(math.radians(96), 0, 0)) for i in range(1, 5)], 'ridges')
 coal_parts = [ellipsoid('e', (s * 0.088, -0.195, 1.505), (0.03, 0.02, 0.033), seg=16, rings=10) for s in (-1, 1)]
 coal_parts += [ellipsoid('m', (math.sin(-0.8 + i * 0.4) * 0.1, -0.2, 1.38 + (1 - math.cos(-0.8 + i * 0.4)) * 0.05 + 0.0), (0.015, 0.012, 0.015), seg=10, rings=8) for i in range(5)]
 coal_parts += [ellipsoid('bt', (0, -0.296 + i * 0.004, 1.12 - i * 0.15), (0.042, 0.026, 0.042), seg=14, rings=10) for i in range(3)]

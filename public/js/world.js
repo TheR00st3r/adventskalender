@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof } from './geom.js';
+import { logPile, bushGeometry, bushSnowGeometry } from './props.js';
 import { grain, bumped, setDetail, sparkle } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
@@ -452,14 +453,13 @@ function buildHouse(n) {
   // Deko: Busch, Brennholz, Schatten
   if (rng() > 0.35) {
     const side = rng() > 0.5 ? 1 : -1, bx = side * (w / 2 + 0.55);
-    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), lambert(0x2a7a52)); bush.scale.y = 0.8; bush.position.set(bx, 0.34, fz - 0.1); H.add(bush);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), snowMat); cap.position.set(bx, 0.46, fz - 0.1); H.add(cap);
+    const bush = new THREE.Mesh(bushGeometry(), grain(lambert(0x2a7a52), { scale: 28, amount: 0.9 })); bush.scale.set(0.84, 0.68, 0.84); bush.rotation.y = bx * 3; bush.position.set(bx, 0.3, fz - 0.1); H.add(bush);
+    const cap = new THREE.Mesh(bushSnowGeometry(), snowMat); cap.scale.copy(bush.scale); cap.rotation.y = bush.rotation.y; cap.position.copy(bush.position); H.add(cap);
     for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), basic(0xe5484d)); const a = rng() * 6; b.position.set(bx + Math.cos(a) * 0.3, 0.3 + rng() * 0.2, fz - 0.1 + Math.sin(a) * 0.3 + 0.1); H.add(b); }
   }
   if (rng() > 0.55) {
     const wx = -(w / 2 + 0.7);
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3 - r; c++) { const lg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.6, 7), lambert(0x8a5a33)); lg2.rotation.z = Math.PI / 2; lg2.position.set(wx, 0.13 + r * 0.2, -0.3 + c * 0.24 + r * 0.12); H.add(lg2); }
-    H.add(box(0.7, 0.07, 0.8, snowMat, wx, 0.66, -0.1).translateY(-0.18));
+    const lp = logPile(snowMat); lp.position.set(wx, 0, -0.1); H.add(lp);
   }
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(w, d) * 3.0, Math.max(w, d) * 3.0), new THREE.MeshBasicMaterial({ map: shadowTex(), color: 0x050a20, transparent: true, opacity: 0.5, depthWrite: false }));
   blob.rotation.x = -Math.PI / 2; blob.position.y = 0.025; H.add(blob);
@@ -1061,7 +1061,7 @@ export function createWorld(canvas, opts) {
     const bench = new THREE.Group(); bench.position.set(skateBench.x, 0, skateBench.z); bench.lookAt(pond.x0, 0, pond.z0); scene.add(bench);
     const wood = lambert(0x8a5a2a), snowW = lambert(0xf6f9ff);
     for (const sx of [-0.75, 0.75]) { bench.add(box(0.1, 0.42, 0.4, wood, sx, 0.21, 0)); }
-    bench.add(box(1.8, 0.08, 0.46, wood, 0, 0.46, 0)); bench.add(box(1.8, 0.3, 0.06, wood, 0, 0.75, -0.22)); bench.add(box(0.7, 0.05, 0.46, snowW, 0.52, 0.525, 0)); bench.add(box(1.84, 0.05, 0.1, snowW, 0, 0.92, -0.22));   // Schneereste auf Sitz und Lehne
+    bench.add(box(1.8, 0.08, 0.46, wood, 0, 0.46, 0)); bench.add(box(1.8, 0.3, 0.06, wood, 0, 0.75, -0.22)); { const s1 = snowRoof(snowW, 0.7, 0.44); s1.position.set(0.52, 0.5, 0); bench.add(s1); const s2 = snowRoof(snowW, 1.8, 0.16); s2.position.set(0, 0.9, -0.22); bench.add(s2); }   // Schneereste auf Sitz und Lehne
     const bootM = lambert(0xf4efe6), bladeM = new THREE.MeshPhongMaterial({ color: 0xd8e2ee, specular: 0xffffff, shininess: 120 }), laceM = lambert(0xc4262e);
     const kit = new THREE.Group(); bench.add(kit); skateBench.kit = kit; skateBench.g = bench;   // Schlittschuhe samt Schein: fehlen, solange 'skate' gesperrt ist (Freischaltung)
     if (hasModel('skates')) {   // in Blender modelliert (assets/blender/skates.py): einer steht, einer liegt auf der Seite
@@ -1850,7 +1850,7 @@ export function createWorld(canvas, opts) {
       o.position.y = y + 0.48 * sc; o.updateMatrix(); cap.setMatrixAt(q, o.matrix); q++;
     }
     stump.count = cap.count = q; scene.add(stump, cap); rockInst.stump = [stump, cap];
-    const HN = 34, bush = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 9, 7), lambert(0x246f48), HN), snowc = new THREE.InstancedMesh(new THREE.SphereGeometry(0.4, 9, 5, 0, 6.283, 0, 1.4), lambert(0xffffff), HN), berry = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: hot(0xff3a3a, 1.3) }), HN * 7); let hb = 0, bb = 0;
+    const HN = 34, bush = new THREE.InstancedMesh(bushGeometry(), grain(lambert(0x246f48), { scale: 22, amount: 0.9 }), HN), snowc = new THREE.InstancedMesh(bushSnowGeometry(), lambert(0xffffff), HN), berry = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: hot(0xff3a3a, 1.3) }), HN * 7); let hb = 0, bb = 0;
     for (let n = 1; n <= 24 && hb < HN; n++) {
       const h = houses[n], u = h.userData;
       for (const side of [-1, 1]) {

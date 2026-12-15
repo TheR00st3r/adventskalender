@@ -31,7 +31,7 @@ function bellGeometry(color) {
     for (let i = 0; i < a.length; i += 3) a.set([col.r, col.g, col.b], i);
     n.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(n);
   };
-  const profile = [[0.001, 0.17], [0.07, 0.165], [0.11, 0.12], [0.125, 0.03], [0.14, -0.07], [0.175, -0.13], [0.215, -0.165], [0.19, -0.17], [0.15, -0.13]].map(([r, y]) => new THREE.Vector2(r, y));
+  const profile = [[0.001, 0.17], [0.07, 0.165], [0.11, 0.12], [0.125, 0.03], [0.14, -0.07], [0.175, -0.13], [0.215, -0.165], [0.19, -0.17], [0.15, -0.13], [0.11, -0.03], [0.07, 0.09], [0.001, 0.15]].map(([r, y]) => new THREE.Vector2(r, y));
   add(new THREE.LatheGeometry(profile, 20), 0xf2bd48, 0, -HANG);
   add(new THREE.TorusGeometry(0.2, 0.016, 6, 24).rotateX(Math.PI / 2), 0xffdf8a, 0, -HANG - 0.155);
   add(new THREE.SphereGeometry(0.05, 10, 8), 0x8a6520, 0, -HANG - 0.19);
@@ -81,7 +81,7 @@ export function createGlockenspiel({ scene, camera, player, things, playerBlocke
   // ---- Die sechs Glocken: jede schwingt und leuchtet für sich ----
   const bells = BELLS.map((B, i) => {
     const P = POS[i], pivot = new THREE.Group(); pivot.position.set(P.x, P.y + HANG, 0); pivot.scale.setScalar(P.s); root.add(pivot);
-    const mat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xfff0c0, shininess: 70, emissive: 0x2a1c06 });
+    const mat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xfff0c0, shininess: 70, emissive: 0x2a1c06, side: THREE.DoubleSide });
     pivot.add(new THREE.Mesh(bellGeometry(B.color), mat));
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(B.color), transparent: true, opacity: 0, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
     halo.scale.set(1.05, 1.05, 1); halo.position.set(P.x, P.y, 0.12); halo.visible = false; root.add(halo);
