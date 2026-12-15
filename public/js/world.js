@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, snowRoof } from './geom.js';
+import { mergeStatic, snowRoof, snowMound } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry } from './props.js';
 import { grain, bumped, setDetail, sparkle } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -764,8 +764,12 @@ export function createWorld(canvas, opts) {
   });
 
   // Licht
-  scene.add(new THREE.HemisphereLight(0x8aa4f0, 0x3b3f66, 1.05));
-  const moonLight = new THREE.DirectionalLight(0xc4d4ff, 1.25); moonLight.position.set(-25, 40, 15); scene.add(moonLight);
+  scene.add(new THREE.HemisphereLight(0x8aa4f0, 0x3b3f66, 0.95));
+  const MOON_DIR = moon.position.clone().normalize();   // das Licht kommt aus der Richtung des sichtbaren Mondes (Schatten fallen vom Mond weg)
+  const moonLight = new THREE.DirectionalLight(0xc4d4ff, 1.9); moonLight.position.copy(MOON_DIR).multiplyScalar(100); scene.add(moonLight, moonLight.target);
+  // Schatten des Mondlichts: nur ein Fenster von 60 m um den Spieler (3,4 cm je Texel), folgt ihm; Schalter über setGraphics/degrade (siehe unten)
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  { const sh = moonLight.shadow, SC = 30; sh.mapSize.set(2048, 2048); Object.assign(sh.camera, { left: -SC, right: SC, top: SC, bottom: -SC, near: 1, far: 220 }); sh.bias = -0.001; sh.normalBias = 0.08; sh.radius = 3; }
 
   // Boden mit leichter Körnung, Schneehügel, Glitzer
   const noise = canvasTex(256, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let i = 0; i < 2400; i++) { const v = 215 + Math.floor(rng() * 40); g.fillStyle = `rgb(${v},${v},${v + 4})`; g.fillRect(rng() * s, rng() * s, 2, 2); } });
@@ -1061,7 +1065,7 @@ export function createWorld(canvas, opts) {
     const bench = new THREE.Group(); bench.position.set(skateBench.x, 0, skateBench.z); bench.lookAt(pond.x0, 0, pond.z0); scene.add(bench);
     const wood = lambert(0x8a5a2a), snowW = lambert(0xf6f9ff);
     for (const sx of [-0.75, 0.75]) { bench.add(box(0.1, 0.42, 0.4, wood, sx, 0.21, 0)); }
-    bench.add(box(1.8, 0.08, 0.46, wood, 0, 0.46, 0)); bench.add(box(1.8, 0.3, 0.06, wood, 0, 0.75, -0.22)); { const s1 = snowRoof(snowW, 0.7, 0.44); s1.position.set(0.52, 0.5, 0); bench.add(s1); const s2 = snowRoof(snowW, 1.8, 0.16); s2.position.set(0, 0.9, -0.22); bench.add(s2); }   // Schneereste auf Sitz und Lehne
+    bench.add(box(1.8, 0.08, 0.46, wood, 0, 0.46, 0)); bench.add(box(1.8, 0.3, 0.06, wood, 0, 0.75, -0.22)); { const s1 = snowMound(snowW, 0.7, 0.44, 0.08); s1.position.set(0.52, 0.5, 0); bench.add(s1); const s2 = snowMound(snowW, 1.8, 0.14, 0.07); s2.position.set(0, 0.9, -0.22); bench.add(s2); }   // Schneereste auf Sitz und Lehne
     const bootM = lambert(0xf4efe6), bladeM = new THREE.MeshPhongMaterial({ color: 0xd8e2ee, specular: 0xffffff, shininess: 120 }), laceM = lambert(0xc4262e);
     const kit = new THREE.Group(); bench.add(kit); skateBench.kit = kit; skateBench.g = bench;   // Schlittschuhe samt Schein: fehlen, solange 'skate' gesperrt ist (Freischaltung)
     if (hasModel('skates')) {   // in Blender modelliert (assets/blender/skates.py): einer steht, einer liegt auf der Seite
@@ -3746,9 +3750,39 @@ function takeTool(t) {
   // Leistung: Auflösung passt sich fließend an (zu langsam -> etwas weniger Pixel, wieder schnell -> zurück), erst danach werden Effekte gekürzt
   const perf = { frames: 0, t0: 0, level: 0, bad: 0, warm: 0, auto: !navigator.webdriver, cap: renderer.getPixelRatio(), dpr: renderer.getPixelRatio() };
   const applyDpr = () => { renderer.setPixelRatio(perf.dpr); resize(); };
+  // ---- Grafik: Schatten und Feindetail. 'auto' = Schatten am Rechner, am Handy aus, bei Ruckeln schaltet degrade() zuerst die Schatten ab; hoch/mittel/niedrig = feste Wahl ----
+  const GFX = ['auto', 'hoch', 'mittel', 'niedrig'];
+  let gfx = 'auto', shadowsOn = false, shSweep = 0; try { const v = localStorage.getItem('gfx'); if (GFX.includes(v)) gfx = v; } catch { /* egal */ }
+  ground.userData.noCast = true;   // das Gelände wirft keinen Schatten auf sich selbst (Streifen an Hängen)
+  function shadowSweep() {   // Schattenwurf/-empfang je Mesh festlegen: Durchscheinendes empfängt nur (Wege, Spuren), Leuchtendes und Riesiges wirft nicht
+    scene.traverse((o) => {
+      if (!o.isMesh || o.userData.shDone) return; o.userData.shDone = true;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m || m.blending === THREE.AdditiveBlending || m.isMeshBasicMaterial) return;
+      o.receiveShadow = true; if (m.transparent || o.userData.noCast) return;
+      if (!o.isInstancedMesh) { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) > 40) return; }
+      o.castShadow = true;
+    });
+  }
+  function setShadows(on) { if (on === shadowsOn) return; shadowsOn = on; moonLight.castShadow = on; if (on) { shadowSweep(); shSweep = performance.now(); } }
+  const _shD = new THREE.Vector3(), _shL = MOON_DIR.clone().multiplyScalar(100);
+  function updateShadow(now) {
+    if (now - shSweep > 4000) { shadowSweep(); shSweep = now; }   // später dazugekommene Teile (Modelle, Kota, Sauna ...)
+    const c = mode === 'orbit' ? controls.target : camera.position; camera.getWorldDirection(_shD); _shD.y = 0; _shD.normalize().multiplyScalar(mode === 'orbit' ? 0 : 12);
+    const q = 60 / 2048, x = Math.round((c.x + _shD.x) / q) * q, z = Math.round((c.z + _shD.z) / q) * q;   // auf das Texelraster einrasten: Schattenkanten wandern nicht
+    moonLight.target.position.set(x, 0, z); moonLight.position.set(x + _shL.x, _shL.y, z + _shL.z); moonLight.target.updateMatrixWorld();
+  }
+  function setGraphics(mode) {
+    if (!GFX.includes(mode)) return gfx; gfx = mode; try { localStorage.setItem('gfx', mode); } catch { /* egal */ }
+    const lowUrl = /[?&]low\b/.test(location.search), forced = /[?&]shadows\b/.test(location.search);
+    setDetail(mode !== 'niedrig' && !lowUrl); setMsaa(mode === 'niedrig' ? Math.min(msaa0, 2) : msaa0);
+    setShadows(mode === 'hoch' || (mode === 'auto' && (forced || (!isTouch && !navigator.webdriver && perf.level === 0))));
+    if (mode === 'auto') perf.bad = 0;
+    return gfx;
+  }
+  setGraphics(gfx);
   function degrade() {
     perf.level++;
-    if (perf.level === 1) { setDetail(false); setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.4; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
+    if (perf.level === 1) { setShadows(false); setDetail(false); setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.4; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
     else if (perf.level === 2) { setMsaa(0); bloom.enabled = false; perf.cap = 1; perf.dpr = Math.min(perf.dpr, 1); snowGeo.setDrawRange(0, 900); }
     else return;
     applyDpr(); console.info('Qualität reduziert auf Stufe', perf.level);
@@ -3768,6 +3802,7 @@ function takeTool(t) {
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
     simT += dt;   // Spielzeit (dt begrenzt) – für Tests
+    if (shadowsOn) updateShadow(now);
     { const ev = drunk.update(uiBlocked() || mode !== 'walk' || !!bake.station() || curl.on || np.over || np.aiming); if (ev) { if (ev === 'hicks') audio?.hicks?.(); opts.onThing?.('glueh-' + ev); } }
     griesgram.update(dt, mode === 'walk' && !indoor.on && !train.on && !np.active && !np.flying && !fly.on && !vehicleBusy() && !sled.on && !skate.on && !curl.on && !carve?.on && !chimes?.on && !cans?.on && !snow.on && !peek, uiBlocked());
     lost.update(dt);   // verlorenes Geschenk: liegt im Schnee oder wird getragen
@@ -3780,7 +3815,7 @@ function takeTool(t) {
         if (now - perf.t0 > 2500) {
           if (perf.t0) {
             const fps = perf.frames / ((now - perf.t0) / 1000);
-            if (fps < 30) { if (perf.dpr > 0.85) { perf.dpr = Math.max(0.8, perf.dpr * 0.88); applyDpr(); } else if (fps < 22 && perf.level < 2 && ++perf.bad >= 2) { perf.bad = 0; degrade(); } }
+            if (fps < 30) { if (perf.dpr > 0.85) { perf.dpr = Math.max(0.8, perf.dpr * 0.88); applyDpr(); } else if (fps < 22 && perf.level < 2 && gfx === 'auto' && ++perf.bad >= 2) { perf.bad = 0; degrade(); } }
             else { perf.bad = 0; if (fps >= 56 && perf.dpr < perf.cap) { perf.dpr = Math.min(perf.cap, perf.dpr * 1.1); applyDpr(); } }
           }
           perf.t0 = now; perf.frames = 0;
@@ -4420,7 +4455,7 @@ function takeTool(t) {
   greet.setDay(LK.upTo);
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
-  return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
+  return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, shadowInfo: () => { let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
     setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })
     greetMark: () => greet?.mark() || null, greetCount: () => greet?.count | 0, greetInfo: () => greet?.info(), greetSkip: () => greet?.skipWait(),

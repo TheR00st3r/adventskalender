@@ -1,0 +1,32 @@
+// Testet Grafik-Einstellung und Schatten:  node tests/gfx.mjs
+import { chromium } from 'playwright';
+import { GL } from './gl.mjs';
+import { spawn } from 'node:child_process';
+import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 3979, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adv-gfx-'));
+const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: tmp }, stdio: 'ignore' });
+for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
+let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
+let b;
+try {
+  b = await chromium.launch({ args: GL });
+  const open = async (q) => { const p = await (await b.newContext({ viewport: { width: 900, height: 600 } })).newPage(); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message)); await p.goto(BASE + '/?skipintro' + q); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(800); return p; };
+  const info = (p) => p.evaluate(() => ({ ...window.__advent.world.shadowInfo(), gfx: window.__advent.world.getGraphics() }));
+  let p = await open('');
+  let i = await info(p); check('Automatisch: im Testbrowser ohne Schatten', i.gfx === 'auto' && !i.on, JSON.stringify(i));
+  await p.evaluate(() => window.__advent.world.setGraphics('hoch')); await sleep(600); i = await info(p);
+  check('Hoch: Schatten an, Lichtquelle wirft, Meshes markiert', i.on && i.light && i.cast > 500 && i.recv > 500 && i.map, JSON.stringify(i));
+  await p.evaluate(() => window.__advent.world.setGraphics('mittel')); await sleep(300); i = await info(p); check('Mittel: Schatten aus', !i.on && !i.light, JSON.stringify(i));
+  await p.evaluate(() => window.__advent.world.setGraphics('niedrig')); await sleep(300); i = await info(p); check('Niedrig: Schatten aus', !i.on && i.gfx === 'niedrig', JSON.stringify(i));
+  check('Wahl wird gemerkt', await p.evaluate(() => localStorage.getItem('gfx')) === 'niedrig');
+  await p.evaluate(() => window.__advent.world.setGraphics('quatsch')); i = await info(p); check('Ungültige Wahl ändert nichts', i.gfx === 'niedrig');
+  await p.close();
+  p = await open('&shadows'); i = await info(p); check('?shadows schaltet Automatik auf Schatten', i.on && i.light, JSON.stringify(i));
+  await p.evaluate(() => { document.getElementById('btn-help')?.click(); }); await sleep(500); check('Hilfe zeigt die Grafikauswahl', await p.evaluate(() => !!document.getElementById('gfx') && document.getElementById('gfx').options.length === 4));
+  check('Keine Fehler auf der Seite', !p.errs.length, p.errs.slice(0, 3).join(' | '));
+} catch (e) { check('Ablauf ohne Abbruch', false, e.message); }
+finally { await b?.close(); srv.kill(); }
+console.log(fails ? `${fails} FEHLER` : 'Alles gut'); process.exit(fails ? 1 : 0);

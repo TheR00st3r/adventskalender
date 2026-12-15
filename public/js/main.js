@@ -514,12 +514,14 @@ async function boot() {
       + when('krippe', '<h3 style="margin-top:14px">Lebende Krippe ⭐</h3>Am Stall (auf der Karte ★) kommt alle paar Tage etwas dazu – bis an Heiligabend das Kind in der Krippe liegt. Tiere lassen sich streicheln, an der Krippe hörst du die Weihnachtsgeschichte.')
       + '<h3 style="margin-top:14px">Laternenumzug 🏮</h3>Alle paar Minuten ziehen Dorfbewohner mit Laternen singend durchs Dorf' + (on('krippe') ? ' zur Krippe' : ' zum Weihnachtsmarkt') + ' und wieder heim. Am Laternenständer beim Dorfplatz (auf der Karte 🏮) kannst du ihn jederzeit starten. Nimm dir eine Laterne (dort oder unterwegs), lauf mit und sing mit (' + (TOUCH ? '🎵' : '<kbd>L</kbd> oder 🎵') + ').'
       + '<h3 style="margin-top:14px">Sammelheft 📔</h3>Für vieles, was du erlebst, gibt es einen Sticker. ' + (TOUCH ? 'Der 📔-Knopf' : '<kbd>J</kbd> oder der 📔-Knopf') + ' oben links öffnet das Heft.'
+      + '<h3 style="margin-top:14px">Grafik</h3><select id="gfx" aria-label="Grafikqualität" style="width:100%;padding:8px;border-radius:8px;font:inherit">' + [['auto', 'Automatisch (Schatten am Rechner, bei Ruckeln sparsamer)'], ['hoch', 'Hoch (Schatten und Feindetail)'], ['mittel', 'Mittel (ohne Schatten)'], ['niedrig', 'Niedrig (für schwache Geräte)']].map(([v, t]) => '<option value="' + v + '"' + (world.getGraphics() === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>'
       + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d">'
       + '<h3 style="margin-top:14px">Türchen</h3>Nur das heutige und die vergangenen Türchen lassen sich öffnen. Auf der Karte leuchten sie gelb.'
       + '<h3 style="margin-top:14px">Geheimnisse</h3><ul style="margin:6px 0 0 18px;padding:0">'
       + '<li>Manches im Dorf glitzert – und manches nur am Himmel.</li><li>Nicht alle Bewohner tragen Mützen.</li><li>Der Weihnachtsmann fliegt öfter vorbei. Vielleicht hat er etwas dabei?</li>'
       + '<li>Es gibt sieben goldene Sterne.</li><li>Auf dem Platz steht einiges, was man benutzen kann.</li><li>Ein alter Computer-Zaubertrick bringt Stimmung (Pfeiltasten und zwei Buchstaben).</li></ul></div>';
     $('modal').hidden = false;
+    $('gfx').addEventListener('change', (e) => world.setGraphics(e.target.value));
     $('vol').addEventListener('input', (e) => { const v = e.target.value / 100; audio.start(); audio.setVolume(v); ui.setMusicVolume(v); });
   });
 
