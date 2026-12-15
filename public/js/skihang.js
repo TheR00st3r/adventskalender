@@ -87,7 +87,8 @@ function gearGeo(kind, c1, c2) {
     return bake([[deck, c1], [BX(0.24, 0.05, 0.1, 0, 0.07, -0.24), c2], [BX(0.24, 0.05, 0.1, 0, 0.07, 0.24), c2], [BX(0.2, 0.012, 1.2, 0, 0.047, 0), 0xffffff]]);
   }
   const parts = [];
-  for (const s of [-1, 1]) { parts.push([BX(0.085, 0.022, 1.5, s * 0.13, 0.02, 0.05), c1], [BX(0.085, 0.022, 0.22, s * 0.13, 0.055, -0.77, -0.5), c1], [BX(0.07, 0.024, 0.5, s * 0.13, 0.03, -0.25), c2], [BX(0.1, 0.07, 0.16, s * 0.13, 0.07, 0.02), 0x30343f]); }
+  for (const s of [-1, 1]) { parts.push([BX(0.085, 0.022, 1.5, s * 0.13, 0.02, 0.05), c1], [BX(0.07, 0.024, 0.5, s * 0.13, 0.03, -0.25), c2], [BX(0.1, 0.07, 0.16, s * 0.13, 0.07, 0.02), 0x30343f]); }
+  for (const s of [-1, 1]) { let y = 0.02, z = -0.7; for (const a of [0.1, 0.28, 0.5, 0.75]) { const L = 0.07; parts.push([BX(0.085, 0.022, L + 0.01, s * 0.13, y + Math.sin(a) * L / 2, z - Math.cos(a) * L / 2, a), c1]); y += Math.sin(a) * L; z -= Math.cos(a) * L; } }   // Spitze in vier Stücken nach oben gebogen (Keil zeigte nach unten)
   return bake(parts);
 }
 
@@ -104,7 +105,7 @@ export function createSki(env) {
   {
     const tex = cvs(128, 256, (g, w, h) => {
       g.fillStyle = '#f4f8ff'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 4) { g.fillStyle = `rgba(150,170,225,${0.18 + (y % 8 ? 0 : 0.08)})`; g.fillRect(0, y, w, 1.4); }   // Kordsamt-Rillen quer zur Fahrtrichtung
+      for (let x = 0; x < w; x += 4) { g.fillStyle = `rgba(150,170,225,${0.18 + (x % 8 ? 0 : 0.08)})`; g.fillRect(x, 0, 1.4, h); }   // Kordsamt-Rillen der Pistenraupe: längs, die Raupe fährt hoch und runter (u läuft quer, v längs der Piste)
       for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(Math.random() * w, Math.random() * h, 6 + Math.random() * 14, 1.5); }
       const im = g.getImageData(0, 0, w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = x / (w - 1); im.data[(y * w + x) * 4 + 3] = Math.min(1, Math.min(u, 1 - u) * 9) * 255 * 0.92; } g.putImageData(im, 0, 0);
     }); tex.wrapT = THREE.RepeatWrapping;
@@ -375,7 +376,12 @@ export function createSki(env) {
     paint(); onThing?.('lift-ride', { dir: R.dir, kind: R.gear });
   }
   function unboard() {
-    const top = R.dir === 'up', p = top ? W(53.6, L.wU - 1.8) : W(-3.4, L.wD + 1.5), yaw = top ? Math.atan2(0.6, -0.8) : -Math.PI / 2;   // oben: Blick talwärts nach Westen, unten: vom Lift weg nach Osten
+    const top = R.dir === 'up', p = top ? W(53.6, L.wU - 1.8) : W(-3.4, L.wD + 1.5); let yaw = top ? Math.atan2(0.6, -0.8) : -Math.PI / 2;   // oben: Blick talwärts nach Westen, unten: vom Lift weg nach Osten
+    if (R.chairYaw !== undefined) {   // seitlich aussteigen: 90° zur Sitzrichtung (nicht 180° herumreißen), und zwar zur Piste hin
+      const pc = W(top ? 53.6 : -3.4, wc(top ? 53.6 : -3.4)), dx = pc.x - p.x, dz = pc.z - p.z, base = R.chairYaw + Math.PI;
+      const best = [base + Math.PI / 2, base - Math.PI / 2].sort((a, b) => (-Math.sin(b) * dx - Math.cos(b) * dz) - (-Math.sin(a) * dx - Math.cos(a) * dz))[0];
+      yaw = wrapA(best);
+    }
     leaveSeat(); R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.vy = 0; R.air = false;
     if (R.gear) { R.state = 'gear'; R.hd = yaw; const fx = -Math.sin(yaw), fz = -Math.cos(yaw); R.vx = fx * 2.2; R.vz = fz * 2.2; player.yaw = yaw; player.pitch = -0.3; R.top = top; }
     else { R.state = 'off'; player.x = p.x; player.z = p.z; player.yaw = yaw; player.pitch = -0.05; player.vx = player.vz = 0; collide(); setP(null); }
