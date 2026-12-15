@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound } from './geom.js';
-import { logPile, bushGeometry, bushSnowGeometry } from './props.js';
+import { logPile, bushGeometry, bushSnowGeometry, campfire } from './props.js';
 import { createContacts } from './contact.js';
 import { grain, bumped, setDetail, sparkle } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -1088,9 +1088,8 @@ export function createWorld(canvas, opts) {
   const fire = { x: fireSpot.x, z: fireSpot.z, flames: [], light: null, sparks: null };
   {
     const fg = new THREE.Group(); fg.position.set(fire.x, 0, fire.z); scene.add(fg);
-    const logMat = lambert(0x5a3a22), stoneMat = lambert(0x7d86a0);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, s = new THREE.Mesh(new THREE.SphereGeometry(0.2 + rng() * 0.08, 6, 5), stoneMat); s.scale.y = 0.7; s.position.set(Math.cos(a) * 0.85, 0.12, Math.sin(a) * 0.85); fg.add(s); }
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283, l = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.0, 6), logMat); l.position.set(Math.cos(a) * 0.25, 0.3, Math.sin(a) * 0.25); l.rotation.z = Math.cos(a) * 0.8; l.rotation.x = -Math.sin(a) * 0.8; fg.add(l); }
+    for (let i = 0; i < 12; i++) rng();   // hält die Zufallsfolge der Welt unverändert (früher: Steinradius)
+    fg.add(campfire(lambert(0xffffff)));
     // Flammen: weiche, zueinander gekreuzte Flammenzungen (Teardrop-Textur) statt harter Kegel
     [[0, 0, 0.62, 1.7], [0.22, 0.1, 0.42, 1.2], [-0.2, 0.12, 0.44, 1.3], [0.06, -0.22, 0.38, 1.05], [-0.08, -0.18, 0.34, 0.9]].forEach(([fx, fz, w, h], i) => {
       const t = new THREE.Group(); t.position.set(fx, 0.42, fz);
@@ -1104,11 +1103,6 @@ export function createWorld(canvas, opts) {
     const spGeo = new THREE.BufferGeometry(); spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
     fire.sparks = { geo: spGeo, life: spLife, pos: spPos, n: SP };
     fg.add(new THREE.Points(spGeo, new THREE.PointsMaterial({ color: hot(0xffa040, 2.0), size: 0.13, map: flakeTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
-    for (let k = 0; k < 3; k++) {
-      const a = 0.5 + k * 2.09, bench = new THREE.Group(); bench.position.set(Math.cos(a) * 2.7, 0, Math.sin(a) * 2.7); bench.rotation.y = -a + Math.PI / 2;
-      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.5, 8), logMat); seat.rotation.z = Math.PI / 2; seat.position.y = 0.22; bench.add(seat);
-      const sn = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.3, 8), lambert(0xffffff)); sn.rotation.z = Math.PI / 2; sn.position.y = 0.4; sn.scale.set(1, 1, 0.8); bench.add(sn); fg.add(bench);
-    }
     mergeStatic(fg);   // Steine, Scheite, Bänke zu wenigen Zeichenaufrufen (Flammen sind additiv und bleiben einzeln)
     blockers.push({ x: fire.x, z: fire.z, r: 1.1 }); keepClear.push({ x: fire.x, z: fire.z, r: 4.5 });
   }
