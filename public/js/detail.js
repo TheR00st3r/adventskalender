@@ -1,0 +1,56 @@
+// Feindetail ohne Bilddateien: Bump aus Rauschen (Shader, keine UVs nötig) und echte Bump-Maps für gekachelte Texturen.
+// Ein Schalter für alles: setDetail(false) = niedrige Qualität (Uniform auf 0, kein Neu-Kompilieren; der Rauschen-Zweig im Shader entfällt komplett).
+// Start niedrig mit ?low in der Adresse; world.js schaltet bei zu niedriger Bildrate ebenfalls ab (degrade).
+import * as THREE from 'three';
+
+const U = { value: /[?&]low\b/.test(location.search) ? 0 : 1 };   // gemeinsame Uniform: alle Materialien lesen denselben Wert
+const bumps = new Set();
+export const detailOn = () => U.value > 0;
+export function setDetail(on) { U.value = on ? 1 : 0; for (const m of bumps) m.bumpScale = on ? m.userData.bump : 0; }
+
+/** Echte Bump-Map (braucht UVs): die Textur dient zugleich als Höhenkarte (dunkel = tief). */
+export function bumped(mat, tex, scale) {
+  mat.bumpMap = tex; mat.userData.bump = scale; mat.bumpScale = U.value ? scale : 0; bumps.add(mat); return mat;
+}
+// clone() übernimmt weder onBeforeCompile noch die Anmeldung für den Qualitätsschalter: einmal zentral nachholen (betrifft Tönungen, Fell-Leuchten, mergeStatic ...)
+const copy0 = THREE.Material.prototype.copy;
+THREE.Material.prototype.copy = function (src) {
+  copy0.call(this, src);
+  if (src.userData.grain && this.userData.grain) grain(this, this.userData.grain);
+  if (src.bumpMap) bumps.add(this);
+  return this;
+};
+
+const NOISE = /* glsl */`
+varying vec3 vGp;
+uniform float uGrain; uniform float uGrainAmt; uniform float uGrainScale;
+float gHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float gNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(gHash(i), gHash(i + vec3(1, 0, 0)), f.x), mix(gHash(i + vec3(0, 1, 0)), gHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(gHash(i + vec3(0, 0, 1)), gHash(i + vec3(1, 0, 1)), f.x), mix(gHash(i + vec3(0, 1, 1)), gHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+vec3 gPerturb(vec3 pos, vec3 n, vec2 dH, float face) {   // wie perturbNormalArb aus three.js (bumpmap_pars_fragment)
+  vec3 sx = normalize(dFdx(pos)), sy = normalize(dFdy(pos)), r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1) * face;
+  return normalize(abs(det) * n - sign(det) * (dH.x * r1 + dH.y * r2));
+}`;
+const APPLY = /* glsl */`
+#include <normal_fragment_maps>
+if (uGrain > 0.5) {
+  float gh = gNoise(vGp * uGrainScale) * 0.65 + gNoise(vGp * uGrainScale * 2.7) * 0.35;
+  float gf = uGrainAmt * (1.0 - smoothstep(12.0, 38.0, length(vViewPosition)));   // in der Ferne flimmert Rauschen nur
+  normal = gPerturb(-vViewPosition, normal, vec2(dFdx(gh), dFdy(gh)) * gf, faceDirection);
+}`;
+
+/** Feines Korn (Schnee, Fell, Stoff) per Rauschen im Objektraum: scale = Körner je Einheit, amount = Stärke. Nur für Lambert/Standard. */
+export function grain(mat, { scale = 30, amount = 0.6 } = {}) {
+  mat.userData.grain = { scale, amount };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uGrain = U; sh.uniforms.uGrainAmt = { value: amount }; sh.uniforms.uGrainScale = { value: scale };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGp = transformed;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE).replace('#include <normal_fragment_maps>', APPLY);
+  };
+  mat.customProgramCacheKey = () => 'grain';
+  mat.needsUpdate = true; return mat;
+}

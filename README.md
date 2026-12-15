@@ -190,6 +190,10 @@ cd assets/blender
 cd ../../tests && node view-model.mjs villager 0.9 3.4                                                 # Vorschau aus 4 Richtungen
 ```
 
+Feindetail (`public/js/detail.js`): Korn-Bump per Shader für Schnee, Fell, Stoff und Gebäudefarbe sowie echte Bump-Maps für Hauswände; alles lässt sich mit `setDetail(false)` abschalten (automatisch bei zu niedriger Bildrate in `degrade()`, von Anfang an mit `?low` in der Adresse).
+
+Nach jedem Export `npm run optimize-models` ausführen (`tools/optimize-models.mjs`): entfernt ungenutzte UVs, behält leere Anker-Knoten und komprimiert verlustfrei mit Meshopt (27 MB -> 9 MB, übertragen ca. 4 MB statt 11 MB); `models.js` dekodiert und wandelt auf Float32 um.
+
 Das Detailniveau steuert `FACE_SCALE` (Standard 0.4; `FACE_SCALE=1.0` ergibt das alte, rund 2,3-mal feinere Netz): Zielgröße der verschmolzenen Körper und Ausdünnung der Einzelteile beim Export (`bl.py`).
 
 Namen der Knoten (z. B. `head`, `armL`, `legFL`) werden in `characters.js` für die Animation benutzt; Materialnamen `coat`, `hat`, `scarf`, `hair` werden je Figur umgefärbt.

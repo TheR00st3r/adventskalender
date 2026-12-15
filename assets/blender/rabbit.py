@@ -21,6 +21,10 @@ def head_col(w, n):
     if w.z > 0.46 and n.y < -0.3: return lerp3(WHITE, PINK, 0.75)
     return lerp3(WHITE, GREY, 0.35 * (0.5 + 0.5 * math.sin(w.x * 70 + w.z * 60)))
 paint_world(head, head_col, noise=0.04)
+# Schnurrhaare (nach dem Glätten, sonst verschwinden sie); gehören zum Kopfknoten
+wh = join([tube('wh', [(s * 0.045, -0.37, 0.345 - 0.012 * j), (s * 0.11, -0.4 - 0.01 * j, 0.35 - 0.018 * j + 0.012), (s * 0.19, -0.39 - 0.02 * j, 0.345 - 0.045 * j)], 0.0016, taper=True, res=4) for s in (-1, 1) for j in (-1, 0, 1)], 'wh')
+wh.data.materials.append(neutral); paint_world(wh, lambda w, n: (1, 1, 1))
+head = join([head, wh], 'head')
 pivot_to(head, (0, -0.2, 0.34))
 eyes = join([ellipsoid('e', (s * 0.075, -0.372, 0.405), (0.021, 0.014, 0.024), seg=14, rings=10) for s in (-1, 1)], 'eyes'); eyes.data.materials.append(pupil)
 sh = join([ellipsoid('s', (s * 0.075 + 0.007, -0.383, 0.415), (0.006, 0.004, 0.007), seg=10, rings=8) for s in (-1, 1)], 'shine'); sh.data.materials.append(shine)

@@ -53,6 +53,34 @@ def col(w, n):
     return lerp3(RED, DRED, 0.25 * (1 - k) + (0.4 if w.z < 0.45 else 0))
 paint_world(body, col, noise=0.04)
 
+GREEN = srgb('#2f7d4f'); BLUE = srgb('#3563b0')
+
+def solid(objs, name, color, noise=0.03):
+    """Eigenes Teil mit einheitlicher Vertexfarbe (Material 'fur' wie der Körper)."""
+    o = join(objs, name); o.data.materials.append(neutral)
+    for p in o.data.polygons: p.use_smooth = True
+    paint_world(o, lambda w, n: color, noise=noise)
+    return o
+
+# Goldene Zierleisten entlang der Bordwände, Schnecke vorn, Bänder am Sack
+solid([tube('rim', [(s * 0.4, -0.78, 0.8), (s * 0.43, -0.2, 0.855), (s * 0.43, 0.3, 0.87), (s * 0.4, 0.74, 0.92)], 0.026, taper=False) for s in (-1, 1)]
+      + [torus('scroll', (0, -1.0, 0.98), 0.1, 0.026, rot=(0, math.radians(90), 0)), torus('scroll2', (0, -1.0, 0.98), 0.055, 0.02, rot=(0, math.radians(90), 0)),
+         torus('rope', (0, 0.5, 1.27), 0.15, 0.022, rot=(math.radians(8), 0, 0)),
+         rbox('buckle', (0, -0.215, 0.93), (0.1, 0.03, 0.09), bev=0.008, seg=2)], 'gold', GOLD)
+# Weihnachtsmann: Stiefel, Fäustlinge, Pelzsaum, Schnurrbart, Nase
+solid([ellipsoid('boot', (s * 0.12, -0.3, 0.64), (0.08, 0.15, 0.07), seg=16, rings=10) for s in (-1, 1)]
+      + [ellipsoid('belt', (0, 0.05, 0.935), (0.3, 0.27, 0.025), seg=20, rings=8)], 'dark', BLACK)
+solid([ellipsoid('fur', (0, 0.05, 0.69), (0.31, 0.28, 0.045), seg=24, rings=10)]
+      + [ellipsoid('mit', (s * 0.27, -0.3, 0.97), (0.065, 0.065, 0.065), seg=14, rings=10) for s in (-1, 1)]
+      + [ellipsoid('mus', (s * 0.05, -0.155, 1.36), (0.06, 0.03, 0.028), seg=12, rings=8, rot=(0, 0, s * 0.35)) for s in (-1, 1)]
+      + [ellipsoid('brow', (s * 0.065, -0.145, 1.465), (0.04, 0.015, 0.015), seg=10, rings=6, rot=(0, 0, -s * 0.25)) for s in (-1, 1)], 'white', WHITE)
+solid([ellipsoid('nose', (0, -0.165, 1.395), (0.032, 0.03, 0.03), seg=14, rings=10)], 'nose', lerp3(SKIN, RED, 0.4))
+# Geschenke im Sack
+solid([rbox('g1', (0.12, 0.5, 1.4), (0.19, 0.19, 0.17), bev=0.01)], 'gift1', GREEN, 0.02)
+solid([rbox('g2', (-0.11, 0.56, 1.37), (0.15, 0.15, 0.15), bev=0.01)], 'gift2', BLUE, 0.02)
+solid([rbox('r1', (0.12, 0.5, 1.4), (0.2, 0.04, 0.18), bev=0.004, seg=1), rbox('r2', (0.12, 0.5, 1.4), (0.04, 0.2, 0.18), bev=0.004, seg=1),
+       rbox('r3', (-0.11, 0.56, 1.37), (0.16, 0.035, 0.16), bev=0.004, seg=1), rbox('r4', (-0.11, 0.56, 1.37), (0.035, 0.16, 0.16), bev=0.004, seg=1)], 'ribbon', GOLD, 0.02)
+
 for s in (-1, 1):
     e = ellipsoid('eye', (s * 0.065, -0.145, 1.42), (0.02, 0.012, 0.024), pupil_m, seg=12, rings=8)
     join([e], 'eye' + ('R' if s > 0 else 'L'))

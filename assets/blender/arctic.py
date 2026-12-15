@@ -71,7 +71,9 @@ def walrus():
                   ellipsoid('p1', (0.115, -0.85, 0.95), (0.15, 0.12, 0.115)), ellipsoid('p2', (-0.115, -0.85, 0.95), (0.15, 0.12, 0.115))], neutral,
          lambda w, n: lerp3(LIGHT, DEEP, 0.6 if math.sin(w.x * 150) * math.sin(w.z * 150) > 0.55 else 0) if (w.y < -0.84 and w.z < 1.03) else skin(w, n), 0.009, 7, 5000, pivot=(0, -0.45, 0.8))
     ivory = material('ivory', srgb('#f3ead0'), 0.5)
-    plain('tusks', [cone('t', (s * 0.095, -0.95, 0.7), 0.006, 0.042, 0.4, rot=(math.radians(-7), math.radians(-s * 5), 0), verts=12) for s in (-1, 1)], ivory)
+    # Schnurrhaar-Borsten auf den Schnauzenpolstern gehören zum Knoten 'tusks' (der im Spiel am Kopf hängt)
+    bristles = [rod('w', (s * (0.035 + 0.04 * i), -0.945 - 0.01 * j, 0.89 + 0.032 * j), (s * (0.06 + 0.055 * i), -1.03 - 0.012 * i, 0.84 + 0.03 * j - 0.03 * i * 0.3), 0.0045, verts=5) for s in (-1, 1) for i in range(4) for j in range(3)]
+    plain('tusks', [cone('t', (s * 0.095, -0.95, 0.7), 0.006, 0.042, 0.4, rot=(math.radians(-7), math.radians(-s * 5), 0), verts=12) for s in (-1, 1)] + bristles, ivory)
     plain('nose', [ellipsoid('no', (s * 0.045, -0.955, 1.035), (0.022, 0.012, 0.016), seg=10, rings=8) for s in (-1, 1)], material('nose', srgb('#2a1c1a'), 0.4))
     face(pupil, shine, 0.15, -0.855, 1.115, 0.028)
     done('walrus', (-3.4, -3.2, 1.6), (0, 0.1, 0.55))
@@ -95,7 +97,8 @@ def penguin():
     face(pupil, shine, 0.054, -0.132, 0.757, 0.016)
     for s, side in ((1, 'L'), (-1, 'R')):
         soft('wing' + side, [ellipsoid('w', (s * 0.205, 0.0, 0.39), (0.032, 0.088, 0.19), rot=(0, math.radians(-s * 13), 0))], neutral, lambda w, n: BLACK, 0.006, 4, 500, pivot=(s * 0.185, 0, 0.555), noise=0.02)
-        f = plain('foot' + side, [ellipsoid('f', (s * 0.09, -0.085, 0.028), (0.068, 0.125, 0.028), seg=16, rings=10)], beak)
+        f = plain('foot' + side, [ellipsoid('f', (s * 0.09, -0.085, 0.028), (0.068, 0.125, 0.028), seg=16, rings=10)]
+                  + [ellipsoid('toe', (s * 0.09 + dx, -0.185 - abs(dx) * 0.4, 0.024), (0.02, 0.05, 0.016), seg=10, rings=6, rot=(0, 0, -dx * 4)) for dx in (-0.04, 0, 0.04)], beak)
         pivot_to(f, (s * 0.09, 0, 0.1))
     done('penguin', (-1.4, -1.9, 0.9), (0, 0, 0.4))
 

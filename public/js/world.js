@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic } from './geom.js';
+import { grain, bumped, setDetail } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
 import { createIceCarving } from './icecarve.js';
@@ -297,7 +298,7 @@ const icicleMats = [new THREE.MeshBasicMaterial({ color: 0xd2ecff, transparent: 
 function buildHouse(n) {
   const g = new THREE.Group(), H = new THREE.Group(); g.add(H);
   const w = 3.0 + rng() * 0.4, d = 2.5 + rng() * 0.4, h = 1.9 + rng() * 0.3;
-  const wallMat = lambert(pick(WALLS), { map: plankTex() }), wood = lambert(0x5e402c), snowMat = lambert(0xffffff), roofColor = pick(ROOFS), shutterColor = pick(SHUTTERS);
+  const wallMat = bumped(lambert(pick(WALLS), { map: plankTex() }), plankTex(), 1.2), wood = lambert(0x5e402c), snowMat = grain(lambert(0xffffff), { scale: 34, amount: 0.9 }), roofColor = pick(ROOFS), shutterColor = pick(SHUTTERS);
   const ex = (w + 0.5) / 2, ez = (d + 0.5) / 2;
   const u = { n, w, d, h, windows: [], bulbs: [], glowSprites: [], smoke: [], state: 'locked', on: false, doorAngle: 0, doorTarget: 0, hover: 0, shake: 0, inner: H };   // inner: unrotierte Gruppe fürs Wackeln (h.rotation ist per lookAt gesetzt, dort nie einzelne Euler-Achsen überschreiben)
 
@@ -313,7 +314,7 @@ function buildHouse(n) {
   const sx = (w + 0.5) / (1.414 * R), sz = (d + 0.5) / (1.414 * R);
   if (hasModel('houseroof')) {   // in Blender modelliert (assets/blender/houseroof.py): geschwungenes Walmdach + Schneehaube
     const m = instance('houseroof'); m.position.y = h - 0.03; m.scale.set(w + 0.56, rh, d + 0.56);
-    const rm = m.getObjectByName('roof'); rm.material = roofMats.get(roofColor) || roofMats.set(roofColor, lambert(roofColor, { vertexColors: true })).get(roofColor);
+    const rm = m.getObjectByName('roof'); rm.material = roofMats.get(roofColor) || roofMats.set(roofColor, grain(lambert(roofColor, { vertexColors: true }), { scale: 26, amount: 0.7 })).get(roofColor);
     H.add(m);
   } else {
     const roof = new THREE.Mesh(new THREE.ConeGeometry(R, rh, 4), lambert(roofColor, { map: shingleTex() })); roof.rotation.y = Math.PI / 4; roof.scale.set(sx, 1, sz); roof.position.y = h + rh / 2; H.add(roof);
@@ -3726,7 +3727,7 @@ function takeTool(t) {
   const applyDpr = () => { renderer.setPixelRatio(perf.dpr); resize(); };
   function degrade() {
     perf.level++;
-    if (perf.level === 1) { setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.4; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
+    if (perf.level === 1) { setDetail(false); setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.4; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
     else if (perf.level === 2) { setMsaa(0); bloom.enabled = false; perf.cap = 1; perf.dpr = Math.min(perf.dpr, 1); snowGeo.setDrawRange(0, 900); }
     else return;
     applyDpr(); console.info('Qualität reduziert auf Stufe', perf.level);
