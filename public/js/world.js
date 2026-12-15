@@ -1947,7 +1947,7 @@ export function createWorld(canvas, opts) {
 
   function chooseTarget(f) {
     const roll = rng(); f.targetHouse = null;
-    if (roll < 0.14) { const a = rng() * 6.283; f.target.set(fire.x + Math.cos(a) * 2.2, 0, fire.z + Math.sin(a) * 2.2); f.faceTo = Math.atan2(-Math.cos(a), -Math.sin(a)); f.atFire = true; }
+    if (roll < 0.14) { const a = rng() * 6.283; f.target.set(fire.x + Math.cos(a) * 3.9, 0, fire.z + Math.sin(a) * 3.9); f.faceTo = Math.atan2(-Math.cos(a), -Math.sin(a)); f.atFire = true; }
     else if (roll < 0.22) { const a = rng() * 6.283; f.target.set(stall.x, 0, stall.z); const dir = new THREE.Vector3(stall.fx, 0, stall.fz); f.target.addScaledVector(dir, 2.8); f.target.x += (rng() - 0.5) * 1.5; }
     else if (roll < 0.28) { const q = skateShore(1.4, rng()); f.target.set(q.x, 0, q.z); }   // ans Ufer der Schlittschuhbahn (nicht hinten in den Hang)
     else if (roll < 0.55) {
@@ -1959,6 +1959,7 @@ export function createWorld(canvas, opts) {
     f.state = 'walk'; f.walkTime = 0; f.chkAt = 2; f.lx = f.g.position.x; f.lz = f.g.position.z;
   }
 
+  const fireBenches = [0, 1, 2].map((k) => ({ x: fire.x + Math.cos(0.5 + k * 2.09) * 2.7, z: fire.z + Math.sin(0.5 + k * 2.09) * 2.7, r: 0.8 }));   // Sitzstämme am Lagerfeuer: nur für Figuren ein Hindernis
   let allBlockers = null;   // beim ersten Bild einmal zusammengesetzt (alle Hindernisse stehen dann fest)
   function updateFigure(f, dt) {
     if (f.held) return;   // Rentierflug: gehört gerade deerfly.js
@@ -1997,13 +1998,14 @@ export function createWorld(canvas, opts) {
     }
     if (f.state === 'idle' && f.faceTo !== undefined) g.rotation.y += angDiff(g.rotation.y, f.faceTo) * Math.min(1, dt * 4);
     if (f.state === 'walk') f.faceTo = undefined;
+    const pad = f.deer ? 0.75 : 0.2;   // Rentiere sind lang: mehr Abstand zu allem, damit Rumpf und Geweih nichts durchstoßen
     for (const hp of houseObstacles) {
-      const ox = g.position.x - hp.x, oz = g.position.z - hp.z, d = Math.hypot(ox, oz);
-      if (d < 2.7 && d > 0.001) { g.position.x = hp.x + (ox / d) * 2.7; g.position.z = hp.z + (oz / d) * 2.7; }
+      const ox = g.position.x - hp.x, oz = g.position.z - hp.z, d = Math.hypot(ox, oz), R = 2.7 + (f.deer ? 0.5 : 0);
+      if (d < R && d > 0.001) { g.position.x = hp.x + (ox / d) * R; g.position.z = hp.z + (oz / d) * R; }
     }
-    for (const b of (allBlockers ||= blockers.concat(extraBlockers))) {
-      const ox = g.position.x - b.x, oz = g.position.z - b.z, d = Math.hypot(ox, oz);
-      if (d < b.r && d > 0.001) { g.position.x = b.x + (ox / d) * b.r; g.position.z = b.z + (oz / d) * b.r; }
+    for (const b of (allBlockers ||= blockers.concat(extraBlockers, treeObs, rockSpots, fireBenches))) {
+      const ox = g.position.x - b.x, oz = g.position.z - b.z, d = Math.hypot(ox, oz), R = b.r + pad;
+      if (d < R && d > 0.001) { g.position.x = b.x + (ox / d) * R; g.position.z = b.z + (oz / d) * R; }
     }
     const cd = Math.hypot(g.position.x, g.position.z);
     if (cd < 4.7) { g.position.x *= 4.7 / cd; g.position.z *= 4.7 / cd; }
