@@ -116,3 +116,56 @@ export function campfire(snowMat) {
   }
   return g;
 }
+
+// ---- Adventskranz aus Edeltanne: flache Zweige mit feinen, kurzen Nadeln beidseitig am Stiel, dazwischen Goldkugeln, bereifte Zapfen und rote Schleife (Mittelkreis 0,62 m, Oberkante ~1,25 m) ----
+export function adventWreath() {
+  const g = new THREE.Group(), r = rand(909), geos = [], M = new THREE.Matrix4(), q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3(), C = new THREE.Color();
+  const R = 0.62, Y = 1.07, tint = ['#2c6e46', '#347a4e', '#25623e', '#3f8a58', '#4c9764'];
+  const put = (geo, x, y, z, dx, dy, dz, sx, sy, sz, col) => {   // Geometrie (Achse +Y) in Richtung d, mit Farbe
+    q.setFromUnitVectors(UP, D.set(dx, dy, dz).normalize()); M.compose(P.set(x, y, z), q, S.set(sx, sy, sz));
+    const c = geo.clone().applyMatrix4(M), n = c.attributes.position.count, a = new Float32Array(n * 3); C.set(col);
+    for (let k = 0; k < n; k++) { a[k * 3] = C.r; a[k * 3 + 1] = C.g; a[k * 3 + 2] = C.b; } c.setAttribute('color', new THREE.BufferAttribute(a, 3)); c.deleteAttribute('uv'); geos.push(c);
+  };
+  const needle = new THREE.ConeGeometry(0.0085, 0.1, 3, 1, true).translate(0, 0.05, 0), stem = new THREE.CylinderGeometry(0.004, 0.007, 0.34, 4, 1, true).translate(0, 0.17, 0);
+  put(new THREE.TorusGeometry(R, 0.115, 8, 30).rotateX(Math.PI / 2), 0, Y, 0, 0, 1, 0, 1, 1, 1, '#1d4a33');
+  const N = 250;
+  for (let i = 0; i < N; i++) {   // Zweig: Stiel läuft schräg um den Ring, links und rechts sitzen kurze Nadeln in zwei Reihen (kammartig, flach)
+    const a = (i / N) * 6.283 + r() * 0.04, tx = -Math.sin(a), tz = Math.cos(a), ox = Math.cos(a), oz = Math.sin(a), ph = (i * 2.399 + r() * 0.5) % 6.283, nx = Math.cos(ph), ny = Math.sin(ph);   // Goldener Winkel: Zweige verteilen sich rund um den Ringquerschnitt (oben, außen, innen, unten)
+    const rr = R + nx * 0.085, cx = rr * ox, cz = rr * oz, cy = Y + ny * 0.085;
+    const nv = new THREE.Vector3(ox * nx, ny, oz * nx), sd = new THREE.Vector3(tx * 0.85, 0, tz * 0.85).addScaledVector(nv, 0.4).normalize();
+    const side = new THREE.Vector3().crossVectors(sd, nv).normalize(), up2 = new THREE.Vector3().crossVectors(side, sd).normalize();
+    put(stem, cx, cy, cz, sd.x, sd.y, sd.z, 1, 1, 1, '#6a4a2c');
+    const len = 0.2 + r() * 0.15, col = tint[(r() * tint.length) | 0];
+    for (let k = 0; k < 15; k++) {
+      const t = 0.015 + (k / 14) * len, taper = 0.55 + 0.45 * Math.sin((k / 14) * 2.6 + 0.3), bx = cx + sd.x * t, by = cy + sd.y * t, bz = cz + sd.z * t;
+      for (const sg of [-1, 1]) {
+        const j = (r() - 0.5) * 0.25;
+        put(needle, bx, by, bz, sd.x * 0.55 + side.x * sg * 0.85 + up2.x * (0.35 + j), sd.y * 0.55 + side.y * sg * 0.85 + up2.y * (0.35 + j), sd.z * 0.55 + side.z * sg * 0.85 + up2.z * (0.35 + j), 1, taper * (0.8 + r() * 0.4), 1, col);
+      }
+    }
+  }
+  g.add(new THREE.Mesh(mergeGeometries(geos), new THREE.MeshLambertMaterial({ vertexColors: true })));
+  const gold = new THREE.MeshLambertMaterial({ color: 0xd8aa44, emissive: 0x3a2806 }), gold2 = new THREE.MeshLambertMaterial({ color: 0xf0cc70, emissive: 0x4a3408 }), red = new THREE.MeshLambertMaterial({ color: 0xc8283a, emissive: 0x3a0508 });
+  const ball = new THREE.SphereGeometry(1, 12, 9);
+  for (let i = 0; i < 4; i++) {   // je Kerze eine Gruppe aus Goldkugeln, dazwischen ein Zapfen
+    const a = (i / 4) * 6.283 + 0.4;
+    for (let k = 0; k < 4; k++) {
+      const b = a + (k - 1.5) * 0.28 + 0.7, rr = k % 2 ? 0.045 : 0.065, m = new THREE.Mesh(ball, k === 2 ? red : k % 2 ? gold2 : gold); m.scale.setScalar(rr);
+      m.position.set(Math.cos(b) * (R + (k % 2 ? 0.07 : -0.06)), Y + 0.125 + rr * 0.4, Math.sin(b) * (R + (k % 2 ? 0.07 : -0.06))); g.add(m);
+    }
+    const pa = a + 0.78 + 0.5, cone = new THREE.Group(), body = new THREE.Mesh(ball, new THREE.MeshLambertMaterial({ color: 0x5b3a22 })); body.scale.set(0.05, 0.075, 0.05); cone.add(body);
+    const sc = new THREE.SphereGeometry(1, 6, 4), scaleMat = new THREE.MeshLambertMaterial({ color: 0x7a4d2c }), frost = new THREE.MeshLambertMaterial({ color: 0xe9dcd0 });
+    for (let row = 0; row < 5; row++) for (let k = 0; k < 7; k++) {   // Schuppen: kleine, nach außen geneigte Plättchen mit hellem Rand
+      const ang = (k / 7) * 6.283 + row * 0.45, yy = -0.055 + row * 0.027, rad = 0.047 * (1 - Math.abs(row - 1.7) * 0.18);
+      const m = new THREE.Mesh(sc, row > 2 ? frost : scaleMat); m.scale.set(0.017, 0.012, 0.007); m.position.set(Math.cos(ang) * rad, yy, Math.sin(ang) * rad); m.rotation.set(0, -ang + Math.PI / 2, -0.5); cone.add(m);
+    }
+    cone.position.set(Math.cos(pa) * R, Y + 0.145, Math.sin(pa) * R); cone.rotation.set(0.5 + r() * 0.5, r() * 6, 1.1 + r() * 0.4); g.add(cone);
+  }
+  const brass = new THREE.MeshLambertMaterial({ color: 0xc9a040, emissive: 0x2a1c04 });
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.283 + 0.4; const h = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.035, 14), brass); h.position.set(Math.cos(a) * R, 1.2, Math.sin(a) * R); g.add(h); }   // Messing-Kerzenteller
+  const ribbon = new THREE.MeshLambertMaterial({ color: 0xc92a35, side: THREE.DoubleSide });
+  const bowG = new THREE.Group(); bowG.position.set(0, Y + 0.02, R + 0.11);
+  for (const sg of [-1, 1]) { const loop = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.022, 6, 14, Math.PI * 1.6).scale(1, 1.3, 0.6), ribbon); loop.position.x = sg * 0.09; loop.rotation.set(0, 0, sg > 0 ? 0.3 : Math.PI - 0.3); bowG.add(loop); const tail = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.24), ribbon); tail.position.set(sg * 0.05, -0.15, 0.02); tail.rotation.z = sg * 0.25; bowG.add(tail); }
+  bowG.add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), ribbon)); g.add(bowG);
+  return g;
+}

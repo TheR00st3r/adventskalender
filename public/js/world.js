@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound } from './geom.js';
-import { logPile, bushGeometry, bushSnowGeometry, campfire } from './props.js';
+import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath } from './props.js';
 import { createContacts } from './contact.js';
 import { grain, bumped, setDetail, sparkle } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -1178,9 +1178,7 @@ export function createWorld(canvas, opts) {
     const wood = lambert(0x6a4326);
     const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 0.85, 10), wood); stand.position.y = 0.43; wg.add(stand);
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.08, 20), lambert(0x8a5a2a)); top.position.y = 0.88; wg.add(top);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.15, 10, 30), lambert(0x1f6b45)); ring.rotation.x = Math.PI / 2; ring.position.y = 1.07; wg.add(ring);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), basic(i % 2 ? 0xe5484d : 0xd4a63a)); b.position.set(Math.cos(a) * 0.62, 1.2, Math.sin(a) * 0.62); wg.add(b); }
-    const bow = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 4), lambert(0xd43a3f)); bow.position.set(0, 1.15, 0.78); bow.rotation.x = Math.PI / 2; wg.add(bow);
+    wg.add(adventWreath()); advent.at = { x: wspot.x, z: wspot.z };
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * 6.283 + 0.4, cx = Math.cos(a) * 0.62, cz = Math.sin(a) * 0.62;
       const c = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.5, 10), lambert(i === 3 ? 0xf2e6d0 : 0xc93a3a)); c.position.set(cx, 1.42, cz); wg.add(c);
@@ -3987,7 +3985,7 @@ function takeTool(t) {
   // Eisstockbahn für Spiele: Abwurflinie start, Daube/Zielkreise house (Radien rings), Bahnachse (ax, az), halbe Breite W, Länge length (Abwurflinie bis Bahnende), Abwurfstelle throw (auf dem Eis),
   // Stand am Ufer stand (zu Fuß erreichbar), Bande divider; Grenzen über rinkSd(x, z) < 0, Bahnkoordinaten über rinkLane(x, z) / rinkXZ(s, q) (Exporte oben)
   const cu = curling, xz = (p) => ({ x: p.x, z: p.z });
-  const features = { train: train.feature, snowfight: snow.place, race: { start: { x: raceSite.line.x, z: raceSite.line.z }, h: raceSite.line.h, L: raceSite.L, jump: { x: raceSite.jump.ox, z: raceSite.jump.oz }, pts: raceSite.pts.filter((_, i) => i % 3 === 0).map((q) => [+q[0].toFixed(1), +q[1].toFixed(1)]), gates: raceSite.gates.map((g) => ({ n: g.n, x: g.cx, z: g.cz })) }, bakery: bake.place, pond, skateArea, curling: { start: xz(cu.start), house: xz(cu.house), daube: xz(cu.house), end: xz(cu.end), throw: xz(cu.throw), stand: xz(cu.stand), ax: cu.ax, az: cu.az, width: 2 * cu.W, halfWidth: cu.W, length: cu.tE - cu.tS, houseDist: cu.tH - cu.tS, rings: [...cu.rings], board: cu.board, divider: { ...cu.divider } }, fire: { x: fire.x, z: fire.z }, stall, lamps: lampSpots, grove: { x: grove.x, z: grove.z, a: grove.a }, things: things.map((t) => ({ x: t.x, z: t.z, label: t.label })) };
+  const features = { advent: advent.at, train: train.feature, snowfight: snow.place, race: { start: { x: raceSite.line.x, z: raceSite.line.z }, h: raceSite.line.h, L: raceSite.L, jump: { x: raceSite.jump.ox, z: raceSite.jump.oz }, pts: raceSite.pts.filter((_, i) => i % 3 === 0).map((q) => [+q[0].toFixed(1), +q[1].toFixed(1)]), gates: raceSite.gates.map((g) => ({ n: g.n, x: g.cx, z: g.cz })) }, bakery: bake.place, pond, skateArea, curling: { start: xz(cu.start), house: xz(cu.house), daube: xz(cu.house), end: xz(cu.end), throw: xz(cu.throw), stand: xz(cu.stand), ax: cu.ax, az: cu.az, width: 2 * cu.W, halfWidth: cu.W, length: cu.tE - cu.tS, houseDist: cu.tH - cu.tS, rings: [...cu.rings], board: cu.board, divider: { ...cu.divider } }, fire: { x: fire.x, z: fire.z }, stall, lamps: lampSpots, grove: { x: grove.x, z: grove.z, a: grove.a }, things: things.map((t) => ({ x: t.x, z: t.z, label: t.label })) };
   function lookAtPoint(x, z, dist = 9, height = 5) {
     const inward = new THREE.Vector3(-x, 0, -z).normalize();   // Blick von der Dorfmitte aus auf den Ort
     controls.target.set(x, 1, z); camera.position.set(x + inward.x * dist, height, z + inward.z * dist); controls.autoRotate = false; tween = null; controls.update();

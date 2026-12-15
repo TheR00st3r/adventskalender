@@ -10,7 +10,7 @@ export function mergeStatic(root) {
   root.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.userData.dyn) return;
     for (let p = o.parent; p && p !== root; p = p.parent) if (p.userData.dyn) return;
-    const m = o.material; if (Array.isArray(m) || !(m.isMeshLambertMaterial || m.isMeshBasicMaterial) || m.blending !== THREE.NormalBlending) return;
+    const m = o.material; if (Array.isArray(m) || m.vertexColors || !(m.isMeshLambertMaterial || m.isMeshBasicMaterial) || m.blending !== THREE.NormalBlending) return;
     if (!o.geometry.attributes.normal || !o.geometry.attributes.position) return;
     const key = [m.isMeshBasicMaterial ? 'b' : 'l', m.map ? m.map.uuid : '-', m.bumpMap ? m.bumpMap.uuid + m.userData.bump : '-', m.userData.grain ? JSON.stringify(m.userData.grain) : '-', m.transparent ? m.opacity : 1, m.side, m.depthWrite, m.emissive ? m.emissive.getHex() + ':' + m.emissiveIntensity : '', m.fog, m.flatShading].join('|');   // Materialien mit anderem Leuchten/Nebel nicht in einen Topf werfen
     const geo = o.geometry.clone(); geo.applyMatrix4(inv.clone().multiply(o.matrixWorld));
