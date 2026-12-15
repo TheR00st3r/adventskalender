@@ -73,6 +73,20 @@ def smooth_closed(pts, sub=4):
     return out
 
 
+def grain_k(h):
+    """Kornstärke 0..1 aus der Farbe (Vertex-Alpha; opake Materialien ignorieren Alpha, detail.js liest es als Bump-Stärke):
+    Schnee/Creme 1,0, Stein und Putz 0,9, Holz 0,85, Stoff/Lack 0,55, Metall (Messing, Eisen, dunkle Graus) 0,1. Unbekannt (Funktionsfarben) 0,7."""
+    if not isinstance(h, str): return 0.7
+    import colorsys
+    r, g, b = (int(h.lstrip('#')[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    hu, s, v = colorsys.rgb_to_hsv(r, g, b); hu *= 360
+    if s < 0.2 and v > 0.85: return 1.0                               # Schnee, Creme, Zuckerguss
+    if s < 0.2: return 0.1 if v < 0.4 else 0.9                       # Eisen/Graphit vs. Stein
+    if 30 <= hu <= 55 and s > 0.6 and v > 0.7: return 0.1             # Gold, Messing
+    if 10 <= hu <= 50 and 0.25 <= s <= 0.85 and 0.2 <= v <= 0.85: return 0.85   # Holz
+    return 0.55                                                       # Stoff, Lack, Farbe
+
+
 class B:
     def __init__(self, noise=0.0):
         self.v, self.f, self.c, self.s, self.m = [], [], [], [], []
@@ -89,10 +103,11 @@ class B:
         if M is not None:
             vs = [M @ p for p in vs]
         nz = self.noise if noise is None else noise
+        gk = grain_k(col) if m in ('paint', 'interior') and not callable(col) else 1.0   # Alpha nur bei opaken Sammelmaterialien (Glas/Fenster nutzen Alpha wirklich)
         k = 1.0 + (random.random() - 0.5) * nz if nz else 1.0
         for p in vs:
             r, g, b = col(p) if callable(col) else C(col)
-            self.v.append(p); self.c.append((r * k, g * k, b * k, 1.0))
+            self.v.append(p); self.c.append((r * k, g * k, b * k, gk))
         for fc in faces:
             self.f.append([base + i for i in fc]); self.s.append(smooth); self.m.append(mi)
         return self

@@ -24,6 +24,7 @@ THREE.Material.prototype.copy = function (src) {
 const NOISE = /* glsl */`
 varying vec3 vGp;
 uniform float uGrain; uniform float uGrainAmt; uniform float uGrainScale;
+float gKind = 1.0;   // Kornstärke je Vertex (Alpha der Vertexfarbe, von bakekit.py gesetzt)
 float gHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float gNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -39,7 +40,10 @@ const APPLY = /* glsl */`
 #include <normal_fragment_maps>
 if (uGrain > 0.5) {
   float gh = gNoise(vGp * uGrainScale) * 0.65 + gNoise(vGp * uGrainScale * 2.7) * 0.35;
-  float gf = uGrainAmt * (1.0 - smoothstep(12.0, 38.0, length(vViewPosition)));   // in der Ferne flimmert Rauschen nur
+  #if defined( USE_COLOR_ALPHA )
+    gKind = vColor.a;
+  #endif
+  float gf = uGrainAmt * gKind * (1.0 - smoothstep(12.0, 38.0, length(vViewPosition)));   // in der Ferne flimmert Rauschen nur
   normal = gPerturb(-vViewPosition, normal, vec2(dFdx(gh), dFdy(gh)) * gf, faceDirection);
 }`;
 
