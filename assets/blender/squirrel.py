@@ -37,6 +37,10 @@ head = part('head', [ellipsoid('s', HC, (0.054, 0.056, 0.052)), ellipsoid('k1', 
                      cone('t1', (0.037, -0.118, 0.272), 0.009, 0.001, 0.038, rot=(0, math.radians(18), 0), verts=10),
                      cone('t2', (-0.037, -0.118, 0.272), 0.009, 0.001, 0.038, rot=(0, math.radians(-18), 0), verts=10)], 0.0025, 3, 2800,
             lambda w, n: DARK if w.z > 0.252 else CREAM if w.z < 0.166 and w.y < -0.135 else fur(w, n))
+# Schnurrhaare (nach dem Glätten, sonst verschwinden sie); gehören zum Kopfknoten
+wh = join([tube('wh', [(s * 0.02, -0.18, 0.165 - 0.006 * j), (s * 0.05, -0.2 - 0.004 * j, 0.168 - 0.01 * j + 0.006), (s * 0.09, -0.19 - 0.01 * j, 0.162 - 0.022 * j)], 0.0008, taper=True, res=4) for s in (-1, 1) for j in (-1, 0, 1)], 'wh')
+wh.data.materials.append(neutral); paint_world(wh, lambda w, n: CREAM)
+head = join([head, wh], 'head')
 pivot_to(head, (0, -0.11, 0.165))
 nose = join([ellipsoid('no', (0, -0.205, 0.175), (0.009, 0.008, 0.008), seg=12, rings=8)], 'nose'); nose.data.materials.append(nose_m)
 eyes = join([ellipsoid('e', (s * 0.033, -0.172, 0.19), (0.011, 0.009, 0.013), seg=14, rings=10) for s in (-1, 1)], 'eyes'); eyes.data.materials.append(pupil)

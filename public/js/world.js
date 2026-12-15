@@ -166,7 +166,7 @@ const cobbleTex = () => _cobble ||= canvasTex(1024, (g, s) => {
   g.globalCompositeOperation = 'destination-in';                                                            // weicher Rand
   const m = g.createRadialGradient(c, c, c * 0.84, c, c, c); m.addColorStop(0, '#fff'); m.addColorStop(1, '#fff0'); g.fillStyle = m; g.fillRect(0, 0, s, s);
 });
-function trodMat(opacity = 1) { return new THREE.MeshLambertMaterial({ map: trodTex(), transparent: true, opacity, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); }
+function trodMat(opacity = 1) { return bumped(new THREE.MeshLambertMaterial({ map: trodTex(), transparent: true, opacity, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), trodTex(), 1.0); }
 // gerader Weg von (x1,z1) nach (x2,z2); fadeStart/fadeEnd: Länge (in Metern), über die der Weg am Anfang/Ende ausläuft
 function trodStrip(x1, z1, x2, z2, w, { fadeStart = 0, fadeEnd = 0 } = {}) {
   const len = Math.hypot(x2 - x1, z2 - z1), seg = Math.max(2, Math.ceil(len / 0.5)), pos = [], uv = [], col = [], idx = [];
@@ -916,7 +916,7 @@ export function createWorld(canvas, opts) {
     for (let q = r1; q <= r0; q += 1.2) pathAvoid.push({ x: ux * -q, z: uz * -q, r: 1.7 });   // Freihalte-Kreise entlang des Hauswegs (für Briefkasten, Wegweiser)
   }
   // Dorfplatz: Pflaster mit Schneeresten rund um den Baum
-  { const plaza = new THREE.Mesh(new THREE.CircleGeometry(7.5, 80), new THREE.MeshLambertMaterial({ map: cobbleTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  { const plaza = new THREE.Mesh(new THREE.CircleGeometry(7.5, 80), bumped(new THREE.MeshLambertMaterial({ map: cobbleTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cobbleTex(), 2.2));
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.045; scene.add(plaza);
   }
 
