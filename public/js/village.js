@@ -3,7 +3,7 @@
 // Der Zufallsstrom der Welt (rng) wird nie benutzt, hier gilt ein eigener Zufall: Das übrige Dorf bleibt unverändert.
 import * as THREE from 'three';
 import { buildVillager, buildFox, buildSquirrel } from './characters.js';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, snowRoof } from './geom.js';
 import { createCrib } from './crib.js';
 import { POEMS, poemQuote } from './bookshop.js';
 
@@ -35,6 +35,7 @@ export function createVillage(env) {
   const { scene, things, player, camera, audio, say, hearts, puff, heightAt, glowTex, softTex, onThing, mode } = env;
   const R = rand(1912), pick = (a) => a[Math.floor(R() * a.length)];
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+  const bulb = (c) => { const col = new THREE.Color(c); return new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.6), emissive: col.multiplyScalar(0.75) }); };   // Lambert statt Basic: Licht und Schatten machen die Scheibe zur Kugel
   const lit = (c, k = 1.4) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
   const box = (g, w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m; };
   const glow = (g, color, opacity, sx, sy, x, y, z) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(sx, sy, 1); s.position.set(x, y, z); g.add(s); return s; };
@@ -138,7 +139,7 @@ export function createVillage(env) {
       box(g, 0.8, 0.35, 0.5, wood, -1.35, 0.18, 2.05); for (let i = 0; i < 5; i++) box(g, 0.11, 0.3, 0.34, lam([0x8e2f2f, 0x2f5f8e, 0x2f6e4c, 0x7a4a8e, 0xa8782f][i]), -1.62 + i * 0.135, 0.48, 2.05).rotation.z = (i - 2) * 0.06;
       box(g, 1.1, 0.09, 0.35, wood, -0.1, 0.45, 1.9); for (const x of [-0.55, 0.35]) box(g, 0.08, 0.42, 0.3, wood, x, 0.21, 1.9);
     }
-    for (let i = 0; i < 13; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), lit([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5], 1.8)); b.position.set(-1.8 + i * 0.3, 2.3 - Math.abs(Math.sin(i * 1.05)) * 0.07, 2.12); g.add(b); }
+    for (let i = 0; i < 13; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), bulb([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5])); b.position.set(-1.8 + i * 0.3, 2.3 - Math.abs(Math.sin(i * 1.05)) * 0.07, 2.12); g.add(b); }
     // Rückseite: zwei Fenster mit Läden, Holzstapel (Café) bzw. Kisten (Buchhandlung)
     const back = windowTex(cafe ? 'cups' : 'books');
     for (const x of [-0.95, 0.95]) { const w = board(g, back, 0.85, 0.75, x, 1.55, -1.575); w.rotation.y = Math.PI; box(g, 1.0, 0.09, 0.18, snow, x, 1.12, -1.62); for (const s of [-1, 1]) box(g, 0.17, 0.8, 0.07, lam(cafe ? 0x2f6e4c : 0xa8442f), x + s * 0.54, 1.55, -1.6); }
@@ -244,7 +245,7 @@ export function createVillage(env) {
     for (const sx of [-1, 1]) { box(g, 0.09, 2.4, 0.09, wood, sx * 1.1, 1.2, -0.25); box(g, 0.09, 2.2, 0.09, wood, sx * 1.1, 1.1, 0.6); }
     box(g, 2.2, 1.0, 0.07, wood, 0, 0.5, -0.29); box(g, 2.12, 1.1, 0.06, lit(0xd99a55, 0.75), 0, 1.55, -0.29); for (const y of [1.42, 1.78]) box(g, 2.1, 0.05, 0.2, wood, 0, y, -0.18);
     for (let i = 0; i < 8; i++) box(g, 0.3, 0.07, 1.4, lam(i % 2 ? 0xffffff : S.awning), -1.05 + i * 0.3, 2.34, 0.2).rotation.x = 0.32;
-    box(g, 2.45, 0.1, 1.5, snow, 0, 2.6, 0.15).rotation.x = 0.32;
+    { const sn = snowRoof(snow, 2.5, 1.5); sn.position.set(0, 2.375, 0.2); sn.rotation.x = 0.32; g.add(sn); }   // gleiche Lage und Neigung wie die Streifen: der Schnee liegt auf
     for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), lit([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5], 1.8)); b.position.set(-1.1 + i * 0.244, 2.18 - Math.abs(Math.sin(i * 0.9)) * 0.07, 0.86); g.add(b); }
     board(g, signTex(S.name, '', '#4a2f1c'), 1.35, 0.34, 0, 2.0, 0.87);
     if (S.id === 'nuts') { const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.2, 18), warm(0xb0703a)); pan.position.set(-0.55, 1.12, 0.2); g.add(pan);
@@ -313,13 +314,13 @@ export function createVillage(env) {
   function paving(g, x, z, r, rot = 0, y = 0.047) {
     if (!paveTexs.has(r)) { const t = paveTex(r); t.anisotropy = 8; paveTexs.set(r, t); }
     const m = new THREE.Mesh(new THREE.CircleGeometry(r, 56), new THREE.MeshLambertMaterial({ map: paveTexs.get(r), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(x, heightAt(x, z) + y, z); g.add(m); return m;
+    m.renderOrder = 3; m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(x, heightAt(x, z) + y, z); g.add(m); return m;
   }
   function garland(g, a, b, sag = 0.35) {   // durchhängende Lichterkette von a nach b ({x, y, z})
     const n = Math.max(3, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 0.42)), pts = [];
     for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * sag, a.z + (b.z - a.z) * t)); }
     g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, 0.012, 4), lam(0x20242c)));
-    for (let i = 1; i < n; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), lit(BULBS[i % 5], 1.5)); m.position.copy(pts[i]); m.position.y -= 0.05; g.add(m); }
+    for (let i = 1; i < n; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), bulb(BULBS[i % 5])); m.position.copy(pts[i]); m.position.y -= 0.05; g.add(m); }
   }
   let market = null;
   if (stalls.length) {
@@ -338,7 +339,7 @@ export function createVillage(env) {
       const tex = signTex('Weihnachtsmarkt', '', '#6e2a1c');
       for (const f of [1, -1]) { const b = board(arch, tex, 2.3, 0.67, 0, 2.7, f * 0.09); if (f < 0) b.rotation.y = Math.PI; }
       box(arch, 2.42, 0.78, 0.14, wood, 0, 2.7, 0);
-      for (let i = 0; i < 15; i++) for (const f of [1, -1]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), lit(BULBS[i % 5], 1.5)); m.position.set(-1.54 + i * 0.22, 2.24 - Math.abs(Math.sin(i * 0.9)) * 0.04, f * 0.08); arch.add(m); }
+      for (let i = 0; i < 15; i++) for (const f of [1, -1]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), bulb(BULBS[i % 5])); m.position.set(-1.54 + i * 0.22, 2.24 - Math.abs(Math.sin(i * 0.9)) * 0.04, f * 0.08); arch.add(m); }
       tops.push({ a, outer: { x: outer.x, y: 3.15, z: outer.z } });
       market.arches.push({ x: mid.x, z: mid.z, posts: [inner, outer] });
     }
@@ -612,9 +613,13 @@ export function createVillage(env) {
     }
     mergeStatic(lamps);
     // Schild am Anfang des Wegs, dem Platz zugewandt
-    const a0 = at(7.7), sx = a0.x + Math.sin(ga) * 1.15, sz = a0.z - Math.cos(ga) * 1.15, s = new THREE.Group(); s.position.set(sx, heightAt(sx, sz), sz); s.rotation.y = Math.atan2(-sx, -sz); cribWayG.add(s);
-    box(s, 0.09, 1.25, 0.09, wood, 0, 0.62, 0); box(s, 1.12, 0.44, 0.08, wood, 0, 1.38, 0); box(s, 1.18, 0.07, 0.14, lam(0xf6f9ff), 0, 1.63, 0);
-    board(s, signTex('★ Zur Krippe', '', '#1d2f63'), 1.04, 0.31, 0, 1.38, 0.045);
+    // Pfeilschild am Wegrand: Spitze zeigt den Weg entlang zur Krippe, die Fläche schaut zum Weg
+    const p0 = cribWay[0], p1 = cribWay[1], pl = Math.hypot(p1.x - p0.x, p1.z - p0.z), ux = (p1.x - p0.x) / pl, uz = (p1.z - p0.z) / pl, th = Math.atan2(-uz, ux), nx = Math.sin(th), nz = Math.cos(th);
+    const sx = p0.x + ux * 0.7 - nx * 1.3, sz = p0.z + uz * 0.7 - nz * 1.3, s = new THREE.Group(); s.position.set(sx, heightAt(sx, sz), sz); s.rotation.y = th - 0.6; cribWayG.add(s);   // 0,6 rad zum Spaziergänger gedreht: von weitem lesbar, die Spitze zeigt schräg zum Weg
+    box(s, 0.09, 1.25, 0.09, wood, -0.15, 0.62, 0);
+    const arrow = new THREE.Shape(); arrow.moveTo(-0.58, -0.22); arrow.lineTo(0.36, -0.22); arrow.lineTo(0.66, 0); arrow.lineTo(0.36, 0.22); arrow.lineTo(-0.58, 0.22); arrow.closePath();
+    const ar = new THREE.Mesh(new THREE.ExtrudeGeometry(arrow, { depth: 0.07, bevelEnabled: false }).translate(0, 0, -0.035), wood); ar.position.y = 1.38; s.add(ar); s.name = 'krippe-schild';
+    board(s, signTex('★ Zur Krippe', '', '#1d2f63'), 0.86, 0.3, -0.1, 1.38, 0.037);
     block(sx, sz, 0.16, 'krippe');
   }
   // Dorfwegweiser: drei kleine Pfosten jenseits des inneren Ringwegs, jeder mit höchstens drei Schildern zu den Orten in seiner Richtung

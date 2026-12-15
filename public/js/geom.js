@@ -68,3 +68,15 @@ export function drapeOnGrid(src, axis, height, lift) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
+
+/** Schneedecke für ein Schrägdach (Plane/Brettdach): Platte mit rundem Wulst rundum, Eckkugeln und ein paar Haufen.
+ *  Liegt flach (Unterseite bei y = 0, Mitte im Ursprung); der Aufrufer setzt Position/Neigung auf die Dachfläche. */
+export function snowRoof(mat, w, d) {
+  const g = new THREE.Group(), r = 0.065, hx = w / 2 - 0.03, hz = d / 2 - 0.03;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(w - 0.06, 0.08, d - 0.06), mat); slab.position.y = 0.04; g.add(slab);
+  const bead = (len, rad, x, z, alongX) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 12), mat); if (alongX) m.rotation.z = Math.PI / 2; else m.rotation.x = Math.PI / 2; m.position.set(x, 0.055, z); g.add(m); };
+  bead(2 * hx, r, 0, hz, true); bead(2 * hx, r * 0.8, 0, -hz, true); bead(2 * hz, r, -hx, 0, false); bead(2 * hz, r, hx, 0, false);
+  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const c = new THREE.Mesh(new THREE.SphereGeometry(sz > 0 ? r : r * 0.8, 12, 8), mat); c.position.set(sx * hx, 0.055, sz * hz); g.add(c); }   // runde Ecken statt offener Stirnflächen
+  for (let i = 0; i < 6; i++) { const h = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), mat); h.scale.set(0.2 + (i % 3) * 0.06, 0.06, 0.17); h.position.set((-0.42 + (i + 0.5) / 6 * 0.84) * (w - 0.5), 0.1, (((i * 5) % 7) / 6 - 0.5) * (d - 0.6)); g.add(h); }
+  return g;
+}

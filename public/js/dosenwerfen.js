@@ -3,7 +3,7 @@
 // Eigene kleine Physik (Stützen, Fallen, Abprallen), Rekord in localStorage „dosenwerfen“. Platz ohne den Zufallsstrom der Welt; die Runden nutzen Math.random.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, snowRoof } from './geom.js';
 
 const CAN_R = 0.1, CAN_H = 0.23, BALL_R = 0.085, SHELF_Y = 1.1, SHELF_Z = -0.45, GAP = 0.21;
 const HIT = BALL_R + CAN_R, GRAZE = 0.235, SOLID = 0.13;   // Trefferabstände (Meter): voll, gestreift, schwere Dose
@@ -58,7 +58,7 @@ export function createDosenwerfen({ scene, camera, canvas, player, things, playe
     box(2.6, 2.4, 0.08, wood, 0, 1.2, -0.82); box(2.48, 1.4, 0.03, cloth, 0, 1.76, -0.765);
     box(2.5, 0.07, 0.36, light, 0, SHELF_Y - 0.035, SHELF_Z); for (const k of [-1, 1]) box(0.07, SHELF_Y, 0.07, dark, k * 1.2, SHELF_Y / 2, SHELF_Z);
     for (let i = 0; i < 10; i++) { const m = i % 2 ? white : red; box(0.28, 0.07, 1.55, m, -1.26 + i * 0.28, 2.56, -0.14).rotation.x = 0.12; box(0.27, 0.2, 0.04, m, -1.26 + i * 0.28, 2.37, 0.66); }
-    box(2.9, 0.09, 1.1, snow, 0, 2.7, -0.4).rotation.x = 0.12;
+    { const sn = snowRoof(snow, 2.9, 1.65); sn.position.set(0, 2.595, -0.14); sn.rotation.x = 0.12; deco.add(sn); }   // auf den Streifen, gleiche Neigung
     for (let i = 0; i < 20; i++) mesh(new THREE.IcosahedronGeometry(0.075, 0), green, -1.24 + i * 0.13, 0.74 - Math.abs(Math.sin(i * 0.33)) * 0.1, 0.6).rotation.set(i, i * 2, 0);
     for (const [x, y] of [[0.78, 0.9], [0.95, 0.9], [1.12, 0.9], [0.86, 1.03], [1.03, 1.03], [0.95, 1.16]]) mesh(new THREE.SphereGeometry(BALL_R, 10, 8), ball, x, y, 0.5);   // Schneebälle am Tresen
     // Rückseite: Bretter, Girlande

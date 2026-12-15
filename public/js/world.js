@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, snowRoof } from './geom.js';
 import { grain, bumped, setDetail, sparkle } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
@@ -176,7 +176,7 @@ function trodStrip(x1, z1, x2, z2, w, { fadeStart = 0, fadeEnd = 0 } = {}) {
     if (i < seg) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, trodMat()); m.position.set((x1 + x2) / 2, 0.035, (z1 + z2) / 2); m.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+  const m = new THREE.Mesh(geo, trodMat()); m.renderOrder = 1; m.position.set((x1 + x2) / 2, 0.035, (z1 + z2) / 2); m.rotation.y = Math.atan2(x2 - x1, z2 - z1);
   return m;
 }
 // Ringwege sind keine perfekten Kreise: Radius und Breite schwanken leicht, die Deckkraft wechselt (mal festgetreten, mal verweht)
@@ -189,7 +189,7 @@ function trodRing(r, w, seg = 360) {   // Ringweg um den Platz
     if (i < seg) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, trodMat()); m.position.y = 0.032; return m;
+  const m = new THREE.Mesh(geo, trodMat()); m.renderOrder = 1; m.position.y = 0.032; return m;
 }
 function instSet(parent, geo, items, material) {
   const mesh = new THREE.InstancedMesh(geo, material || new THREE.MeshBasicMaterial({ color: 0xffffff }), items.length), q = new THREE.Quaternion(), m = new THREE.Matrix4(), v = new THREE.Vector3(), tc = new THREE.Color(), proxies = [];
@@ -938,7 +938,7 @@ export function createWorld(canvas, opts) {
   }
   // Dorfplatz: Pflaster mit Schneeresten rund um den Baum
   { const plaza = new THREE.Mesh(new THREE.CircleGeometry(7.5, 80), bumped(new THREE.MeshLambertMaterial({ map: cobbleTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cobbleTex(), 2.2));
-    plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.045; scene.add(plaza);
+    plaza.renderOrder = 3; plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.045; scene.add(plaza);
   }
 
   // Zugefrorener Teich mit Schilf: vorne die Schlittschuhbahn (der Platz mit dem meisten Raum, bis 9 m breit, Ufer endet vor Häusern und Wegen), dahinter die Eisstockbahn.
@@ -1120,7 +1120,7 @@ export function createWorld(canvas, opts) {
     for (const sx of [-1, 1]) { sg.add(box(0.1, 2.5, 0.1, wood, sx * 1.3, 1.25, -0.25)); sg.add(box(0.1, 2.3, 0.1, wood, sx * 1.3, 1.15, 0.7)); }
     sg.add(box(2.6, 2.2, 0.08, wood, 0, 1.15, -0.28));
     for (let i = 0; i < 9; i++) { const slat = box(0.3, 0.07, 1.6, lambert(i % 2 ? 0xffffff : 0xd43a3f), -1.2 + i * 0.3, 2.45 - 0.0, 0.25); slat.rotation.x = 0.32; sg.add(slat); }
-    sg.add(box(2.8, 0.1, 1.7, lambert(0xffffff), 0, 2.72, 0.2).rotateX(0.32));
+    { const sn = snowRoof(lambert(0xffffff), 2.8, 1.7); sn.position.set(0, 2.485, 0.25); sn.rotation.x = 0.32; sg.add(sn); }   // liegt auf den Streifen statt darüber zu schweben
     for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: hot(BULB_COLORS[i % 5], 1.45) })); b.position.set(-1.3 + i * 0.236, 2.34 - Math.abs(Math.sin(i * 0.9)) * 0.05, 1.04); sg.add(b); }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.38), new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 150; const g = c.getContext('2d'); g.fillStyle = '#5a3a22'; g.fillRect(0, 0, 512, 150); g.strokeStyle = '#d9b56a'; g.lineWidth = 6; g.strokeRect(5, 5, 502, 140); g.fillStyle = '#ffe9b0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 62px Georgia, serif'; g.fillText('Glühwein ☕', 256, 52); g.font = '40px Georgia, serif'; g.fillText('& Plätzchen', 256, 112); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }));
     sign.position.set(0, 1.99, 1.0); sg.add(sign);   // hängt als flaches Schild an der Dachkante: Tresen und Ware bleiben sichtbar

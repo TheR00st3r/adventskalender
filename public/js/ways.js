@@ -86,7 +86,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       if (i < n) for (const c of [i * 3, i * 3 + 1]) idx.push(c, c + 1, c + 3, c + 1, c + 4, c + 3);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
-    root.add(new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+    const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; root.add(band);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
   }
   if (!station) {   // Trittscheiben aus Baumstämmen, leicht versetzt wie Schritte
     const disc = new THREE.CylinderGeometry(1, 1.06, 1, 11), bark = lam(0x7a5234), face = lam(0xd0a273), ring = lam(0xb4855a);
