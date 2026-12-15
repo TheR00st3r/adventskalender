@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic } from './geom.js';
-import { grain, bumped, setDetail } from './detail.js';
+import { grain, bumped, setDetail, sparkle } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
 import { createIceCarving } from './icecarve.js';
@@ -787,7 +787,7 @@ export function createWorld(canvas, opts) {
     return fx + fz <= 1 ? ha + (hb - ha) * fx + (hc - ha) * fz : hd + (hc - hd) * (1 - fx) + (hb - hd) * (1 - fz);
   };
   meshH.axis = gAxis;
-  const ground = new THREE.Mesh(gg,lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
+  const ground = new THREE.Mesh(gg, sparkle(lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }))); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
 
   // Berge am Horizont (zwei Reihen, Silhouetten im Dunst)
   const mtn = new THREE.Group(); scene.add(mtn);

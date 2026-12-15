@@ -59,3 +59,27 @@ export function grain(mat, { scale = 30, amount = 0.6 } = {}) {
   mat.customProgramCacheKey = () => 'grain';
   mat.needsUpdate = true; return mat;
 }
+
+/** Schneeglitzern: einzelne Eiskristalle blitzen je nach Blickwinkel kurz auf (Mondlicht-Glitzer, folgt dem Spieler beim Gehen). Wie das Korn: Uniform U schaltet es ab. Nur für Lambert, ohne eigenes onBeforeCompile. */
+export function sparkle(mat, { scale = 16, density = 0.05, power = 3.0 } = {}) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSpark = U;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vSw; uniform float uSpark;
+vec3 sHash(vec2 c) { vec3 p = fract(vec3(c.xyx) * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.xxy + p.yzz) * p.zyx); }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if (uSpark > 0.5) {
+  vec2 sp = vSw.xz * ${scale.toFixed(1)}; vec2 sc = floor(sp), sf = fract(sp); vec3 h = sHash(sc);
+  float px = max(fwidth(sp.x), fwidth(sp.y));   // Zelle kleiner als ein Pixel: ausblenden, sonst flimmert es nur
+  vec3 vd = normalize(vSw - cameraPosition);
+  float tw = sin(dot(vd, vec3(9.0, 5.0, 7.0)) * (3.0 + h.z * 5.0) + h.y * 40.0) * 0.5 + 0.5;   // Blickwinkel-Phase: ändert sich beim Gehen, steht im Stillstand
+  float on = step(1.0 - ${density.toFixed(3)}, h.x) * pow(smoothstep(0.8, 1.0, tw), 2.0);
+  float core = pow(smoothstep(clamp(px * 1.8, 0.02, 0.2), 0.0, length(sf - (0.2 + 0.6 * h.yz))), 1.5);   // winziger Punkt mit hellem Kern
+  float fade = (1.0 - smoothstep(0.25, 0.7, px)) * (1.0 - smoothstep(14.0, 40.0, length(vViewPosition)));
+  totalEmissiveRadiance += vec3(0.75, 0.88, 1.0) * ${power.toFixed(2)} * on * core * fade;
+}`);
+  };
+  mat.customProgramCacheKey = () => 'sparkle';
+  mat.needsUpdate = true; return mat;
+}
