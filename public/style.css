@@ -565,6 +565,8 @@ body.race:not(.rc-done) #interact, body.rc-done #interact { display: none; }   /
 #sk-status:empty { display: none; }
 body.ski #minimap, body.ski #chips, body.ski #help, body.ski #bk-bag, body.ski #bell, body.ski #act-throw, body.ski #act-angel, body.ski #act-flip, body.ski-lift #actions { display: none; }
 body.ski #msgs { top: calc(150px + env(safe-area-inset-top)); }
+#actions #act-boost { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }   /* 💨 auf Ski: gedrückt halten = schneller */
+#actions #act-boost.on { background: #2a7ad8; border-color: #bfe0ff; transform: scale(.94); }
 @media (pointer: coarse) and (max-height: 520px) {   /* Handy quer: einzeilig, Hinweis links daneben */
   #sk-hud { top: calc(54px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; padding-bottom: 4px; white-space: nowrap; }
   #sk-status { order: -1; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; margin: 0; }

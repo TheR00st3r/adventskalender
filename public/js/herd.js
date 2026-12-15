@@ -17,15 +17,15 @@ const WALK = 0.6, TROT = 1.1, FLEE = 4.8;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const LINES = ['*schnaubt wohlig*', '*stupst dich mit der weichen Nase an*', '*kaut zufrieden weiter*', '*wackelt mit den Ohren*'];
 
-// Platz suchen: free(x, z, m) = im Umkreis m ist nichts im Weg. Grobes Raster (2 m) im Ring 42..72 m, gewählt wird die größte freie Fläche um 54 m.
-export function planHerd({ free }) {
-  const S = 2, N = 37, ok = new Map(), key = (i, j) => (i + N) * 100 + j + N;
-  for (let i = -N + 1; i < N; i++) for (let j = -N + 1; j < N; j++) { const r = Math.hypot(i * S, j * S); if (r >= 38 && r <= 73 && free(i * S, j * S, 1)) ok.set(key(i, j), 1); }
-  let best = null, bs = 0;
-  for (let i = -N + 1; i < N; i++) for (let j = -N + 1; j < N; j++) {
-    const x = i * S, z = j * S, r = Math.hypot(x, z); if (r < 45 || r > 68 || !ok.has(key(i, j))) continue;
-    let n = 0; for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) if (a * a + b * b <= 36 && ok.has(key(i + a, j + b))) n++;
-    const s = n - Math.abs(r - 53) * 0.5; if (s > bs && free(x, z, 2)) { bs = s; best = { x, z, cells: n }; }
+// Platz suchen: free(x, z, m) = im Umkreis m ist nichts im Weg. Grobes Raster (2 m) höchstens `reach` m um die Wunschstelle `at` (die Wiese neben
+// der Kota), gewählt wird die Stelle mit der größten freien Fläche ringsum, möglichst nah an `at`.
+export function planHerd({ free, at, reach = 10 }) {
+  const S = 2, seen = new Map(), ok = (x, z) => { const k = x + ',' + z; if (!seen.has(k)) seen.set(k, free(x, z, 1)); return seen.get(k); };
+  let best = null, bs = -Infinity;
+  for (let i = -reach; i <= reach; i += S) for (let j = -reach; j <= reach; j += S) {
+    const x = at.x + i, z = at.z + j, d = Math.hypot(i, j); if (d > reach || !ok(x, z) || !free(x, z, 2)) continue;
+    let n = 0; for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) if (a * a + b * b <= 36 && ok(x + a * S, z + b * S)) n++;
+    const s = n - d * 1.5; if (s > bs) { bs = s; best = { x, z, cells: n }; }
   }
   return best;
 }

@@ -97,7 +97,7 @@ export function createVillage(env) {
       const c = Math.cos(b.rot), s = Math.sin(b.rot); player.x = b.x + x * c + z * s; player.z = b.z - x * s + z * c;
     }
   }
-  let bookDoor = null;   // Türknopf der Buchhandlung (ruht, solange man drinnen ist)
+  let bookDoor = null, cafeDoor = null;   // Türknöpfe der Buchhandlung und des Cafés (ruhen, solange man drinnen ist)
   function windowTex(kind) {
     return canvas(256, 192, (g, w, h) => {
       const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e8bd74'); gr.addColorStop(1, '#b8702f'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -165,12 +165,13 @@ export function createVillage(env) {
     shops.push({ x: site.x, z: site.z, rot: site.rot });
     const door = at(1.1, 2.4), win = g.localToWorld(new THREE.Vector3(1.1, 2.4, 1.9));
     let n = 0;
-    const thing = { x: door.x, z: door.z, see: at(1.1, 1.75), w: 1.0, r: 1.7, label: cafe ? '☕ Im Café etwas bestellen' : env.enterBookshop ? '📖 In die Buchhandlung gehen' : '📖 In der Buchhandlung stöbern', action: () => {
-      if (cafe) { puff(win, 7); audio?.cup?.(); onThing?.('cafe', CAFE_LINES[n++ % CAFE_LINES.length]); }
+    const thing = { x: door.x, z: door.z, see: at(1.1, 1.75), w: 1.0, r: 1.7, label: cafe ? (env.enterCafe ? '☕ Ins Café Zimtstern gehen' : '☕ Im Café etwas bestellen') : env.enterBookshop ? '📖 In die Buchhandlung gehen' : '📖 In der Buchhandlung stöbern', action: () => {
+      if (cafe && env.enterCafe) env.enterCafe();   // hinein (cafe.js), bestellt wird drinnen am Tresen
+      else if (cafe) { puff(win, 7); audio?.cup?.(); onThing?.('cafe', CAFE_LINES[n++ % CAFE_LINES.length]); }
       else if (env.enterBookshop) env.enterBookshop();   // hinein (bookshop.js), drinnen gibt es die Gedichte
       else { audio?.rustle?.(); onThing?.('bookshop', poemQuote(POEMS[n++ % POEMS.length])); }
     } };
-    things.push(thing); if (!cafe) bookDoor = thing;
+    things.push(thing); if (!cafe) bookDoor = thing; else cafeDoor = thing;
     return { x: site.x, z: site.z, rot: site.rot, door: { x: door.x, z: door.z } };
   }
 
@@ -763,7 +764,7 @@ export function createVillage(env) {
   return {
     collide, settleWays, place, update, ball, ring, scare, sitView, stand,
     setWays, addWay: (t) => ways.add?.(t), setCrib: (open) => { crib?.setOpen(open); cribWayG.visible = open; }, setCribDay: (d) => crib?.setDay(d), cribSign: crib?.sign,
-    get sitting() { return !!cur; }, sipThing: () => cur?.sipThing, bookDoor,
+    get sitting() { return !!cur; }, sipThing: () => cur?.sipThing, bookDoor, cafeDoor,
     pick: [...foxes.map((o) => o.g), ...squirrels.map((o) => o.g), ...skiers.map((o) => o.g), ...(crib?.pick || [])], skierFigs: skiers.map((s) => s.fig),
     info: () => ({ fire: { on: !!cur && !seat.on, sits: camp.sits, warms: camp.warms, benches: camp.benches }, market, cribWay: cribWay && { pts: cribWay, visible: cribWayG.visible }, ways: { x: ways.x, z: ways.z, boards: ways.posts.flatMap((p) => p.boards).filter((b) => b.on).map((b) => b.name), posts: ways.posts.map((p) => ({ x: p.x, z: p.z, boards: p.boards.filter((b) => b.on).map((b) => b.name) })) }, crib: crib?.info() || null, seat: seat.ready ? { on: seat.on, sips: seat.sips, sits: seat.sits, x: seat.x, z: seat.z, yaw: seat.yaw, out: seat.out } : null, cafe, bookshop, stalls, loop: loop && { len: loop.len, pts: loop.pts }, dist, speed,
       foxes: foxes.map((f) => ({ x: f.g.position.x, z: f.g.position.z, state: f.state, pets: f.pets, walkable: walkable(f.g.position.x, f.g.position.z) })),

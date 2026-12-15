@@ -43,12 +43,12 @@ export const SIGHTS = [
   { s: 92, id: 'sled', text: '🛷 Links am Hang oben: die Rodelbahn! Wer traut sich nachher?' },
   { s: 145, id: 'viaduct', text: '🌉 Gleich geht es über das Viadukt – schaut mal hinunter in die Senke!', slow: [150, 210, 2.9] },
   { s: 222, id: 'wolves', text: '🐺 Psst … der Wolfswald. Hört ihr sie heulen? Keine Sorge, die singen nur.', slow: [226, 306, 3.1] },
-  { s: 322, id: 'pond', text: '⛸️ Links unten der Teich: vorne die Schlittschuhbahn, dahinter die Eisstockbahn.', textFor: pondText },
+  { s: 322, id: 'pond', text: '⛸️ Links unten der große Teich zum Schlittschuhlaufen, gleich daneben die Eisstockbahn mit ihrer Bande.', textFor: pondText },
   { s: 376, id: 'tunnel', text: '⛰️ Achtung, gleich wird es dunkel – wir fahren durch den Eisberg-Tunnel!', slow: [388, 436, 3.6] },
   { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir wieder am Bahnhof.', need: 'bakery', alt: '🏡 Links liegt das Dorf. Gleich sind wir wieder am Bahnhof.' },
 ];
 // Ansagen nennen nur, was schon freigeschaltet ist (sonst eine neutrale Fassung)
-function pondText(open) { const sk = open('skate'), cu = open('curling'); return sk && cu ? null : sk ? '⛸️ Links unten der Teich mit der Schlittschuhbahn.' : cu ? '🥌 Links unten der Teich, dahinter die Eisstockbahn.' : '❄️ Links unten der zugefrorene Teich.'; }
+function pondText(open) { const sk = open('skate'), cu = open('curling'); return sk && cu ? null : sk ? '⛸️ Links unten der große Teich – ganz Schlittschuhbahn.' : cu ? '🥌 Links unten der zugefrorene Teich, daneben die Eisstockbahn.' : '❄️ Links unten der zugefrorene Teich.'; }
 export function sightText(g, open) { if (g.need && !open(g.need)) return g.alt; return (g.textFor && g.textFor(open)) || g.text; }
 
 // ---------- Planung (früh im Weltaufbau, nur Mathematik) ----------

@@ -20,7 +20,7 @@ const LIST = [
 
   ['home', 'dorf', '🏡', 'Unser Häuschen', 'Etwas außerhalb brennt Licht.', 'cabin-enter'],
   ['sofa', 'dorf', '🛋️', 'Kakao am Kamin', 'Aufs Sofa kuscheln und trinken.', 'cabin-sip'],
-  ['cafe', 'dorf', '🥐', 'Café Zimtstern', 'An der Tür etwas bestellen.', 'cafe'],
+  ['cafe', 'dorf', '🥐', 'Café Zimtstern', 'Drinnen am Tresen etwas bestellen.', 'cafe'],
   ['cafesit', 'dorf', '☕', 'Platz am Fenster', 'Setz dich und trink einen Schluck.', 'cafe-sip'],
   ['books', 'dorf', '📖', 'Wintergedicht', 'Stöbern bei der Eule.', [['bookshop'], ['books-read']]],
   ['nuts', 'dorf', '🌰', 'Gebrannte Mandeln', 'Es duftet nach Zimt.', [['stall', stall('nuts')]]],
@@ -44,6 +44,8 @@ const LIST = [
   ['piste', 'spass', '🎿', 'Pistenzauber', 'Auf Ski vom Gipfel ins Tal.', [['ski-down', kind('ski')]]],
   ['board', 'spass', '🏂', 'Brettlfahrer', 'Auf dem Snowboard ins Tal.', [['ski-down', kind('board')]]],
   ['slalom', 'spass', '⏱️', 'Torlauf', 'Alle sechs Tore erwischen.', [['ski-run', (v) => v?.missed === 0]]],
+  ['gaudi', 'spass', '🎉', 'Hüttengaudi', 'Oben am Gipfel im Takt mittanzen.', [['apres-game', (v) => v?.hits >= 12]]],
+  ['schunkel', 'spass', '🍻', 'Schunkelrunde', 'Die ganze Hütte wiegt sich im Walzertakt.', 'apres-schunkel'],
   ['angel', 'spass', '👼', 'Schneeengel', 'Im frischen Schnee liegen.', 'angel'],
   ['skate', 'spass', '⛸️', 'Auf Kufen', 'Schlittschuhe vom Teich.', 'skate-start', 'skate'],
   ['fish', 'spass', '🎣', 'Fetter Fang', 'Etwas aus dem Eisloch ziehen.', 'fish', 'skate'],

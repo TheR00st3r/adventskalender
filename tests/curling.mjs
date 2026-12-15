@@ -27,8 +27,8 @@ const open = async (opts) => {
 };
 const toStand = async (g) => {
   const cu = await g.W(() => window.__advent.world.features.curling), dx = cu.start.x - cu.stand.x, dz = cu.start.z - cu.stand.z;
-  const L = Math.hypot(dx, dz), out = 2.4 / L;   // vom Eis aus auf das Gestell schauen
-  await g.W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.2), [cu.stand.x + dx * out, cu.stand.z + dz * out, Math.atan2(dx, dz)]); await sleep(500);
+  const L = Math.hypot(dx, dz), out = 1.7 / L;   // neben der Bahn (zwischen Teich und Eisstockbahn) im Schnee stehen und auf das Gestell schauen
+  await g.W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.2), [cu.stand.x - dx * out, cu.stand.z - dz * out, Math.atan2(-dx, -dz)]); await sleep(500);
   return cu;
 };
 try {
