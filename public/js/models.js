@@ -10,8 +10,9 @@ const cache = {};
 const MODEL_V = 2;
 const UNLIT = new Set(['eye', 'pupil', 'shine']);
 // Kornbump je Materialart (siehe detail.js): Schnee und Fell grob-weich, Holz/Metall/Glattes bleibt glatt
-const GRAIN = { snow: { scale: 34, amount: 0.9 }, fur: { scale: 55, amount: 0.7 }, coat: { scale: 60, amount: 0.45 }, hat: { scale: 60, amount: 0.45 }, scarf: { scale: 70, amount: 0.7 }, hair: { scale: 60, amount: 0.5 }, roof: { scale: 26, amount: 0.7 },
-  paint: { scale: 38, amount: 0.8 }, cloth: { scale: 60, amount: 0.5 }, velvet: { scale: 75, amount: 0.7 }, wood: { scale: 45, amount: 0.45 } };   // paint = Sammelmaterial der Gebäude/Züge (Holz, Schnee, Putz); Stärke je Fläche im Alpha der Vertexfarbe (bakekit.grain_k)
+// scale = Körner je Meter (Weltmaß, auch bei skalierten Modellen)
+const GRAIN = { snow: { scale: 12, amount: 0.7 }, fur: { scale: 45, amount: 0.7 }, coat: { scale: 40, amount: 0.45 }, hat: { scale: 40, amount: 0.45 }, scarf: { scale: 50, amount: 0.7 }, hair: { scale: 45, amount: 0.5 }, roof: { scale: 12, amount: 0.7 },
+  paint: { scale: 16, amount: 0.8 }, cloth: { scale: 45, amount: 0.5 }, velvet: { scale: 50, amount: 0.7 }, wood: { scale: 20, amount: 0.45 } };   // paint = Sammelmaterial der Gebäude/Züge (Holz, Schnee, Putz); Stärke je Fläche im Alpha der Vertexfarbe (bakekit.grain_k)
 
 // Meshopt/Quantisierung liefert Int-Attribute; mergeStatic (geom.js) klont und verschmilzt Geometrien und braucht überall Float32.
 function toFloat(g) {

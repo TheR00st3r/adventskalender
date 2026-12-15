@@ -39,11 +39,12 @@ vec3 gPerturb(vec3 pos, vec3 n, vec2 dH, float face) {   // wie perturbNormalArb
 const APPLY = /* glsl */`
 #include <normal_fragment_maps>
 if (uGrain > 0.5) {
-  float gh = gNoise(vGp * uGrainScale) * 0.65 + gNoise(vGp * uGrainScale * 2.7) * 0.35;
+  vec3 gp = vGp * uGrainScale; vec3 gw = fwidth(gp); float gfp = max(gw.x, max(gw.y, gw.z));   // Pixelgröße in Rauschzellen: Oktaven, die feiner als ein Pixel sind, ausblenden (sonst flimmert es)
+  float gh = gNoise(gp) * 0.65 * (1.0 - smoothstep(0.3, 0.8, gfp)) + gNoise(gp * 2.7) * 0.35 * (1.0 - smoothstep(0.3, 0.8, gfp * 2.7));
   #if defined( USE_COLOR_ALPHA )
     gKind = vColor.a;
   #endif
-  float gf = uGrainAmt * gKind * (1.0 - smoothstep(12.0, 38.0, length(vViewPosition)));   // in der Ferne flimmert Rauschen nur
+  float gf = uGrainAmt * gKind * (1.0 - smoothstep(8.0, 26.0, length(vViewPosition)));   // in der Ferne flimmert Rauschen nur
   normal = gPerturb(-vViewPosition, normal, vec2(dFdx(gh), dFdy(gh)) * gf, faceDirection);
 }`;
 
@@ -52,7 +53,7 @@ export function grain(mat, { scale = 30, amount = 0.6 } = {}) {
   mat.userData.grain = { scale, amount };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uGrain = U; sh.uniforms.uGrainAmt = { value: amount }; sh.uniforms.uGrainScale = { value: scale };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGp = transformed;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGp = transformed * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));   // Objektraum mal Objektmaßstab: gleichmäßig in Metern, auch bei verzerrt skalierten Modellen, und ohne Wandern bei Bewegung');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE).replace('#include <normal_fragment_maps>', APPLY);
   };
   mat.customProgramCacheKey = () => 'grain';

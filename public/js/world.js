@@ -258,7 +258,20 @@ function plaqueTexture(n, state) {
 // Schindeldach und Holzwand als Texturen (Farbe kommt vom Material)
 let _shingle, _planks;
 const shingleTex = () => _shingle ||= (() => { const t = canvasTex(128, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let r = 0; r < 8; r++) for (let c = -1; c < 8; c++) { const x = c * 16 + (r % 2 ? 8 : 0), y = r * 16; g.fillStyle = `rgb(${225 + ((r * 7 + c * 13) % 30)},${225 + ((r * 5 + c * 11) % 30)},${230 + ((r + c) % 25)})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 15, y); g.lineTo(x + 15, y + 9); g.quadraticCurveTo(x + 8, y + 17, x, y + 9); g.closePath(); g.fill(); g.strokeStyle = 'rgba(40,30,50,.38)'; g.lineWidth = 1.5; g.stroke(); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 2); return t; })();
-const plankTex = () => _planks ||= (() => { const t = canvasTex(128, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let i = 0; i < 6; i++) { g.fillStyle = `rgba(60,40,20,${0.05 + (i % 3) * 0.03})`; g.fillRect(i * (s / 6), 0, s / 6, s); g.fillStyle = 'rgba(40,25,10,.35)'; g.fillRect(i * (s / 6), 0, 2, s); } for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(70,45,25,.18)'; g.fillRect(Math.random() * s, Math.random() * s, 1.5, 7 + Math.random() * 10); } }); return t; })();
+// Höhenkarte der Bretter (nur für den Bump): glatte Fugen und feine Maserung statt der Zufallsstriche der Farbtextur
+let _plankBump;
+const plankBump = () => _plankBump ||= (() => { const t = canvasTex(256, (g, s) => {
+  g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, s, s); const pw = s / 6;
+  for (let i = 0; i < 6; i++) { const x = i * pw, gr = g.createLinearGradient(x, 0, x + pw, 0); gr.addColorStop(0, '#202020'); gr.addColorStop(0.07, '#c8c8c8'); gr.addColorStop(0.93, '#c8c8c8'); gr.addColorStop(1, '#202020'); g.fillStyle = gr; g.fillRect(x, 0, pw, s); }
+  let sd = 7; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 90; i++) { const x = r() * s, y = r() * s, l = 20 + r() * 70, k = Math.floor(150 + r() * 70); g.fillStyle = `rgba(${k},${k},${k},0.35)`; g.fillRect(x, y, 1.6, l); }
+}, false); return t; })();
+const plankTex = () => _planks ||= (() => { const t = canvasTex(256, (g, s) => {   // 6 Bretter; Maserung aus langen, feinen Strichen (früher kurze Klötzchen, die an großen Wänden grob wirkten)
+  g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); const pw = s / 6; let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 6; i++) { g.fillStyle = `rgba(60,40,20,${0.04 + (i % 3) * 0.035})`; g.fillRect(i * pw, 0, pw, s); g.fillStyle = 'rgba(40,25,10,.32)'; g.fillRect(i * pw, 0, 2, s); g.fillStyle = 'rgba(40,25,10,.12)'; g.fillRect(i * pw + 2, 0, 2, s); }
+  for (let i = 0; i < 150; i++) { const x = r() * s, y = r() * s, l = 40 + r() * 140; g.fillStyle = `rgba(70,45,25,${0.04 + r() * 0.07})`; g.fillRect(x, y, 1, l); }
+  for (let i = 0; i < 4; i++) { const x = r() * s, y = r() * s, rx = 2 + r() * 2.5; g.fillStyle = 'rgba(60,38,18,.22)'; g.beginPath(); g.ellipse(x, y, rx, rx * 2.2, 0, 0, 6.2832); g.fill(); g.strokeStyle = 'rgba(60,38,18,.12)'; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y, rx * 1.9, rx * 4, 0, 0, 6.2832); g.stroke(); }
+}); t.anisotropy = 4; return t; })();
 
 // Fenster mit Vorhängen und kleinem Motiv dahinter (Pflanze, Kerze, Stern, Tannenbaum)
 const _win = [];
@@ -298,7 +311,7 @@ const icicleMats = [new THREE.MeshBasicMaterial({ color: 0xd2ecff, transparent: 
 function buildHouse(n) {
   const g = new THREE.Group(), H = new THREE.Group(); g.add(H);
   const w = 3.0 + rng() * 0.4, d = 2.5 + rng() * 0.4, h = 1.9 + rng() * 0.3;
-  const wallMat = bumped(lambert(pick(WALLS), { map: plankTex() }), plankTex(), 1.2), wood = lambert(0x5e402c), snowMat = grain(lambert(0xffffff), { scale: 34, amount: 0.9 }), roofColor = pick(ROOFS), shutterColor = pick(SHUTTERS);
+  const wallMat = bumped(lambert(pick(WALLS), { map: plankTex() }), plankBump(), 2.0), wood = lambert(0x5e402c), snowMat = grain(lambert(0xffffff), { scale: 12, amount: 0.7 }), roofColor = pick(ROOFS), shutterColor = pick(SHUTTERS);
   const ex = (w + 0.5) / 2, ez = (d + 0.5) / 2;
   const u = { n, w, d, h, windows: [], bulbs: [], glowSprites: [], smoke: [], state: 'locked', on: false, doorAngle: 0, doorTarget: 0, hover: 0, shake: 0, inner: H };   // inner: unrotierte Gruppe fürs Wackeln (h.rotation ist per lookAt gesetzt, dort nie einzelne Euler-Achsen überschreiben)
 
@@ -307,14 +320,22 @@ function buildHouse(n) {
   H.add(box(w, h - 0.3, d, wallMat, 0, 0.3 + (h - 0.3) / 2, 0));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) H.add(box(0.12, h, 0.12, wood, sx * w / 2, h / 2, sz * d / 2));
   H.add(box(w + 0.05, 0.1, d + 0.05, wood, 0, h - 0.06, 0));
+  H.add(box(w + 0.5, 0.08, d + 0.5, wood, 0, h - 0.045, 0));   // Decke/Dachuntersicht: sonst sieht man von unten über den Rand ins Dach und in den Schornstein
   H.add(box(w + 0.05, 0.07, d + 0.05, wood, 0, 0.32, 0));
 
   // Dach mit Schnee, Schneehaufen, Eiszapfen
   const R = Math.max(w, d) * 0.78, rh = 1.2 + rng() * 0.5;
   const sx = (w + 0.5) / (1.414 * R), sz = (d + 0.5) / (1.414 * R);
-  if (hasModel('houseroof')) {   // in Blender modelliert (assets/blender/houseroof.py): geschwungenes Walmdach + Schneehaube
+  // Höhe der Dachoberfläche (inkl. Schnee) an der Stelle (x, z): dieselbe Formel wie roof_z in houseroof.py; Kegeldach-Rückfall wie früher
+  const modelRoof = hasModel('houseroof');
+  const roofY = (x, z) => {
+    if (!modelRoof) return h + rh * (1 - Math.max(Math.abs(x) / ex, Math.abs(z) / ez)) * 0.9;
+    const dd = Math.min(1, (Math.pow(Math.abs(2 * x / (w + 0.56)), 5) + Math.pow(Math.abs(2 * z / (d + 0.56)), 5)) ** 0.2);
+    return h - 0.03 + rh * ((1 - dd) + 0.07 * Math.sin(Math.PI * dd) * (1 - dd) + 0.11);
+  };
+  if (modelRoof) {   // in Blender modelliert (assets/blender/houseroof.py): geschwungenes Walmdach + Schneehaube
     const m = instance('houseroof'); m.position.y = h - 0.03; m.scale.set(w + 0.56, rh, d + 0.56);
-    const rm = m.getObjectByName('roof'); rm.material = roofMats.get(roofColor) || roofMats.set(roofColor, grain(lambert(roofColor, { vertexColors: true }), { scale: 26, amount: 0.7 })).get(roofColor);
+    const rm = m.getObjectByName('roof'); rm.material = roofMats.get(roofColor) || roofMats.set(roofColor, grain(lambert(roofColor, { vertexColors: true }), { scale: 12, amount: 0.7 })).get(roofColor);
     H.add(m);
   } else {
     const roof = new THREE.Mesh(new THREE.ConeGeometry(R, rh, 4), lambert(roofColor, { map: shingleTex() })); roof.rotation.y = Math.PI / 4; roof.scale.set(sx, 1, sz); roof.position.y = h + rh / 2; H.add(roof);
@@ -347,9 +368,9 @@ function buildHouse(n) {
     inst.instanceColor.needsUpdate = true; H.add(inst); u.bulbInst = inst; }
 
   // Schornstein mit Rauch
-  const chx = ex * 0.45, chz = -d * 0.1, chTop = h + rh * 0.55 + 0.5;
+  const chx = ex * 0.45, chz = -d * 0.1, chTop = roofY(chx, chz) + 0.5;   // Schneehaube sitzt direkt auf dem Schornstein (früher schwebte sie je nach Dachhöhe 25-35 cm darüber)
   if (true) {
-    H.add(box(0.42, 1.0, 0.42, lambert(0x9a5a4a), chx, h + rh * 0.35 + 0.0, chz));
+    H.add(box(0.42, chTop - h, 0.42, lambert(0x9a5a4a), chx, h + (chTop - h) / 2, chz));
     H.add(box(0.5, 0.1, 0.5, snowMat, chx, chTop + 0.04, chz));
     for (let i = 0; i < 6; i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe6f5, transparent: true, opacity: 0, depthWrite: false }));
@@ -359,7 +380,7 @@ function buildHouse(n) {
 
   // Gaube (manche Häuser)
   if (rng() > 0.45) {
-    const zz = ez * 0.42, ry = h + rh * (1 - zz / ez) * 0.97;
+    const zz = ez * 0.42, ry = modelRoof ? roofY(0, zz) - 0.12 : h + rh * (1 - zz / ez) * 0.97;
     H.add(box(0.7, 0.55, 0.55, wallMat, 0, ry + 0.1, zz));
     const dr = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.4, 4), lambert(roofColor)); dr.rotation.y = Math.PI / 4; dr.position.set(0, ry + 0.58, zz); H.add(dr);
     const ds = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.22, 4), snowMat); ds.rotation.y = Math.PI / 4; ds.position.set(0, ry + 0.66, zz); H.add(ds);

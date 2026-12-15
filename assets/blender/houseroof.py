@@ -66,6 +66,10 @@ for v in snow.data.vertices:
     thick = 0.02 + 0.085 * math.sqrt(e) + bump * e + lip
     v.co.z = max(shingle_z(d) + 0.004, roof_z(d) + 0.034) + thick
 for p in snow.data.polygons: p.use_smooth = True
+m = snow.modifiers.new('sol', 'SOLIDIFY'); m.thickness = -0.05; m.offset = 1   # Unterseite, damit man von unten nicht durch den Schnee sieht
+bpy.context.view_layer.objects.active = snow
+bpy.ops.object.modifier_apply(modifier='sol')
+for p in snow.data.polygons: p.use_smooth = True
 paint_world(snow, lambda wp, n: (1, 1, 1))
 
 export('houseroof')
