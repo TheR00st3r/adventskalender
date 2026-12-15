@@ -2356,7 +2356,7 @@ export function createWorld(canvas, opts) {
     if (e.code === 'Escape' && snow.on) { snow.stop(); e.preventDefault(); return; }
     if (e.code === 'Escape' && indoor.on) { indoor.escape(); e.preventDefault(); return; }
     if (e.code === 'Escape' && train.on) { train.escape(); e.preventDefault(); return; }   // Fahrkarte zu, aufstehen, sonst aussteigen   // Esc verlässt die Station (die Backstube selbst nur durch die Tür)
-    if (e.code === 'Escape' && race.on) { race.stop(); e.preventDefault(); return; }
+    if (e.code === 'Escape' && race.on) { race.leave(); e.preventDefault(); return; }
     if (e.code === 'Escape' && ski?.busy) { ski.escape(); e.preventDefault(); return; }   // Skihang: abschnallen bzw. aus der Schlange   // Rennen verlassen (man bleibt auf dem Schneemobil)
     if (e.code === 'Escape' && (ride.on || sm.on || skate.on || fish.on)) {   // sofort reagieren, auch wenn die Taste kürzer als ein Bild gedrückt ist
       if (ride.on) hopOffRide(); else if (sm.on) exitSnowmobile(); else if (skate.on) stopSkate(); else stopFishing();
@@ -3084,7 +3084,7 @@ export function createWorld(canvas, opts) {
   }
   const _sv = new THREE.Vector3();
   function driveSnowmobile(dt) {
-    if (keys.has('Escape')) { keys.delete('Escape'); if (race.on) race.stop(); else if (!np.sledFade) { exitSnowmobile(); return; } }
+    if (keys.has('Escape')) { keys.delete('Escape'); if (race.on) race.leave(); else if (!np.sledFade) { exitSnowmobile(); return; } }
     const coast = np.sledFade;   // Überblendung im Tunnel (northpole.js): es rollt aus, ganz dunkel steht es
     if (coast === 'black') sm.v = 0;
     const ap = race.auto(), hold = race.holding(), idle = hold || !!coast;   // Rennen: die Ampel hält das Mobil fest; ap = Test-Autopilot
@@ -3170,6 +3170,7 @@ export function createWorld(canvas, opts) {
   snow = createSnowfight({
     scene, camera, player, things, audio, puff, say, heightAt, blockers: playerBlockers, geo: snowArena,
     onThing: (id, v) => opts.onThing?.(id, v),
+    onLeave: () => { if (sm.on) exitSnowmobile(); },
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
     canStart: () => mode === 'walk' && !uiBlocked() && !groveBusy(),
     onStart: () => { stopChop(); wtween = null; keys.clear(); },

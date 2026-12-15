@@ -93,7 +93,7 @@ const segHit = (ax, az, bx, bz, cx, cz, dx, dz) => {   // schneiden sich die Str
 };
 function readRecord() { try { const r = JSON.parse(localStorage.getItem('race') || 'null'); if (r) return { games: r.games | 0, wins: r.wins | 0, best: +r.best || 0, bestLap: +r.bestLap || 0 }; } catch { /* egal */ } return { games: 0, wins: 0, best: 0, bestLap: 0 }; }
 
-export function createRace({ scene, camera, player, sm: first, plan, things, blockers, audio, puff, say, onThing, setPrompt, canStart, heightAt, meshH, pose, clearTrack, glowTex, pondSd }) {
+export function createRace({ scene, camera, player, sm: first, plan, things, blockers, audio, puff, say, onThing, onLeave, setPrompt, canStart, heightAt, meshH, pose, clearTrack, glowTex, pondSd }) {
   let sm = first;   // das Mobil, auf dem der Spieler sitzt bzw. zuletzt saß (api.ride)
   const { pts, N, ds, L, S, I } = plan, J = plan.jump, ground = meshH || heightAt;   // Auflagen (Band, Ramp, Stangen) sitzen auf der gezeichneten Bodenfläche
   const R = { on: false, phase: 'off', t: 0, raceT: 0, lap: 0, lapStart: 0, laps: [], pen: 0, cpK: 0, pi: 0, prog: 0, rank: 1, gates: [], missed: 0, passed: 0, result: null, hops: 0, air: null, ap: null, speed: 1, lampsOn: 0, auto: null, fastest: 0 };
@@ -264,7 +264,9 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
   const exited = () => !sm.on;
   const $ = (id) => document.getElementById(id);
   const hud = $('rc-hud'), elLap = $('rc-lap'), elTime = $('rc-time'), elPos = $('rc-pos'), elPen = $('rc-pen'), elStatus = $('rc-status'), elCount = $('rc-count'), btnAgain = $('rc-again');
-  $('rc-exit')?.addEventListener('click', () => stop());
+  // nach dem Rennen (Ziel erreicht) heißt Verlassen auch: vom Mobil absteigen
+  function leave() { const d = R.phase === 'done'; stop(); if (d) onLeave?.(); }
+  $('rc-exit')?.addEventListener('click', leave);
   btnAgain?.addEventListener('click', () => { if (R.on && R.phase === 'done' && R.t > 0.5) begin(); });
   const shown = {}, put = (el, key, text) => { if (el && shown[key] !== text) el.textContent = shown[key] = text; };
   let statusT = 0;
@@ -403,7 +405,7 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
 
   // ---- Haken für die Welt ----
   const api = {
-    on: false, begin, stop, update, afterDrive, hop, auto, rampH,
+    on: false, begin, stop, leave, update, afterDrive, hop, auto, rampH,
     ride: (m) => { sm = m; },
     holding: () => R.on && R.phase === 'count',
     prompt: () => { if (R.on) return R.phase === 'done' ? againThing : null; return nearStart() && canStart() ? startThing : undefined; },

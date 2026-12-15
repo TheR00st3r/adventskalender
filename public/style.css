@@ -127,7 +127,7 @@ button.ghost:hover { background: #ffffff28; }
 .simon button:nth-child(3) { background: #ffc83d; color: #ffc83d; }
 .simon button:nth-child(4) { background: #4a8bff; color: #4a8bff; }
 .slide-board { position: relative; width: min(300px, 80vw); aspect-ratio: 1; margin: 0 auto; background: #0a1230; border-radius: 12px; padding: 4px; }
-.slide-tile { position: absolute; width: 33.333%; height: 33.333%; padding: 3px; transition: left .15s, top .15s; }
+.slide-tile { touch-action: none; position: absolute; width: 33.333%; height: 33.333%; padding: 3px; transition: left .15s, top .15s; }
 .slide-tile > div { width: 100%; height: 100%; border-radius: 10px; display: grid; place-items: center; font-size: 30px; font-family: var(--font); color: #3a2400; background: linear-gradient(135deg, #ffe08a, #ffc83d); background-size: cover; }
 .slide-board.has-image .slide-tile > div { color: #fff; text-shadow: 0 1px 4px #000; }
 .word-pool, .word-slots { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }

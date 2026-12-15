@@ -135,11 +135,24 @@ const baseGames = {
       [tiles[blank], tiles[m]] = [tiles[m], tiles[blank]]; prev = blank; blank = m;
     }
     const els = {};
-    let moves = 0, finished = false;
+    let moves = 0, finished = false, drag = null, swiped = false;
     for (let v = 0; v < N * N - 1; v++) {
       const t = el('div', 'slide-tile'); const inner = el('div', '', img ? '' : String(v + 1));
       if (img) { inner.style.backgroundImage = `url(${img})`; inner.style.backgroundSize = `${N * 100}% ${N * 100}%`; inner.style.backgroundPosition = `${(v % N) * 100 / (N - 1)}% ${Math.floor(v / N) * 100 / (N - 1)}%`; inner.textContent = ''; }
-      t.append(inner); t.addEventListener('click', () => move(v)); els[v] = t; board.append(t);
+      t.append(inner); t.addEventListener('click', () => { if (!swiped) move(v); });
+      // Ziehen/Wischen Richtung Lücke schiebt die Kachel; Antippen geht weiterhin
+      t.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, v }; swiped = false; });
+      t.addEventListener('pointermove', (e) => {
+        if (!drag || drag.v !== v || swiped) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (Math.hypot(dx, dy) < 12) return;
+        const i = tiles.indexOf(v), d = blank - i;
+        const want = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : -1) : (dy > 0 ? N : -N);
+        swiped = true; if (d === want) move(v);
+      });
+      t.addEventListener('pointerup', () => { drag = null; setTimeout(() => { swiped = false; }, 0); });
+      t.addEventListener('pointercancel', () => { drag = null; swiped = false; });
+      els[v] = t; board.append(t);
     }
     function layout() {
       tiles.forEach((v, idx) => { if (v === N * N - 1) return; const t = els[v]; t.style.left = `${(idx % N) * 100 / N}%`; t.style.top = `${Math.floor(idx / N) * 100 / N}%`; });
