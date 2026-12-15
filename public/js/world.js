@@ -199,7 +199,7 @@ function instSet(parent, geo, items, material) {
   items.forEach((it, i) => {
     const bs = it.s || 1; m.compose(it.p, q, v.setScalar(bs)); mesh.setMatrixAt(i, m); if (it.c) mesh.setColorAt(i, it.c);
     proxies.push({
-      scale: { setScalar(s) { m.compose(it.p, q, v.setScalar(bs * s)); mesh.setMatrixAt(i, m); mesh.instanceMatrix.needsUpdate = true; } },
+      shine(k) { mesh.setColorAt(i, tc.copy(it.c).multiplyScalar(k)); mesh.instanceColor.needsUpdate = true; },
       material: { color: { setHSL(h, sa, l) { tc.setHSL(h, sa, l); return { multiplyScalar(k) { tc.multiplyScalar(k); mesh.setColorAt(i, tc); mesh.instanceColor.needsUpdate = true; } }; } } },
     });
   });
@@ -852,7 +852,7 @@ export function createWorld(canvas, opts) {
     const nb = Math.round(r * 15);
     for (let i = 0; i < nb; i++) { const p = curve.getPointAt(i / nb); p.y -= 0.05; bulbData.push({ p, c: hot(BULB_COLORS[(i + ti) % 5], 1.25) }); }
   });
-  treeBulbs.push(...instSet(xmas, new THREE.SphereGeometry(0.075, 8, 6), bulbData));
+  treeBulbs.push(...instSet(xmas, new THREE.SphereGeometry(0.09, 8, 6), bulbData));
   // Kugeln am unteren Rand jeder Etage (ein Instanz-Mesh) + goldene Kappen
   const orns = [], ornCols = [0xe5484d, 0xffc83d, 0x4a8bff, 0xf1e4c6, 0xd96bff, 0x3fbf7f], ornData = [], capData = [];
   TIERS.forEach(([r, hh, ty], ti) => {
@@ -3952,8 +3952,7 @@ function takeTool(t) {
     for (let i = 0; i < trees.length; i++) { const tr = trees[i]; tr.rotation.z = Math.sin(t * 0.7 + i * 1.3) * (0.008 + gust * 0.016) * tr.userData.sway; tr.rotation.x = Math.cos(t * 0.55 + i) * 0.008 * tr.userData.sway; }
     perchOwl();   // der Uhu wippt mit seiner Birke
     star.rotation.y = Math.atan2(camera.position.x, camera.position.z) + Math.sin(t * 0.9) * 0.25;   // Stern zeigt immer zur Kamera (nie als Balken von der Seite) starGlow.material.opacity = 0.32 + Math.sin(t * 3) * 0.08;
-    orns.forEach((o, i) => o.scale.setScalar(0.92 + Math.sin(t * 2 + i) * 0.08));
-    treeBulbs.forEach((b, i) => { const k = 0.55 + 0.45 * Math.sin(t * 3.2 - i * 0.35); b.scale.setScalar(0.6 + k * 0.9); });
+    if (bulbTick) treeBulbs.forEach((b, i) => b.shine(0.72 + 0.28 * Math.sin(t * 3.2 - i * 0.35)));
     for (const L of lamps) { const fl = L.userData.flicker, k = 1 + Math.sin(t * 7 + fl.ph) * 0.04 + Math.sin(t * 19 + fl.ph * 2) * 0.03; fl.halo.material.opacity = 0.55 * k; fl.spark.scale.setScalar(0.75 * k); fl.pool.material.opacity = 0.38 * k; }
     treeLight.intensity = 40 + Math.sin(t * 5) * 3;
     glitter.material.opacity = 0.65 + Math.sin(t * 2.2) * 0.25;
