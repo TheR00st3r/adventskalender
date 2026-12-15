@@ -57,6 +57,14 @@ const rng = mulberry32(1224);
 const pick = (arr) => arr[Math.floor(rng() * arr.length)];
 // Lichtkegel: an der Spitze hell, zum Boden hin ausgeblendet (keine harte Kante, wo der Kegel den Boden schneidet)
 function fadeCone(geo) { const p = geo.attributes.position, col = new Float32Array(p.count * 3); geo.computeBoundingBox(); const y0 = geo.boundingBox.min.y, y1 = geo.boundingBox.max.y; for (let i = 0; i < p.count; i++) { const t = (p.getY(i) - y0) / (y1 - y0), k = Math.pow(t, 1.6); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; } geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); return geo; }
+// weiche Flanken: wo man den Kegelmantel streifend sieht (am Umriss), läuft er auf null aus
+function softCone(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying float vSoft;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vec3 sn = normalMatrix * normal;\n  vSoft = abs(dot(sn, mvPosition.xyz)) / max(length(sn) * length(mvPosition.xyz), 1e-6);');
+    sh.fragmentShader = 'varying float vSoft;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= pow(clamp(vSoft, 0.001, 1.0), 2.5);');
+  };
+  return mat;
+}
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 const basic = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, ...extra });
 const hot = (hex, k = 1.7) => new THREE.Color(hex).multiplyScalar(k);   // Farbe >1 => leuchtet im Bloom
@@ -424,7 +432,7 @@ function buildHouse(n) {
   const plaque = new THREE.Mesh(new THREE.CircleGeometry(0.33, 32), new THREE.MeshBasicMaterial({ map: plaqueTexture(n, 'locked'), transparent: true })); plaque.position.z = 0.05; plaque.userData.dyn = true; wreathG.add(plaque);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd25a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   halo.scale.set(2.0, 2.0, 1); halo.position.z = 0.04; wreathG.add(halo);
-  const rays = new THREE.Mesh(fadeCone(new THREE.ConeGeometry(0.95, 2.2, 18, 1, true)), new THREE.MeshBasicMaterial({ vertexColors: true, color: hot(0xffcf80, 0.9), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const rays = new THREE.Mesh(fadeCone(new THREE.ConeGeometry(0.95, 2.2, 18, 1, true)), softCone(new THREE.MeshBasicMaterial({ vertexColors: true, color: hot(0xffcf80, 1.3), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })));
   rays.rotation.x = -Math.PI / 2; rays.position.set(0, 0.85, fz + 0.12 + 1.1); H.add(rays); u.rays = rays;
   // Vordach
   const porchY = h - 0.28;
@@ -542,9 +550,9 @@ let _lampGeo;
 function buildLamp() {
   _lampGeo ||= {
     stone: lambert(0x6b7390), iron: lambert(0x23273a), gold: new THREE.MeshLambertMaterial({ color: 0x8a6a2a }), snow: lambert(0xffffff),
-    glass: new THREE.MeshBasicMaterial({ color: hot(0xffc870, 1.35), transparent: true, opacity: 0.62, depthWrite: false }),
-    core: new THREE.MeshBasicMaterial({ color: hot(0xffe2a0, 3.0) }),
-    beam: new THREE.MeshBasicMaterial({ color: hot(0xffc060, 0.55), vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+    glass: new THREE.MeshBasicMaterial({ color: hot(0xffc870, 1.15), transparent: true, opacity: 0.62, depthWrite: false }),
+    core: new THREE.MeshBasicMaterial({ color: hot(0xffe2a0, 2.2) }),
+    beam: softCone(new THREE.MeshBasicMaterial({ color: hot(0xffc060, 0.55), vertexColors: true, transparent: true, opacity: 0.36, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })),
     g: { base: new THREE.CylinderGeometry(0.2, 0.25, 0.22, 8), base2: new THREE.CylinderGeometry(0.12, 0.17, 0.3, 8), post: new THREE.CylinderGeometry(0.04, 0.06, 1.9, 8), ring: new THREE.TorusGeometry(0.07, 0.022, 6, 12), arm: new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 2.15, 0), new THREE.Vector3(0.015, 2.46, 0), new THREE.Vector3(0.16, 2.66, 0), new THREE.Vector3(0.42, 2.68, 0), new THREE.Vector3(0.62, 2.58, 0)]), 28, 0.028, 6), chain: new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), hook: new THREE.TorusGeometry(0.045, 0.014, 6, 12), knob: new THREE.SphereGeometry(0.06, 8, 6), glass: new THREE.CylinderGeometry(0.15, 0.11, 0.38, 6), bar: new THREE.BoxGeometry(0.025, 0.4, 0.025), roof: new THREE.ConeGeometry(0.24, 0.2, 6), cap: new THREE.ConeGeometry(0.16, 0.12, 6), plate: new THREE.CylinderGeometry(0.13, 0.08, 0.05, 6), core: new THREE.SphereGeometry(0.075, 10, 8), fin: new THREE.SphereGeometry(0.035, 6, 6), beam: fadeCone(new THREE.CylinderGeometry(0.17, 1.1, 2.3, 18, 1, true)) },
   };
   const M = _lampGeo, G = M.g, g = new THREE.Group();
@@ -558,8 +566,8 @@ function buildLamp() {
   lm(G.plate, M.iron, 0, -0.2, 0); lm(G.glass, M.glass, 0, 0, 0); lm(G.core, M.core, 0, -0.02, 0);
   for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.PI / 6, b = lm(G.bar, M.iron, Math.cos(a) * 0.13, 0, Math.sin(a) * 0.13); b.rotation.set(Math.sin(a) * 0.06, 0, -Math.cos(a) * 0.06); }
   lm(G.roof, M.iron, 0, 0.29, 0); lm(G.cap, M.snow, 0, 0.35, 0); lm(G.fin, M.gold, 0, 0.46, 0);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffcf80, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.set(3.4, 3.4, 1); L.add(halo);
-  const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff1cf, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending })); spark.scale.set(0.75, 0.75, 1); L.add(spark);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffcf80, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.set(2.8, 2.8, 1); L.add(halo);
+  const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff1cf, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); spark.scale.set(0.6, 0.6, 1); L.add(spark);
   const beam = new THREE.Mesh(G.beam, M.beam); beam.position.set(0, -1.2, 0); L.add(beam);
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffb55a, 0.85), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(0.62, 0.05, 0); g.add(pool);
   g.userData.flicker = { halo, spark, pool, ph: Math.random() * 10 };
@@ -3772,7 +3780,21 @@ function takeTool(t) {
     });
   }
   function setShadows(on) { if (on === shadowsOn) return; shadowsOn = on; contacts.mesh.material.opacity = on ? 0.6 : 1;   // mit echten Schatten nur noch als leichte Erdung
-    moonLight.castShadow = on; if (on) { shadowSweep(); shSweep = performance.now(); } }
+    moonLight.castShadow = on; lampLights.forEach((l) => { l.visible = on; }); if (on) { shadowSweep(); shSweep = performance.now(); } }
+  // Laternenlicht: nur vier echte Lichter, die zu den nächsten Laternen wandern. Die Stärke läuft zur fünftnächsten hin auf null aus, so springt beim Wechsel nichts.
+  const lampLights = [0, 1, 2, 3].map(() => { const l = new THREE.SpotLight(0xffb55a, 0, 10, 1.3, 0.85, 1.1); l.visible = false; scene.add(l, l.target); return l; });
+  // Schatten von Feuer (sechs zusätzliche Durchläufe) und Laterne (einer) nur auf „Hoch“: Lagerfeuer und die nächste Laterne
+  for (const [l, near] of [[fire.light, 0.5], [lampLights[0], 0.45]]) { const sh = l.shadow; sh.mapSize.set(512, 512); sh.camera.near = near; sh.camera.far = 12; sh.bias = -0.004; sh.normalBias = 0.05; }
+  function setPointShadows(on) { fire.light.castShadow = lampLights[0].castShadow = on; }
+  let lampAt = null;
+  function updateLampLights(t) {
+    lampAt ||= lamps.map((L) => { L.updateMatrixWorld(true); return { p: new THREE.Vector3(0.62, 1.74, 0).applyMatrix4(L.matrixWorld), L, d: 0 }; });
+    const c = mode === 'orbit' ? controls.target : camera.position;
+    for (const a of lampAt) a.d = Math.hypot(a.p.x - c.x, a.p.z - c.z);
+    lampAt.sort((a, b) => a.d - b.d);
+    const edge = lampAt[lampLights.length]?.d ?? 1e9;
+    lampLights.forEach((l, i) => { const a = lampAt[i]; if (!a) { l.intensity = 0; return; } l.position.copy(a.p); l.target.position.set(a.p.x, 0, a.p.z); l.target.updateMatrixWorld(); l.color.copy(a.L.userData.flicker.halo.material.color); l.intensity = 3 * Math.min(1, (edge - a.d) / 6) * (1 + Math.sin(t * 7 + a.L.userData.flicker.ph) * 0.05); });
+  }
   const _shD = new THREE.Vector3(), _shL = MOON_DIR.clone().multiplyScalar(100);
   function updateShadow(now) {
     if (now - shSweep > 4000) { shadowSweep(); shSweep = now; }   // später dazugekommene Teile (Modelle, Kota, Sauna ...)
@@ -3785,13 +3807,14 @@ function takeTool(t) {
     const lowUrl = /[?&]low\b/.test(location.search), forced = /[?&]shadows\b/.test(location.search);
     setDetail(mode !== 'niedrig' && !lowUrl); setMsaa(mode === 'niedrig' ? Math.min(msaa0, 2) : msaa0);
     setShadows(mode === 'hoch' || (mode === 'auto' && (forced || (!isTouch && !navigator.webdriver && perf.level === 0))));
+    setPointShadows(mode === 'hoch');
     if (mode === 'auto') perf.bad = 0;
     return gfx;
   }
   setGraphics(gfx);
   function degrade() {
     perf.level++;
-    if (perf.level === 1) { setShadows(false); setDetail(false); setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.4; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
+    if (perf.level === 1) { setShadows(false); setPointShadows(false); setDetail(false); setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.4; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
     else if (perf.level === 2) { setMsaa(0); bloom.enabled = false; perf.cap = 1; perf.dpr = Math.min(perf.dpr, 1); snowGeo.setDrawRange(0, 900); }
     else return;
     applyDpr(); console.info('Qualität reduziert auf Stufe', perf.level);
@@ -3811,7 +3834,7 @@ function takeTool(t) {
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
     simT += dt;   // Spielzeit (dt begrenzt) – für Tests
-    if (shadowsOn) updateShadow(now);
+    if (shadowsOn) { updateShadow(now); updateLampLights(now / 1000); }
     if (contactAt && now > contactAt) {   // erst merken, 1,5 s später prüfen, wer stillsteht, dann bauen; einmal später nochmal (Nachzügler)
       if (!contactPhase) { contacts.collect(); contactPhase = 1; contactAt = now + 1500; } else { contacts.build(); contactPhase = 0; contactAt = contactRuns++ < 1 ? now + 12000 : 0; }
     }
@@ -3953,7 +3976,7 @@ function takeTool(t) {
     perchOwl();   // der Uhu wippt mit seiner Birke
     star.rotation.y = Math.atan2(camera.position.x, camera.position.z) + Math.sin(t * 0.9) * 0.25;   // Stern zeigt immer zur Kamera (nie als Balken von der Seite) starGlow.material.opacity = 0.32 + Math.sin(t * 3) * 0.08;
     if (bulbTick) treeBulbs.forEach((b, i) => b.shine(0.72 + 0.28 * Math.sin(t * 3.2 - i * 0.35)));
-    for (const L of lamps) { const fl = L.userData.flicker, k = 1 + Math.sin(t * 7 + fl.ph) * 0.04 + Math.sin(t * 19 + fl.ph * 2) * 0.03; fl.halo.material.opacity = 0.55 * k; fl.spark.scale.setScalar(0.75 * k); fl.pool.material.opacity = 0.38 * k; }
+    for (const L of lamps) { const fl = L.userData.flicker, k = 1 + Math.sin(t * 7 + fl.ph) * 0.04 + Math.sin(t * 19 + fl.ph * 2) * 0.03; fl.halo.material.opacity = 0.41 * k; fl.spark.scale.setScalar(0.6 * k); fl.pool.material.opacity = 0.38 * k; }
     treeLight.intensity = 40 + Math.sin(t * 5) * 3;
     glitter.material.opacity = 0.65 + Math.sin(t * 2.2) * 0.25;
 
@@ -4466,7 +4489,7 @@ function takeTool(t) {
   greet.setDay(LK.upTo);
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
-  return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), shadowInfo: () => { let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
+  return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), shadowInfo: () => { const point = fire.light.castShadow, lampLit = lampLights.filter((l) => l.visible && l.intensity > 0).length; let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { point, lampLit, on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
     setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })
     greetMark: () => greet?.mark() || null, greetCount: () => greet?.count | 0, greetInfo: () => greet?.info(), greetSkip: () => greet?.skipWait(),
