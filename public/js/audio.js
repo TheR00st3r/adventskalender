@@ -162,7 +162,7 @@ export function wolfHowl(ctx, out, { when = 0, v = 1, pan = 0, n = 3, far = 0 } 
 }
 
 export function createAudio({ ctx: given = null, bare = false } = {}) {   // given/bare: eigener (z. B. Offline-)Kontext ohne Wind, Feuer und Glocken – nur für Messungen
-  let ctx = null, master = null, windGain = null, windFilt = null, fireGain = null, fire = null, started = false;
+  let ctx = null, master = null, roomSend = null, windGain = null, windFilt = null, fireGain = null, fire = null, started = false;
   let vol = 1; try { const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) vol = v; } catch { /* egal */ }
   let muted = false; try { muted = localStorage.getItem('sound') === 'off'; } catch { /* egal */ }
   let noiseBuf = null, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null;
@@ -181,8 +181,18 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     if (started) { ctx?.resume?.(); return; }
     try { ctx = given || new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
     started = true;
-    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9 * vol; master.connect(ctx.destination);
-    if (bare) return;
+    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9 * vol;
+    if (bare) { master.connect(ctx.destination); return; }   // Messungen (Offline-Kontext) hören den reinen Klang, ohne Limiter und Raum
+    // Ausgang: Limiter (fängt Spitzen ab, wenn viele Klänge zusammenfallen: Fanfare + Glocken + Wind) und Raumhall für Innenräume.
+    // Alle Klänge hängen an master; dahinter geht es parallel trocken und über die Hall-Schiene (roomSend, draußen 0) zum Limiter.
+    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -10; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.18;
+    // Weicher Begrenzer dahinter: bis 0,8 unverändert, darüber rund an 0,95 anschmiegen (der Kompressor lässt kurze Spitzen durch) – nie Übersteuern
+    const sat = ctx.createWaveShaper(), curve = new Float32Array(2049); for (let i = 0; i < curve.length; i++) { const x = (i / 1024) - 1, a = Math.abs(x); curve[i] = Math.sign(x) * (a <= 0.8 ? a : 0.8 + 0.15 * Math.tanh((a - 0.8) / 0.15)); }
+    sat.curve = curve; lim.connect(sat).connect(ctx.destination);
+    const out = lim;
+    master.connect(lim);
+    roomSend = ctx.createGain(); roomSend.gain.value = 0; const roomWet = ctx.createGain(); roomWet.gain.value = 0.6;
+    master.connect(roomSend); roomSend.connect(reverb(ctx, 'room', 1.1, 0.3, 3)).connect(roomWet).connect(out);   // kurzer, dumpfer Hall (Holzstube, ca. 0,5 s hörbar)
     // Wind
     const ws = loopNoise(); windFilt = ctx.createBiquadFilter(); windFilt.type = 'lowpass'; windFilt.frequency.value = 400; windFilt.Q.value = 0.7;
     windGain = ctx.createGain(); windGain.gain.value = 0.08; ws.connect(windFilt).connect(windGain).connect(master);
@@ -240,6 +250,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       if (!ctx) return;
       const nowMs = performance.now(); if (nowMs - lastUpdate < 90) return; lastUpdate = nowMs;   // Reglerwerte ~11x pro Sekunde reichen (Zeitkonstanten 0,2-0,4 s); jeden Frame würde die Automations-Zeitleiste fluten
       const t = ctx.currentTime;
+      roomSend?.gain.setTargetAtTime(indoor ? 0.55 : 0, t, 0.3);   // drinnen Hall dazu, draußen aus (sanft, kein Sprung beim Betreten)
       windGain.gain.setTargetAtTime(indoor ? 0.008 : 0.045 + gust * 0.12, t, 0.4); windFilt.frequency.setTargetAtTime(indoor ? 160 : 220 + gust * 650, t, 0.4);
       fireVol = Math.max(0, 1 - fireDist / 22) ** 1.6; fireGain.gain.setTargetAtTime(fireVol, t, 0.2);
       if (sleighDist !== null && performance.now() - lastJingle > 130) {
