@@ -165,7 +165,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
   let ctx = null, master = null, roomSend = null, windGain = null, windFilt = null, fireGain = null, fire = null, started = false;
   let vol = 1; try { const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) vol = v; } catch { /* egal */ }
   let muted = false; try { muted = localStorage.getItem('sound') === 'off'; } catch { /* egal */ }
-  let noiseBuf = null, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null;
+  let noiseBuf = null, nextAmb = 0, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null;
   const listeners = new Set();
 
   function noise(seconds = 2) {
@@ -253,6 +253,11 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       roomSend?.gain.setTargetAtTime(indoor ? 0.55 : 0, t, 0.3);   // drinnen Hall dazu, draußen aus (sanft, kein Sprung beim Betreten)
       windGain.gain.setTargetAtTime(indoor ? 0.008 : 0.045 + gust * 0.12, t, 0.4); windFilt.frequency.setTargetAtTime(indoor ? 160 : 220 + gust * 650, t, 0.4);
       fireVol = Math.max(0, 1 - fireDist / 22) ** 1.6; fireGain.gain.setTargetAtTime(fireVol, t, 0.2);
+      if (!bare && !indoor && !muted && sleighDist === null && nowMs > nextAmb) {   // Nachtstimmung: ab und zu ein Käuzchen weit weg oder ein Ast, der unter Schnee knackt
+        nextAmb = nowMs + 22000 + Math.random() * 38000;
+        if (nowMs < 3000 + 22000) { /* gleich nach dem Start still */ } else if (Math.random() < 0.6) { const f = rnd(330, 400); [0, 0.38, 0.8].forEach((w, i) => tone(f * (i === 2 ? 0.92 : 1), { dur: i === 2 ? 0.5 : 0.22, gain: 0.012, type: 'sine', glide: 0.9, when: w })); }
+        else { burst({ freq: rnd(1200, 2000), q: 4, dur: 0.05, gain: 0.05 }); burst({ freq: rnd(600, 900), q: 3, dur: 0.07, gain: 0.04, when: 0.06 }); }
+      }
       if (sleighDist !== null && performance.now() - lastJingle > 130) {
         lastJingle = performance.now(); const v = Math.max(0, 1 - sleighDist / 160) ** 1.4;
         if (v > 0.02 && Math.random() < 0.8) tone(rnd(2400, 5200), { dur: 0.35, gain: 0.05 * v, type: 'triangle' });
