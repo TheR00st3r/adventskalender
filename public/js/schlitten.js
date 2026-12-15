@@ -106,5 +106,12 @@ export function createKicksleds({ scene, camera, player, things, block, audio, p
     // nach kurzer Zeit ohne Anschieben im Stand oder am Ende der Fahrt steigt man von selbst ab
     if ((S.pushes === 0 && S.idle > 7) || (S.pushes > 0 && S.v < 0.25 && S.idle > 1.2)) dismount();
   }
-  return { get on() { return S.on; }, update, stop: (quiet) => dismount(!!quiet), push, info: () => ({ n: list.length, on: S.on, v: S.v, sites: sites.map((p) => ({ x: p.x, z: p.z })) }), sites: sites.map((p) => ({ x: p.x, z: p.z })) };
+  // Schlitten i an einen festen Platz umstellen ({ x, z, dx, dz = Blick- und Startrichtung })
+  const places = sites.map((p) => ({ x: p.x, z: p.z }));
+  function move(i, p) {
+    const it = list[i]; if (!it || S.cur === it) return;
+    it.p = p; it.h = Math.atan2(p.dx, p.dz); it.grp.position.set(p.x, heightAt(p.x, p.z), p.z); it.grp.rotation.y = it.h;
+    it.blk.x = p.x; it.blk.z = p.z; Object.assign(it.thing, { x: p.x, z: p.z, see: { x: p.x, z: p.z } }); places[i] = { x: p.x, z: p.z };
+  }
+  return { get on() { return S.on; }, update, stop: (quiet) => dismount(!!quiet), push, move, info: () => ({ n: list.length, on: S.on, v: S.v, sites: places.map((p) => ({ ...p })) }), sites: places };
 }

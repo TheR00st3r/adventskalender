@@ -22,31 +22,51 @@ try {
   const fps = await p.evaluate(() => new Promise((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else res(n / ((performance.now() - t0) / 1000)); }; requestAnimationFrame(f); }));
   const slow = 1 / Math.min(1, fps * 0.05), gs = (ms) => sleep(ms * slow); console.log('Bildrate ' + fps.toFixed(1) + '/s, Spielzeit-Faktor ' + slow.toFixed(2));
   const W = (fn, a) => p.evaluate(fn, a), getP = () => W(() => window.__advent.world.getPlayer()), info = () => W(() => window.__advent.world.skateInfo());
-  const f = await W(() => window.__advent.world.features), pond = f.pond, sa = f.skateArea, cu = f.curling, th = f.things.find((t) => /Schlittschuh/.test(t.label));
-  // Teich ist länglich (Stadionform): sd < 0 = auf dem Eis; vorne die Schlittschuhbahn sa (= der frühere Teich), dahinter hinter einer Bande die Eisstockbahn
-  const sdOf = (p) => (x, z) => { const t = Math.max(0, Math.min(p.len, (x - p.x0) * p.ax + (z - p.z0) * p.az)); return Math.hypot(x - p.x0 - p.ax * t, z - p.z0 - p.az * t) - p.r; }, sdPond = sdOf(pond), sd = sdOf(sa);
-  check('Teich ist zur Schlittschuhbahn vergrößert', pond.r >= 6.5, 'Breite ' + (2 * pond.r).toFixed(1) + ' m, Länge ' + (2 * pond.L).toFixed(1) + ' m, vorderes Ufer ' + (Math.hypot(pond.x0, pond.z0) - pond.r).toFixed(1) + ' m, hinteres ' + (Math.hypot(pond.x1, pond.z1) + pond.r).toFixed(1) + ' m vom Baum');
-  check('Teich ist länger als breit, Längsachse zeigt vom Dorf weg', pond.len >= 3.5 && Math.abs(pond.L - pond.r - pond.len / 2) < 1e-6 && (pond.x * pond.ax + pond.z * pond.az) / Math.hypot(pond.x, pond.z) > 0.99);
-  // Schlittschuhbahn = genau der frühere Teich (Stadion mit 4,5 m Streckung, gleiches vorderes Ufer, gleiche Breite und Achse)
-  check('Schlittschuhbahn ist so groß wie der frühere Teich', sa.len === 4.5 && sa.r === pond.r && sa.x0 === pond.x0 && sa.z0 === pond.z0 && sa.ax === pond.ax && sa.az === pond.az && Math.abs(sa.L - sa.r - 2.25) < 1e-9 && Math.abs(Math.hypot(sa.x0, sa.z0) - sa.r - 30) < 0.01,
-    'Breite ' + (2 * sa.r).toFixed(1) + ' m, Länge ' + (2 * sa.L).toFixed(1) + ' m, vorderes Ufer ' + (Math.hypot(sa.x0, sa.z0) - sa.r).toFixed(2) + ' m');
-  check('Teich ist um die Eisstockbahn verlängert, hinteres Ufer bleibt vor der Bahnstrecke', pond.len >= sa.len + 15 && Math.hypot(pond.x1, pond.z1) + pond.r <= 72, 'hinteres Ufer ' + (Math.hypot(pond.x1, pond.z1) + pond.r).toFixed(1) + ' m vom Baum');
+  const f = await W(() => window.__advent.world.features), pond = f.pond, sa = f.skateArea, rk = f.rink, cu = f.curling, th = f.things.find((t) => /Schlittschuh/.test(t.label));
+  // Teich ist länglich (Stadionform): sd < 0 = auf dem Eis; der ganze Teich ist Schlittschuhbahn (sa = pond), daneben auf eigenem Eis mit Bande die Eisstockbahn rk
+  const sdOf = (p) => (x, z) => { const t = Math.max(0, Math.min(p.len, (x - p.x0) * p.ax + (z - p.z0) * p.az)); return Math.hypot(x - p.x0 - p.ax * t, z - p.z0 - p.az * t) - p.r; }, sd = sdOf(sa), sdRink = sdOf(rk);
+  const area = (p) => Math.PI * p.r * p.r + 2 * p.r * p.len, front = Math.hypot(pond.x0, pond.z0) - pond.r, back = Math.hypot(pond.x1, pond.z1) + pond.r;
+  check('Teich ist deutlich größer geworden (früher 18 x 22,5 m Schlittschuhbahn)', pond.r >= 10.5 && area(pond) >= 2 * (Math.PI * 81 + 18 * 4.5), 'Breite ' + (2 * pond.r).toFixed(1) + ' m, Länge ' + (2 * pond.L).toFixed(1) + ' m, Fläche ' + area(pond).toFixed(0) + ' m², vorderes Ufer ' + front.toFixed(1) + ' m, hinteres ' + back.toFixed(1) + ' m vom Baum');
+  check('Teich ist länger als breit, Längsachse zeigt vom Dorf weg', pond.len >= 15 && Math.abs(pond.L - pond.r - pond.len / 2) < 1e-6 && (pond.x * pond.ax + pond.z * pond.az) / Math.hypot(pond.x, pond.z) > 0.99);
+  check('Der ganze Teich ist Schlittschuhbahn', ['x0', 'z0', 'x1', 'z1', 'r', 'len', 'ax', 'az'].every((k) => sa[k] === pond[k]));
+  check('Ufer: vorne Abstand zum Ringweg (r 27), hinten vor der Bahnstrecke', front >= 27 + 2.5 && back <= 72.01, 'vorne ' + front.toFixed(1) + ' m, hinten ' + back.toFixed(1) + ' m');
+  { const gap = Math.min(...Array.from({ length: 41 }, (_, i) => { const t = rk.len * i / 40, x = rk.x0 + rk.ax * t, z = rk.z0 + rk.az * t; return sd(x, z) - rk.r; }));
+    check('Eisstockbahn liegt auf eigenem Eis neben dem Teich, hinten vor der Bahnstrecke', gap >= 4 && Math.hypot(rk.x1, rk.z1) + rk.r <= 72.01 && rk.r >= 2.5, 'Abstand der Ufer ' + gap.toFixed(1) + ' m, Eis ' + (2 * rk.r) + ' x ' + (2 * rk.L).toFixed(1) + ' m'); }
   { const r = await W(async ([cu]) => { const m = await import('/js/world.js'); let inRink = true, flat = 0, lane = 0, front = 0;
       for (let s = -0.7; s <= cu.length + 1e-6; s += 0.25) for (let q = -cu.halfWidth; q <= cu.halfWidth + 1e-6; q += 0.25) { const p = m.rinkXZ(s, q); if (!(m.rinkSd(p.x, p.z) < -0.05)) inRink = false; lane = Math.max(lane, m.heightAt(p.x, p.z)); }
       for (let i = 0; i < 4000; i++) { const x = cu.house.x + (Math.random() - 0.5) * 50, z = cu.house.z + (Math.random() - 0.5) * 50; if (m.rinkSd(x, z) < 0.5) flat = Math.max(flat, m.heightAt(x, z)); if (m.rinkSd(x, z) < 0 && m.skateSd(x, z) < 0) front++; }
       const L = m.rinkLane(cu.house.x, cu.house.z), st = m.rinkLane(cu.start.x, cu.start.z), en = m.rinkLane(cu.end.x, cu.end.z);
       return { inRink, flat, lane, front, house: L, st, en, standSd: m.pondSd(cu.stand.x, cu.stand.z), standH: m.heightAt(cu.stand.x, cu.stand.z), throwSd: m.rinkSd(cu.throw.x, cu.throw.z) }; }, [cu]);
-    check('Eisstockbahn liegt ganz auf dem Eis hinter der Bande', r.inRink && r.front === 0 && r.throwSd < 0, 'Bahn ' + cu.width + ' x ' + cu.length.toFixed(1) + ' m, Daube ' + cu.houseDist + ' m hinter der Abwurflinie');
+    check('Bahn liegt ganz auf dem Eis der Eisstockbahn (nicht auf dem Teich)', r.inRink && r.front === 0 && r.throwSd < 0, 'Bahn ' + cu.width + ' x ' + cu.length.toFixed(1) + ' m, Daube ' + cu.houseDist + ' m hinter der Abwurflinie');
     check('Eisstockbahn ist eben', r.flat < 0.02 && r.lane < 1e-6, 'max. Geländehöhe ' + r.flat.toFixed(3) + ' m');
     check('Bahnkoordinaten passen (Abwurflinie s = 0, Daube auf der Mittellinie, Zielkreise in der Bahn)', Math.abs(r.st.s) < 1e-9 && Math.abs(r.house.s - cu.houseDist) < 1e-9 && Math.abs(r.house.q) < 1e-9 && Math.abs(r.en.s - cu.length) < 1e-9 && cu.rings.at(-1) < cu.halfWidth && cu.houseDist + cu.rings.at(-1) < cu.length && cu.length >= 15);
     check('Eisstock-Stand liegt zu Fuß erreichbar am Ufer', r.standSd > 1 && r.standSd < 2.5 && r.standH < 0.05, 'Abstand zum Ufer ' + r.standSd.toFixed(2) + ' m'); }
   { const r = await W(async () => { const m = await import('/js/world.js'), i = window.__advent.world.fishInfo(); return { rink: m.rinkSd(i.hole.x, i.hole.z), skate: m.skateSd(i.hole.x, i.hole.z) }; });
     check('Eisloch liegt auf der Schlittschuhbahn, nicht auf der Eisstockbahn', r.rink > 0.5 && r.skate < -0.6, 'Abstand zur Bande ' + (-r.skate).toFixed(2) + ' m'); }
-  { const r = await W(async () => { const m = await import('/js/world.js'), p = window.__advent.world.features.pond; let hMax = 0, dMax = 0;
-      for (let a = -p.L - 3; a <= p.L + 3; a += 0.4) for (let b = -p.r - 3; b <= p.r + 3; b += 0.4) { const x = p.x + p.ax * a - p.az * b, z = p.z + p.az * a + p.ax * b, s = m.pondSd(x, z); if (s < 1.8) hMax = Math.max(hMax, m.heightAt(x, z)); dMax = Math.max(dMax, Math.abs(s - (Math.hypot(Math.max(0, Math.abs(a) - p.len / 2), b) - p.r))); }
-      return { hMax, dMax }; });
-    check('Eis und Uferstreifen liegen nirgends unter dem Gelände', r.hMax < 0.05, 'max. Geländehöhe ' + r.hMax.toFixed(3) + ' m');
-    check('pondSd passt zur Stadionform', r.dMax < 1e-6); }
+  { const r = await W(async () => { const m = await import('/js/world.js'), F = window.__advent.world.features; let hMax = 0, dMax = 0, uMax = 0;
+      for (const [p, fn] of [[F.pond, m.skateSd], [F.rink, m.rinkSd]]) for (let a = -p.L - 3; a <= p.L + 3; a += 0.4) for (let b = -p.r - 3; b <= p.r + 3; b += 0.4) {
+        const x = p.x + p.ax * a - p.az * b, z = p.z + p.az * a + p.ax * b, s = fn(x, z); if (s < 1.8) hMax = Math.max(hMax, m.heightAt(x, z));
+        dMax = Math.max(dMax, Math.abs(s - (Math.hypot(Math.max(0, Math.abs(a) - p.len / 2), b) - p.r))); uMax = Math.max(uMax, Math.abs(m.pondSd(x, z) - Math.min(m.skateSd(x, z), m.rinkSd(x, z)))); }
+      return { hMax, dMax, uMax }; });
+    check('Eis und Uferstreifen (Teich und Eisstockbahn) liegen nirgends unter dem Gelände', r.hMax < 0.05, 'max. Geländehöhe ' + r.hMax.toFixed(3) + ' m');
+    check('skateSd/rinkSd passen zur Stadionform, pondSd = nächstes Eis', r.dMax < 1e-6 && r.uMax < 1e-9); }
+  // Zu Fuß auf dem Eis (ohne Schlittschuhe): schlittern wie am Nordpol – Tempo kommt nur träge, ohne Eingabe rutscht man weiter; auf Schnee bleibt man sofort stehen
+  { const simW = async (sec) => { const t0 = await W(() => window.__advent.world.simTime()); await poll(async () => (await W(() => window.__advent.world.simTime())) - t0 >= sec, 120000); };
+    const vel = async () => { const s = await info(); return Math.hypot(s.vx, s.vz); };
+    const walk = async (x, z, yaw) => { await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.05), [x, z, yaw]); await gs(300); await p.keyboard.down('KeyW'); await simW(0.35); const v1 = await vel(); await simW(0.9); await p.keyboard.up('KeyW'); const v2 = await vel(); await simW(0.5); return [v1, v2, await vel()]; };
+    const ice = await walk(sa.x - sa.ax * 6, sa.z - sa.az * 6, Math.atan2(-sa.ax, -sa.az)), snowV = await walk(th.x - sa.ax * 4 + 6 * sa.az, th.z - sa.az * 4 - 6 * sa.ax, Math.atan2(sa.az, -sa.ax));
+    const toast = await p.locator('#toast').innerText().catch(() => '');
+    check('Ohne Schlittschuhe: auf dem Eis kommt man nur träge in Fahrt', ice[0] < 1.6 && snowV[0] > 2.5, 'nach 0,35 s ' + ice[0].toFixed(2) + ' m/s (auf Schnee ' + snowV[0].toFixed(2) + ')');
+    check('Ohne Schlittschuhe: nach dem Loslassen schlittert man weiter', ice[2] > 0.6 && snowV[2] < 0.1, '0,5 s nach dem Loslassen ' + ice[2].toFixed(2) + ' m/s (auf Schnee ' + snowV[2].toFixed(2) + ')');
+    console.log('  Meldung beim Betreten des Eises: ' + toast);
+    // Bande der Eisstockbahn: seitlich kommt man nicht drüber, vorne durch den Durchgang schon
+    const into = async (x, z, yaw) => { await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.05), [x, z, yaw]); await gs(200); await p.keyboard.down('KeyW'); await simW(1.6); await p.keyboard.up('KeyW'); await gs(200);
+      return W(async () => { const m = await import('/js/world.js'), q = window.__advent.world.getPlayer(); return m.rinkSd(q.x, q.z); }); };
+    const nx = -rk.az * rk.side, nz = rk.ax * rk.side, mx = rk.x + nx * (rk.r + 2), mz = rk.z + nz * (rk.r + 2);   // außen an der Längsseite (abseits vom Teich)
+    const side = await into(mx, mz, Math.atan2(nx, nz));
+    const fx = rk.x0 - rk.ax * (rk.r + 2.5), fz = rk.z0 - rk.az * (rk.r + 2.5), gate = await into(fx, fz, Math.atan2(-rk.ax, -rk.az));
+    await p.screenshot({ path: path.join(shots, 'S0-eisstockbahn-durchgang.png') });
+    check('Bande: seitlich kein Weg aufs Eis der Eisstockbahn, vorne durch den Durchgang schon', side > 0.2 && gate < -0.3, 'seitlich ' + side.toFixed(2) + ' m, Durchgang ' + gate.toFixed(2) + ' m'); }
   check('Bank mit Schlittschuhen steht am Ufer', !!th);
   const dx = th.x - sa.x, dz = th.z - sa.z, L = Math.hypot(dx, dz);
   await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.25), [th.x + dx / L * 1.3, th.z + dz / L * 1.3, Math.atan2(dx / L, dz / L)]); await sleep(500);
@@ -66,12 +86,13 @@ try {
   for (let i = 0; i < 25; i++) { await gs(200); const q = await getP(); maxD = Math.max(maxD, sd(q.x, q.z)); }
   await p.keyboard.up('ShiftLeft'); await p.keyboard.up('KeyW');
   check('Ufer hält den Läufer auf dem Eis', maxD <= 0, 'Abstand zum Ufer min. ' + (-maxD).toFixed(2) + ' m');
-  // Bande: mit Schwung geradewegs auf die Eisstockbahn zu – der Läufer bleibt auf der Schlittschuhbahn
-  { await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.05), [sa.x + sa.ax * 2, sa.z + sa.az * 2, Math.atan2(-sa.ax, -sa.az)]); let mx = -99, rk = 99;
+  // Mit Schwung quer über den Teich geradewegs auf die Eisstockbahn zu – der Läufer prallt am Ufer ab und bleibt auf dem Teich
+  { const dx = rk.x - sa.x, dz = rk.z - sa.z, L = Math.hypot(dx, dz);
+    await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.05), [sa.x, sa.z, Math.atan2(-dx / L, -dz / L)]); let mx = -99, rmin = 99;
     await p.keyboard.down('KeyW'); await p.keyboard.down('ShiftLeft');
-    for (let i = 0; i < 20; i++) { await gs(150); const q = await W(async () => { const m = await import('/js/world.js'), q = window.__advent.world.getPlayer(); return { s: m.skateSd(q.x, q.z), r: m.rinkSd(q.x, q.z) }; }); mx = Math.max(mx, q.s); rk = Math.min(rk, q.r); }
-    await p.keyboard.up('ShiftLeft'); await p.keyboard.up('KeyW'); await p.screenshot({ path: path.join(shots, 'S3b-bande.png') });
-    check('Bande: Läufer kommt nicht auf die Eisstockbahn', mx <= 0 && rk > 0, 'Abstand zur Bande min. ' + (-mx).toFixed(2) + ' m'); }
+    for (let i = 0; i < 20; i++) { await gs(150); const q = await W(async () => { const m = await import('/js/world.js'), q = window.__advent.world.getPlayer(); return { s: m.skateSd(q.x, q.z), r: m.rinkSd(q.x, q.z) }; }); mx = Math.max(mx, q.s); rmin = Math.min(rmin, q.r); }
+    await p.keyboard.up('ShiftLeft'); await p.keyboard.up('KeyW'); await p.screenshot({ path: path.join(shots, 'S3b-ufer.png') });
+    check('Ufer: Läufer bleibt auf dem Teich, nicht auf der Eisstockbahn', mx <= 0 && rmin > 0, 'Abstand zum Ufer min. ' + (-mx).toFixed(2) + ' m'); }
   // Zimt und Flocke (und alle anderen Figuren) bleiben auf der Schlittschuhbahn
   { let bad = 0, onIce = 0; for (let k = 0; k < 12; k++) { const r = await W(async () => { const m = await import('/js/world.js'), out = []; for (let i = 0; i < 400; i++) { let q; try { q = window.__advent.world.figureXZ(i); } catch { break; } out.push([m.pondSd(q.x, q.z), m.skateSd(q.x, q.z)]); } return out; });
       for (const [ps, ss] of r) if (ps < 0) { onIce++; if (ss > -0.3) bad++; } await gs(250); }

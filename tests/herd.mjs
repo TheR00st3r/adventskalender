@@ -26,6 +26,10 @@ try {
     const r = Math.hypot(h.site.x, h.site.z);
     check(name + ': Platz 40–75 m vom Dorfzentrum', r >= 42 && r <= 72, r.toFixed(1) + ' m ' + JSON.stringify(h.site));
     check(name + ': 7 Tiere, 2 Kälber, alle auf freiem Grund', h.deer.length === 7 && h.deer.filter((d) => d.calf).length === 2 && h.deer.every((d) => d.walkable));
+    // Weide neben der Kota, ein Schiebeschlitten steht an der Hütte
+    const near = await W(() => { const f = window.__advent.world.features, s = window.__advent.world.herdInfo().site; return { herd: Math.hypot(s.x - f.kota.x, s.z - f.kota.z), sled: Math.min(...f.kicksleds.map((q) => Math.hypot(q.x - f.kota.x, q.z - f.kota.z))) }; });
+    check(name + ': Herde neben der Kota', near.herd < 26, near.herd.toFixed(1) + ' m');
+    check(name + ': Schiebeschlitten an der Kota', near.sled > 4 && near.sled < 9, near.sled.toFixed(1) + ' m');
     // Abstand zu allem Festen
     const clash = await W(() => {
       const w = window.__advent.world, h = w.herdInfo(), f = w.features, out = [], near = (n, list, min) => { for (const d of h.deer) for (const q of list) { const x = q.x ?? q[0], z = q.z ?? q[1]; if (Math.hypot(d.x - x, d.z - z) < min + (q.r || 0)) { out.push(n); return; } } };
@@ -87,8 +91,8 @@ try {
     check(name + ': Schneeball trifft', ev.hit && ['flee', 'look'].includes(ev.ball), ev.ball);
 
     // Übernehmen und zurückgeben
-    const tk = await W(() => { const w = window.__advent.world, h = w.herd, out = {}; const d = h.take(3); out.got = !!d && d.held && d.thing.gone; out.twice = h.take(3);
-      d.g.position.set(h.site.x, d.g.position.y + 6, h.site.z); d.parts.legs[0].rotation.x = 0.5; h.step(5); out.stays = Math.abs(d.g.position.x - h.site.x) < 1e-6 && d.g.position.y > 4;
+    const tk = await W(() => { const w = window.__advent.world, h = w.herd, out = {}; const d = h.take(3); out.got = !!d && d.held && d.thing.gone; out.twice = h.take(3); const up = d.g.position.y + 6;
+      d.g.position.set(h.site.x, up, h.site.z); d.parts.legs[0].rotation.x = 0.5; h.step(5); out.stays = Math.abs(d.g.position.x - h.site.x) < 1e-6 && d.g.position.y === up;
       w.setPlayer(h.site.x, h.site.z + 12, 0, 0.25); return out; });
     await sleep(500); await shot('uebernommen');
     check(name + ': übernommenes Tier ruht und lässt sich frei bewegen', tk.got && tk.twice === null && tk.stays, JSON.stringify(tk));
