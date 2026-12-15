@@ -202,7 +202,6 @@ export function createArctic(env) {
     dipLeft = Math.max(0, dipLeft - dt); dip += ((dipLeft > 0 ? 1 : 0) - dip) * Math.min(1, dt * 0.7);
     herd.a += dt * (0.135 + 0.05 * dip); placeHerd(t);
     for (const d of herd.deer) { const s = Math.sin(t * 7 + d.ph); d.g.position.y = Math.sin(t * 3.5 + d.ph) * 0.22; if (d.P.legs) { d.P.legs[0].rotation.x = d.P.legs[1].rotation.x = -0.5 + s * 0.65; d.P.legs[2].rotation.x = d.P.legs[3].rotation.x = 0.5 - s * 0.65; } if (d.P.head) d.P.head.rotation.x = -0.1 + s * 0.06; }
-    if (herd.g.visible && Math.random() < dt * 0.5) audio?.bells?.(Math.max(0, 0.45 - Math.hypot(herd.g.position.x - player.x, herd.g.position.z - player.z) / 130));
   }
 
   // ---------- Verhalten ----------
@@ -291,7 +290,7 @@ export function createArctic(env) {
     a.pet = 3; a.hop = 1; a.pets++;
     a.fig.g.position.set(a.g.position.x, a.g.position.y + SAY_Y[a.kind], a.g.position.z); say(a.fig, pick(LINES[a.kind]));
     let n = 0; for (const s of hearts) { if (s.visible) continue; s.visible = true; s.position.set(a.g.position.x + (Math.random() - 0.5) * 0.5, HEART_Y[a.kind] + n * 0.14, a.g.position.z + (Math.random() - 0.5) * 0.5); s.userData.life = 1.2 + n * 0.25; s.userData.v.set((Math.random() - 0.5) * 0.2, 0.45, (Math.random() - 0.5) * 0.2); if (++n >= 4) break; }
-    if (a.kind === 'bear' || a.kind === 'walrus') audio?.grunt?.(a.kind === 'bear' ? 0.55 : 0.4); else audio?.pop?.();
+    if (a.kind === 'bear' || a.kind === 'walrus') audio?.from?.('arktis', a.g, () => audio.grunt(a.kind === 'bear' ? 0.55 : 0.4)); else audio?.pop?.();
     onThing?.('np-animal', { kind: a.kind, name: a.name, n: a.pets });
     return true;
   }

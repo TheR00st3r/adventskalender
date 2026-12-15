@@ -88,7 +88,7 @@ export function createGlockenspiel({ scene, camera, player, things, playerBlocke
     return { pivot, mat, halo, color: new THREE.Color(B.color), lit: 0, swing: 0, ph: 0, base: mat.emissive.clone(), anchor: new THREE.Vector3() };
   });
   function ring(i, loud = true) {
-    const b = bells[i]; b.lit = 0.42; b.swing = 1; b.ph = 0; if (loud) audio?.chimeNote?.(BELLS[i].f);
+    const b = bells[i]; b.lit = 0.42; b.swing = 1; b.ph = 0; if (loud && !audio?.at?.('chimes', SX, SZ, 40, () => audio.chimeNote(BELLS[i].f))) audio?.chimeNote?.(BELLS[i].f);
     btns[i]?.classList.add('lit');
   }
 

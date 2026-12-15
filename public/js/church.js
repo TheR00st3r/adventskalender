@@ -271,7 +271,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     const now = performance.now() / 1000;
     if (S.on || now < S.next) return;   // in der Pause passiert beim Antippen nichts
     S.on = true; S.t = 0; S.n++; S.bell = 4; S.turn = 0; table.rotation.y = 0;
-    audio?.churchBell?.(1); audio?.door?.();
+    audio?.from?.('kirche', { x: CX, z: CZ }, () => { audio.churchBell(1); audio.door(); });
     onThing?.('church-show', S.n);
   }
   function stop() {

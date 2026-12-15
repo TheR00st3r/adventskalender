@@ -219,7 +219,7 @@ export function createCrib(env) {
     const a = animalModel(kind), A = ANIMALS[kind]; a.g.position.set(x, floor(x, z), z); a.g.rotation.y = ry; a.g.scale.setScalar(scale); root.add(a.g);
     const fig = figure(a.g, A.name, A.lines);
     const b = { ...a, kind, fig, x, z, graze, ph: R() * 6, joy: 0, pets: 0, thing: null };
-    fig.talk = () => { say(fig, A.lines[b.pets % A.lines.length]); b.joy = 1.8; b.pets++; const p = fig.g.position; hearts?.(new THREE.Vector3(p.x, p.y + (kind === 'sheep' ? 0.9 : 1.5), p.z), 3); audio?.animal?.(kind); onThing?.('crib-pet', { kind, n: b.pets }); };
+    fig.talk = () => { say(fig, A.lines[b.pets % A.lines.length]); b.joy = 1.8; b.pets++; const p = fig.g.position; hearts?.(new THREE.Vector3(p.x, p.y + (kind === 'sheep' ? 0.9 : 1.5), p.z), 3); audio?.from?.('stalltier', fig.g, () => audio.animal(kind)); onThing?.('crib-pet', { kind, n: b.pets }); };
     const p = world(thingAt[0], thingAt[1]);
     b.thing = { x: p.x, z: p.z, see: world(x, z), w: 0.7, r: 0.95, lock: 'krippe', label: A.label, action: () => fig.talk() }; things.push(b.thing); beasts.push(b);
     parts[part].objs.push(a.g); parts[part].things.push(b.thing); parts[part].figs.push(fig);
@@ -244,13 +244,14 @@ export function createCrib(env) {
   things.push(story);
 
   const center = world(0, 0);
-  let near = false;
+  let near = false, animalT = 6;
   function update(t, dt) {
     if (!open) return;
     const d = Math.hypot(camera.position.x - center.x, camera.position.z - center.z);
     if (d > 60) return;
     const here = d < 9 && mode() === 'walk';
-    if (here && told.born) audio?.carol?.(0.42);
+    if (d < 20 && told.born && mode() === 'walk') audio?.at?.('crib', center.x, center.z, 22, () => audio.carol(0.7));
+    animalT -= dt; if (animalT < 0) { animalT = 8 + Math.random() * 12; const kind = ['sheep', 'ox', 'donkey'][(Math.random() * 3) | 0]; audio?.at?.('stall', center.x, center.z, 30, () => audio.animal(kind)); }   // die Tiere melden sich aus dem Stall
     if (d < 6.5 && !near && mode() === 'walk') { near = true; onThing?.('crib-visit', { born: told.born }); } else if (d > 14) near = false;
     star.rotation.z = Math.sin(t * 0.4) * 0.05; starGlow.material.opacity = 0.66 + Math.sin(t * 2.1) * 0.12; beam.material.opacity = beam2.material.opacity = 0.28 + Math.sin(t * 3.3) * 0.1;
     halo.material.opacity = 0.36 + Math.sin(t * 1.4) * 0.08; hearth.material.opacity = (parts.star.on ? 0.2 : 0.11) + Math.sin(t * 5.3) * 0.012;

@@ -2598,7 +2598,8 @@ export function createWorld(canvas, opts) {
       const g = b.g, P = b.parts;
       if (b.state === 'perch') {
         b.cool -= dt; P.wingL.rotation.z = P.wingR.rotation.z = 0; g.position.y = b.from.y + Math.sin(t * 3 + b.home) * 0.004; g.rotation.y += Math.sin(t * 0.7 + b.home) * dt * 0.8;
-        if (Math.hypot(g.position.x - px, g.position.z - pz) < 5 || b.cool < 0) { let n; do { n = 1 + Math.floor(rng() * 24); } while (n === b.home); b.to.copy(roofSpot(n)); b.nextHome = n; b.t = 0; b.dur = 2.5 + rng() * 2; b.state = 'fly'; b.from.copy(g.position); audio?.chirp?.(); }
+        if (Math.hypot(g.position.x - px, g.position.z - pz) < 5 || b.cool < 0) { let n; do { n = 1 + Math.floor(rng() * 24); } while (n === b.home); b.to.copy(roofSpot(n)); b.nextHome = n; b.t = 0; b.dur = 2.5 + rng() * 2; b.state = 'fly'; b.from.copy(g.position); audio?.at?.('bird' + birds.indexOf(b), g.position.x, g.position.z, 30, () => audio.chirp()); }
+        else if (Math.random() < dt * 0.12) audio?.at?.('bird' + birds.indexOf(b), g.position.x, g.position.z, 30, () => audio.chirp());   // sitzend zwitschert es ab und zu
       } else {
         b.t += dt; const k = Math.min(1, b.t / b.dur), e = k * k * (3 - 2 * k);
         g.position.lerpVectors(b.from, b.to, e); g.position.y += Math.sin(k * Math.PI) * 6;
@@ -2611,7 +2612,7 @@ export function createWorld(canvas, opts) {
       { let d0 = Math.atan2(dx, dz) - owlFig.face; while (d0 > Math.PI) d0 -= 6.283; while (d0 < -Math.PI) d0 += 6.283; let d1 = owlFig.face + (dist < 40 ? Math.max(-0.35, Math.min(0.35, d0)) : 0) - owlFig.yaw; owlFig.yaw += d1 * Math.min(1, dt * 1.6); }   // auf dem Ast rückt der Körper nur ein wenig zu dir, den Rest macht der Kopf
       const want = Math.atan2(dx, dz) - owlFig.yaw; let dy = want; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283; P.head.rotation.y += (Math.max(-1.7, Math.min(1.7, dy)) - P.head.rotation.y) * Math.min(1, dt * 3);
       owlFig.blink -= dt; if (owlFig.blink < 0) owlFig.blink = 2.5 + rng() * 3; const bl = owlFig.blink < 0.14 ? 0.1 : 1; P.eyes.forEach((e) => e.scale.y += (bl - e.scale.y) * Math.min(1, dt * 30));
-      hootT -= dt; if (hootT < 0) { hootT = 18 + rng() * 25; if (dist < 38) audio?.hoot?.(Math.max(0.2, 1 - dist / 38)); }
+      hootT -= dt; if (hootT < 0) { hootT = 18 + rng() * 25; audio?.at?.('owl', g.position.x, g.position.z, 45, () => audio.hoot(1)); }
     }
   }
 
@@ -2647,7 +2648,8 @@ export function createWorld(canvas, opts) {
   function updateCarolers(t, dt) {
     const c = carolers.center, d = Math.hypot(camera.position.x - c.x, camera.position.z - c.z), near = d < 14;
     carolers.forEach((g, i) => { const P = g.userData.parts; P.head.rotation.z = Math.sin(t * 2 + i) * 0.12; P.head.rotation.x = Math.sin(t * 3.4 + i * 2) * 0.06 * (near ? 1 : 0); g.position.y = Math.max(0, Math.sin(t * 4 + i * 1.7)) * 0.025 * (near ? 1 : 0); });
-    if (near) { audio?.carol?.(Math.max(0.25, 1 - d / 14)); noteT -= dt; if (noteT < 0) { noteT = 0.55; const n = noteSprites.find((x) => !x.visible); if (n) { const g = carolers[Math.floor(Math.random() * 3)]; n.position.set(g.position.x, 1.9, g.position.z); n.userData.life = 1; n.userData.dx = (Math.random() - 0.5) * 0.4; n.visible = true; } } }
+    if (d < 24) audio?.at?.('choir', c.x, c.z, 28, () => audio.carol(1));
+    if (near) { noteT -= dt; if (noteT < 0) { noteT = 0.55; const n = noteSprites.find((x) => !x.visible); if (n) { const g = carolers[Math.floor(Math.random() * 3)]; n.position.set(g.position.x, 1.9, g.position.z); n.userData.life = 1; n.userData.dx = (Math.random() - 0.5) * 0.4; n.visible = true; } } }
     for (const n of noteSprites) { if (!n.visible) continue; n.userData.life -= dt * 0.4; if (n.userData.life <= 0) { n.visible = false; continue; } n.position.y += dt * 0.8; n.position.x += n.userData.dx * dt; n.material.opacity = Math.min(1, n.userData.life * 2) * 0.9; n.scale.setScalar(0.5); }
   }
 
@@ -2958,7 +2960,7 @@ export function createWorld(canvas, opts) {
     ride.deer.forEach((d, i) => { d.userData.parts.legs.forEach((l, k) => { l.rotation.x = Math.sin(ride.ph * 2.6 + i * 1.3 + (k % 2) * Math.PI) * 0.55 * gal; }); d.position.y = Math.abs(Math.sin(ride.ph * 2.6 + i)) * 0.06 * gal; if (d.userData.parts.head) d.userData.parts.head.rotation.x = Math.sin(ride.ph * 2.6 + i) * 0.08 * gal; });
     ride.g.children[0].position.y = Math.sin(ride.ph * 1.4) * 0.015;
     const cam = camera.position, near = Math.hypot(cam.x - ride.g.position.x, cam.z - ride.g.position.z);
-    ride.snd -= dt; if (ride.snd < 0 && ride.v > 0.5) { ride.snd = 0.16; audio?.bells?.(ride.on ? 0.8 : Math.max(0, 1 - near / 30)); }
+    ride.snd -= dt; if (ride.snd < 0 && ride.v > 0.5) { ride.snd = 0.16; audio?.from?.('schlitten', ride.g, () => audio.bells(ride.on ? 0.8 : Math.max(0, 1 - near / 30))); }
     const fx = Math.sin(ride.h), fz = Math.cos(ride.h), px = ride.g.position.x + fx * 3.6, pz = ride.g.position.z + fz * 3.6;
     for (const f of figures) { if (f.orbit) continue; const d = Math.hypot(f.g.position.x - px, f.g.position.z - pz); if (d < 1.8 && f.hop <= 0) { f.hop = 1; f.wave = 1.2; if (ride.on && rng() < 0.5) say(f, pick(['Frohe Fahrt!', 'Huiii, schöne Rentiere!', 'Grüß mir den Weihnachtsmann!', 'Klingeling!'])); } }
     if (ride.s >= ride.len) {   // zurück an der Haltestelle
@@ -3659,7 +3661,7 @@ function takeTool(t) {
       if (mode === 'walk' && e.pointerType === 'mouse' && !locked() && !uiBlocked()) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } }   // Klick ins Leere: Maus fangen
       return;
     }
-    if (u.fig?.tap) { u.fig.tap(u.dist ?? 0); } else if (u.fig) { if (u.fig.owl) audio?.hoot?.(0.9); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) { if (mode !== 'walk' || (u.dist < 7 && beforeDoor(u.doorN))) onDoorClick(u.doorN); else if (u.dist < 7) opts.onThing?.('door-side', u.doorN); } else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
+    if (u.fig?.tap) { u.fig.tap(u.dist ?? 0); } else if (u.fig) { if (u.fig.owl) audio?.from?.('owl', u.fig.g, () => audio.hoot(0.9)); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) { if (mode !== 'walk' || (u.dist < 7 && beforeDoor(u.doorN))) onDoorClick(u.doorN); else if (u.dist < 7) opts.onThing?.('door-side', u.doorN); } else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
   });
   let hoverN = null, lastMove = 0;
   canvas.addEventListener('pointermove', (e) => {
@@ -3877,7 +3879,8 @@ function takeTool(t) {
       train.update(dt, uiBlocked() || mode !== 'walk');
       if (mode === 'orbit') controls.update(); else updateWalk(dt);
       np.update(dt, uiBlocked() || mode !== 'walk'); updateBubbles(now);
-      audio?.update({ gust: 0.35, fireDist: 99, sleighDist: np.sleighDist() });
+      camera.getWorldDirection(_shv); const nl = Math.hypot(_shv.x, _shv.z) || 1;
+      audio?.update({ gust: 0.35, fireDist: 99, sleighDist: np.sleighDist(), listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / nl, fz: _shv.z / nl } });
       try { draw(); } catch (e) { console.error('Nachbearbeitung fehlgeschlagen, zeichne ohne:', e); plain = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; draw(); }
       return;
     }
@@ -3904,7 +3907,9 @@ function takeTool(t) {
     for (const sp of sparkPool) { const d = sp.userData; if (!sp.visible) continue; d.life -= dt * 0.55; if (d.life <= 0) { sp.visible = false; continue; } d.v.y -= 2.2 * dt; sp.position.addScaledVector(d.v, dt); sp.material.opacity = Math.min(0.7, d.life * 1.1); sp.scale.setScalar(d.sc * (0.5 + d.life)); }
     if (strings.mesh && Math.floor(t * 8) !== strings.last) { strings.last = Math.floor(t * 8); const cc = new THREE.Color(); for (let i = 0; i < strings.n; i++) { cc.copy(hot(strings.cols[i], 1.05 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3 + i * 0.9)))); strings.mesh.setColorAt(i, cc); } strings.mesh.instanceColor.needsUpdate = true; }
     advent.candles.forEach((c, i) => { if (c.flame.visible) { const k = 1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 27 + i) * 0.08; c.flame.scale.set(1, k, 1); c.gl.material.opacity = 0.7 * k; } });
-    audio?.update({ gust, fireDist: Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), sleighDist: fly.bellDist() ?? (sleigh.visible ? camera.position.distanceTo(sleigh.position) : null) });
+    camera.getWorldDirection(_shv); const fl = Math.hypot(_shv.x, _shv.z) || 1, mk = village.place.market || stall;
+    audio?.murmur?.(mk.x, mk.z);
+    audio?.update({ gust, fireDist: Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), fireAt: fire, listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / fl, fz: _shv.z / fl }, sleighDist: fly.bellDist() });   // der Schlitten am Himmel fliegt lautlos
     for (const c of clouds) { const u = c.userData; u.a += u.sp * dt * (0.5 + gust); c.position.set(Math.cos(u.a) * u.R, u.y, Math.sin(u.a) * u.R); }
     if (shoot.t < 0 && t > shoot.next) launchShoot();   // Sternschnuppe
     else if (shoot.t >= 0) updateShoot(t, dt);
