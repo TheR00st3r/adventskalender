@@ -19,7 +19,8 @@ try {
   let i = await info(p); check('Automatisch: im Testbrowser ohne Schatten', i.gfx === 'auto' && !i.on, JSON.stringify(i));
   await p.evaluate(() => window.__advent.world.setGraphics('hoch')); await sleep(600); i = await info(p);
   check('Hoch: Schatten an, Lichtquelle wirft, Meshes markiert', i.on && i.light && i.cast > 500 && i.recv > 500 && i.map, JSON.stringify(i));
-  await p.evaluate(() => window.__advent.world.setGraphics('mittel')); await sleep(300); i = await info(p); check('Mittel: Schatten aus', !i.on && !i.light, JSON.stringify(i));
+  check('Hoch: Laternenlicht an, Feuer und Laterne werfen Schatten', i.lampLit > 0 && i.point, JSON.stringify(i));
+  await p.evaluate(() => window.__advent.world.setGraphics('mittel')); await sleep(300); i = await info(p); check('Mittel: Schatten aus', !i.on && !i.light && !i.point && !i.lampLit, JSON.stringify(i));
   await p.evaluate(() => window.__advent.world.setGraphics('niedrig')); await sleep(300); i = await info(p); check('Niedrig: Schatten aus', !i.on && i.gfx === 'niedrig', JSON.stringify(i));
   check('Wahl wird gemerkt', await p.evaluate(() => localStorage.getItem('gfx')) === 'niedrig');
   await p.evaluate(() => window.__advent.world.setGraphics('quatsch')); i = await info(p); check('Ungültige Wahl ändert nichts', i.gfx === 'niedrig');

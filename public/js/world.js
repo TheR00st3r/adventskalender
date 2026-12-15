@@ -8,7 +8,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound } from './geom.js';
-import { logPile, bushGeometry, bushSnowGeometry } from './props.js';
+import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath } from './props.js';
+import { createContacts } from './contact.js';
 import { grain, bumped, setDetail, sparkle } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
@@ -58,6 +59,14 @@ const rng = mulberry32(1224);
 const pick = (arr) => arr[Math.floor(rng() * arr.length)];
 // Lichtkegel: an der Spitze hell, zum Boden hin ausgeblendet (keine harte Kante, wo der Kegel den Boden schneidet)
 function fadeCone(geo) { const p = geo.attributes.position, col = new Float32Array(p.count * 3); geo.computeBoundingBox(); const y0 = geo.boundingBox.min.y, y1 = geo.boundingBox.max.y; for (let i = 0; i < p.count; i++) { const t = (p.getY(i) - y0) / (y1 - y0), k = Math.pow(t, 1.6); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; } geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); return geo; }
+// weiche Flanken: wo man den Kegelmantel streifend sieht (am Umriss), läuft er auf null aus
+function softCone(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying float vSoft;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vec3 sn = normalMatrix * normal;\n  vSoft = abs(dot(sn, mvPosition.xyz)) / max(length(sn) * length(mvPosition.xyz), 1e-6);');
+    sh.fragmentShader = 'varying float vSoft;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= pow(clamp(vSoft, 0.001, 1.0), 2.5);');
+  };
+  return mat;
+}
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 const basic = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, ...extra });
 const hot = (hex, k = 1.7) => new THREE.Color(hex).multiplyScalar(k);   // Farbe >1 => leuchtet im Bloom
@@ -200,7 +209,7 @@ function instSet(parent, geo, items, material) {
   items.forEach((it, i) => {
     const bs = it.s || 1; m.compose(it.p, q, v.setScalar(bs)); mesh.setMatrixAt(i, m); if (it.c) mesh.setColorAt(i, it.c);
     proxies.push({
-      scale: { setScalar(s) { m.compose(it.p, q, v.setScalar(bs * s)); mesh.setMatrixAt(i, m); mesh.instanceMatrix.needsUpdate = true; } },
+      shine(k) { mesh.setColorAt(i, tc.copy(it.c).multiplyScalar(k)); mesh.instanceColor.needsUpdate = true; },
       material: { color: { setHSL(h, sa, l) { tc.setHSL(h, sa, l); return { multiplyScalar(k) { tc.multiplyScalar(k); mesh.setColorAt(i, tc); mesh.instanceColor.needsUpdate = true; } }; } } },
     });
   });
@@ -425,7 +434,7 @@ function buildHouse(n) {
   const plaque = new THREE.Mesh(new THREE.CircleGeometry(0.33, 32), new THREE.MeshBasicMaterial({ map: plaqueTexture(n, 'locked'), transparent: true })); plaque.position.z = 0.05; plaque.userData.dyn = true; wreathG.add(plaque);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd25a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   halo.scale.set(2.0, 2.0, 1); halo.position.z = 0.04; wreathG.add(halo);
-  const rays = new THREE.Mesh(fadeCone(new THREE.ConeGeometry(0.95, 2.2, 18, 1, true)), new THREE.MeshBasicMaterial({ vertexColors: true, color: hot(0xffcf80, 0.9), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const rays = new THREE.Mesh(fadeCone(new THREE.ConeGeometry(0.95, 2.2, 18, 1, true)), softCone(new THREE.MeshBasicMaterial({ vertexColors: true, color: hot(0xffcf80, 1.3), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })));
   rays.rotation.x = -Math.PI / 2; rays.position.set(0, 0.85, fz + 0.12 + 1.1); H.add(rays); u.rays = rays;
   // Vordach
   const porchY = h - 0.28;
@@ -464,7 +473,7 @@ function buildHouse(n) {
     const lp = logPile(snowMat); lp.position.set(wx, 0, -0.1); H.add(lp);
   }
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(w, d) * 3.0, Math.max(w, d) * 3.0), new THREE.MeshBasicMaterial({ map: shadowTex(), color: 0x050a20, transparent: true, opacity: 0.5, depthWrite: false }));
-  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.025; H.add(blob);
+  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.025; H.add(blob); H.userData.hasContact = true;   // Häuser haben ihren eigenen weichen Fleck
 
   // Persönliche Dekoration: je Haus zwei von sechs Motiven
   const iron = lambert(0x2a2d3c), goldB = new THREE.MeshBasicMaterial({ color: hot(0xffd060, 1.3) });
@@ -543,9 +552,9 @@ let _lampGeo;
 function buildLamp() {
   _lampGeo ||= {
     stone: lambert(0x6b7390), iron: lambert(0x23273a), gold: new THREE.MeshLambertMaterial({ color: 0x8a6a2a }), snow: lambert(0xffffff),
-    glass: new THREE.MeshBasicMaterial({ color: hot(0xffc870, 1.35), transparent: true, opacity: 0.62, depthWrite: false }),
-    core: new THREE.MeshBasicMaterial({ color: hot(0xffe2a0, 3.0) }),
-    beam: new THREE.MeshBasicMaterial({ color: hot(0xffc060, 0.55), vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+    glass: new THREE.MeshBasicMaterial({ color: hot(0xffc870, 1.15), transparent: true, opacity: 0.62, depthWrite: false }),
+    core: new THREE.MeshBasicMaterial({ color: hot(0xffe2a0, 2.2) }),
+    beam: softCone(new THREE.MeshBasicMaterial({ color: hot(0xffc060, 0.55), vertexColors: true, transparent: true, opacity: 0.36, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })),
     g: { base: new THREE.CylinderGeometry(0.2, 0.25, 0.22, 8), base2: new THREE.CylinderGeometry(0.12, 0.17, 0.3, 8), post: new THREE.CylinderGeometry(0.04, 0.06, 1.9, 8), ring: new THREE.TorusGeometry(0.07, 0.022, 6, 12), arm: new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 2.15, 0), new THREE.Vector3(0.015, 2.46, 0), new THREE.Vector3(0.16, 2.66, 0), new THREE.Vector3(0.42, 2.68, 0), new THREE.Vector3(0.62, 2.58, 0)]), 28, 0.028, 6), chain: new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), hook: new THREE.TorusGeometry(0.045, 0.014, 6, 12), knob: new THREE.SphereGeometry(0.06, 8, 6), glass: new THREE.CylinderGeometry(0.15, 0.11, 0.38, 6), bar: new THREE.BoxGeometry(0.025, 0.4, 0.025), roof: new THREE.ConeGeometry(0.24, 0.2, 6), cap: new THREE.ConeGeometry(0.16, 0.12, 6), plate: new THREE.CylinderGeometry(0.13, 0.08, 0.05, 6), core: new THREE.SphereGeometry(0.075, 10, 8), fin: new THREE.SphereGeometry(0.035, 6, 6), beam: fadeCone(new THREE.CylinderGeometry(0.17, 1.1, 2.3, 18, 1, true)) },
   };
   const M = _lampGeo, G = M.g, g = new THREE.Group();
@@ -559,8 +568,8 @@ function buildLamp() {
   lm(G.plate, M.iron, 0, -0.2, 0); lm(G.glass, M.glass, 0, 0, 0); lm(G.core, M.core, 0, -0.02, 0);
   for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.PI / 6, b = lm(G.bar, M.iron, Math.cos(a) * 0.13, 0, Math.sin(a) * 0.13); b.rotation.set(Math.sin(a) * 0.06, 0, -Math.cos(a) * 0.06); }
   lm(G.roof, M.iron, 0, 0.29, 0); lm(G.cap, M.snow, 0, 0.35, 0); lm(G.fin, M.gold, 0, 0.46, 0);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffcf80, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.set(3.4, 3.4, 1); L.add(halo);
-  const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff1cf, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending })); spark.scale.set(0.75, 0.75, 1); L.add(spark);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffcf80, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.set(2.8, 2.8, 1); L.add(halo);
+  const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff1cf, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); spark.scale.set(0.6, 0.6, 1); L.add(spark);
   const beam = new THREE.Mesh(G.beam, M.beam); beam.position.set(0, -1.2, 0); L.add(beam);
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffb55a, 0.85), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(0.62, 0.05, 0); g.add(pool);
   g.userData.flicker = { halo, spark, pool, ph: Math.random() * 10 };
@@ -855,7 +864,7 @@ export function createWorld(canvas, opts) {
     const nb = Math.round(r * 15);
     for (let i = 0; i < nb; i++) { const p = curve.getPointAt(i / nb); p.y -= 0.05; bulbData.push({ p, c: hot(BULB_COLORS[(i + ti) % 5], 1.25) }); }
   });
-  treeBulbs.push(...instSet(xmas, new THREE.SphereGeometry(0.075, 8, 6), bulbData));
+  treeBulbs.push(...instSet(xmas, new THREE.SphereGeometry(0.09, 8, 6), bulbData));
   // Kugeln am unteren Rand jeder Etage (ein Instanz-Mesh) + goldene Kappen
   const orns = [], ornCols = [0xe5484d, 0xffc83d, 0x4a8bff, 0xf1e4c6, 0xd96bff, 0x3fbf7f], ornData = [], capData = [];
   TIERS.forEach(([r, hh, ty], ti) => {
@@ -1138,9 +1147,8 @@ export function createWorld(canvas, opts) {
   const fire = { x: fireSpot.x, z: fireSpot.z, flames: [], light: null, sparks: null };
   {
     const fg = new THREE.Group(); fg.position.set(fire.x, 0, fire.z); scene.add(fg);
-    const logMat = lambert(0x5a3a22), stoneMat = lambert(0x7d86a0);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, s = new THREE.Mesh(new THREE.SphereGeometry(0.2 + rng() * 0.08, 6, 5), stoneMat); s.scale.y = 0.7; s.position.set(Math.cos(a) * 0.85, 0.12, Math.sin(a) * 0.85); fg.add(s); }
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283, l = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.0, 6), logMat); l.position.set(Math.cos(a) * 0.25, 0.3, Math.sin(a) * 0.25); l.rotation.z = Math.cos(a) * 0.8; l.rotation.x = -Math.sin(a) * 0.8; fg.add(l); }
+    for (let i = 0; i < 12; i++) rng();   // hält die Zufallsfolge der Welt unverändert (früher: Steinradius)
+    fg.add(campfire(lambert(0xffffff)));
     // Flammen: weiche, zueinander gekreuzte Flammenzungen (Teardrop-Textur) statt harter Kegel
     [[0, 0, 0.62, 1.7], [0.22, 0.1, 0.42, 1.2], [-0.2, 0.12, 0.44, 1.3], [0.06, -0.22, 0.38, 1.05], [-0.08, -0.18, 0.34, 0.9]].forEach(([fx, fz, w, h], i) => {
       const t = new THREE.Group(); t.position.set(fx, 0.42, fz);
@@ -1154,11 +1162,6 @@ export function createWorld(canvas, opts) {
     const spGeo = new THREE.BufferGeometry(); spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
     fire.sparks = { geo: spGeo, life: spLife, pos: spPos, n: SP };
     fg.add(new THREE.Points(spGeo, new THREE.PointsMaterial({ color: hot(0xffa040, 2.0), size: 0.13, map: flakeTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
-    for (let k = 0; k < 3; k++) {
-      const a = 0.5 + k * 2.09, bench = new THREE.Group(); bench.position.set(Math.cos(a) * 2.7, 0, Math.sin(a) * 2.7); bench.rotation.y = -a + Math.PI / 2;
-      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.5, 8), logMat); seat.rotation.z = Math.PI / 2; seat.position.y = 0.22; bench.add(seat);
-      const sn = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.3, 8), lambert(0xffffff)); sn.rotation.z = Math.PI / 2; sn.position.y = 0.4; sn.scale.set(1, 1, 0.8); bench.add(sn); fg.add(bench);
-    }
     mergeStatic(fg);   // Steine, Scheite, Bänke zu wenigen Zeichenaufrufen (Flammen sind additiv und bleiben einzeln)
     blockers.push({ x: fire.x, z: fire.z, r: 1.1 }); keepClear.push({ x: fire.x, z: fire.z, r: 4.5 });
   }
@@ -1234,9 +1237,7 @@ export function createWorld(canvas, opts) {
     const wood = lambert(0x6a4326);
     const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 0.85, 10), wood); stand.position.y = 0.43; wg.add(stand);
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.08, 20), lambert(0x8a5a2a)); top.position.y = 0.88; wg.add(top);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.15, 10, 30), lambert(0x1f6b45)); ring.rotation.x = Math.PI / 2; ring.position.y = 1.07; wg.add(ring);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), basic(i % 2 ? 0xe5484d : 0xd4a63a)); b.position.set(Math.cos(a) * 0.62, 1.2, Math.sin(a) * 0.62); wg.add(b); }
-    const bow = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 4), lambert(0xd43a3f)); bow.position.set(0, 1.15, 0.78); bow.rotation.x = Math.PI / 2; wg.add(bow);
+    wg.add(adventWreath()); advent.at = { x: wspot.x, z: wspot.z };
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * 6.283 + 0.4, cx = Math.cos(a) * 0.62, cz = Math.sin(a) * 0.62;
       const c = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.5, 10), lambert(i === 3 ? 0xf2e6d0 : 0xc93a3a)); c.position.set(cx, 1.42, cz); wg.add(c);
@@ -2003,7 +2004,7 @@ export function createWorld(canvas, opts) {
 
   function chooseTarget(f) {
     const roll = rng(); f.targetHouse = null;
-    if (roll < 0.14) { const a = rng() * 6.283; f.target.set(fire.x + Math.cos(a) * 2.2, 0, fire.z + Math.sin(a) * 2.2); f.faceTo = Math.atan2(-Math.cos(a), -Math.sin(a)); f.atFire = true; }
+    if (roll < 0.14) { const a = rng() * 6.283; f.target.set(fire.x + Math.cos(a) * 3.9, 0, fire.z + Math.sin(a) * 3.9); f.faceTo = Math.atan2(-Math.cos(a), -Math.sin(a)); f.atFire = true; }
     else if (roll < 0.22) { const a = rng() * 6.283; f.target.set(stall.x, 0, stall.z); const dir = new THREE.Vector3(stall.fx, 0, stall.fz); f.target.addScaledVector(dir, 2.8); f.target.x += (rng() - 0.5) * 1.5; }
     else if (roll < 0.28) { const q = skateShore(1.4, rng()); f.target.set(q.x, 0, q.z); }   // ans Ufer der Schlittschuhbahn (nicht hinten in den Hang)
     else if (roll < 0.55) {
@@ -2015,6 +2016,7 @@ export function createWorld(canvas, opts) {
     f.state = 'walk'; f.walkTime = 0; f.chkAt = 2; f.lx = f.g.position.x; f.lz = f.g.position.z;
   }
 
+  const fireBenches = [0, 1, 2].map((k) => ({ x: fire.x + Math.cos(0.5 + k * 2.09) * 2.7, z: fire.z + Math.sin(0.5 + k * 2.09) * 2.7, r: 0.8 }));   // Sitzstämme am Lagerfeuer: nur für Figuren ein Hindernis
   let allBlockers = null;   // beim ersten Bild einmal zusammengesetzt (alle Hindernisse stehen dann fest)
   function updateFigure(f, dt) {
     if (f.held) return;   // Rentierflug: gehört gerade deerfly.js
@@ -2053,13 +2055,14 @@ export function createWorld(canvas, opts) {
     }
     if (f.state === 'idle' && f.faceTo !== undefined) g.rotation.y += angDiff(g.rotation.y, f.faceTo) * Math.min(1, dt * 4);
     if (f.state === 'walk') f.faceTo = undefined;
+    const pad = f.deer ? 0.75 : 0.2;   // Rentiere sind lang: mehr Abstand zu allem, damit Rumpf und Geweih nichts durchstoßen
     for (const hp of houseObstacles) {
-      const ox = g.position.x - hp.x, oz = g.position.z - hp.z, d = Math.hypot(ox, oz);
-      if (d < 2.7 && d > 0.001) { g.position.x = hp.x + (ox / d) * 2.7; g.position.z = hp.z + (oz / d) * 2.7; }
+      const ox = g.position.x - hp.x, oz = g.position.z - hp.z, d = Math.hypot(ox, oz), R = 2.7 + (f.deer ? 0.5 : 0);
+      if (d < R && d > 0.001) { g.position.x = hp.x + (ox / d) * R; g.position.z = hp.z + (oz / d) * R; }
     }
-    for (const b of (allBlockers ||= blockers.concat(extraBlockers))) {
-      const ox = g.position.x - b.x, oz = g.position.z - b.z, d = Math.hypot(ox, oz);
-      if (d < b.r && d > 0.001) { g.position.x = b.x + (ox / d) * b.r; g.position.z = b.z + (oz / d) * b.r; }
+    for (const b of (allBlockers ||= blockers.concat(extraBlockers, treeObs, rockSpots, fireBenches))) {
+      const ox = g.position.x - b.x, oz = g.position.z - b.z, d = Math.hypot(ox, oz), R = b.r + pad;
+      if (d < R && d > 0.001) { g.position.x = b.x + (ox / d) * R; g.position.z = b.z + (oz / d) * R; }
     }
     const cd = Math.hypot(g.position.x, g.position.z);
     if (cd < 4.7) { g.position.x *= 4.7 / cd; g.position.z *= 4.7 / cd; }
@@ -2155,7 +2158,7 @@ export function createWorld(canvas, opts) {
     tween = { t: 0, dur, fromT: controls.target.clone(), toT: toTarget, fromP: camera.position.clone(), toP: toPos };
     controls.autoRotate = false;
   }
-  const shakeDoor = (n) => { houses[n].userData.shake = 0.5; };
+  const shakeDoor = (n) => { houses[n].userData.shake = 0.7; audio?.woodStep?.(0.9); setTimeout(() => audio?.woodStep?.(0.7), 140); };   // verschlossen: zweimal Klopfen und das Türschild blinkt kurz rot
 
   // ---------- Spaziergang (Ich-Perspektive) ----------
   // Rechner: WASD / Pfeiltasten laufen, Maus ziehen = umschauen, Shift = rennen, E / Klick = Haus öffnen.
@@ -2466,6 +2469,16 @@ export function createWorld(canvas, opts) {
   const isMoveSide = (e) => e.pointerType === 'touch' && touchCapable && !curl.on && !bake.station() && !np.aiming && !!joyEl && e.clientX < innerWidth * 0.5;   // linke Bildschirmhälfte = laufen, rechte = umschauen
   canvas.addEventListener('pointerdown', (e) => { if (mode === 'walk' && !look && !isMoveSide(e)) { look = { id: e.pointerId, x: e.clientX, y: e.clientY }; wtween = null; } });
   const locked = () => document.pointerLockElement === canvas;
+  // Nach Brief/Fenster die Maus wieder fangen: war sie beim Öffnen gefangen, genügt Klick oder Taste zum Schließen
+  let relock = false;
+  document.addEventListener('pointerlockchange', () => { if (locked()) relock = false; else setTimeout(() => { relock = uiBlocked(); }, 60); });
+  const tryRelock = () => setTimeout(() => { if (relock && mode === 'walk' && !uiBlocked() && !locked()) { relock = false; try { canvas.requestPointerLock?.(); } catch { /* egal */ } } }, 30);
+  addEventListener('click', tryRelock, true); addEventListener('keyup', tryRelock, true);
+  // Nach Esc sperrt der Browser das Fangen ~1,3 s: jeder Mausklick aufs Bild versucht es, und ein abgelehnter Versuch wird einmal nachgeholt
+  let retry = 0;
+  const grab = () => { if (mode === 'walk' && !uiBlocked() && !locked() && !skate.on && !carve?.on && !chimes?.on && !cans?.on && !indoor.on) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } } };
+  addEventListener('click', (e) => { if (e.target === canvas && e.pointerType !== 'touch' && !('ontouchstart' in window && touchCapable)) { retry = 1; grab(); } }, true);
+  document.addEventListener('pointerlockerror', () => { if (retry-- > 0) setTimeout(grab, 1400); });
   addEventListener('pointermove', (e) => {
     if (mode === 'walk' && locked() && e.pointerType === 'mouse') {   // Maus gefangen: Blickrichtung direkt aus der Mausbewegung
       if (uiBlocked()) { document.exitPointerLock?.(); return; }
@@ -2653,7 +2666,8 @@ export function createWorld(canvas, opts) {
       const g = b.g, P = b.parts;
       if (b.state === 'perch') {
         b.cool -= dt; P.wingL.rotation.z = P.wingR.rotation.z = 0; g.position.y = b.from.y + Math.sin(t * 3 + b.home) * 0.004; g.rotation.y += Math.sin(t * 0.7 + b.home) * dt * 0.8;
-        if (Math.hypot(g.position.x - px, g.position.z - pz) < 5 || b.cool < 0) { let n; do { n = 1 + Math.floor(rng() * 24); } while (n === b.home); b.to.copy(roofSpot(n)); b.nextHome = n; b.t = 0; b.dur = 2.5 + rng() * 2; b.state = 'fly'; b.from.copy(g.position); audio?.chirp?.(); }
+        if (Math.hypot(g.position.x - px, g.position.z - pz) < 5 || b.cool < 0) { let n; do { n = 1 + Math.floor(rng() * 24); } while (n === b.home); b.to.copy(roofSpot(n)); b.nextHome = n; b.t = 0; b.dur = 2.5 + rng() * 2; b.state = 'fly'; b.from.copy(g.position); audio?.at?.('bird' + birds.indexOf(b), g.position.x, g.position.z, 30, () => audio.chirp()); }
+        else if (Math.random() < dt * 0.12) audio?.at?.('bird' + birds.indexOf(b), g.position.x, g.position.z, 30, () => audio.chirp());   // sitzend zwitschert es ab und zu
       } else {
         b.t += dt; const k = Math.min(1, b.t / b.dur), e = k * k * (3 - 2 * k);
         g.position.lerpVectors(b.from, b.to, e); g.position.y += Math.sin(k * Math.PI) * 6;
@@ -2666,7 +2680,7 @@ export function createWorld(canvas, opts) {
       { let d0 = Math.atan2(dx, dz) - owlFig.face; while (d0 > Math.PI) d0 -= 6.283; while (d0 < -Math.PI) d0 += 6.283; let d1 = owlFig.face + (dist < 40 ? Math.max(-0.35, Math.min(0.35, d0)) : 0) - owlFig.yaw; owlFig.yaw += d1 * Math.min(1, dt * 1.6); }   // auf dem Ast rückt der Körper nur ein wenig zu dir, den Rest macht der Kopf
       const want = Math.atan2(dx, dz) - owlFig.yaw; let dy = want; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283; P.head.rotation.y += (Math.max(-1.7, Math.min(1.7, dy)) - P.head.rotation.y) * Math.min(1, dt * 3);
       owlFig.blink -= dt; if (owlFig.blink < 0) owlFig.blink = 2.5 + rng() * 3; const bl = owlFig.blink < 0.14 ? 0.1 : 1; P.eyes.forEach((e) => e.scale.y += (bl - e.scale.y) * Math.min(1, dt * 30));
-      hootT -= dt; if (hootT < 0) { hootT = 18 + rng() * 25; if (dist < 38) audio?.hoot?.(Math.max(0.2, 1 - dist / 38)); }
+      hootT -= dt; if (hootT < 0) { hootT = 18 + rng() * 25; audio?.at?.('owl', g.position.x, g.position.z, 45, () => audio.hoot(1)); }
     }
   }
 
@@ -2702,7 +2716,8 @@ export function createWorld(canvas, opts) {
   function updateCarolers(t, dt) {
     const c = carolers.center, d = Math.hypot(camera.position.x - c.x, camera.position.z - c.z), near = d < 14;
     carolers.forEach((g, i) => { const P = g.userData.parts; P.head.rotation.z = Math.sin(t * 2 + i) * 0.12; P.head.rotation.x = Math.sin(t * 3.4 + i * 2) * 0.06 * (near ? 1 : 0); g.position.y = Math.max(0, Math.sin(t * 4 + i * 1.7)) * 0.025 * (near ? 1 : 0); });
-    if (near) { audio?.carol?.(Math.max(0.25, 1 - d / 14)); noteT -= dt; if (noteT < 0) { noteT = 0.55; const n = noteSprites.find((x) => !x.visible); if (n) { const g = carolers[Math.floor(Math.random() * 3)]; n.position.set(g.position.x, 1.9, g.position.z); n.userData.life = 1; n.userData.dx = (Math.random() - 0.5) * 0.4; n.visible = true; } } }
+    if (d < 24) audio?.at?.('choir', c.x, c.z, 28, () => audio.carol(1));
+    if (near) { noteT -= dt; if (noteT < 0) { noteT = 0.55; const n = noteSprites.find((x) => !x.visible); if (n) { const g = carolers[Math.floor(Math.random() * 3)]; n.position.set(g.position.x, 1.9, g.position.z); n.userData.life = 1; n.userData.dx = (Math.random() - 0.5) * 0.4; n.visible = true; } } }
     for (const n of noteSprites) { if (!n.visible) continue; n.userData.life -= dt * 0.4; if (n.userData.life <= 0) { n.visible = false; continue; } n.position.y += dt * 0.8; n.position.x += n.userData.dx * dt; n.material.opacity = Math.min(1, n.userData.life * 2) * 0.9; n.scale.setScalar(0.5); }
   }
 
@@ -3015,7 +3030,7 @@ export function createWorld(canvas, opts) {
     ride.deer.forEach((d, i) => { d.userData.parts.legs.forEach((l, k) => { l.rotation.x = Math.sin(ride.ph * 2.6 + i * 1.3 + (k % 2) * Math.PI) * 0.55 * gal; }); d.position.y = Math.abs(Math.sin(ride.ph * 2.6 + i)) * 0.06 * gal; if (d.userData.parts.head) d.userData.parts.head.rotation.x = Math.sin(ride.ph * 2.6 + i) * 0.08 * gal; });
     ride.g.children[0].position.y = Math.sin(ride.ph * 1.4) * 0.015;
     const cam = camera.position, near = Math.hypot(cam.x - ride.g.position.x, cam.z - ride.g.position.z);
-    ride.snd -= dt; if (ride.snd < 0 && ride.v > 0.5) { ride.snd = 0.16; audio?.bells?.(ride.on ? 0.8 : Math.max(0, 1 - near / 30)); }
+    ride.snd -= dt; if (ride.snd < 0 && ride.v > 0.5) { ride.snd = 0.16; audio?.from?.('schlitten', ride.g, () => audio.bells(ride.on ? 0.8 : Math.max(0, 1 - near / 30))); }
     const fx = Math.sin(ride.h), fz = Math.cos(ride.h), px = ride.g.position.x + fx * 3.6, pz = ride.g.position.z + fz * 3.6;
     for (const f of figures) { if (f.orbit) continue; const d = Math.hypot(f.g.position.x - px, f.g.position.z - pz); if (d < 1.8 && f.hop <= 0) { f.hop = 1; f.wave = 1.2; if (ride.on && rng() < 0.5) say(f, pick(['Frohe Fahrt!', 'Huiii, schöne Rentiere!', 'Grüß mir den Weihnachtsmann!', 'Klingeling!'])); } }
     if (ride.s >= ride.len) {   // zurück an der Haltestelle
@@ -3716,7 +3731,7 @@ function takeTool(t) {
       if (mode === 'walk' && e.pointerType === 'mouse' && !locked() && !uiBlocked()) { try { canvas.requestPointerLock?.(); } catch { /* egal */ } }   // Klick ins Leere: Maus fangen
       return;
     }
-    if (u.fig?.tap) { u.fig.tap(u.dist ?? 0); } else if (u.fig) { if (u.fig.owl) audio?.hoot?.(0.9); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) { if (mode !== 'walk' || (u.dist < 7 && beforeDoor(u.doorN))) onDoorClick(u.doorN); else if (u.dist < 7) opts.onThing?.('door-side', u.doorN); } else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
+    if (u.fig?.tap) { u.fig.tap(u.dist ?? 0); } else if (u.fig) { if (u.fig.owl) audio?.from?.('owl', u.fig.g, () => audio.hoot(0.9)); say(u.fig, randomQuote(u.fig)); onFigureClick?.(u.fig); } else if (u.doorN) { if (mode !== 'walk' || (u.dist < 7 && beforeDoor(u.doorN))) onDoorClick(u.doorN); else if (u.dist < 7) opts.onThing?.('door-side', u.doorN); } else if (u.moon) { moonWink = 1; opts.onThing?.('moon', phaseName); }
   });
   let hoverN = null, lastMove = 0;
   canvas.addEventListener('pointermove', (e) => {
@@ -3821,6 +3836,9 @@ function takeTool(t) {
   const perf = { frames: 0, t0: 0, level: 0, bad: 0, warm: 0, auto: !navigator.webdriver, cap: renderer.getPixelRatio(), dpr: renderer.getPixelRatio() };
   const applyDpr = () => { renderer.setPixelRatio(perf.dpr); resize(); };
   // ---- Grafik: Schatten und Feindetail. 'auto' = Schatten am Rechner, am Handy aus, bei Ruckeln schaltet degrade() zuerst die Schatten ab; hoch/mittel/niedrig = feste Wahl ----
+  // Kontaktschatten (contact.js): weiche Flecken unter allem, was fest steht; sammelt 3,5 s nach dem Start und nach dem Freischalten neu
+  const contacts = createContacts({ scene, ground: meshH, tex: shadowTex() });
+  let contactAt = performance.now() + 3500, contactPhase = 0, contactRuns = 0;
   const GFX = ['auto', 'hoch', 'mittel', 'niedrig'];
   let gfx = 'auto', shadowsOn = false, shSweep = 0; try { const v = localStorage.getItem('gfx'); if (GFX.includes(v)) gfx = v; } catch { /* egal */ }
   ground.userData.noCast = true;   // das Gelände wirft keinen Schatten auf sich selbst (Streifen an Hängen)
@@ -3833,7 +3851,22 @@ function takeTool(t) {
       o.castShadow = true;
     });
   }
-  function setShadows(on) { if (on === shadowsOn) return; shadowsOn = on; moonLight.castShadow = on; if (on) { shadowSweep(); shSweep = performance.now(); } }
+  function setShadows(on) { if (on === shadowsOn) return; shadowsOn = on; contacts.mesh.material.opacity = on ? 0.6 : 1;   // mit echten Schatten nur noch als leichte Erdung
+    moonLight.castShadow = on; lampLights.forEach((l) => { l.visible = on; }); if (on) { shadowSweep(); shSweep = performance.now(); } }
+  // Laternenlicht: nur vier echte Lichter, die zu den nächsten Laternen wandern. Die Stärke läuft zur fünftnächsten hin auf null aus, so springt beim Wechsel nichts.
+  const lampLights = [0, 1, 2, 3].map(() => { const l = new THREE.SpotLight(0xffb55a, 0, 10, 1.3, 0.85, 1.1); l.visible = false; scene.add(l, l.target); return l; });
+  // Schatten von Feuer (sechs zusätzliche Durchläufe) und Laterne (einer) nur auf „Hoch“: Lagerfeuer und die nächste Laterne
+  for (const [l, near] of [[fire.light, 0.5], [lampLights[0], 0.45]]) { const sh = l.shadow; sh.mapSize.set(512, 512); sh.camera.near = near; sh.camera.far = 12; sh.bias = -0.004; sh.normalBias = 0.05; }
+  function setPointShadows(on) { fire.light.castShadow = lampLights[0].castShadow = on; }
+  let lampAt = null;
+  function updateLampLights(t) {
+    lampAt ||= lamps.map((L) => { L.updateMatrixWorld(true); return { p: new THREE.Vector3(0.62, 1.74, 0).applyMatrix4(L.matrixWorld), L, d: 0 }; });
+    const c = mode === 'orbit' ? controls.target : camera.position;
+    for (const a of lampAt) a.d = Math.hypot(a.p.x - c.x, a.p.z - c.z);
+    lampAt.sort((a, b) => a.d - b.d);
+    const edge = lampAt[lampLights.length]?.d ?? 1e9;
+    lampLights.forEach((l, i) => { const a = lampAt[i]; if (!a) { l.intensity = 0; return; } l.position.copy(a.p); l.target.position.set(a.p.x, 0, a.p.z); l.target.updateMatrixWorld(); l.color.copy(a.L.userData.flicker.halo.material.color); l.intensity = 3 * Math.min(1, (edge - a.d) / 6) * (1 + Math.sin(t * 7 + a.L.userData.flicker.ph) * 0.05); });
+  }
   const _shD = new THREE.Vector3(), _shL = MOON_DIR.clone().multiplyScalar(100);
   function updateShadow(now) {
     if (now - shSweep > 4000) { shadowSweep(); shSweep = now; }   // später dazugekommene Teile (Modelle, Kota, Sauna ...)
@@ -3846,13 +3879,14 @@ function takeTool(t) {
     const lowUrl = /[?&]low\b/.test(location.search), forced = /[?&]shadows\b/.test(location.search);
     setDetail(mode !== 'niedrig' && !lowUrl); setMsaa(mode === 'niedrig' ? Math.min(msaa0, 2) : msaa0);
     setShadows(mode === 'hoch' || (mode === 'auto' && (forced || (!isTouch && !navigator.webdriver && perf.level === 0))));
+    setPointShadows(mode === 'hoch');
     if (mode === 'auto') perf.bad = 0;
     return gfx;
   }
   setGraphics(gfx);
   function degrade() {
     perf.level++;
-    if (perf.level === 1) { setShadows(false); setDetail(false); setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.4; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
+    if (perf.level === 1) { setShadows(false); setPointShadows(false); setDetail(false); setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.4; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
     else if (perf.level === 2) { setMsaa(0); bloom.enabled = false; perf.cap = 1; perf.dpr = Math.min(perf.dpr, 1); snowGeo.setDrawRange(0, 900); }
     else return;
     applyDpr(); console.info('Qualität reduziert auf Stufe', perf.level);
@@ -3872,7 +3906,10 @@ function takeTool(t) {
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
     simT += dt;   // Spielzeit (dt begrenzt) – für Tests
-    if (shadowsOn) updateShadow(now);
+    if (shadowsOn) { updateShadow(now); updateLampLights(now / 1000); }
+    if (contactAt && now > contactAt) {   // erst merken, 1,5 s später prüfen, wer stillsteht, dann bauen; einmal später nochmal (Nachzügler)
+      if (!contactPhase) { contacts.collect(); contactPhase = 1; contactAt = now + 1500; } else { contacts.build(); contactPhase = 0; contactAt = contactRuns++ < 1 ? now + 12000 : 0; }
+    }
     { const ev = drunk.update(uiBlocked() || mode !== 'walk' || !!bake.station() || curl.on || np.over || np.aiming); if (ev) { if (ev === 'hicks') audio?.hicks?.(); opts.onThing?.('glueh-' + ev); } }
     griesgram.update(dt, mode === 'walk' && !indoor.on && !train.on && !np.active && !np.flying && !fly.on && !vehicleBusy() && !sled.on && !skate.on && !curl.on && !carve?.on && !chimes?.on && !cans?.on && !snow.on && !peek, uiBlocked());
     lost.update(dt);   // verlorenes Geschenk: liegt im Schnee oder wird getragen
@@ -3912,7 +3949,8 @@ function takeTool(t) {
       train.update(dt, uiBlocked() || mode !== 'walk');
       if (mode === 'orbit') controls.update(); else updateWalk(dt);
       np.update(dt, uiBlocked() || mode !== 'walk'); updateBubbles(now);
-      audio?.update({ gust: 0.35, fireDist: 99, sleighDist: np.sleighDist() });
+      camera.getWorldDirection(_shv); const nl = Math.hypot(_shv.x, _shv.z) || 1;
+      audio?.update({ gust: 0.35, fireDist: 99, sleighDist: np.sleighDist(), listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / nl, fz: _shv.z / nl } });
       try { draw(); } catch (e) { console.error('Nachbearbeitung fehlgeschlagen, zeichne ohne:', e); plain = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; draw(); }
       return;
     }
@@ -3939,7 +3977,9 @@ function takeTool(t) {
     for (const sp of sparkPool) { const d = sp.userData; if (!sp.visible) continue; d.life -= dt * 0.55; if (d.life <= 0) { sp.visible = false; continue; } d.v.y -= 2.2 * dt; sp.position.addScaledVector(d.v, dt); sp.material.opacity = Math.min(0.7, d.life * 1.1); sp.scale.setScalar(d.sc * (0.5 + d.life)); }
     if (strings.mesh && Math.floor(t * 8) !== strings.last) { strings.last = Math.floor(t * 8); const cc = new THREE.Color(); for (let i = 0; i < strings.n; i++) { cc.copy(hot(strings.cols[i], 1.05 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3 + i * 0.9)))); strings.mesh.setColorAt(i, cc); } strings.mesh.instanceColor.needsUpdate = true; }
     advent.candles.forEach((c, i) => { if (c.flame.visible) { const k = 1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 27 + i) * 0.08; c.flame.scale.set(1, k, 1); c.gl.material.opacity = 0.7 * k; } });
-    audio?.update({ gust, fireDist: Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), sleighDist: fly.bellDist() ?? (sleigh.visible ? camera.position.distanceTo(sleigh.position) : null) });
+    camera.getWorldDirection(_shv); const fl = Math.hypot(_shv.x, _shv.z) || 1, mk = village.place.market || stall;
+    audio?.murmur?.(mk.x, mk.z);
+    audio?.update({ gust, fireDist: Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), fireAt: fire, listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / fl, fz: _shv.z / fl }, sleighDist: fly.bellDist() });   // der Schlitten am Himmel fliegt lautlos
     for (const c of clouds) { const u = c.userData; u.a += u.sp * dt * (0.5 + gust); c.position.set(Math.cos(u.a) * u.R, u.y, Math.sin(u.a) * u.R); }
     if (shoot.t < 0 && t > shoot.next) launchShoot();   // Sternschnuppe
     else if (shoot.t >= 0) updateShoot(t, dt);
@@ -3989,7 +4029,6 @@ function takeTool(t) {
     for (let n = 1; n <= 24; n++) {
       const h = houses[n], u = h.userData;
       u.doorAngle += (u.doorTarget - u.doorAngle) * Math.min(1, dt * 4); u.pivot.rotation.y = u.doorAngle;
-      u.hover += ((hoverN === n ? 1 : 0) - u.hover) * Math.min(1, dt * 10); h.scale.setScalar(1 + u.hover * 0.04);
       // Türschild: pulsierendes Leuchten, wenn das Türchen offen werden darf
       const pulse = 0.5 + Math.sin(t * 3 + n) * 0.5;
       if (u.state !== 'locked') { u.halo.material.opacity = u.state === 'available' ? 0.45 + pulse * 0.45 : 0.18; if (u.haloState !== u.state) { u.haloState = u.state; u.halo.material.color.set(u.state === 'opened' ? 0x6dffb0 : 0xffd25a); } }
@@ -4005,15 +4044,14 @@ function takeTool(t) {
       if (u.catEyes) { const bl = Math.sin(t * 0.9 + n * 3) > 0.985 ? 0.1 : 1; u.catEyes.forEach((e) => { e.scale.y = bl; }); }
       if (u.vane) u.vane.rotation.y = Math.sin(t * 0.5 + n) * 1.2 + t * 0.15;
       if (u.deco) u.deco.rotation.y = Math.sin(t * 0.9 + n) * 0.5;
-      if (u.shake > 0) { u.shake -= dt; u.inner.rotation.z = Math.sin(u.shake * 50) * 0.03; if (u.shake <= 0) u.inner.rotation.z = 0; }
+      if (u.shake > 0) { u.shake -= dt; const k = u.shake > 0 ? Math.max(0, Math.sin(u.shake * 14)) : 0; u.halo.material.color.set(0xff5a4a); u.halo.material.opacity = k * 0.9; if (u.shake <= 0) { u.haloState = null; if (u.state === 'locked') u.halo.material.opacity = 0; } }
     }
 
     for (let i = 0; i < trees.length; i++) { const tr = trees[i]; tr.rotation.z = Math.sin(t * 0.7 + i * 1.3) * (0.008 + gust * 0.016) * tr.userData.sway; tr.rotation.x = Math.cos(t * 0.55 + i) * 0.008 * tr.userData.sway; }
     perchOwl();   // der Uhu wippt mit seiner Birke
     star.rotation.y = Math.atan2(camera.position.x, camera.position.z) + Math.sin(t * 0.9) * 0.25;   // Stern zeigt immer zur Kamera (nie als Balken von der Seite) starGlow.material.opacity = 0.32 + Math.sin(t * 3) * 0.08;
-    orns.forEach((o, i) => o.scale.setScalar(0.92 + Math.sin(t * 2 + i) * 0.08));
-    treeBulbs.forEach((b, i) => { const k = 0.55 + 0.45 * Math.sin(t * 3.2 - i * 0.35); b.scale.setScalar(0.6 + k * 0.9); });
-    for (const L of lamps) { const fl = L.userData.flicker, k = 1 + Math.sin(t * 7 + fl.ph) * 0.04 + Math.sin(t * 19 + fl.ph * 2) * 0.03; fl.halo.material.opacity = 0.55 * k; fl.spark.scale.setScalar(0.75 * k); fl.pool.material.opacity = 0.38 * k; }
+    if (bulbTick) treeBulbs.forEach((b, i) => b.shine(0.72 + 0.28 * Math.sin(t * 3.2 - i * 0.35)));
+    for (const L of lamps) { const fl = L.userData.flicker, k = 1 + Math.sin(t * 7 + fl.ph) * 0.04 + Math.sin(t * 19 + fl.ph * 2) * 0.03; fl.halo.material.opacity = 0.41 * k; fl.spark.scale.setScalar(0.6 * k); fl.pool.material.opacity = 0.38 * k; }
     treeLight.intensity = 40 + Math.sin(t * 5) * 3;
     glitter.material.opacity = 0.65 + Math.sin(t * 2.2) * 0.25;
 
@@ -4045,7 +4083,7 @@ function takeTool(t) {
   // Stand am Ufer stand (zu Fuß erreichbar), eigenes Eis rink (Stadion wie pond, Bande ringsum, Durchgang vorne mit halber Breite gap); Grenzen über rinkSd(x, z) < 0,
   // Bahnkoordinaten über rinkLane(x, z) / rinkXZ(s, q) (Exporte oben). pond = der ganze Teich (= Schlittschuhbahn, skateArea ist dasselbe Objekt)
   const cu = curling, xz = (p) => ({ x: p.x, z: p.z });
-  const features = { train: train.feature, snowfight: snow.place, race: { start: { x: raceSite.line.x, z: raceSite.line.z }, h: raceSite.line.h, L: raceSite.L, jump: { x: raceSite.jump.ox, z: raceSite.jump.oz }, pts: raceSite.pts.filter((_, i) => i % 3 === 0).map((q) => [+q[0].toFixed(1), +q[1].toFixed(1)]), gates: raceSite.gates.map((g) => ({ n: g.n, x: g.cx, z: g.cz })) }, bakery: bake.place, pond, skateArea, curling: { start: xz(cu.start), house: xz(cu.house), daube: xz(cu.house), end: xz(cu.end), throw: xz(cu.throw), stand: xz(cu.stand), ax: cu.ax, az: cu.az, width: 2 * cu.W, halfWidth: cu.W, length: cu.tE - cu.tS, houseDist: cu.tH - cu.tS, rings: [...cu.rings], board: cu.board, gap: cu.gap }, rink: { ...rinkS }, fire: { x: fire.x, z: fire.z }, stall, lamps: lampSpots, grove: { x: grove.x, z: grove.z, a: grove.a }, things: things.map((t) => ({ x: t.x, z: t.z, label: t.label })) };
+  const features = { advent: advent.at, train: train.feature, snowfight: snow.place, race: { start: { x: raceSite.line.x, z: raceSite.line.z }, h: raceSite.line.h, L: raceSite.L, jump: { x: raceSite.jump.ox, z: raceSite.jump.oz }, pts: raceSite.pts.filter((_, i) => i % 3 === 0).map((q) => [+q[0].toFixed(1), +q[1].toFixed(1)]), gates: raceSite.gates.map((g) => ({ n: g.n, x: g.cx, z: g.cz })) }, bakery: bake.place, pond, skateArea, curling: { start: xz(cu.start), house: xz(cu.house), daube: xz(cu.house), end: xz(cu.end), throw: xz(cu.throw), stand: xz(cu.stand), ax: cu.ax, az: cu.az, width: 2 * cu.W, halfWidth: cu.W, length: cu.tE - cu.tS, houseDist: cu.tH - cu.tS, rings: [...cu.rings], board: cu.board, gap: cu.gap }, rink: { ...rinkS }, fire: { x: fire.x, z: fire.z }, stall, lamps: lampSpots, grove: { x: grove.x, z: grove.z, a: grove.a }, things: things.map((t) => ({ x: t.x, z: t.z, label: t.label })) };
   function lookAtPoint(x, z, dist = 9, height = 5) {
     const inward = new THREE.Vector3(-x, 0, -z).normalize();   // Blick von der Dorfmitte aus auf den Ort
     controls.target.set(x, 1, z); camera.position.set(x + inward.x * dist, height, z + inward.z * dist); controls.autoRotate = false; tween = null; controls.update();
@@ -4095,6 +4133,7 @@ function takeTool(t) {
     },
   };
   function setDay(iso, info = {}) {
+    if (!contactPhase) contactAt = performance.now() + 800;   // freigeschaltete Dinge brauchen auch einen Fleck
     if ('days' in info || !LK.days) LK.days = unlockDays(info.days);
     const upTo = Number.isFinite(info.upTo) ? info.upTo : upToFromIso(iso), before = LK.open;
     const riding = train.on || np.active, sledVisit = np.sledVisit;
@@ -4547,7 +4586,7 @@ function takeTool(t) {
   greet.setDay(LK.upTo);
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
-  return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, shadowInfo: () => { let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
+  return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), shadowInfo: () => { const point = fire.light.castShadow, lampLit = lampLights.filter((l) => l.visible && l.intensity > 0).length; let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { point, lampLit, on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
     setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })
     greetMark: () => greet?.mark() || null, greetCount: () => greet?.count | 0, greetInfo: () => greet?.info(), greetSkip: () => greet?.skipWait(),

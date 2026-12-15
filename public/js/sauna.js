@@ -278,7 +278,7 @@ export function createSauna({ scene, site, things, figBlockers, player, audio, g
   const aufguss = () => {
     if (cool > 0) return false;
     cool = 2.6; use = 1e-6; n++;
-    audio?.whoosh?.(); setTimeout(() => audio?.whoosh?.(), 260);   // Zischen auf den heißen Steinen
+    const zisch = () => audio?.from?.('sauna', root, () => audio.whoosh()); zisch(); setTimeout(zisch, 260);   // Zischen auf den heißen Steinen
     for (const [i, sp] of steam.entries()) { sp.userData.t = -i * 0.06; sp.userData.x = (rnd() - 0.5) * 0.2; sp.userData.z = -1.1 + (rnd() - 0.5) * 0.2; }
     fog.boost();
     onThing?.('sauna-aufguss', { n });

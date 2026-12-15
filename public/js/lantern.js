@@ -260,9 +260,12 @@ export function createLantern(env) {
   // ---------- Lieder ----------
   const near = () => M.reduce((d, m) => (m.on ? Math.min(d, Math.hypot(player.x - m.x, player.z - m.z)) : d), 1e9);
   const volume = () => (onFoot() ? clamp(1 - (near() - 4) / 30, 0, 1) * 0.85 : 0);
+  const lead = () => M.reduce((b, m) => (m.on && (!b || Math.hypot(player.x - m.x, player.z - m.z) < Math.hypot(player.x - b.x, player.z - b.z)) ? m : b), null);   // der nächste Sänger
   function startSong() {
     const s = LANTERN_SONG, { lines, total } = songLines(s);
-    song = { s, lines, total, t: -0.6, line: -1, handle: audio?.choir?.(lines.flatMap((l) => l.notes), { delay: 0.6, vol: volume() }) };
+    let handle = null; const chor = () => { handle = audio?.choir?.(lines.flatMap((l) => l.notes), { delay: 0.6, vol: volume() }); };
+    if (audio?.from) audio.from('umzug', lead(), chor); else chor();
+    song = { s, lines, total, t: -0.6, line: -1, handle };
     if (joined) voice = audio?.join?.(lines.flatMap((l) => l.notes), { delay: 0.6 });
   }
   const hush = () => { voice?.stop(); voice = null; joined = false; };
@@ -271,7 +274,7 @@ export function createLantern(env) {
     if (P.phase === 'gather') return;
     if (!song) { songGap -= dt; if (songGap <= 0) startSong(); return; }
     song.t += dt; const i = song.lines.findIndex((l) => song.t >= l.at && song.t < l.at + l.dur); if (i >= 0) song.line = i;
-    volT -= dt; if (volT <= 0) { volT = 0.3; const v = volume(); song.handle?.vol?.(v); if (v > 0.05) audio?.hushCarol?.(3); }   // der Chor am Platz bzw. an der Krippe schweigt solange
+    volT -= dt; if (volT <= 0) { volT = 0.3; const v = volume(); song.handle?.vol?.(v); audio?.from?.('umzug', lead()); if (v > 0.05) audio?.hushCarol?.(3); }   // der Chor am Platz bzw. an der Krippe schweigt solange
     notes.next -= dt;
     if (notes.next <= 0) { notes.next = 0.45; const m = M[Math.floor(Math.random() * N)]; if (m.on) { const k = notes.i++ % 10; notes.pos.set([m.x + (Math.random() - 0.5) * 0.4, heightAt(m.x, m.z) + 1.6 * m.size, m.z + (Math.random() - 0.5) * 0.4], k * 3); notes.life[k] = 1.6; } }
     if (song.t > song.total) { song = null; songGap = 3; }

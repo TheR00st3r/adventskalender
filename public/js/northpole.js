@@ -405,7 +405,7 @@ export function createNorthPole(opts) {
   // Briefe auf dem Schalter: so viele, wie Wunschzettel da sind
   function showLetters(n) { letters.forEach((l, i) => { l.visible = i < n; }); }
   async function loadLetters() { try { showLetters((await server.wishes()).wishes.length); } catch { /* offline: Schalter bleibt leer */ } }
-  function stampIt() { if (!postElf) return; postElf.stampT = 0.7; setTimeout(() => audio?.hammer?.(0.9), 260); setTimeout(() => say(elfFig(postElf), pick(['Klonk! Jetzt ist er amtlich vom Nordpol. 📮', 'Gestempelt! Mit extra viel Sternenstaub.', 'So. Dieser Brief hat Vorfahrt beim Chef.'])), 350); }
+  function stampIt() { if (!postElf) return; postElf.stampT = 0.7; setTimeout(() => audio?.from?.('post', postElf.g, () => audio.hammer(0.9)), 260); setTimeout(() => say(elfFig(postElf), pick(['Klonk! Jetzt ist er amtlich vom Nordpol. 📮', 'Gestempelt! Mit extra viel Sternenstaub.', 'So. Dieser Brief hat Vorfahrt beim Chef.'])), 350); }
   const flightOffer = () => {
     if (!flight || quest?.holds() || SL.state === 'gone' || (SL.state !== 'ready' && !(SL.state === 'parked' && hasBell() && V.cer))) return null;
     const q = lp(), wide = SL.state === 'ready';
@@ -470,12 +470,12 @@ export function createNorthPole(opts) {
     pole: { label: '🧭 Den Nordpol anfassen', action: () => { audio?.whoosh?.(); onThing?.('np-pole'); } },
     elf: { label: '🧝 Wichtel ansprechen', action: () => { const e = nearElf(); if (e) { say(elfFig(e), pick(ELF_LINES)); audio?.pop?.(); } } },
     sled: { label: '🏍️ Schneemobil fahren', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; SM?.ride(); } } },
-    deer: { label: '🦌 Rentier streicheln', action: () => { const d = nearDeer(); if (d) { d.nod = 1.2; audio?.grunt?.(0.8); onThing?.('np-deer'); } } },
+    deer: { label: '🦌 Rentier streicheln', action: () => { const d = nearDeer(); if (d) { d.nod = 1.2; audio?.from?.('npdeer', d.g, () => audio.grunt(0.8)); onThing?.('np-deer'); } } },
   };
   let RF = null, rudyTalks = 0;
   function petRudy() {
     RF ||= { name: 'Rudolph', g: { position: new THREE.Vector3() }, snowman: false, set hop(v) { rudy.nod = 1.2 * v; }, set wave(v) { rudy.nod = v; } };
-    rudy.g.getWorldPosition(RF.g.position); RF.g.position.y += 0.35; rudy.nod = 1.4; audio?.grunt?.(0.9); say(RF, RUDY_LINES[rudyTalks++ % RUDY_LINES.length]); hearts?.(RF.g.position.clone().setY(2.5), 4); onThing?.('np-rudy', { n: rudyTalks });
+    rudy.g.getWorldPosition(RF.g.position); RF.g.position.y += 0.35; rudy.nod = 1.4; audio?.from?.('rudi', rudy.g, () => audio.grunt(0.9)); say(RF, RUDY_LINES[rudyTalks++ % RUDY_LINES.length]); hearts?.(RF.g.position.clone().setY(2.5), 4); onThing?.('np-rudy', { n: rudyTalks });
   }
   // Sprechblasen: je Figur ein fester Stellvertreter (die Blase hängt an g.position in Weltkoordinaten; say() setzt hop/wave)
   let SF = null;
@@ -551,7 +551,7 @@ export function createNorthPole(opts) {
     if (arctic?.tap(under, hit.distance) || cast?.tap(under, hit.distance) || quest?.tap(under, hit.distance)) return true;
     const e = elves.find((x) => under(x.g)); if (e) { say(elfFig(e), pick(ELF_LINES)); audio?.pop?.(); return true; }
     if (santa && under(santa.g) && santa.state === 'wait') { if (hit.distance < 5) (hasBell() && V.cer ? acts.chat : acts.talk).action(); else { santa.wave = 1.5; say(santaFig(), 'Ho ho ho! Komm nur näher!'); } return true; }
-    const d = deer.find((x) => under(x.g)); if (d === rudy && d && hit.distance < 6) { petRudy(); return true; } if (d) { d.nod = 1.2; audio?.grunt?.(0.8); if (hit.distance < 5) onThing?.('np-deer'); return true; }
+    const d = deer.find((x) => under(x.g)); if (d === rudy && d && hit.distance < 6) { petRudy(); return true; } if (d) { d.nod = 1.2; audio?.from?.('npdeer', d.g, () => audio.grunt(0.8)); if (hit.distance < 5) onThing?.('np-deer'); return true; }
     return false;
   }
 
@@ -718,7 +718,7 @@ export function createNorthPole(opts) {
     for (const e of elves) {
       const P = e.P, g = e.g; e.ph += dt; e.hop = Math.max(0, (e.hop || 0) - dt * 2.2); e.wave = Math.max(0, (e.wave || 0) - dt);
       let walking = false;
-      if (e.role === 'bench') { const s = Math.sin(e.ph * 6.5), prev = e.s || 0; P.armR && (P.armR.rotation.x = -1.1 - Math.max(0, s) * 1.3); if (prev > 0.2 && s <= 0.2) audio?.hammer?.(ear(g.position.x, g.position.z) * 0.7); e.s = s; P.head && (P.head.rotation.x = 0.25); }
+      if (e.role === 'bench') { const s = Math.sin(e.ph * 6.5), prev = e.s || 0; P.armR && (P.armR.rotation.x = -1.1 - Math.max(0, s) * 1.3); if (prev > 0.2 && s <= 0.2) audio?.from?.('werkbank', e.g, () => audio.hammer(ear(g.position.x, g.position.z) * 0.7)); e.s = s; P.head && (P.head.rotation.x = 0.25); }
       else if (e.role === 'belt') { const s = Math.sin(e.ph * 2.2); if (P.armL) { P.armL.rotation.x = -1.0 + s * 0.25; P.armR.rotation.x = -1.0 - s * 0.25; } P.head && (P.head.rotation.x = 0.3 + Math.sin(e.ph * 0.7) * 0.1); }
       else if (e.role === 'groom') { P.armR && (P.armR.rotation.x = -0.9 + Math.sin(e.ph * 3) * 0.5); }
       else if (e.role === 'greet') { if (P.armR) { const up = e.wave > 0 || Math.sin(e.ph * 0.5) > 0.6; P.armR.rotation.x = up ? 0.55 : 0; P.armR.rotation.z = up ? 2.4 + Math.sin(e.ph * 12) * 0.35 : 0; } }
@@ -778,7 +778,7 @@ export function createNorthPole(opts) {
       SL.curve.getPointAt(u, _v); sleighG.position.copy(_v); SL.curve.getTangentAt(Math.min(0.999, u + 0.002), _b);
       sleighG.rotation.set(0, Math.atan2(_b.x, _b.z), 0); sleighG.rotateX(-Math.asin(clamp(_b.y, -0.9, 0.9)) * 0.8);
       const fade1 = 1 - ss(k, 0.82, 1); for (const s of SL.trail) s.material.opacity = s.userData.o * Math.min(1, SL.t * 0.6) * fade1;
-      if (Math.random() < dt * 6) audio?.bells?.(Math.max(0, 1 - camera.position.distanceTo(_v) / 160));
+      if (Math.random() < dt * 6) audio?.from?.('npschlitten', _v, () => audio.bells(Math.max(0, 1 - camera.position.distanceTo(_v) / 160)));
       if (k >= 1) { SL.state = 'gone'; SL.t = 0; sleighG.visible = false; }
     }
   }

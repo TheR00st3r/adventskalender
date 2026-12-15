@@ -167,7 +167,7 @@ export function createGriesgram({ scene, camera, player, trees, heightAt, free, 
       }
       case 'start':   // erschrockener Hüpfer
         head = wrap(face - st.yaw); yaw = st.yaw; headX = -0.25; crouch = 0;
-        if (t >= st.dur) { go('flee', 2.6); audio?.whoosh?.(); }
+        if (t >= st.dur) { go('flee', 2.6); audio?.from?.('griesgram', root, () => audio.whoosh()); }
         break;
       case 'flee': {
         walk = 1; run = 1; crouch = 0.6; st.step += dt * 19;

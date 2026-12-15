@@ -167,6 +167,22 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
   let muted = false; try { muted = localStorage.getItem('sound') === 'off'; } catch { /* egal */ }
   let noiseBuf = null, nextAmb = 0, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null;
   const listeners = new Set();
+  // Räumlicher Klang: jede Quelle hat einen Platz (spots) mit Lautstärke nach Abstand und Links/Rechts nach Blickrichtung; via leitet tone/burst dorthin
+  let via = null, ear = null, firePan = null;
+  const spots = new Map();
+  const panner = () => (ctx.createStereoPanner ? ctx.createStereoPanner() : Object.assign(ctx.createGain(), { pan: null }));
+  function hear(x, z, range) {   // { v, pan } aus Sicht des Hörers
+    if (!ear) return { v: 0, pan: 0 };
+    const dx = x - ear.x, dz = z - ear.z, d = Math.hypot(dx, dz) || 1e-3, front = (dx * ear.fx + dz * ear.fz) / d;
+    return { v: Math.max(0, 1 - d / range) ** 1.5 * (0.85 + 0.15 * front), pan: ((dz * ear.fx - dx * ear.fz) / d) * 0.85 * Math.min(1, d / 2.5) };
+  }
+  function aim(s, t, tc) { const h = hear(s.x, s.z, s.range); s.v = h.v; s.g.gain.setTargetAtTime(h.v, t, tc); s.p.pan?.setTargetAtTime(h.pan, t, tc); }
+  function spot(key, x, z, range) {
+    let s = spots.get(key);
+    if (!s) { s = { x, z, range, v: 0, g: ctx.createGain(), p: panner() }; s.g.gain.value = 0; s.g.connect(s.p).connect(master); spots.set(key, s); aim(s, ctx.currentTime, 0.01); }
+    else if (s.x !== x || s.z !== z) { s.x = x; s.z = z; aim(s, ctx.currentTime, 0.05); }
+    return s;
+  }
 
   function noise(seconds = 2) {
     if (noiseBuf) return noiseBuf;
@@ -195,10 +211,10 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     master.connect(roomSend); roomSend.connect(reverb(ctx, 'room', 1.1, 0.3, 3)).connect(roomWet).connect(out);   // kurzer, dumpfer Hall (Holzstube, ca. 0,5 s hörbar)
     // Wind
     const ws = loopNoise(); windFilt = ctx.createBiquadFilter(); windFilt.type = 'lowpass'; windFilt.frequency.value = 400; windFilt.Q.value = 0.7;
-    windGain = ctx.createGain(); windGain.gain.value = 0.08; ws.connect(windFilt).connect(windGain).connect(master);
+    windGain = ctx.createGain(); windGain.gain.value = 0.03; ws.connect(windFilt).connect(windGain).connect(master);
     // Feuer: alles läuft über einen Regler (Entfernung)
-    fireGain = ctx.createGain(); fireGain.gain.value = 0; fireGain.connect(master); fire = createFire(ctx, fireGain);
-    crackleLoop(); bellLoop(); ctx.resume?.();
+    fireGain = ctx.createGain(); fireGain.gain.value = 0; firePan = panner(); fireGain.connect(firePan).connect(master); fire = createFire(ctx, fireGain);
+    crackleLoop(); ctx.resume?.();
     listeners.forEach((fn) => fn());
   }
 
@@ -214,21 +230,13 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     if (!ctx) return;
     const s = ctx.createBufferSource(); s.buffer = noise(); const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ctx.createGain(), t = ctx.currentTime + when; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 1.5, dur + 0.05);
+    s.connect(f).connect(g).connect(via || master); s.start(t, Math.random() * 1.5, dur + 0.05);
   }
   function tone(freq, { dur = 2.5, gain = 0.05, type = 'sine', when = 0, glide = 0 } = {}) {
     if (!ctx) return;
     const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + when; o.type = type; o.frequency.setValueAtTime(freq, t); if (glide) o.frequency.exponentialRampToValueAtTime(freq * glide, t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.05);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(via || master); o.start(t); o.stop(t + dur + 0.05);
   }
-  function bellLoop() {   // ferne Kirchenglocke, selten und leise
-    const ring = () => {
-      if (ctx && !muted) { const base = [392, 523.25, 440][Math.floor(Math.random() * 3)]; [0, 1.1, 2.2].forEach((w, i) => { tone(base * (i === 1 ? 0.75 : 1), { when: w, dur: 5, gain: 0.018 }); tone(base * (i === 1 ? 0.75 : 1) * 2.76, { when: w, dur: 2.2, gain: 0.006 }); }); }
-      setTimeout(ring, rnd(45000, 90000));
-    };
-    setTimeout(ring, rnd(15000, 30000));
-  }
-
   // Im Hintergrund (Tab/Handy gesperrt) den Ton anhalten, danach weiterlaufen lassen
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend?.(); else ctx.resume?.(); });
   return {
@@ -247,12 +255,15 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       if (master && !muted) master.gain.setTargetAtTime(0.9 * vol, ctx.currentTime, 0.05);
     },
     // jeden Frame: Windstärke (0..1), Abstand zum Feuer, Abstand zum Schlitten (null = nicht da); indoor = drinnen (Backstube): Wind nur ganz leise
-    update({ gust = 0.5, fireDist = 99, sleighDist = null, indoor = false }) {
+    update({ gust = 0.5, fireDist = 99, sleighDist = null, indoor = false, listener = null, fireAt = null }) {
       if (!ctx) return;
       const nowMs = performance.now(); if (nowMs - lastUpdate < 90) return; lastUpdate = nowMs;   // Reglerwerte ~11x pro Sekunde reichen (Zeitkonstanten 0,2-0,4 s); jeden Frame würde die Automations-Zeitleiste fluten
       const t = ctx.currentTime;
+      ear = listener;   // ohne Hörer (drinnen, Nordpol) schweigen die Quellen im Dorf
+      for (const s of spots.values()) aim(s, t, 0.15);
+      firePan?.pan?.setTargetAtTime(ear && fireAt ? hear(fireAt.x, fireAt.z, 22).pan : 0, t, 0.15);
       roomSend?.gain.setTargetAtTime(indoor ? 0.55 : 0, t, 0.3);   // drinnen Hall dazu, draußen aus (sanft, kein Sprung beim Betreten)
-      windGain.gain.setTargetAtTime(indoor ? 0.008 : 0.045 + gust * 0.12, t, 0.4); windFilt.frequency.setTargetAtTime(indoor ? 160 : 220 + gust * 650, t, 0.4);
+      windGain.gain.setTargetAtTime(indoor ? 0.004 : 0.016 + gust * 0.045, t, 0.4); windFilt.frequency.setTargetAtTime(indoor ? 160 : 220 + gust * 650, t, 0.4);
       fireVol = Math.max(0, 1 - fireDist / 22) ** 1.6; fireGain.gain.setTargetAtTime(fireVol, t, 0.2);
       if (!bare && !indoor && !muted && sleighDist === null && nowMs > nextAmb) {   // Nachtstimmung: ab und zu ein Käuzchen weit weg oder ein Ast, der unter Schnee knackt
         nextAmb = nowMs + 22000 + Math.random() * 38000;
@@ -263,6 +274,31 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
         lastJingle = performance.now(); const v = Math.max(0, 1 - sleighDist / 160) ** 1.4;
         if (v > 0.02 && Math.random() < 0.8) tone(rnd(2400, 5200), { dur: 0.35, gain: 0.05 * v, type: 'triangle' });
       }
+    },
+    // Klang aus der Richtung (x, z) abspielen (ohne play: Quelle nur nachführen); false = zu weit weg
+    at(key, x, z, range, play) {
+      if (!ctx || bare || !ear) { play?.(); return !!ctx; }   // ohne Hörer (drinnen): ungerichtet wie bisher
+      const s = spot(key, x, z, range); if (!play) return true;
+      if (s.v < 0.02) return false;
+      via = s.g; try { play(); } finally { via = null; }
+      return true;
+    },
+    // Quelle ist ein Objekt der Szene (oder {x, z}); range nur setzen, wenn die Lautstärke nicht schon selbst vom Abstand abhängt
+    from(key, o, play, range = Infinity) {
+      if (!o) { play?.(); return false; }
+      if (o.updateWorldMatrix) { o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; return this.at(key, e[12], e[14], range, play); }
+      return this.at(key, o.x, o.z, range, play);
+    },
+    murmur(x, z) {   // Stimmengewirr und Tassenklirren am Weihnachtsmarkt; einmal angelegt, läuft es mit
+      if (!ctx || bare || spots.get('market')?.loop) return;
+      const s = spot('market', x, z, 26);
+      const bands = [[330, 2.5], [620, 3], [1100, 3.5]].map(([f, q]) => { const bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; g.gain.value = 0; loopNoise().connect(bp).connect(g).connect(s.g); return { bp, g, f }; });
+      s.loop = setInterval(() => {
+        if (muted || s.v < 0.02 || ctx.state !== 'running') return;
+        const t = ctx.currentTime;
+        for (const b of bands) { b.g.gain.setTargetAtTime(rnd(0.02, 0.22), t, 0.07); b.bp.frequency.setTargetAtTime(b.f * rnd(0.8, 1.25), t, 0.07); }
+        if (Math.random() < 0.05) { via = s.g; const f = rnd(2100, 2900); tone(f, { dur: 0.18, gain: 0.03 }); tone(f * 1.5, { dur: 0.1, gain: 0.012, when: 0.07 }); via = null; }
+      }, 160);
     },
     step(speed01, surf = 'snow') {   // Schritt: Knirschen im Schnee; auf dem Pflaster dumpfes Klacken, auf festgetretenem Weg dunkleres Knarzen
       if (!ctx || muted) return;
@@ -372,11 +408,40 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
         if (vib) { const l = ctx.createOscillator(), a = ctx.createGain(); l.frequency.value = vib; a.gain.value = f0 * 0.06; l.connect(a).connect(o.frequency); l.start(t); l.stop(t + dur); }
         lp.type = 'lowpass'; lp.frequency.value = cut; lp.Q.value = 4;
         g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.07); g.gain.setValueAtTime(gain, t + dur * 0.65); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        o.connect(lp).connect(g).connect(master); o.start(t); o.stop(t + dur + 0.05);
+        o.connect(lp).connect(g).connect(via || master); o.start(t); o.stop(t + dur + 0.05);
+      };
+      // Stimme aus Kehlton (Sägezahn + Atemrauschen) und drei wandernden Formanten (Vokalklang); pitch/form = [[Anteil 0..1, Werte …]]
+      const vocal = ({ when = 0, dur, pitch, form, gain, breath = 0.1, rough = 0, rate = 30, attack = 0.08, release = 0.25 }) => {
+        const t = ctx.currentTime + when, o = ctx.createOscillator(), ns = ctx.createBufferSource(), ng = ctx.createGain(), src = ctx.createGain(), env = ctx.createGain(), am = ctx.createGain();
+        o.type = 'sawtooth'; pitch.forEach(([k, f], i) => o.frequency[i ? 'linearRampToValueAtTime' : 'setValueAtTime'](f, t + k * dur));
+        ns.buffer = noise(); ns.loop = true; ng.gain.value = breath; o.connect(src); ns.connect(ng).connect(src);
+        [[7, 1], [9, 0.6], [11, 0.3]].forEach(([q, level], n) => {
+          const bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type = 'bandpass'; bp.Q.value = q; g.gain.value = level * 2.2;
+          form.forEach(([k, ...f], i) => bp.frequency[i ? 'linearRampToValueAtTime' : 'setValueAtTime'](f[n], t + k * dur));
+          src.connect(bp).connect(g).connect(env);
+        });
+        const body = ctx.createBiquadFilter(), bg = ctx.createGain(); body.type = 'lowpass'; body.frequency.value = pitch[0][1] * 2.5; bg.gain.value = 0.5; src.connect(body).connect(bg).connect(env);   // Brustton
+        env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(gain, t + attack); env.gain.setValueAtTime(gain, t + Math.max(attack, dur - release)); env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        am.gain.value = 1 - rough / 2;
+        if (rough) { const l = ctx.createOscillator(), d = ctx.createGain(); l.type = 'triangle'; l.frequency.value = rate; d.gain.value = rough / 2; l.connect(d).connect(am.gain); l.start(t); l.stop(t + dur); }   // Knarren der Stimme
+        env.connect(am).connect(via || master); o.start(t); o.stop(t + dur + 0.05); ns.start(t, Math.random()); ns.stop(t + dur + 0.05);
       };
       if (kind === 'sheep') voice(rnd(330, 370), 300, 0, 0.7, 1500, 0.05, 11);
-      else if (kind === 'ox') voice(rnd(105, 120), 86, 0, 1.2, 480, 0.11);
-      else { voice(520, 600, 0, 0.35, 1700, 0.045, 7); voice(250, 190, 0.42, 0.75, 900, 0.07, 6); }
+      else if (kind === 'ox') {   // „mmm-uuuh“: erst mit fast geschlossenem Maul, dann offen, am Ende sinkt der Ton
+        const f = rnd(105, 125), dur = rnd(1.7, 2.2);
+        vocal({ dur, gain: 0.11, breath: 0.12, rough: 0.25, rate: 26, attack: 0.3, release: 0.6,
+          pitch: [[0, f * 0.85], [0.2, f], [0.55, f * 1.25], [0.8, f * 1.12], [1, f * 0.78]],
+          form: [[0, 220, 600, 2100], [0.22, 250, 700, 2200], [0.45, 420, 900, 2400], [0.8, 380, 820, 2300], [1, 260, 650, 2100]] });
+      } else {   // „i-ah, i-ah“: hohes gepresstes Einziehen, dann ein tiefes, raues Röhren
+        const k = rnd(0.92, 1.08);
+        for (let n = 0; n < 3; n++) {
+          const w = n * 1.05, g = [1, 0.9, 0.65][n];
+          vocal({ when: w, dur: 0.38, gain: 0.05 * g, breath: 0.7, rough: 0.35, rate: 48, attack: 0.07, release: 0.08,
+            pitch: [[0, 430 * k], [1, 720 * k]], form: [[0, 320, 2000, 2900], [1, 420, 2300, 3200]] });
+          vocal({ when: w + 0.42, dur: n === 2 ? 0.8 : 0.55, gain: 0.12 * g, breath: 0.35, rough: 0.75, rate: 34, attack: 0.03, release: n === 2 ? 0.45 : 0.15,
+            pitch: [[0, 290 * k], [0.25, 260 * k], [1, 150 * k]], form: [[0, 750, 1300, 2600], [0.4, 700, 1150, 2500], [1, 450, 850, 2300]] });
+        }
+      }
     },
     hushCarol(s) { carolUntil = Math.max(carolUntil, performance.now() + s * 1000); },   // während des Laternenumzugs singt sonst niemand dazwischen
     carol(v = 0.6) {   // "Stille Nacht" (Anfang) als weiche Glockenklänge, solange man beim Chor steht
@@ -454,7 +519,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     // ---- PolarXpress ----
     whistle(v = 1) {   // Dampfpfeife (Einfahrt, Abfahrt, Pfeife ziehen): siehe steamWhistle oben
       if (!ctx || muted || v < 0.02) return;
-      steamWhistle(ctx, master, { v: 0.4 * v });
+      steamWhistle(ctx, via || master, { v: 0.4 * v });
     },
     chuff(v = 1) { if (!ctx || muted || v < 0.02) return; burst({ freq: rnd(300, 420), q: 0.7, dur: 0.2, gain: 0.22 * v, type: 'lowpass', attack: 0.01 }); burst({ freq: 2600, q: 0.5, dur: 0.16, gain: 0.04 * v, type: 'highpass', attack: 0.02, when: 0.02 }); },   // Auspuffschlag der Dampflok
     clack(v = 1) { if (!ctx || muted || v < 0.02) return; for (const w of [0, 0.11, 0.62, 0.73]) burst({ freq: rnd(1700, 2300), q: 2.5, dur: 0.035, gain: 0.09 * v, attack: 0.002, when: w }); },   // Ta-tamm an den Schienenstößen
@@ -485,7 +550,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     // Chor der Fahrgäste: notes = [[Frequenz Melodie (0 = Pause), Dauer s, Frequenz zweite Stimme], ...] (songs.js), zwei Stimmen, „Aah“-Formanten; Rückgabe: { stop, vol }
     choir(notes, { delay = 0, vol = 1 } = {}) {
       if (!ctx) return null;
-      const bus = ctx.createGain(); bus.gain.value = muted ? 0 : vol; bus.connect(master);
+      const bus = ctx.createGain(); bus.gain.value = muted ? 0 : vol; bus.connect(via || master);
       const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(); f1.type = f2.type = 'bandpass'; f1.frequency.value = 760; f2.frequency.value = 1180; f1.Q.value = f2.Q.value = 2.2; f1.connect(bus); f2.connect(bus);
       let t = ctx.currentTime + delay; const nodes = [];
       for (const [f, d, low] of notes) {

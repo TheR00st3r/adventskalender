@@ -151,7 +151,7 @@ export function createHerd({ scene, camera, player, things, site, free, ground, 
   function pet(d) {
     if (mode() !== 'walk' || d.held || d.state === 'pet') return;
     d.tx = d.g.position.x; d.tz = d.g.position.z; set(d, 'pet', 1.6); d.pets++; d.cool = 6;
-    audio?.grunt?.(d.calf ? 0.7 : 1); say(d.fig, LINES[(R() * LINES.length) | 0]);
+    audio?.from?.('herde', d.g, () => audio.grunt(d.calf ? 0.7 : 1)); say(d.fig, LINES[(R() * LINES.length) | 0]);
     hearts?.(new THREE.Vector3(d.g.position.x, d.g.position.y + 1.7 * d.scale, d.g.position.z), 3);
     onThing?.('herd-pet', { calf: d.calf, n: deer.reduce((s, o) => s + o.pets, 0) });
   }

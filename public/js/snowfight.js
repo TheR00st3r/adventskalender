@@ -163,7 +163,7 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
     s.lob = k.lob; s.T = T; s.age = 0; s.tx = _t.x; s.tz = _t.z;
     s.ring.visible = k.lob; if (k.lob) s.ring.position.set(_t.x, ground(_t.x, _t.z) + 0.045, _t.z);
     s.v.set((_t.x - _o.x) / T, (_t.y - _o.y) / T + 0.5 * G_KID * T, (_t.z - _o.z) / T);
-    s.m.position.copy(_o); s.m.visible = true; s.life = 3.5; s.own = walls.length - kids.length + k.i; S.throws++; audio?.whoosh?.();
+    s.m.position.copy(_o); s.m.visible = true; s.life = 3.5; s.own = walls.length - kids.length + k.i; S.throws++; audio?.from?.('wurf', s.m, () => audio.whoosh());
   }
   function poseKid(k, dt) {
     const g = k.g, P = g.userData.parts, p = wx(k.u, k.v), y0 = ground(p.x, p.z);
@@ -189,7 +189,7 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
     else if (k.state === 'down') k.wait = Math.max(0, k.wait - dt);
   }
   function hitKid(k, pos) {
-    k.hits++; S.hits++; setKid(k, 'hit'); k.wait = 2.5; say(k.fig, SQUEALS[(Math.random() * SQUEALS.length) | 0]); puff(pos, 14); audio?.squeal?.(); paintHud('Treffer! ' + k.fig.name + ' quietscht.');
+    k.hits++; S.hits++; setKid(k, 'hit'); k.wait = 2.5; say(k.fig, SQUEALS[(Math.random() * SQUEALS.length) | 0]); puff(pos, 14); audio?.from?.('kind', k.g, () => audio.squeal()); paintHud('Treffer! ' + k.fig.name + ' quietscht.');
   }
 
   // Der eigene Ball (aus world.js): trifft Kinder oder bleibt an Mauern hängen. Rückgabe 'kid' | 'wall' | null.
@@ -244,7 +244,7 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
         else if (S.phase === 'play' && Math.hypot(p.x - player.x, p.z - player.z) < 0.4 && y > 0.15 && y < 1.85 + player.jy) gone = 'me';
         else if (y < 0.1 || s.life <= 0) gone = 'ground';
       }
-      if (gone) { s.m.visible = s.shade.visible = s.ring.visible = false; puff(s.m.position, gone === 'me' ? 6 : 9); if (gone === 'me') hurt(); else audio?.splat?.(); }
+      if (gone) { s.m.visible = s.shade.visible = s.ring.visible = false; puff(s.m.position, gone === 'me' ? 6 : 9); if (gone === 'me') hurt(); else audio?.from?.('platsch', s.m, () => audio.splat()); }
       else { s.shade.visible = true; s.shade.position.set(s.m.position.x, ground(s.m.position.x, s.m.position.z) + 0.03, s.m.position.z); }
     }
   }
