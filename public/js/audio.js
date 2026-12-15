@@ -235,6 +235,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     start,
     isRunning: () => !!ctx && ctx.state === 'running',
     isMuted: () => muted,
+    raw: () => (ctx && master ? { ctx, out: master } : null),   // eigener Klang-Bus (Hüttenmusik, apreski.js) hängt am master: Stumm und Lautstärke gelten mit
     onStart: (fn) => { listeners.add(fn); },
     setMuted(m) {
       muted = m; try { localStorage.setItem('sound', m ? 'off' : 'on'); } catch { /* egal */ }

@@ -62,6 +62,8 @@ const GIFT_LINE = 4, SLED_LINE = 'Mit dem Schneemobil durch den Eisberg? Den geh
 const SANTA_CHAT = ['Ho ho ho! Läutest du auch fleißig dein Glöckchen?', 'Die Wichtel sind dieses Jahr schneller als je zuvor!', 'Rudolf hat schon nach dir gefragt.', 'Gute Heimfahrt – und frohe Weihnachten!'];
 const RING_LINES = ['Oh, ein Glöckchen! Jetzt ist wirklich Weihnachten! 🔔', 'Klingt das schön – wie vom Schlitten des Weihnachtsmanns!', 'Hörst du? Da klingt Weihnachten! ✨', 'Woher hast du das denn? Doch nicht etwa vom Nordpol?'];
 const RING_DEER = ['*spitzt die Ohren* Das kenne ich! 🦌', 'Schnaub! Das klingt nach Zuhause!', 'Klingeling! Das ist doch vom Schlitten!'];
+// Glatteis zu Fuß: so schnell (pro Sekunde) nähert sich das Tempo dem gewollten an – mit Steuern bzw. ohne (Ausrutschen). Gilt auch für den Teich im Dorf (world.js)
+export const ICE_GRIP = { move: 1.3, idle: 0.35 };
 
 export function createNorthPole(opts) {
   const { camera, player, train, audio, say, glowTex, softTex, onThing, setPrompt, canStart, onStart, compile, figures, hearts, callSleigh, touch } = opts;
@@ -525,7 +527,7 @@ export function createNorthPole(opts) {
     const ff = len > 0.01 ? (useKb ? kf : joy.y) / len : 0, sx = len > 0.01 ? (useKb ? ks : joy.x) / len : 0, sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const ice = Math.hypot(player.x - OX - ICE.x, player.z - ICE.z) < ICE.r - 0.15;
     if (ice !== onIce) { onIce = ice; if (ice) onThing?.('np-ice'); }
-    const a = Math.min(1, dt * (W_.jy > 0 ? 2 : ice ? (len > 0.08 ? 1.3 : 0.35) : 10)); W_.vx += ((-sy * ff + cy * sx) * speed - W_.vx) * a; W_.vz += ((-cy * ff - sy * sx) * speed - W_.vz) * a;
+    const a = Math.min(1, dt * (W_.jy > 0 ? 2 : ice ? (len > 0.08 ? ICE_GRIP.move : ICE_GRIP.idle) : 10)); W_.vx += ((-sy * ff + cy * sx) * speed - W_.vx) * a; W_.vz += ((-cy * ff - sy * sx) * speed - W_.vz) * a;
     const q = lp(); q.x += W_.vx * dt; q.z += W_.vz * dt; collide(q); player.x = q.x + OX; player.z = q.z; player.vx = W_.vx; player.vz = W_.vz;
     const sp = Math.hypot(W_.vx, W_.vz);
     if (W_.jy > 0) { W_.vy -= 15 * dt; W_.jy += W_.vy * dt; if (W_.jy <= 0) { W_.jy = 0; audio?.step?.(1); } }
