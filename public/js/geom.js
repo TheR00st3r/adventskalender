@@ -80,3 +80,11 @@ export function snowRoof(mat, w, d) {
   for (let i = 0; i < 6; i++) { const h = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), mat); h.scale.set(0.2 + (i % 3) * 0.06, 0.06, 0.17); h.position.set((-0.42 + (i + 0.5) / 6 * 0.84) * (w - 0.5), 0.1, (((i * 5) % 7) / 6 - 0.5) * (d - 0.6)); g.add(h); }
   return g;
 }
+
+/** Weiche Schneehaube ohne Randwulst: flach gewölbt, leicht überstehend, mit zwei flachen Buckeln. Unterseite bei y = 0, Mitte im Ursprung. */
+export function snowMound(mat, w, d, h = 0.1) {
+  const g = new THREE.Group();
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat); dome.scale.set(w / 2 + 0.02, h, d / 2 + 0.02); dome.position.y = -h * 0.15; g.add(dome);
+  for (const [x, z, k] of [[-0.22, 0.1, 0.55], [0.2, -0.12, 0.45]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat); b.scale.set(w * 0.3 * k + 0.08, h * 0.7, d * 0.3 * k + 0.08); b.position.set(x * w, h * 0.5, z * d); g.add(b); }
+  return g;
+}

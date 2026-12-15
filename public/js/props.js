@@ -1,7 +1,7 @@
 // Kleine Dekoration mit echtem Material statt glatter Zylinder und Kugeln: Holzstapel (Rinde, Jahresringe) und buschige Sträucher.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { snowRoof } from './geom.js';
+import { snowMound } from './geom.js';
 import { bumped } from './detail.js';
 
 const tex = (s, fn) => { const c = document.createElement('canvas'); c.width = c.height = s; fn(c.getContext('2d'), s); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
@@ -36,7 +36,7 @@ export function logPile(snowMat, rows = [3, 2, 3]) {
     const m = new THREE.Mesh(logGeometry(), mats); m.position.set((r() - 0.5) * 0.05, 0.115 + ri * 0.19, (c - (n - 1) / 2) * 0.23); m.rotation.set((r() - 0.5) * 0.06, (r() - 0.5) * 0.08, 0); m.scale.x = 0.9 + r() * 0.2; g.add(m);
   } });
   const top = 0.115 + (rows.length - 1) * 0.19 + 0.11, w = Math.max(...rows) * 0.23 + 0.04;
-  const sn = snowRoof(snowMat, 0.66, w); sn.position.y = top - 0.03; g.add(sn);   // Schnee liegt auf der obersten Scheitreihe
+  const sn = snowMound(snowMat, 0.64, w, 0.13); sn.position.y = top - 0.02; g.add(sn);   // Schnee liegt als weiche Haube auf der obersten Scheitreihe
   return g;
 }
 
