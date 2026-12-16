@@ -3960,12 +3960,13 @@ function takeTool(t) {
   const renderPass = new RenderPass(scene, camera); composer.addPass(renderPass);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.65, 0.55, 1.0);
   // Umgebungsverdeckung (nur auf „Hoch“): weiche Schatten in Ecken, unter Dächern, an Füßen. Zeichnet die Szene ein zweites Mal, gerechnet in halber Auflösung.
-  const gtao = new GTAOPass(scene, camera, 2, 2); gtao.enabled = false; gtao.blendIntensity = 0.9;
+  const gtao = new GTAOPass(scene, camera, 2, 2, { depthTexture: new THREE.DepthTexture(1, 1) }); gtao.enabled = false; gtao.blendIntensity = 0.9;
   gtao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 12 });
   { const size = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => size(Math.ceil(w / 2), Math.ceil(h / 2)); }
-  gtao._overrideVisibility = function () {   // Leuchtflächen, Lichtflecken, Spuren und Scheiben werfen keine Verdeckung
-    this.scene.traverse((o) => { if (o.visible && (o.userData.noAO || o.isPoints || o.isLine || o.isSprite || (o.isMesh && !Array.isArray(o.material) && (o.material.transparent || o.material.blending === THREE.AdditiveBlending)))) { o.visible = false; this._visibilityCache.push(o); } });
-  };
+  // Die Tiefe liefert der Hauptdurchlauf selbst (kein zweites Zeichnen der Szene), die Normalen rechnet die Grafikkarte daraus zurück.
+  // Der Composer tauscht seine beiden Puffer je Bild: deshalb die passende Tiefe erst beim Rechnen einsetzen.
+  { const run = gtao.render.bind(gtao); gtao.render = (r, write, read, ...rest) => { gtao.gtaoMaterial.uniforms.tDepth.value = gtao.pdMaterial.uniforms.tDepth.value = read.depthTexture; run(r, write, read, ...rest); }; }
+  const setAO = (on) => { gtao.enabled = on; for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (!!rt.depthTexture !== on) { rt.dispose(); rt.depthTexture = on ? new THREE.DepthTexture(rt.width, rt.height) : null; } };
   composer.addPass(gtao);
   composer.addPass(bloom);
   { // Farbabstimmung: kühle Schatten, warme Lichter, etwas mehr Kontrast und Sättigung
@@ -4083,12 +4084,22 @@ function takeTool(t) {
     });
   }
   function setShadows(on) { if (on === shadowsOn) return; shadowsOn = on; contacts.mesh.material.opacity = on ? 0.6 : 1;   // mit echten Schatten nur noch als leichte Erdung
-    moonLight.castShadow = on; lampLights.forEach((l) => { l.visible = on; }); if (on) { shadowSweep(); shSweep = performance.now(); } }
+    moonLight.castShadow = on; moonLight.shadow.needsUpdate = true; lampLights.forEach((l) => { l.visible = on; }); if (on) { shadowSweep(); shSweep = performance.now(); } }
   // Laternenlicht: nur vier echte Lichter, die zu den nächsten Laternen wandern. Die Stärke läuft zur fünftnächsten hin auf null aus, so springt beim Wechsel nichts.
   const lampLights = [0, 1, 2, 3].map(() => { const l = new THREE.SpotLight(0xffb55a, 0, 10, 1.3, 0.85, 1.1); l.visible = false; scene.add(l, l.target); return l; });
   // Schatten von Feuer (sechs zusätzliche Durchläufe) und Laterne (einer) nur auf „Hoch“: Lagerfeuer und die nächste Laterne
   for (const [l, near] of [[fire.light, 0.5], [lampLights[0], 0.45]]) { const sh = l.shadow; sh.mapSize.set(512, 512); sh.camera.near = near; sh.camera.far = 12; sh.bias = -0.004; sh.normalBias = 0.05; }
-  function setPointShadows(on) { fire.light.castShadow = lampLights[0].castShadow = on; }
+  function setPointShadows(on) { for (const l of [fire.light, lampLights[0]]) { l.castShadow = on; l.shadow.needsUpdate = true; } }
+  // Schatten nicht in jedem Bild neu zeichnen: Mond jedes zweite, Feuer und Laterne jedes vierte (versetzt, damit kein Bild alles trägt).
+  // Rückt das Mondfenster weiter oder wandert das Laternenlicht zur nächsten Laterne, sofort.
+  for (const l of [moonLight, fire.light, lampLights[0]]) l.shadow.autoUpdate = false;
+  let shFrame = 0, shX = NaN, shZ = NaN; const shLamp = new THREE.Vector3();
+  function paceShadows() {
+    shFrame++; const m = moonLight.target.position, lp = lampLights[0].position;
+    if (m.x !== shX || m.z !== shZ || !(shFrame & 1)) { moonLight.shadow.needsUpdate = true; shX = m.x; shZ = m.z; }
+    if (shFrame % 4 === 1) fire.light.shadow.needsUpdate = true;
+    if (shFrame % 4 === 3 || !shLamp.equals(lp)) { lampLights[0].shadow.needsUpdate = true; shLamp.copy(lp); }
+  }
   let lampAt = null;
   function updateLampLights(t) {
     lampAt ||= lamps.map((L) => { L.updateMatrixWorld(true); return { p: new THREE.Vector3(0.62, 1.74, 0).applyMatrix4(L.matrixWorld), L, d: 0 }; });
@@ -4110,7 +4121,7 @@ function takeTool(t) {
     const lowUrl = /[?&]low\b/.test(location.search), forced = /[?&]shadows\b/.test(location.search);
     setDetail(mode !== 'niedrig' && !lowUrl); setMsaa(mode === 'niedrig' ? Math.min(msaa0, 2) : msaa0);
     setShadows(mode === 'hoch' || (mode === 'auto' && (forced || (!isTouch && !navigator.webdriver && perf.level === 0))));
-    setPointShadows(mode === 'hoch'); gtao.enabled = mode === 'hoch';
+    setPointShadows(mode === 'hoch'); setAO(mode === 'hoch');
     if (mode === 'auto') perf.bad = 0;
     return gfx;
   }
@@ -4139,7 +4150,7 @@ function takeTool(t) {
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
     simT += dt;   // Spielzeit (dt begrenzt) – für Tests
-    if (shadowsOn) { updateShadow(now); updateLampLights(now / 1000); }
+    if (shadowsOn) { updateShadow(now); updateLampLights(now / 1000); paceShadows(); }
     if (contactAt && now > contactAt) {   // erst merken, 1,5 s später prüfen, wer stillsteht, dann bauen; einmal später nochmal (Nachzügler)
       if (!contactPhase) { contacts.collect(); contactPhase = 1; contactAt = now + 1500; } else { contacts.build(); contactPhase = 0; contactAt = contactRuns++ < 1 ? now + 12000 : 0; }
     }
