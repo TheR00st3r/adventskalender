@@ -39,7 +39,7 @@ try {
   const onPath = await W(([dx, dz]) => { const w = window.__advent.world, L = Math.hypot(dx, dz), out = new Set(); for (let t = 28 / L; t <= 1; t += 0.05) { const px = dx * t, pz = dz * t; for (const q of [...w.treeSpots(), ...w.rockSpots()]) if (Math.hypot(q.x - px, q.z - pz) < q.r + 0.6) out.add(q); } return out.size; }, [B.door.x, B.door.z]);
   check('Weg zur Tür frei', onPath === 0, onPath + ' Hindernisse');
   check('Abstand zu den Häusern', near.house > 8.5, near.house.toFixed(1) + ' m');
-  check('Schneemobil steht wie immer bei (-67.1, 29.6)', Math.abs(near.sm.x + 67.14) < 0.06 && Math.abs(near.sm.z - 29.61) < 0.06, near.sm.x.toFixed(2) + ' / ' + near.sm.z.toFixed(2));
+  check('Schneemobil parkt an der Startlinie bei (-42.5, 37.2)', Math.abs(near.sm.x + 42.54) < 0.06 && Math.abs(near.sm.z - 37.23) < 0.06, near.sm.x.toFixed(2) + ' / ' + near.sm.z.toFixed(2));
   check('Abstand zur Schneeballschlacht und zum geplanten Bahnhof', Math.hypot(near.sf.x - B.x, near.sf.z - B.z) > 20 && Math.hypot(B.x - 0, B.z + 42) > 15);
   await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.02), [B.door.x - Math.sin(B.outYaw + Math.PI) * -7, B.door.z - Math.cos(B.outYaw + Math.PI) * -7, B.outYaw + Math.PI]); await wait(0.6); await shot('BK1-backstube-aussen');
   await W(() => { const w = window.__advent.world; w.setMode('orbit'); }); await W(([x, z]) => window.__advent.world.lookAtPoint(x, z, 13, 7), [B.x, B.z]); await wait(0.4); await shot('BK1b-backstube-uebersicht'); await W(() => window.__advent.world.setMode('walk'));

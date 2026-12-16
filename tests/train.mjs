@@ -106,8 +106,8 @@ try {
   // beide Treppen frei: von jedem Treppenfuß in mehreren Spuren hinauf, bis weit auf den Bahnsteig (an Dachpfosten, Uhr, Geschenken, Laterne, Bäumchen vorbei)
   const lzOf = (q) => (q.x - st.x) * Math.sin(st.rot) + (q.z - st.z) * Math.cos(st.rot), lxOf = (q) => (q.x - st.x) * Math.cos(st.rot) - (q.z - st.z) * Math.sin(st.rot);
   for (const [side, lanes] of [[1, [-0.75, -1.35, -1.9]], [-1, [-1.35, -1.55]]]) for (const lane of lanes) {
-    await act('setFloor', 0); const a = S(side * 8.6, lane), t = S(side * 2.5, lane); await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.1), [a.x, a.z, yawTo(t.x - a.x, t.z - a.z)]); await wait(0.2);
-    await p.keyboard.down('KeyW'); const ok = await poll(async () => side * lxOf(await W(() => window.__advent.world.getPlayer())) < 3.4, 4000); await p.keyboard.up('KeyW'); await wait(0.2);
+    await act('setFloor', 0); const end = side > 0 ? 5.6 : 25.6, a = S(side * (end + 3), lane), t = S(side * (end - 3.1), lane); await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.1), [a.x, a.z, yawTo(t.x - a.x, t.z - a.z)]); await wait(0.2);
+    await p.keyboard.down('KeyW'); const ok = await poll(async () => side * lxOf(await W(() => window.__advent.world.getPlayer())) < end - 2.2, 4000); await p.keyboard.up('KeyW'); await wait(0.2);
     const q = await W(() => window.__advent.world.getPlayer()), fl = await act('floor');
     check('Treppe ' + (side > 0 ? '+x (links vom Dorf aus)' : '-x (rechts vom Dorf aus)') + ', Spur ' + lane + ': frei hinauf bis auf den Bahnsteig', ok && fl === 1, 'lokal x ' + lxOf(q).toFixed(2) + ' z ' + lzOf(q).toFixed(2) + ' Boden ' + fl);
     if (side > 0 && lane === -1.35) { await W(([x, z]) => { const w = window.__advent.world, q = w.getPlayer(); w.setPlayer(q.x, q.z, Math.atan2(-(x - q.x), -(z - q.z)), -0.1); }, [S(9, -1.35).x, S(9, -1.35).z]); await wait(0.4); await shot('PY1-treppe-links-frei'); }
@@ -155,7 +155,9 @@ try {
   // Bühnen: an den Zugenden geschlossen (begehbar bis zum Geländer), zwischen den Wagen offen
   { await act('at', { car: 0, x: 0, z: 4.9 }); const a = await info(); await act('at', { car: 0, x: 0, z: 5.35 }); const b2 = await info();
     check('Vordere Bühne des ersten Wagens begehbar, Geländer hält auf', a.car === 0 && Math.abs(a.z - 4.9) < 0.01 && b2.car === 0 && b2.z <= 5.02, 'z ' + a.z.toFixed(2) + ' / ' + b2.z.toFixed(2)); }
-  { await act('at', { car: 1, x: 0, z: -5.35 }); const i = await info(); check('Hintere Bühne des Kakaowagens: Endgeländer hält auf', i.car === 1 && i.z >= -5.02, 'z ' + i.z.toFixed(2)); }
+  { await act('at', { car: 1, x: 0, z: -5.5 }); const i = await info(); check('Hinter dem Kakaowagen geht es in den Schlafwagen', i.car === 2 && i.z > 5, 'Wagen ' + i.car + ' z ' + i.z.toFixed(2)); }
+  { await act('at', { car: 2, x: 0, z: -5.35 }); const i = await info(); check('Hintere Bühne des Schlafwagens (Zugende): Endgeländer hält auf', i.car === 2 && i.z >= -5.02, 'z ' + i.z.toFixed(2)); }
+  { await act('at', { car: 2, x: 0.3, z: 0.3 }); await act('look', { yaw: -1.3, pitch: -0.4 }); await wait(0.3); await act('lie'); await wait(0.3); const lies = !!(await info()).bed; await act('getUp'); check('Schlafwagen: ins Bett legen und wieder aufstehen', lies && !(await info()).bed); }
   { await act('at', { car: 0, x: 1.3, z: -4.9 }); const i = await info(); check('Bühne: Seitengeländer hält auf', Math.abs(i.x) <= 1.14, 'x ' + i.x.toFixed(2)); }
   { await act('at', { car: 0, x: 0.9, z: 4.35 }); const i = await info(); check('Stirnwand neben der Tür nicht begehbar', Math.abs(i.x) <= 0.26 || Math.abs(i.z) <= 4.01 || Math.abs(i.z) >= 4.69, JSON.stringify([i.x, i.z])); }
   { await act('at', { car: 0, x: 0.8, z: -5.2 }); const i = await info(); check('Offene Bühne: außen Geländer, Durchgang nur in der Mitte', i.car === 0 && (Math.abs(i.x) <= 0.26 || Math.abs(i.z) <= 4.99), JSON.stringify([i.x, i.z])); }

@@ -52,8 +52,8 @@ export function createGriesgram({ scene, camera, player, trees, heightAt, free, 
   }
 
   // Kette aus 2–4 Tannen planen; null = gerade kein guter Platz
-  function plan(anywhere) {
-    const all = conifers(), near = all.filter((t) => { const d = dist(t); return d >= NEAR && d <= (anywhere ? FAR + 6 : FAR) && !hidden(t) && okSpot(...Object.values(spot(t))); });
+  function plan(anywhere, extra = 0) {
+    const all = conifers(), near = all.filter((t) => { const d = dist(t); return d >= NEAR && d <= (anywhere ? FAR + 6 + extra : FAR) && !hidden(t) && okSpot(...Object.values(spot(t))); });
     const seen = near.filter(inView), rest = anywhere ? near.filter((t) => !seen.includes(t)) : [];
     const shuffled = (list) => list.map((t) => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
     // zuerst die Tannen im Blickfeld (mittig, nicht zu weit, freie Sicht; etwas Zufall), jede einmal als Start
@@ -63,14 +63,14 @@ export function createGriesgram({ scene, camera, player, trees, heightAt, free, 
       const route = [first], want = 2 + (Math.random() * 2.4 | 0);
       while (route.length < want) {
         const a = route.at(-1), from = spot(a);
-        const next = all.filter((b) => { const d = Math.hypot(b.x - a.x, b.z - a.z), c = dist(b); return d > 3 && d < 18 && c > 8 && c < 40 && !route.some((q) => q.x === b.x && q.z === b.z) && okPath(from, spot(b)); });
+        const next = all.filter((b) => { const d = Math.hypot(b.x - a.x, b.z - a.z), c = dist(b); return d > 3 && d < 18 + extra && c > 8 && c < 40 + extra && !route.some((q) => q.x === b.x && q.z === b.z) && okPath(from, spot(b)); });
         const shown = next.filter((b) => inView(b) && !hidden(b)), free_ = shown.filter((b) => !covered(b, all)), list = free_.length ? free_ : shown.length ? shown : next;
         if (!list.length) break;
         route.push(list[Math.random() * list.length | 0]);
       }
       if (route.length > 1) return route;
     }
-    return null;
+    return anywhere && !extra ? plan(anywhere, 14) : null;   // tannenarme Ecke (im Westen an der Rennstrecke): auch etwas weiter entfernt suchen
   }
 
   function start(anywhere) {

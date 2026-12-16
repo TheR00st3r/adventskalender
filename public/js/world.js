@@ -20,7 +20,7 @@ import { createIceCarving } from './icecarve.js';
 import { createGlockenspiel } from './glockenspiel.js';
 import { createDosenwerfen } from './dosenwerfen.js';
 import { createSnowfight } from './snowfight.js';
-import { createRace, planRace } from './race.js';
+import { createRace, planRace, HALF } from './race.js';
 import { createBakery } from './bakery.js';
 import { planTrainSite, createTrain } from './train.js';
 import { createNorthPole, ICE_GRIP } from './northpole.js';
@@ -39,6 +39,7 @@ import { createDeerFly } from './deerfly.js';
 import { createCabin, planCabin } from './cabin.js';
 import { createBookshop } from './bookshop.js';
 import { createCafe } from './cafe.js';
+import { createWaitingRoom } from './waitingroom.js';
 import { createChurch, planChurch } from './church.js';
 import { createKicksleds, planKicksleds } from './schlitten.js';
 import { createSki, planSki, skiShape, skiMask } from './skihang.js';
@@ -80,10 +81,33 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(boxGe
 // Das Dorf liegt auf ebenem Grund (r < 46), dahinter steigen sanfte Hügel an. Um den Teich bleibt der Boden eben (das Eis reicht hinten in den Hang).
 // Die Bahnstrecke (train.js) gleicht den Boden entlang des Gleises an (Damm, Einschnitt, Senke unter dem Viadukt): _track(x, z, h) -> neue Höhe
 let _track = null;
+let _grade = null;   // geglättete Fahrbahn der Rennstrecke (race.js grade), wirkt vor den Einschnitten
+let _cut = null;     // Einschnitte der Rennstrecke unter dem Gleis (race.js cut), wirkt nach der Gleis-Angleichung
+const _fine = [];    // Kästen [x0, x1, z0, z1], in denen ein feines Bodenstück das grobe Gitter ersetzt (Einschnitte)
 const _waves = [];   // Schneewellen (siehe waveAt)
 const _pads = [];    // ebene Bauplätze am Hang (Kota), ganz am Ende gesetzt: { x, z, y, r0, r1 } – bis r0 eben auf y, bis r1 sanft zurück ins Gelände
-export function heightAt(x, z) {
-  const h = naturalHeight(x, z), t = _track ? _track(x, z, h) : h, w = _waves.length ? t + waveAt(x, z) : t;
+export function heightAt(x, z) { return stitch(x, z, rawHeight(x, z)); }
+// Übergang feines Bodenstück -> grobes Gitter: draußen verläuft der Boden zwischen den Gitterpunkten gerade. Am Rand folgt das feine Stück genau dieser Kante
+// und läuft auf SEAM Metern ins echte Gelände aus (kein Spalt, keine Stufe; auch Fahrphysik und Auflagen sehen diese Höhe)
+const SEAM = 5;
+function stitch(x, z, h) {
+  for (const b of _fine) {
+    if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue;
+    const A = b.ax, err = (px, pz, alongZ) => {   // grobe Kante minus echtes Gelände am Randpunkt
+      const v = alongZ ? pz : px; let i = 0; while (i < A.length - 2 && A[i + 1] <= v) i++;
+      const t = (v - A[i]) / (A[i + 1] - A[i]), at = (w) => (alongZ ? rawHeight(px, w) : rawHeight(w, pz));
+      return at(A[i]) * (1 - t) + at(A[i + 1]) * t - rawHeight(px, pz);
+    };
+    let c = 0;
+    for (const ex of [b[0], b[1]]) { const d = Math.abs(x - ex); if (d < SEAM) c += (1 - smooth(0, SEAM, d)) * err(ex, z, true); }
+    for (const ez of [b[2], b[3]]) { const d = Math.abs(z - ez); if (d < SEAM) c += (1 - smooth(0, SEAM, d)) * err(x, ez, false); }
+    for (const p of _pads) c *= smooth(p.r1, p.r1 + 2, Math.hypot(x - p.x, z - p.z));   // ebene Bauplätze bleiben eben
+    return h + c;
+  }
+  return h;
+}
+function rawHeight(x, z) {
+  const h = naturalHeight(x, z), t0 = _track ? _track(x, z, h) : h, g = _grade ? _grade(x, z, t0) : t0, t = _cut ? _cut(x, z, g) : g, w = _waves.length ? t + waveAt(x, z) : t;
   if (!_pads.length) return w;
   let out = w; for (const p of _pads) {
     const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < p.r1) out += (p.y - out) * (1 - smooth(p.r0, p.r1, d));
@@ -920,6 +944,7 @@ export function createWorld(canvas, opts) {
   // Höhe der gezeichneten Bodenfläche (Dreiecke des Gitters) – Auflagen wie das Streckenband sitzen darauf, sonst ragen die Dreiecke durch
   const meshH = (x, z) => {
     for (const p of _pads) if (x >= p.box[0] && x <= p.box[1] && z >= p.box[2] && z <= p.box[3]) return heightAt(x, z);   // dort liegt ein feines Bodenstück (Kota)
+    for (const b of _fine) if (x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]) return heightAt(x, z);   // ebenso in den Einschnitten der Rennstrecke
     const f = (v) => { let i = 0, n = gAxis.length - 2; while (i < n && gAxis[i + 1] <= v) i++; return [i, Math.max(0, Math.min(1, (v - gAxis[i]) / (gAxis[i + 1] - gAxis[i])))]; };
     const [i, fx] = f(x), [j, fz] = f(z), h = (a, b) => heightAt(gAxis[a], gAxis[b]), ha = h(i, j), hb = h(i + 1, j), hc = h(i, j + 1), hd = h(i + 1, j + 1);
     return fx + fz <= 1 ? ha + (hb - ha) * fx + (hc - ha) * fz : hd + (hc - hd) * (1 - fx) + (hb - hd) * (1 - fz);
@@ -2067,6 +2092,22 @@ export function createWorld(canvas, opts) {
   // (der Weg zum Bahnhof entsteht weiter unten mit ways.js; nicht in pathSegs: sonst würden Felsen anders verworfen)
   // Schneemobil-Rennstrecke (race.js): Bäume, Felsen, Stümpfe und Gras weichen dem Streifen, ebenfalls erst nach dem Würfeln (raceSite.free, mit Radius); was nur der Strecke weicht, merkt sich raceSite.dropped (Rodelhang rechnet damit wie bisher)
   const raceSite = planRace();
+  { // Durchfahrt unter dem Viadukt (train.js PASS): Einschnitt durch den Damm, Sohle auf Bodenhöhe des Bogens; senkrechte Wände nur im Mauerwerk, draußen Böschung.
+    // Das grobe Bodengitter (dort 3 m x 12 m) wird nachgezogen; ein feines Bodenstück darüber kommt ganz am Ende (fineGround), wenn alle Höhen feststehen
+    // Dazu die Unterführung an der Brücke (train.js BRIDGE): Mulde unter dem angehobenen Gleis, nahe am Gleis senkrechte Wände (Stützmauern, unten bei fineGround)
+    const P = trainSite.pass, B = trainSite.bridge;
+    _grade = raceSite.grade(heightAt, [P, B]);
+    const boxes = raceSite.dig([{ x: P.x, z: P.z, hx: P.hx, hz: P.hz, floor: P.floor, flat: [14, 22], ramp: 0.3, wb: (P.open + 0.8) * 0.98,   /* Wand mitten im Pfeiler */ side: 1.1, wallQ: P.half - 0.6 },   // senkrecht nur gut innerhalb des Mauerwerks: die Dreiecke des feinen Bodens stechen nicht aus der Stirnseite
+      { x: B.x, z: B.z, hx: B.hx, hz: B.hz, floor: B.floor, flat: [4.5, 4.5], ramp: 0.25, wb: 4.0, side: 0.55, wallQ: 5.5, walls: 0.6 }]);   // Mauerfläche 0,6 m innerhalb der Grabkante
+    _cut = raceSite.cut; raceSite.digs = boxes;
+    const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals();
+    // Kasten des feinen Stücks: wo der Einschnitt den Boden wirklich senkt, plus eine grobe Zelle Rand (dort stimmen grob und fein überein)
+    const cell = (v) => { let i = 0; while (i < gAxis.length - 2 && gAxis[i + 1] <= v) i++; return i; };
+    // Ein einziges feines Stück über den ganzen Westteil der Strecke (samt Einschnitten): auf dem groben Gitter (bis 3 m x 12 m) zeichnen sich sonst Dreiecke ab,
+    // und seine Ränder liegen abseits der Fahrbahn
+    const fx0 = -135, fx1 = -45, fz0 = -54, fz1 = 57, i0 = cell(fx0), i1 = cell(fx1 - 0.01), j0 = cell(fz0), j1 = cell(fz1 - 0.01);
+    _fine.push(Object.assign([gAxis[i0], gAxis[i1 + 1], gAxis[j0], gAxis[j1 + 1]], { i0, i1, j0, j1, ax: gAxis }));
+  }
   const featuresFree = (x, z, r = 0) => snowArena.free(x, z) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, r);
   const trainOnly = (x, z) => snowArena.free(x, z) && bakeSite.free(x, z) && !trainSite.free(x, z);
   const raceOnly = (x, z, r) => snowArena.free(x, z) && bakeSite.free(x, z) && trainSite.free(x, z) && !raceSite.free(x, z, r);
@@ -2396,6 +2437,8 @@ export function createWorld(canvas, opts) {
   let church = null;    // Dorfkirche mit Puppenspiel im Turm (church.js), nach den gestalteten Wegen
   let books = null;     // Buchhandlung von innen (bookshop.js), gleich nach dem Dorf
   let cafeIn = null;    // Café Zimtstern von innen (cafe.js), ebenso
+  let hall = null;      // Warteraum im Dorfbahnhof (waitingroom.js), ebenso
+  let npHall = null;    // Warteraum am Bahnhof Nordpol (dasselbe Modul)
   let ski = null;       // Skihang mit Sessellift (skihang.js), nach dem Blockhaus
   let apres = null;     // Après-Ski-Hütte oben am Skihang (apreski.js), gleich nach dem Hang
   let sauna = null;    // Fasssauna hinter dem ersten Iglu (sauna.js)
@@ -2408,8 +2451,8 @@ export function createWorld(canvas, opts) {
   let fly = null;       // Rentierflug nach einer Tasse vom Glühweinstand (deerfly.js)
   // „Drinnen“: Backstube, Blockhaus oder Buchhandlung – jede hat eine eigene Szene, eigene Kollision und eigene Knöpfe
   const indoor = {
-    get on() { return !!(bake?.on || cabin?.on || books?.on || cafeIn?.on); }, get inside() { return !!(bake?.inside || cabin?.inside || books?.inside || cafeIn?.inside); }, cur: () => (cabin?.on ? cabin : books?.on ? books : cafeIn?.on ? cafeIn : bake), get interior() { return indoor.cur().interior; },
-    walk: (...a) => indoor.cur().walk(...a), escape: () => indoor.cur().escape(), tap: (x, y) => indoor.cur().tap(x, y), outsidePose: () => indoor.cur().outsidePose(), exit: (q) => { bake?.exit(q); cabin?.exit(q); books?.exit(q); cafeIn?.exit(q); },
+    get on() { return !!(bake?.on || cabin?.on || books?.on || cafeIn?.on || hall?.on || npHall?.on); }, get inside() { return !!(bake?.inside || cabin?.inside || books?.inside || cafeIn?.inside || hall?.inside || npHall?.inside); }, cur: () => (npHall?.on ? npHall : hall?.on ? hall : cabin?.on ? cabin : books?.on ? books : cafeIn?.on ? cafeIn : bake), get interior() { return indoor.cur().interior; },
+    walk: (...a) => indoor.cur().walk(...a), escape: () => indoor.cur().escape(), tap: (x, y) => indoor.cur().tap(x, y), outsidePose: () => indoor.cur().outsidePose(), exit: (q) => { bake?.exit(q); cabin?.exit(q); books?.exit(q); cafeIn?.exit(q); hall?.exit(q); npHall?.exit(q); },
   };
   let np = null;     // Nordpol (northpole.js): Ziel des Zugs ab Heiligabend, eigene Szene
   // Blick ins Iglu: man gleitet hinein (niedrige Augenhöhe), Umschauen geht, Loslaufen führt wieder hinaus
@@ -2458,6 +2501,13 @@ export function createWorld(canvas, opts) {
     const k = rinkS.r + (sd < 0 ? -0.35 : 0.35); player.x = n.cx + n.nx * k; player.z = n.cz + n.nz * k;
     if (walkIce.on || sd < 0) { const vn = player.vx * n.nx + player.vz * n.nz; if (vn * sd < 0) { player.vx -= 1.4 * vn * n.nx; player.vz -= 1.4 * vn * n.nz; } }   // auf dem Eis prallt man ab
   }
+  // Weltgrenze r 96: entlang der Rennstrecke reicht die Welt weiter (Korridor, Mittellinie ± 7 m; bis 3 m daneben wird auf den Rand zurückgeschoben, sonst gilt der Kreis)
+  const RACE_KEEP = HALF + 4;
+  function raceKeep(x, z) {
+    const P = raceSite.pts; let b = 0, bd = 1e18; for (let i = 0; i < P.length; i++) { const d = (P[i][0] - x) ** 2 + (P[i][1] - z) ** 2; if (d < bd) { bd = d; b = i; } }
+    const d = Math.sqrt(bd); if (d <= RACE_KEEP) return { x, z }; if (d > RACE_KEEP + 3) return null;
+    const p = P[b], k = RACE_KEEP / d; return { x: p[0] + (x - p[0]) * k, z: p[1] + (z - p[1]) * k };
+  }
   function collidePlayer(sled = false) {   // sled: das Schneemobil (passt durch die Röhre des Tunnelbergs)
     for (let it = 0; it < 2; it++) {
       for (let n = 1; n <= 24; n++) {
@@ -2485,7 +2535,8 @@ export function createWorld(canvas, opts) {
         if (d < c.r && d > 0.001) { player.x = c.x + (ox / d) * c.r; player.z = c.z + (oz / d) * c.r; }
       }
     }
-    const rr = Math.hypot(player.x, player.z); if (rr > 96) { const q = skiSite.keep(player.x, player.z); if (q) { player.x = q.x; player.z = q.z; } else { player.x *= 96 / rr; player.z *= 96 / rr; } }   // am Skihang reicht die Welt weiter
+    const rr = Math.hypot(player.x, player.z); if (rr > 96) { const q = skiSite.keep(player.x, player.z) || raceKeep(player.x, player.z); if (q) { player.x = q.x; player.z = q.z; } else { player.x *= 96 / rr; player.z *= 96 / rr; } }   // am Skihang reicht die Welt weiter
+    { const q = skiSite.summit(player.x, player.z); if (q) { player.x = q.x; player.z = q.z; } }   // Fangnetz um das Gipfelplateau
   }
 
   function beforeDoor(n) {   // steht man vor der Tür dieses Hauses?
@@ -3311,7 +3362,7 @@ export function createWorld(canvas, opts) {
   // abgestellt: Mobil samt Knopf und Hindernis an seine Stelle
   function parkSnowmobile(m, x = m.x, z = m.z, h = m.h) { m.x = x; m.z = z; m.h = h; m.thing.x = m.blk.x = x; m.thing.z = m.blk.z = z; m.blk.r = 1.3; poseSnowmobile(1, m); }
   function poseSnowmobile(dt, m = sm) {
-    const sm = m, H = sm.env?.ground || heightAt;   // env: anderswo (Nordpol, northpole.js) mit eigenem Boden
+    const sm = m, H = sm.env?.ground || smGround;   // env: anderswo (Nordpol, northpole.js) mit eigenem Boden
     const fx = Math.sin(sm.h), fz = Math.cos(sm.h), rx = -Math.cos(sm.h), rz = Math.sin(sm.h);
     const gy = H(sm.x, sm.z), hf = H(sm.x + fx * 1.1, sm.z + fz * 1.1), hb = H(sm.x - fx * 1.1, sm.z - fz * 1.1);
     const hr = H(sm.x + rx * 0.5, sm.z + rz * 0.5), hl = H(sm.x - rx * 0.5, sm.z - rz * 0.5);
@@ -3331,8 +3382,8 @@ export function createWorld(canvas, opts) {
   trk.o.rotation.order = 'YXZ';
   for (const m of [trk.ski, trk.belt]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
   function layTrack(mesh, i, x, z, h) {   // Stück bei (x, z), nach Kurs h ausgerichtet und an die Geländeneigung angelegt
-    const fx = Math.sin(h), fz = Math.cos(h), o = trk.o, sl = (heightAt(x + fx * 0.18, z + fz * 0.18) - heightAt(x - fx * 0.18, z - fz * 0.18)) / 0.36;
-    o.position.set(x, heightAt(x, z) + 0.04, z); o.rotation.set(-Math.PI / 2 - Math.atan(sl), h, 0); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+    const fx = Math.sin(h), fz = Math.cos(h), o = trk.o, sl = (smGround(x + fx * 0.18, z + fz * 0.18) - smGround(x - fx * 0.18, z - fz * 0.18)) / 0.36;
+    o.position.set(x, smGround(x, z) + 0.04, z); o.rotation.set(-Math.PI / 2 - Math.atan(sl), h, 0); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
   }
   function updateTracks() {
     if (sm.env) return;   // Spuren nur im Dorf
@@ -3373,7 +3424,16 @@ export function createWorld(canvas, opts) {
   // ---- Springen über Kuppen und Schneewellen (alle Mobile, nur im Dorf-Umland, nicht im Rennen; die Rennschanze macht race.hop): am Boden folgt das
   // Mobil dem Gelände; fällt der Boden schneller weg, als die Schwerkraft es herunterzieht, hebt es ab – je schneller, desto höher und weiter. Langsam bleibt es unten.
   const CREST = { G: 10.5, vmin: 7, vyMin: 0.9, vyMax: 6.5 };
-  function smBase(m) { const fx = Math.sin(m.h), fz = Math.cos(m.h); return Math.max(heightAt(m.x, m.z), (heightAt(m.x + fx * 1.1, m.z + fz * 1.1) + heightAt(m.x - fx * 1.1, m.z - fz * 1.1)) / 2); }   // wie poseSnowmobile
+  function smGround(x, z) { return heightAt(x, z) + skiSite.rampH(x, z); }   // Schneemobil: samt der Schanze auf der Skipiste
+  function smBase(m) { const fx = Math.sin(m.h), fz = Math.cos(m.h); return Math.max(smGround(m.x, m.z), (smGround(m.x + fx * 1.1, m.z + fz * 1.1) + smGround(m.x - fx * 1.1, m.z - fz * 1.1)) / 2); }   // wie poseSnowmobile
+  // Kante der Skischanze: wer oben darüber hinausfährt, fliegt (die Kante ist zu scharf für die Kuppen-Erkennung unten); ox/oz: Lage vor diesem Schritt
+  function kickHop(m, dt, ox, oz) {
+    const h0 = skiSite.rampH(ox, oz); if (m.env || m.air || h0 < 1 || skiSite.rampH(m.x, m.z) > 0) return null;
+    const K = skiSite.KICK, q = skiSite.LOC(m.x, m.z); if (q.s > K.s0 - K.len + 0.1) return null;   // nur vorn über die Kante, nicht seitlich herunter
+    const v = Math.abs(m.v), b = smBase(m);
+    m.crest = m.air = true; m.vy = v > 5 ? Math.min(2.5, v * 0.17) : 0; m.cy = heightAt(ox, oz) + h0 + m.vy * dt; m.lift = m.cy - b; m.airT = 0; m.maxL = m.lift; m.x0 = m.x; m.z0 = m.z; m.v0 = v; m.vy0 = m.vy; m.y0 = m.maxY = m.cy; m.yG = b;
+    return { take: m.v };
+  }
   function crestHop(m, dt) {
     const b = smBase(m); let ev = null;
     if (m.crest && (!m.air || m.env)) m.crest = false;   // von außen beendet (Rennstart, Versetzen, Absteigen, Tunnel)
@@ -3383,7 +3443,7 @@ export function createWorld(canvas, opts) {
       else m.lift = m.cy - b;
     } else if (!m.env && !race.on && !m.air && m.lift < 0.02 && Math.abs(m.v) > CREST.vmin) {
       // Gelände entlang der Fahrtrichtung: Steigung und Krümmung (über je 1 m); biegt der Boden stärker weg, als die Schwerkraft das Mobil herunterzieht, hebt es ab
-      const v = Math.abs(m.v), sg = Math.sign(m.v), fx = Math.sin(m.h) * sg, fz = Math.cos(m.h) * sg, g0 = heightAt(m.x, m.z), gf = heightAt(m.x + fx, m.z + fz), gb = heightAt(m.x - fx, m.z - fz);
+      const v = Math.abs(m.v), sg = Math.sign(m.v), fx = Math.sin(m.h) * sg, fz = Math.cos(m.h) * sg, g0 = smGround(m.x, m.z), gf = smGround(m.x + fx, m.z + fz), gb = smGround(m.x - fx, m.z - fz);
       const slope = (gf - gb) / 2, bend = gf - 2 * g0 + gb, vy = v * slope;
       if (-bend * v * v > CREST.G && vy > CREST.vyMin) {
         m.crest = m.air = true; m.vy = Math.min(CREST.vyMax, vy); m.cy = b + m.vy * dt; m.lift = m.cy - b; m.airT = 0; m.maxL = m.lift; m.x0 = m.x; m.z0 = m.z; m.v0 = v; m.vy0 = m.vy; m.y0 = m.maxY = m.cy; ev = { take: m.v };
@@ -3412,7 +3472,7 @@ export function createWorld(canvas, opts) {
     sm.steer += (st - sm.steer) * Math.min(1, dt * 6);
     const dh = -sm.steer * 1.45 * Math.min(1, Math.abs(sm.v) / 4) * Math.sign(sm.v) * (sm.air ? 0.3 : 1) * dt;
     sm.h += dh; player.yaw += dh;
-    const fx = Math.sin(sm.h), fz = Math.cos(sm.h);
+    const fx = Math.sin(sm.h), fz = Math.cos(sm.h), ox = sm.x, oz = sm.z;
     sm.x += fx * sm.v * dt; sm.z += fz * sm.v * dt;
     // Zusammenstöße: Mitte und Nase gegen Häuser, Bäume, feste Hindernisse
     let hit = false;
@@ -3420,6 +3480,7 @@ export function createWorld(canvas, opts) {
       player.x = sm.x + fx * off; player.z = sm.z + fz * off; const bx = player.x, bz = player.z; if (sm.env) sm.env.collide(); else collidePlayer(true);
       if (Math.abs(player.x - bx) + Math.abs(player.z - bz) > 1e-4) { sm.x += player.x - bx; sm.z += player.z - bz; hit = true; }
     }
+    if (!sm.env && !sm.air && skiSite.rampH(sm.x, sm.z) - skiSite.rampH(ox, oz) > 0.6) { sm.x = ox; sm.z = oz; sm.v *= -0.2; hit = true; }   // gegen die Stirnseite der Schanze: nicht hinaufspringen
     sm.hitT -= dt;
     if (hit) { if (Math.abs(sm.v) > 3.5 && sm.hitT <= 0) { audio?.splat?.(); if (!sm.env) puff(new THREE.Vector3(sm.x + fx * 1.4, heightAt(sm.x, sm.z) + 0.6, sm.z + fz * 1.4), 12); sm.hitT = 0.6; } sm.v *= Math.exp(-6 * dt); }
     if (Math.abs(sm.v) > 2 && !sm.env) { village.scare(sm.x + fx * 1.2, sm.z + fz * 1.2); herd?.scare(sm.x + fx * 1.2, sm.z + fz * 1.2); }
@@ -3431,6 +3492,7 @@ export function createWorld(canvas, opts) {
       if (ev?.take) audio?.whoosh?.();
       if (ev?.land) { race.noteHop(ev); landed(sm, ev, fx, fz); }
       if (!sm.env && !race.on && starJump?.hop(sm, smBase(sm))?.take) audio?.whoosh?.();
+      if (kickHop(sm, dt, ox, oz)) audio?.whoosh?.();
       const cv = crestHop(sm, dt);   // Kuppen und Schneewellen im Umland
       if (cv?.take) audio?.whoosh?.();
       if (cv?.land) { if (cv.t > 0.12) landed(sm, cv, fx, fz); opts.onThing?.('sm-air', { t: cv.t, dist: cv.dist, max: cv.max }); } }
@@ -3524,6 +3586,7 @@ export function createWorld(canvas, opts) {
   tagNew('train', tT0, playerBlockers.length);   // Bahnhof, Strecke und Tunnel bleiben; gesperrt fährt nur kein Zug
   // ---- Nordpol: Ziel des PolarXpress ab Heiligabend, eigene Szene; Glöckchen (eigenes Modul) ----
   np = createNorthPole({
+    hall: { get on() { return !!npHall?.on; }, enter: () => npHall?.enter() },
     camera, player, train, audio, say, glowTex, softTex, touch: touchCapable, figures, hearts: (p, n) => spawnHearts(p, n), callSleigh: () => { nextSleigh = clock.elapsedTime; }, villageRing: (x, z) => village.ring(x, z) + (herd?.ring(x, z) || 0),
     compile: (sc) => renderer.compileAsync(sc, camera), onThing: (id, v) => opts.onThing?.(id, v),
     village: { scene, ground: (x, z) => heightAt(x, z), cabin: () => cabin?.place?.door || null },   // für den Rundflug übers Dorf
@@ -4158,7 +4221,7 @@ function takeTool(t) {
       weather.next += dt; weather.until += dt; nextSleigh += dt; shoot.next += dt;
       if (mode === 'orbit') controls.update(); else updateWalk(dt);
       const room = indoor.cur(); room.update(dt, uiBlocked() || mode !== 'walk');
-      audio?.update({ gust: 0, fireDist: room === cabin || room === books || room === cafeIn ? room.fireDist() : Math.hypot(camera.position.x + 0.9, camera.position.z + 2.2) * 3, sleighDist: null, indoor: true });
+      audio?.update({ gust: 0, fireDist: room === cabin || room === books || room === cafeIn || room === hall || room === npHall ? room.fireDist() : Math.hypot(camera.position.x + 0.9, camera.position.z + 2.2) * 3, sleighDist: null, indoor: true });
       try { draw(); } catch (e) { console.error('Nachbearbeitung fehlgeschlagen, zeichne ohne:', e); plain = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; draw(); }
       return;
     }
@@ -4168,7 +4231,7 @@ function takeTool(t) {
       weather.next += dt; weather.until += dt; nextSleigh += dt; shoot.next += dt;
       train.update(dt, uiBlocked() || mode !== 'walk');
       if (mode === 'orbit') controls.update(); else updateWalk(dt);
-      np.update(dt, uiBlocked() || mode !== 'walk'); updateBubbles(now);
+      np.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); updateBubbles(now);
       camera.getWorldDirection(_shv); const nl = Math.hypot(_shv.x, _shv.z) || 1;
       audio?.update({ gust: 0.35, fireDist: 99, sleighDist: np.sleighDist(), listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / nl, fz: _shv.z / nl } });
       try { draw(); } catch (e) { console.error('Nachbearbeitung fehlgeschlagen, zeichne ohne:', e); plain = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; draw(); }
@@ -4177,7 +4240,7 @@ function takeTool(t) {
     updateRide(dt); updatePet(dt); updateFishing(dt); train.update(dt, uiBlocked() || mode !== 'walk'); np.update(dt, uiBlocked() || mode !== 'walk');   // Zug vor der Kamera bewegen (sonst hinkt der Blick aus dem Wagen ein Bild hinterher)
     if (mode === 'orbit') controls.update(); else updateWalk(dt);
     updateGrove(dt);
-    snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); church?.update(dt); books?.update(dt, uiBlocked() || mode !== 'walk'); cafeIn?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk'); apres?.update(dt, uiBlocked() || mode !== 'walk');
+    snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); church?.update(dt); books?.update(dt, uiBlocked() || mode !== 'walk'); hall?.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); cafeIn?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk'); apres?.update(dt, uiBlocked() || mode !== 'walk');
     for (const f of figures) updateFigure(f, dt);
     updateBubbles(now);
     auroraMat.uniforms.t.value = t;
@@ -4401,6 +4464,8 @@ function takeTool(t) {
     // feste Hindernisse und freizuhaltende Plätze (ohne die Felsen: die dürfen weichen)
     circles: blockers.concat(extraBlockers, playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z)), keepClear.filter((c) => c.r > 2), stars.map((s) => ({ x: s.x, z: s.z, r: 1.5 }))),
     zonesFree: (x, z, m) => snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m) && (m < 1 || (bakeSite.free(x + m, z) && bakeSite.free(x - m, z) && trainSite.free(x + m, z) && trainSite.free(x - m, z) && trainSite.free(x, z + m) && trainSite.free(x, z - m))), things,
+    // Loipe: geplant wie mit der früheren Strecke; nur wo die neue sie schneidet, rückt sie zur Seite
+    loop: { zonesFree: (x, z) => snowArena.free(x, z, 1) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.clearOld(x, z, 1) && [[1, 0], [-1, 0]].every(([a]) => bakeSite.free(x + a, z) && trainSite.free(x + a, z)) && trainSite.free(x, z + 1) && trainSite.free(x, z - 1), track: raceSite.pts, gap: 3.9 },
   });
   features.village = village.place;
   { iceU.uMoon.value.copy(MOON_DIR); const near = lampSpots.slice().sort((a, b) => Math.hypot(a.x - skateArea.x, a.z - skateArea.z) - Math.hypot(b.x - skateArea.x, b.z - skateArea.z)); near.slice(0, 8).forEach((l, i) => iceU.uLamp.value[i].set(l.x, 2.6, l.z)); }
@@ -4412,6 +4477,15 @@ function takeTool(t) {
     compile: (sc) => renderer.compileAsync(sc, camera),
   };
   if (village.place.cafe) cafeIn = createCafe({ camera, player, audio, glowTex, softTex, site: village.place.cafe, door: village.cafeDoor, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks });
+  hall = createWaitingRoom({ camera, player, audio, things, onDeck: () => train.onDeck(), glowTex, site: train.feature.station, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks });
+  // Bahnhof Nordpol: Tür des Häuschens (northpole.js, HUT); davor auf dem Bahnsteig kommt man wieder heraus
+  npHall = createWaitingRoom({ camera, player, audio, things, onDeck: () => {}, glowTex, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks,
+    place: { out: { x: 3000 - 14.6, z: 40.55, yaw: Math.PI } },
+    theme: { id: 'np-station', wall: 0xc9e0d0, panel: 0x8a2630, door: 0x5a3420, sign: 'Fahrkarten & Post', clerk: { coat: 0x2f8a4e, hat: 0xc4262e, scarf: 0xffd25a, hair: 0x8a5a32 }, clerkScale: 0.95,
+      board: [['Ins Dorf', 'jederzeit'], ['Schlitten', 'Heute']], enterText: '🎅 Ein Glöckchen bimmelt über der Tür …',
+      lines: { clerk: ['🧝 Willkommen am Nordpol! Die Heimfahrt kostet nichts – nur ein Lächeln.', '🧝 Der Zug wartet auf dich. Ohne dich fährt er nicht ab.', '🧝 Briefe an den Chef? Die nimmt das Postamt am Weg an.'],
+        board: ['🕰️ Heimfahrt ins Dorf: sobald du einsteigst.', '🕰️ Verspätung: keine. Am Nordpol bleibt die Zeit manchmal stehen.'],
+        window: ['Draußen tanzt das Nordlicht über dem Bahnsteig. ✨', 'Der PolarXpress dampft geduldig vor sich hin. 🚂', 'Wichtel huschen mit Paketen vorbei.'] } } });
   if (village.place.bookshop) books = createBookshop({ camera, player, audio, glowTex, softTex, site: village.place.bookshop, door: village.bookDoor, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks });
   village.setWays((k) => !shut(k));
   if (village.cribSign) {   // Krippe: gesperrt steht dort nur das Hinweisschild
@@ -4452,7 +4526,7 @@ function takeTool(t) {
   features.ski = ski.place; pickables.push(...ski.pick); colliders = null;
   // ---- Après-Ski-Hütte „Gipfelgaudi“ (apreski.js): auf dem ebenen Platz, den skihang.js oben am Gipfel freihält (plan.HUT) ----
   apres = createApreSki({
-    scene, camera, player, things, playerBlockers, audio, say, heightAt, glowTex, softTex, plan: ski.plan, clearArea,
+    scene, camera, player, things, playerBlockers, audio, say, heightAt, glowTex, softTex, plan: ski.plan, clearArea, equip: ski.equip,
     onThing: (id, v) => opts.onThing?.(id, v), quiet: () => indoor.on || !!np?.active,
   });
   features.apreski = apres.place; pickables.push(...apres.pick); colliders = null;
@@ -4516,13 +4590,14 @@ function takeTool(t) {
       && !(L && (x - L.x) * L.ux + (z - L.z) * L.uz > -8 && (x - L.x) * L.ux + (z - L.z) * L.uz < L.L && Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz) < L.edge + m);
     let best = null, bd = 1e9;
     for (let x = 28; x <= 56; x += 0.5) for (let z = -28; z <= 28; z += 0.5) {
-      const d = Math.hypot(x - 40, z), y = heightAt(x, z);
-      if (d >= bd || !clear(x, z, 2.5) || !far(things.filter((t) => t.r > 0), x, z, 4) || [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([a, b]) => Math.abs(heightAt(x + a, z + b) - y) > 0.35)) continue;
+      const d = Math.hypot(x - 40, z), y = heightAt(x, z);   // (56 / -8 bleibt frei für eine Schneewelle)
+      if (d >= bd || Math.hypot(x - 56, z + 8) < 10 || !clear(x, z, 2.5) || !far(things.filter((t) => t.r > 0), x, z, 4) || [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([a, b]) => Math.abs(heightAt(x + a, z + b) - y) > 0.35)) continue;
       const h = Math.atan2(-x, -z);   // Nase zum Dorf; davor muss man losfahren können
       if ([3, 5, 7].every((s) => clear(x + Math.sin(h) * s, z + Math.cos(h) * s, 0.9))) { best = { x, z, h }; bd = d; }
     }
     if (best) {
-      const m = addSnowmobile(best.x, best.z, best.h, true); clearArea(best.x, best.z, 3.8);   // keine Äste über dem Mobil
+      // abgestellt mit der Nase vom Dorf weg (gesucht wurde mit freier Bahn zum Dorf, der Platz bleibt damit derselbe)
+      const m = addSnowmobile(best.x, best.z, best.h + Math.PI, true); clearArea(best.x, best.z, 3.8);   // keine Äste über dem Mobil
       features.things.push({ x: m.x, z: m.z, label: m.thing.label });
     } else console.warn('Zweites Schneemobil: keine freie Stelle gefunden');
   }
@@ -4531,7 +4606,7 @@ function takeTool(t) {
   let kota = null;   // Kota (kota.js): erst nach Sternschanze und Schiebeschlitten gebaut (s. u.), damit deren Plätze unverändert bleiben
   { // Orte mit eigenem Haus, durch die niemand schleichen soll
     const spots = [village.place.cafe, village.place.bookshop, cabin?.place, bake.place].filter(Boolean);
-    griesgram = createGriesgram({ scene, camera, player, trees, heightAt, free: (x, z) => featuresFree(x, z), pondSd, houses: houseObstacles.concat(spots), blockers: playerBlockers, audio, puff });
+    griesgram = createGriesgram({ scene, camera, player, trees, heightAt, free: (x, z) => snowArena.free(x, z) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.clear(x, z), pondSd, houses: houseObstacles.concat(spots), blockers: playerBlockers, audio, puff });
     // Verlorenes Geschenk: liegt frei zugänglich, nie unter Zweigen oder in etwas Festem
     const houses_ = houseObstacles.concat(spots), apart = (list, x, z, d) => list.every((o) => !(o.r > 0) || Math.hypot(o.x - x, o.z - z) > o.r + d);
     const clear = (x, z) => Math.hypot(x, z) < 70 && waveAt(x, z) < 0.02 && featuresFree(x, z) && skiMask(x, z) <= 0.02 && !skiSite.inside(x, z) && pondSd(x, z) > 0.8 && houses_.every((h) => Math.hypot(h.x - x, h.z - z) > 3.4)
@@ -4744,6 +4819,52 @@ function takeTool(t) {
       features.ways = ways.map((w) => w.way.pts); colliders = null;
     } else console.warn('Kota: kein freier Platz in der Senke vor dem Viadukt');
   }
+  // Feines Bodenstück (0,5 m) über den Einschnitten der Rennstrecke: die groben Gitterpunkte darin liegen verdeckt darunter (alle Höhen stehen jetzt fest)
+  // Stützmauern der Unterführung: an beiden Grabkanten, soweit die Wand dort senkrecht ist (nahe am Gleis); oben bündig mit dem ungegrabenen Boden,
+  // die Mauerfläche liegt d.walls innerhalb der Grabkante (so verdeckt sie die Kante des feinen Bodens). Anstoßen: Kreise in der Mauer
+  for (const d of raceSite.digs || []) if (d.walls) {
+    const uncut = (x, z) => { const c = _cut; _cut = null; const h = heightAt(x, z); _cut = c; return h; };
+    const pos = [], col = [], push = (...v) => { for (const p of v) pos.push(p[0], p[1], p[2]); }, quad = (a, b, c, e, k) => { push(a, b, c, a, c, e); for (let i = 0; i < 6; i++) col.push(0.55 * k, 0.57 * k, 0.63 * k); };
+    const emit = (run) => {
+      for (let i = 0; i < run.length - 1; i++) { const A = run[i], C = run[i + 1], k = 0.85 + ((i * 7) % 5) * 0.05;
+        quad([A.ix, A.bot, A.iz], [C.ix, C.bot, C.iz], [C.ix, C.top, C.iz], [A.ix, A.top, A.iz], k);   // Mauerfläche
+        quad([A.ix, A.top, A.iz], [C.ix, C.top, C.iz], [C.ox, C.top, C.oz], [A.ox, A.top, A.oz], 1.25);   // Abdeckung
+        quad([A.ox, A.top, A.oz], [C.ox, C.top, C.oz], [C.ox, C.bot, C.oz], [A.ox, A.bot, A.oz], k); }
+      for (const E of [run[0], run[run.length - 1]]) quad([E.ix, E.bot, E.iz], [E.ox, E.bot, E.oz], [E.ox, E.top, E.oz], [E.ix, E.top, E.iz], 0.9);   // Stirnseiten
+    };
+    for (const sd of [-1, 1]) {
+      let run = []; const flush = () => { if (run.length > 1) emit(run); run = []; };
+      for (let k = 0; k < d.P.length - 1; k++) for (const t of [0, 0.5]) {
+        const a = d.P[k], e = d.P[k + 1], ex = e[0] - a[0], ez = e[1] - a[1], l = Math.hypot(ex, ez) || 1, nx = -ez / l * sd, nz = ex / l * sd, cx = a[0] + ex * t, cz = a[1] + ez * t, F = d.F[k] + (d.F[k + 1] - d.F[k]) * t;
+        const gx = cx + nx * d.wb, gz = cz + nz * d.wb, qr = Math.abs((gx - d.x) * d.hz - (gz - d.z) * d.hx), deep = uncut(gx, gz) - F;
+        if (qr >= d.wallQ || deep < 0.05) { flush(); continue; }
+        const ix = cx + nx * (d.wb - d.walls), iz = cz + nz * (d.wb - d.walls), ox = cx + nx * (d.wb + 0.4), oz = cz + nz * (d.wb + 0.4);
+        run.push({ ix, iz, ox, oz, bot: F - 0.3, top: Math.max(uncut(gx, gz), uncut(ox, oz)) + 0.1 });
+        playerBlockers.push({ x: cx + nx * (d.wb - d.walls + 0.4), z: cz + nz * (d.wb - d.walls + 0.4), r: 1.0 });   // Mobilmitte bleibt 0,6 m vor der Mauer
+      }
+      flush();
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    const wm = new THREE.Mesh(g, lambert(0xffffff, { vertexColors: true, side: THREE.DoubleSide })); wm.name = 'unterfuehrung-mauern'; scene.add(wm); colliders = null;
+  }
+  for (const b of _fine) {
+    const NG = gAxis.length, GP = gg.attributes.position, n = Math.round((b[1] - b[0]) / 0.5), m = Math.round((b[3] - b[2]) / 0.5), pos = [], uv = [], idx = []; let lo = Infinity;
+    for (let q = 0; q <= m; q++) for (let a = 0; a <= n; a++) { const x = b[0] + (b[1] - b[0]) * a / n, z = b[2] + (b[3] - b[2]) * q / m, y = heightAt(x, z); lo = Math.min(lo, y); pos.push(x, y, z); uv.push((x + 220) / 440, 1 - (z + 220) / 440); }
+    for (let j = b.j0 + 1; j <= b.j1; j++) for (let i = b.i0 + 1; i <= b.i1; i++) GP.setY(j * NG + i, lo - 2);
+    GP.needsUpdate = true;   // Normalen des groben Bodens bleiben (sonst kippen die Randpunkte zur Grube hin und zeichnen einen dunklen Saum)
+    for (let q = 0; q < m; q++) for (let a = 0; a < n; a++) { const k = q * (n + 1) + a; idx.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    // am Rand die Normalen des groben Bodens übernehmen (gleiche Helligkeit beiderseits der Naht)
+    const GN = gg.attributes.normal, FN = g.attributes.normal, va = new THREE.Vector3(), vc = new THREE.Vector3(), vt = new THREE.Vector3();
+    const cellOf = (v) => { let i = 0; while (i < NG - 2 && gAxis[i + 1] <= v) i++; return [i, (v - gAxis[i]) / (gAxis[i + 1] - gAxis[i])]; };
+    for (let k = 0; k < FN.count; k++) {
+      const x = pos[k * 3], z = pos[k * 3 + 2], d = Math.min(x - b[0], b[1] - x, z - b[2], b[3] - z); if (d >= SEAM) continue;
+      const [i, tx] = cellOf(x), [j, tz] = cellOf(z); vc.set(0, 0, 0);
+      for (const [di, dj, w] of [[0, 0, (1 - tx) * (1 - tz)], [1, 0, tx * (1 - tz)], [0, 1, (1 - tx) * tz], [1, 1, tx * tz]]) vc.addScaledVector(vt.fromBufferAttribute(GN, (j + dj) * NG + i + di), w);
+      va.fromBufferAttribute(FN, k).lerp(vc.normalize(), 1 - smooth(0, SEAM, d)).normalize(); FN.setXYZ(k, va.x, va.y, va.z);
+    }
+    const pm = new THREE.Mesh(g, ground.material); pm.name = 'einschnitt-boden'; scene.add(pm);
+  }
   // Die Weide liegt neben der Kota (von ihr aus gemessen, falls sich ihr Platz verschiebt)
   const HERD_AT = kota ? { x: kota.place.x + 4.5, z: kota.place.z + 18.5 } : { x: -60, z: -18 };
   if (kota && kick) {   // der Schlitten von der Wiese (jetzt Rentierweide) steht näher an der Hütte, jenseits des Wegs
@@ -4781,6 +4902,16 @@ function takeTool(t) {
       features.sauna = { ...sauna.place }; features.things.push({ x: site.x, z: site.z, label: '🧖 Sauna' });
       features.ways = ways.map((w) => w.way.pts); colliders = null;
     } else console.warn('Sauna: kein freier Platz hinter dem Iglu gefunden');
+    // Der zweite Schiebeschlitten stand weit draußen: er rückt ans Dorf, gleich hinter den äußeren Ringweg neben der Sauna; die Kufen zeigen hinaus
+    const far2 = kick ? features.kicksleds.findIndex((q) => q !== meadowSled && q.x > 0 && q.z > 0) : -1;
+    if (far2 >= 0) {
+      const T = { x: 24, z: 27 };   // Wunschplatz; genommen wird die nächste freie Stelle
+      const cand = [];
+      for (let x = T.x - 10; x <= T.x + 10; x += 0.5) for (let z = T.z - 10; z <= T.z + 10; z += 0.5) cand.push({ x, z, d: Math.hypot(x - T.x, z - T.z) });
+      const spot = cand.sort((a, b) => a.d - b.d).find((p) => { const l = Math.hypot(p.x, p.z); return [0, 2, 4].every((k) => free(p.x + p.x / l * k, p.z + p.z / l * k, k ? 0.5 : 1.0)); });
+      if (spot) { const l = Math.hypot(spot.x, spot.z); kick.move(far2, { x: spot.x, z: spot.z, dx: spot.x / l, dz: spot.z / l }); colliders = null; }
+      else console.warn('Schiebeschlitten am Dorfrand: keine freie Stelle');
+    }
   }
   { // Jetzt stehen alle Wege: Steine am Rand der neuen Wege (Kota, Sauna) und Bäume auf der Rodel-Fahrlinie räumen
     for (const c of rockSpots.filter((c) => onPath(c.x, c.z, c.r + 0.5))) clearArea(c.x, c.z, 0.01);
@@ -4852,6 +4983,7 @@ function takeTool(t) {
     npInfo: () => np.info(), npAct: (k, v) => np.act(k, v), npSpeed: (k) => { np.speed = Math.max(1, Math.round(k)); }, ringBell: () => np.ring(),
     trainInfo: () => train.info(), trainAct: (k, v) => train.act(k, v), trainSpeed: (k) => { train.speed = Math.max(1, Math.round(k)); }, trainEnvelope: (h) => train.envelope(h), trainScreen: (x, y, z) => train.screen(x, y, z), trainPos: () => train.pos(), trainEnsure: () => train.ensure(), trainBoard: () => train.boardInfo(),
     decorInfo: () => ({ lamps: lampSpots, hollies: hollies.map((h) => ({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +h.r.toFixed(2), gone: !!h.gone })), owl: owlFig.g.position.clone(), rocks: rockSpots.map((c) => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), r: +c.r.toFixed(2), stump: !!c.stump })) }), waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinAt: (x, z, yaw, pitch) => cabin.at(x, z, yaw, pitch), cabinPlace: () => cabin?.place,
+    npHallInfo: () => npHall?.info() || null, npHallExit: (q) => npHall.exit(q), hallInfo: () => hall?.info() || null, hallEnter: () => hall.enter(), hallExit: (q) => hall.exit(q), hallAt: (x, z, yaw, pitch) => hall.at(x, z, yaw, pitch),
     cafeInfo: () => cafeIn?.info() || null, cafeEnter: () => cafeIn.enter(), cafeExit: (q) => cafeIn.exit(q), cafeAct: (k) => cafeIn.act(k), cafeAt: (x, z, yaw, pitch) => cafeIn.at(x, z, yaw, pitch), cafePlace: () => cafeIn?.place, cafeReset: () => cafeIn?.reset(),
     booksInfo: () => books?.info() || null, booksEnter: () => books.enter(), booksExit: (q) => books.exit(q), booksAct: (k) => books.act(k), booksAt: (x, z, yaw, pitch) => books.at(x, z, yaw, pitch), booksPlace: () => books?.place,
     bakeryInfo: () => bake.info(), bakeryEnter: () => bake.enter(), bakeryExit: (q) => bake.exit(q), bakeryAct: (k, v) => bake.act(k, v), bakeryAt: (x, z, yaw) => bake.at(x, z, yaw), bakeryScreen: (w, i) => bake.screen(w, i), bakerySpeed: (k) => { bake.speed = Math.max(1, Math.round(k)); }, bakeryReset: () => bake.reset(),

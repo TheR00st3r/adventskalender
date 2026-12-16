@@ -48,11 +48,11 @@ export function createStreich(env) {
     const h = new THREE.Group(); put(h, HUT.x, 0, HUT.z);
     const wall = lam(0x4c3a52, 0.16), beam = lam(0x2c2030, 0.1), roof = lam(0x5a3274, 0.2, { flatShading: true }), snow = lam(0xdfe8ff, 0.18, { flatShading: true }), win = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xb8ff5a).multiplyScalar(1.1) });
     const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); h.add(o); return o; };
-    add(new THREE.BoxGeometry(2.5, 2.4, 3.5), wall, 0, 1.2, 0);
-    for (const x of [-1.25, 1.25]) for (const z of [-1.75, 1.75]) add(new THREE.BoxGeometry(0.18, 2.5, 0.18), beam, x, 1.25, z);
-    const r = add(new THREE.ConeGeometry(2.75, 2.1, 4), roof, 0.05, 3.4, 0); r.rotation.set(0, Math.PI / 4, 0.09);
-    const cap = add(new THREE.ConeGeometry(1.15, 0.9, 4), snow, -0.05, 4.05, 0); cap.rotation.set(0, Math.PI / 4, 0.09);
-    add(new THREE.BoxGeometry(0.4, 1.1, 0.4), beam, 0.7, 3.7, -0.9).rotation.z = -0.22;                           // schiefer Schornstein
+    add(new THREE.BoxGeometry(2.5, 2.8, 3.5), wall, 0, 1.4, 0);
+    for (const x of [-1.25, 1.25]) for (const z of [-1.75, 1.75]) add(new THREE.BoxGeometry(0.18, 2.85, 0.18), beam, x, 1.425, z);
+    const r = add(new THREE.ConeGeometry(2.75, 2.1, 4), roof, 0.05, 3.95, 0); r.rotation.set(0, Math.PI / 4, 0.09);
+    const cap = add(new THREE.ConeGeometry(1.1, 0.8, 4), snow, -0.01, 4.63, 0); cap.rotation.set(0, Math.PI / 4, 0.09);
+    add(new THREE.BoxGeometry(0.4, 1.1, 0.4), beam, 0.7, 4.35, -0.9).rotation.z = -0.22;                           // schiefer Schornstein
     add(new THREE.BoxGeometry(0.08, 1.75, 0.95), beam, -1.27, 0.88, 0.5);                                        // Tür nach Westen
     add(new THREE.SphereGeometry(0.06, 8, 6), win, -1.33, 0.9, 0.2);
     for (const z of [-0.85]) { add(new THREE.BoxGeometry(0.06, 0.7, 0.8), win, -1.27, 1.35, z); add(new THREE.BoxGeometry(0.09, 0.07, 0.86), beam, -1.28, 1.35, z); add(new THREE.BoxGeometry(0.09, 0.76, 0.07), beam, -1.28, 1.35, z); }

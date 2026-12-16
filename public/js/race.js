@@ -10,11 +10,14 @@ import { buildVillager, buildSnowman } from './characters.js';
 
 export const LAPS = 2, PENALTY = 3, HALF = 3;
 const RAMP = { len: 5, w: 3.8, h: 1.0 }, G_AIR = 9, EDGE = 0.5;
-// Kontrollpunkte der Strecke (Weltkoordinaten x, z; geschlossen, Reihenfolge = Fahrtrichtung); Kehren als Halbkreise mit 4,5 m Mittellinienradius
-const CP = [[-74, 0], [-74, 8], [-72, 18], [-70, 26], [-66, 34], [-60, 41], [-53, 47], [-45, 53], [-36, 58], [-28, 56], [-26, 50], [-32, 45], [-40, 42], [-46, 37], [-49, 30], [-48, 22], [-52, 16],
+// Kontrollpunkte der Strecke (Weltkoordinaten x, z; geschlossen, Reihenfolge = Fahrtrichtung); 321 m, engster Radius knapp 9 m (fast überall mit Vollgas fahrbar)
+const CP = [[-40, 58.5], [-35.8, 57.7], [-32.2, 55.3], [-29.8, 51.7], [-29, 47.5], [-29.8, 43.3], [-32.2, 39.7], [-35.8, 37.3], [-40, 36.5], [-43.5, 35.9], [-48, 35.9], [-52.5, 34.2], [-56, 31], [-58.8, 26.5], [-62, 19.8], [-65.3, 12.2], [-68.6, 4.5], [-71.8, -2.6], [-74.9, -8.4], [-77.5, -12], [-81.2, -14.3], [-84, -14.8], [-91.4, -17.8], [-98, -21], [-102.5, -27.5], [-104.5, -36], [-105.3, -40.8], [-107.4, -44.1], [-110.7, -46.2], [-114.5, -47], [-118.3, -46.2], [-121.6, -44.1], [-123.7, -40.8], [-124.5, -37], [-123.5, -27], [-118, -17], [-112, -8.5], [-107.5, 3], [-106, 13], [-103.5, 21], [-101.7, 26.1], [-100.8, 30.7], [-98.2, 34.6], [-94.3, 37.2], [-89.7, 38.1], [-85.1, 37.2], [-77.6, 34.1], [-70.5, 35.5], [-65, 40.5], [-59.5, 46], [-55, 51.5], [-49.5, 56.5]];   // Variante B „Große Runde“ (docs/planung-schneemobil-westschleife): durch einen Viaduktbogen (Gleis s 203) und unter einer Gleisbrücke (s 254) hindurch
+const START = [-47.3, 35.9], LIP = [-65, 13.4];
+const GATES = [[-57.8, 28.8, 1], [-102.9, -29, -1], [-123, -41.8, 1], [-116.7, -15, -1], [-103.2, 21.7, 1], [-58.6, 47.1, -1], [-29.1, 45.8, 1]];   // x, z, Seite (±1 = links/rechts der Mittellinie); frei von Schanze samt Landung, Viaduktbogen und Unterführung
+// Die frühere, kürzere Strecke: ihr Streifen bleibt für das Würfeln und Platzieren der Dorfobjekte weiterhin frei (free), damit Kirche, Laternen, Bäume, Schneewellen … an ihren Plätzen bleiben
+const OLD_CP = [[-74, 0], [-74, 8], [-72, 18], [-70, 26], [-66, 34], [-60, 41], [-53, 47], [-45, 53], [-36, 58], [-28, 56], [-26, 50], [-32, 45], [-40, 42], [-46, 37], [-49, 30], [-48, 22], [-52, 16],
   [-57, 12.6], [-62, 12.25], [-65.3, 10.9], [-66.6, 7.75], [-65.3, 4.6], [-62, 3.25], [-55, 3], [-48, 3], [-44.6, 1.6], [-43.25, -1.75], [-44.6, -5.1], [-48, -6.5], [-55, -6.5], [-62, -6.5], [-69, -5], [-73, -3]];
-const START = [-65.7, 34.5], LIP = [-72.5, 15.8];
-const GATES = [[-42.6, 53.3, -1], [-33.1, 59.1, 1], [-32.3, 46.1, -1], [-41.2, 39.9, 1], [-49.5, 32.6, -1], [-47.1, 21.1, 1], [-55.9, 14.3, -1]];   // x, z, Seite (±1 = links/rechts der Mittellinie)
+const OLD_START = [-65.7, 34.5];
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const smooth01 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
@@ -61,11 +64,11 @@ export function planRace() {
   const line = { x: sp[0], z: sp[1], hd: hd[S], h: smH(S), nx: snx, nz: snz };
   // Schanze: Rampe 5 m, Absprungkante bei LIP, gerade ausgerichtet
   const jl = near(LIP[0], LIP[1]), o = pts[I(jl - 5)], e = pts[jl], jd = Math.hypot(e[0] - o[0], e[1] - o[1]), jump = { ox: o[0], oz: o[1], dx: (e[0] - o[0]) / jd, dz: (e[1] - o[1]) / jd, ...RAMP, idx: jl, rel: ((jl - S + N) % N) * ds };
-  // Begrenzung: orange an der Außenseite enger Kurven, rot in den Spurtrennungen
-  const poles = [], put = (x, z, k) => { if (!poles.some((q) => Math.hypot(q.x - x, q.z - z) < 1.9)) poles.push({ x, z, k }); };
-  for (let i = 0; i < N; i += 2) {
+  // Begrenzung: orange an der Außenseite der Kurven, rot in den Spurtrennungen (liegen zwei Streckenteile nah beieinander); nie auf einer Spur
+  const poles = [], put = (x, z, k) => { if (!poles.some((q) => Math.hypot(q.x - x, q.z - z) < 1.9) && !pts.some((q) => Math.hypot(q[0] - x, q[1] - z) < HALF + 0.2)) poles.push({ x, z, k }); };
+  for (let i = 0; i < N; i += 3) {
     const [nx, nz] = nrm(i), p = pts[i];
-    if (R[i] < 6.5) { const turn = wrapA(hd[I(i + 3)] - hd[I(i - 3)]), side = turn > 0 ? 1 : -1; put(p[0] - side * nx * 3.4, p[1] - side * nz * 3.4, 0); }
+    if (R[i] < 16) { const turn = wrapA(hd[I(i + 3)] - hd[I(i - 3)]), side = turn > 0 ? 1 : -1; put(p[0] - side * nx * 3.4, p[1] - side * nz * 3.4, 0); }
     for (const sd of [-1, 1]) {
       const qx = p[0] + sd * nx * 3.4, qz = p[1] + sd * nz * 3.4; let dm = 1e9;
       for (let j = 0; j < N; j += 2) { const arc = Math.min(Math.abs(i - j), N - Math.abs(i - j)) * ds; if (arc < 40) continue; dm = Math.min(dm, Math.hypot(pts[j][0] - qx, pts[j][1] - qz)); }
@@ -75,12 +78,66 @@ export function planRace() {
   // Checkpoints in Reihenfolge: alle ≈ 12 m ab der Startlinie, danach erst zählt das Überfahren der Linie
   const cps = []; for (let a = 12; a < L - 8; a += 12) cps.push(I(S + Math.round(a / ds)));
   const arch = [{ x: sp[0] + snx * 3.9, z: sp[1] + snz * 3.9 }, { x: sp[0] - snx * 3.9, z: sp[1] - snz * 3.9 }];
-  const free = (x, z, r = 0) => {   // frei von Strecke? (Bäume/Felsen/Gras weichen dem Streifen samt 0,6 m Rand und den Pfosten des Banners)
+  const strip = (P, posts) => (x, z, r = 0) => {
     const lim = (HALF + 0.6 + r) ** 2;
-    for (let i = 0; i < N; i++) { const dx = pts[i][0] - x, dz = pts[i][1] - z; if (dx * dx + dz * dz < lim) return false; }
-    return !arch.some((a) => Math.hypot(a.x - x, a.z - z) < 1.1 + r);
+    for (const p of P) { const dx = p[0] - x, dz = p[1] - z; if (dx * dx + dz * dz < lim) return false; }
+    return !posts.some((a) => Math.hypot(a.x - x, a.z - z) < 1.1 + r);
   };
-  return { pts, N, ds, L, hd, R, S, I, smH, nrm, near, vprof, T, gates, line, slots, jump, poles, cps, arch, free, dropped: { trees: [], rocks: [] }, start: { x: sp[0], z: sp[1] } };
+  const clear = strip(pts, arch);   // frei von der gefahrenen Strecke (samt 0,6 m Rand und den Pfosten des Banners)
+  const old = spline(OLD_CP).pts, oi = old.reduce((b, p, i) => (Math.hypot(p[0] - OLD_START[0], p[1] - OLD_START[1]) < Math.hypot(old[b][0] - OLD_START[0], old[b][1] - OLD_START[1]) ? i : b), 0);
+  const oa = old[(oi + old.length - 1) % old.length], ob = old[(oi + 1) % old.length], ol = Math.hypot(ob[0] - oa[0], ob[1] - oa[1]), onx = -(ob[1] - oa[1]) / ol * 3.9, onz = (ob[0] - oa[0]) / ol * 3.9;
+  const clearOld = strip(old, [{ x: old[oi][0] + onx, z: old[oi][1] + onz }, { x: old[oi][0] - onx, z: old[oi][1] - onz }]);
+  const free = (x, z, r = 0) => clear(x, z, r) && clearOld(x, z, r);   // fürs Platzieren: Bäume/Felsen/Gras/Bauten weichen beiden Streifen
+  // Fahrbahn glätten: unter dem Band liegt der Boden quer eben und längs auf dem gemittelten Profil (±8 m), seitlich weich ins Gelände; sonst zeichnen sich auf den Hügeln
+  // die harten Kanten des groben Bodengitters ab. An den Gleisquerungen (crossings) bleibt alles, wie es ist – dort regelt cut() das Gelände. grade() liefert die Funktion (x, z, h).
+  const grade = (heightOf, crossings) => {
+    const raw = pts.map((p) => heightOf(p[0], p[1])), k = Math.round(8 / ds);
+    const prof = raw.map((_, i) => { let sum = 0, w = 0; for (let j = -k; j <= k; j++) { const q = k + 1 - Math.abs(j); sum += raw[I(i + j)] * q; w += q; } return sum / w; });
+    const core = HALF + 1.5, reach = core + 4.5;
+    const box = [Math.min(...pts.map((p) => p[0])) - reach, Math.max(...pts.map((p) => p[0])) + reach, Math.min(...pts.map((p) => p[1])) - reach, Math.max(...pts.map((p) => p[1])) + reach];
+    return (x, z, h) => {
+      if (x < box[0] || x > box[1] || z < box[2] || z > box[3]) return h;
+      let b = -1, bd = reach * reach;
+      for (let i = 0; i < N; i++) { const d = (pts[i][0] - x) ** 2 + (pts[i][1] - z) ** 2; if (d < bd) { bd = d; b = i; } }
+      if (b < 0) return h;
+      let lat = Math.sqrt(bd), y = prof[b];
+      for (const i of [I(b - 1), b]) { const a = pts[i], e = pts[I(i + 1)], ex = e[0] - a[0], ez = e[1] - a[1], t = ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez);
+        if (t >= 0 && t <= 1) { const d = Math.hypot(a[0] + ex * t - x, a[1] + ez * t - z); if (d <= lat) { lat = d; y = prof[i] + (prof[I(i + 1)] - prof[i]) * t; } } }
+      const off = crossings.reduce((m, c) => Math.min(m, Math.hypot(x - c.x, z - c.z)), 1e9);
+      return h + (y - h) * (1 - smooth01((lat - core) / (reach - core))) * smooth01((off - 10) / 10);
+    };
+  };
+  // Einschnitte, wo die Strecke unter dem Gleis durchführt: world.js gibt die Querungen nach der Gleis-Angleichung an (dig), heightAt fragt danach cut(x, z, h) ab.
+  // Je Querung c = { x, z: Kreuzungspunkt; hx, hz: Gleisrichtung; floor: Sohle; flat: Länge der ebenen Sohle längs der Strecke vor/hinter dem Kreuzungspunkt [vor, hinter]; ramp: Steigung der Rampen davor/dahinter;
+  // wb: halbe Sohlenbreite; side: Böschung; wallQ: näher als das am Gleis (im Mauerwerk) senkrechte Wände }. Gegraben wird nur, nie aufgefüllt.
+  let digs = [];
+  const dig = (list) => {
+    for (let k = poles.length - 1; k >= 0; k--) if (list.some((c) => Math.hypot(poles[k].x - c.x, poles[k].z - c.z) < 12)) poles.splice(k, 1);   // keine Stangen im Viaduktbogen, unter der Brücke oder in deren Mauern
+    digs = list.map((c) => {
+      const i0 = near(c.x, c.z), M = Math.ceil((Math.max(...c.flat) + 8 / c.ramp) / ds), P = [], F = [];
+      for (let k = -M; k <= M; k++) { P.push(pts[I(i0 + k)]); F.push(c.floor + Math.max(0, Math.abs(k * ds) - c.flat[k < 0 ? 0 : 1]) * c.ramp); }
+      const pad = c.wb + 8 / Math.min(c.side, 1) + 1, box = [Infinity, -Infinity, Infinity, -Infinity];
+      for (const p of P) { box[0] = Math.min(box[0], p[0] - pad); box[1] = Math.max(box[1], p[0] + pad); box[2] = Math.min(box[2], p[1] - pad); box[3] = Math.max(box[3], p[1] + pad); }
+      return { ...c, i0, P, F, box };
+    });
+    return digs;   // je Querung samt Mittellinie P, Sohle F und Kasten box (world.js: feiner Boden, Stützmauern)
+  };
+  const cut = (x, z, h) => {
+    for (const c of digs) {
+      if (x < c.box[0] || x > c.box[1] || z < c.box[2] || z > c.box[3]) continue;
+      const { P, F } = c, n = P.length; let b = 0, bd = 1e18;
+      for (let k = 0; k < n; k++) { const d = (P[k][0] - x) ** 2 + (P[k][1] - z) ** 2; if (d < bd) { bd = d; b = k; } }
+      let lat = Math.sqrt(bd), fl = F[b], fx = P[b][0], fz = P[b][1];   // Abstand zur Mittellinie (auf das Nachbarstück gelotet), Fußpunkt, Sohle dort
+      for (const k of [b - 1, b]) { if (k < 0 || k + 1 >= n) continue; const a = P[k], e = P[k + 1], ex = e[0] - a[0], ez = e[1] - a[1], t = ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez);
+        if (t >= 0 && t <= 1) { const d = Math.hypot(a[0] + ex * t - x, a[1] + ez * t - z); if (d <= lat) { lat = d; fl = F[k] + (F[k + 1] - F[k]) * t; fx = a[0] + ex * t; fz = a[1] + ez * t; } } }
+      if ((b === 0 || b === n - 1) && lat > c.wb) continue;   // jenseits der Rampen
+      const u = lat > 1e-6 ? c.wb / lat : 0, gx = fx + (x - fx) * u, gz = fz + (z - fz) * u;   // Grabkante auf dieser Seite: dort entscheidet sich, ob die Wand senkrecht ist (wie die Mauern in world.js)
+      const qr = Math.abs((gx - c.x) * c.hz - (gz - c.z) * c.hx), k = qr < c.wallQ ? 60 : c.side;
+      h = Math.min(h, fl + Math.max(0, lat - c.wb) * k);
+    }
+    return h;
+  };
+  return { pts, N, ds, L, hd, R, S, I, smH, nrm, near, vprof, T, gates, line, slots, jump, poles, cps, arch, free, clear, clearOld, grade, dig, cut, dropped: { trees: [], rocks: [] }, start: { x: sp[0], z: sp[1] } };
 }
 
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
@@ -91,7 +148,8 @@ const segHit = (ax, az, bx, bz, cx, cz, dx, dz) => {   // schneiden sich die Str
   const d1x = bx - ax, d1z = bz - az, d2x = dx - cx, d2z = dz - cz, den = d1x * d2z - d1z * d2x; if (Math.abs(den) < 1e-9) return false;
   const t = ((cx - ax) * d2z - (cz - az) * d2x) / den, u = ((cx - ax) * d1z - (cz - az) * d1x) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1;
 };
-function readRecord() { try { const r = JSON.parse(localStorage.getItem('race') || 'null'); if (r) return { games: r.games | 0, wins: r.wins | 0, best: +r.best || 0, bestLap: +r.bestLap || 0 }; } catch { /* egal */ } return { games: 0, wins: 0, best: 0, bestLap: 0 }; }
+const TRACK = 2;   // Streckenfassung: Bestzeiten einer früheren Strecke sind nicht vergleichbar und verfallen (Rennen und Siege bleiben gezählt)
+function readRecord() { try { const r = JSON.parse(localStorage.getItem('race') || 'null'); if (r) { const same = r.track === TRACK; return { games: r.games | 0, wins: r.wins | 0, best: same ? +r.best || 0 : 0, bestLap: same ? +r.bestLap || 0 : 0, track: TRACK }; } } catch { /* egal */ } return { games: 0, wins: 0, best: 0, bestLap: 0, track: TRACK }; }
 
 export function createRace({ scene, camera, player, sm: first, plan, things, blockers, audio, puff, say, onThing, onLeave, setPrompt, canStart, heightAt, meshH, pose, clearTrack, glowTex, pondSd }) {
   let sm = first;   // das Mobil, auf dem der Spieler sitzt bzw. zuletzt saß (api.ride)
@@ -117,7 +175,7 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
     }
     for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) { const a = i * (K + 1) + k, b = a + 1, c = a + K + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    const m = new THREE.Mesh(drape(g, 0.04), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, emissive: 0x2a3860, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    const m = new THREE.Mesh(drape(g, 0.04), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.BackSide, emissive: 0x2a3860, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     m.frustumCulled = false; grp.add(m);
   }
 

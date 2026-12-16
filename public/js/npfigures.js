@@ -42,12 +42,13 @@ export function buildGrantelbart() {
     // Schnurrbart: dicke Schwünge mit Spitzen
     ball(head, 0.105, beard, s * 0.1, -0.105, 0.235, 1.35, 0.72, 0.7); ball(head, 0.08, beard, s * 0.23, -0.08, 0.17, 1.2, 0.7, 0.7);
     const end = cone(head, 0.055, 0.2, beard, s * 0.355, -0.035, 0.13); end.rotation.z = -s * 1.2; end.scale.z = 0.6;
-    ball(head, 0.1, beard, s * 0.19, -0.2, 0.13, 1, 1.1, 0.7);
+    ball(head, 0.1, beard, s * 0.19, -0.2, 0.19, 1, 1.1, 0.7);
   }
   ball(head, 0.078, lam(0xf0a58a, 0.3), 0, -0.035, 0.285, 1.05, 0.95, 1);
   ball(head, 0.082, lam(0x7a1f26, 0.2), 0, -0.2, 0.2, 1.1, 0.75, 0.5); box(head, 0.105, 0.028, 0.02, white, 0, -0.168, 0.245);   // Maul mit Zähnen
-  ball(head, 0.17, beard, 0, -0.32, 0.1, 1.35, 0.85, 0.72);
-  for (const [x, y, l, rz] of [[-0.23, -0.34, 0.2, -0.75], [-0.13, -0.45, 0.27, -0.3], [0, -0.49, 0.3, 0], [0.13, -0.45, 0.27, 0.3], [0.23, -0.34, 0.2, 0.75]]) { const c = cone(head, 0.085, l, Math.abs(x) > 0.2 ? beardD : beard, x, y, 0.11); c.rotation.set(Math.PI, 0, rz); c.scale.z = 0.6; }
+  // Der Rauschebart wölbt sich nach vorn über den Bauch (sonst steckt er darin): Spitzen leicht nach vorn gebogen
+  ball(head, 0.17, beard, 0, -0.31, 0.22, 1.35, 0.85, 0.72);
+  for (const [x, y, l, rz] of [[-0.23, -0.34, 0.2, -0.75], [-0.13, -0.45, 0.27, -0.3], [0, -0.49, 0.3, 0], [0.13, -0.45, 0.27, 0.3], [0.23, -0.34, 0.2, 0.75]]) { const c = cone(head, 0.085, l, Math.abs(x) > 0.2 ? beardD : beard, x, y, Math.abs(x) > 0.2 ? 0.26 : 0.34); c.rotation.set(Math.PI - 0.34, 0, rz); c.scale.z = 0.6; }
   // E-Gitarre (nur beim Rocken sichtbar)
   const guitar = joint(g, 0.02, 1.02, 0.5); guitar.rotation.z = 0.5;
   { const sh = new THREE.Shape(); [[-0.3, -0.24], [0.05, -0.08], [0.36, -0.26], [0.2, 0.04], [0.06, 0.15], [-0.08, 0.13], [-0.24, 0.02], [-0.3, -0.24]].forEach(([x, y], i) => sh[i ? 'lineTo' : 'moveTo'](x, y));
