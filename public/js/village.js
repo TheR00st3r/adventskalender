@@ -313,9 +313,16 @@ export function createVillage(env) {
   const BULBS = [0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6];
   // Pflaster in geraden Reihen (ohne die Ringe des Dorfplatzes), rund mit weichem Rand und Schneeresten
   const paveTex = (r) => canvas(1024, 1024, (c, s) => {
-    const rnd = rand(23), px = s / (2 * r), bh = 0.42 * px, bw = 0.62 * px;
-    c.fillStyle = '#5f6b8c'; c.fillRect(0, 0, s, s);
-    for (let row = 0, y = 0; y < s; row++, y += bh) for (let x = -bw * (row % 2 ? 0.5 : 0) - rnd() * 4; x < s;) { const w = bw * (0.8 + rnd() * 0.4), t = 150 + rnd() * 44; c.fillStyle = `rgb(${t - 12 | 0},${t + 2 | 0},${t + 30 | 0})`; c.beginPath(); c.roundRect(x + 2, y + 2, w - 4, bh - 4, bh * 0.28); c.fill(); x += w; }
+    const rnd = rand(23), px = s / (2 * r), bh = 0.27 * px, bw = 0.34 * px, j = () => (rnd() - 0.5) * bh * 0.2;
+    c.fillStyle = '#4d5777'; c.fillRect(0, 0, s, s);
+    for (let row = 0, y = 0; y < s; row++, y += bh) for (let x = -rnd() * bw; x < s;) {   // Kopfsteine wie auf dem Dorfplatz: unregelmäßig, gewölbt, Schnee in den Fugen
+      const w = bw * (0.7 + rnd() * 0.7), t = 128 + rnd() * 62, warm = rnd() < 0.25 ? 12 + rnd() * 10 : 0, col = (k) => `rgb(${t - 12 + warm + k | 0},${t + 2 + k | 0},${t + 30 - warm + k | 0})`;
+      const q = [[x + 2 + j(), y + 2 + j()], [x + w - 2 + j(), y + 2 + j()], [x + w - 2 + j(), y + bh - 2 + j()], [x + 2 + j(), y + bh - 2 + j()]], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const g = c.createRadialGradient(x + w / 2 - bh * 0.15, y + bh * 0.35, 1, x + w / 2, y + bh / 2, Math.max(w, bh) * 0.7); g.addColorStop(0, col(26)); g.addColorStop(0.55, col(4)); g.addColorStop(1, col(-34)); c.fillStyle = g;
+      c.beginPath(); c.moveTo(...mid(q[3], q[0])); for (let n = 0; n < 4; n++) c.quadraticCurveTo(...q[n], ...mid(q[n], q[(n + 1) % 4])); c.fill();
+      if (rnd() < 0.3) { c.fillStyle = 'rgba(238,244,255,0.75)'; for (let n = 0, m = 3 + rnd() * 7; n < m; n++) { c.beginPath(); c.arc(x + rnd() * w, y + rnd() * 3, 1.5 + rnd() * 2.5, 0, 6.2832); c.fill(); } }
+      x += w;
+    }
     for (let i = 0; i < 700; i++) { const a = rnd() * 6.2832, edge = Math.sqrt(rnd()), p = rnd(); if (p > 0.15 + edge * edge * 0.85) continue;
       const x = s / 2 + Math.cos(a) * edge * s / 2, y = s / 2 + Math.sin(a) * edge * s / 2, R = (0.08 + rnd() * 0.22) * px, g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, 'rgba(245,249,255,0.62)'); g.addColorStop(1, 'rgba(245,249,255,0)'); c.fillStyle = g; c.fillRect(x - R, y - R, R * 2, R * 2); }
     c.globalCompositeOperation = 'destination-in';

@@ -161,13 +161,21 @@ const trodTex = () => {
 };
 const cobbleTex = () => _cobble ||= canvasTex(1024, (g, s) => {
   const c = s / 2; let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  g.fillStyle = '#5f6b8c'; g.beginPath(); g.arc(c, c, c * 0.995, 0, 6.2832); g.fill();                       // Fugen
-  const rows = 14;
+  g.fillStyle = '#4d5777'; g.beginPath(); g.arc(c, c, c * 0.995, 0, 6.2832); g.fill();                       // Fugen
+  const rows = 27, inner = c * 0.06, rh = (c * 0.99 - inner) / rows;   // rh: Reihenhöhe, rund 25 cm
   for (let i = 0; i < rows; i++) {
-    const r0 = c * 0.08 + c * 0.9 * (i / rows), r1 = c * 0.08 + c * 0.9 * ((i + 1) / rows), n = Math.max(7, Math.round(2 * Math.PI * ((r0 + r1) / 2) / (r1 - r0) / 1.3)), off = rnd() * 6.28;
-    for (let k = 0; k < n; k++) {
-      const a0 = off + (k / n) * 6.2832 + 0.012, a1 = off + ((k + 1) / n) * 6.2832 - 0.012, t = 150 + rnd() * 48;
-      g.fillStyle = `rgb(${t - 12},${t + 2},${t + 30})`; g.beginPath(); g.arc(c, c, r0 + 1.5, a0, a1); g.arc(c, c, r1 - 1.5, a1, a0, true); g.closePath(); g.fill();
+    const r0 = inner + rh * i, r1 = r0 + rh, turn = rnd() * 6.2832;
+    for (let a = 0; a < 6.2832;) {
+      const step = Math.min(rh * (1.0 + rnd() * 0.9) / r0, 6.2832 - a), a0 = turn + a, a1 = a0 + step; a += step;
+      // Kopfstein: vier gerundete, leicht verrutschte Ecken
+      const j = () => (rnd() - 0.5) * rh * 0.22, at = (r, an) => [c + Math.cos(an) * r + j(), c + Math.sin(an) * r + j()], g0 = 2.6 / r0;
+      const q = [at(r0 + 2.5, a0 + g0), at(r0 + 2.5, a1 - g0), at(r1 - 2.5, a1 - g0), at(r1 - 2.5, a0 + g0)];
+      const mid = (p, o) => [(p[0] + o[0]) / 2, (p[1] + o[1]) / 2];
+      const t = 128 + rnd() * 62, warm = rnd() < 0.25 ? 12 + rnd() * 10 : 0, [cx, cy] = [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2];
+      const gr = g.createRadialGradient(cx - rh * 0.15, cy - rh * 0.15, 1, cx, cy, rh * 0.95), col = (k) => `rgb(${t - 12 + warm + k},${t + 2 + k},${t + 30 - warm + k})`;
+      gr.addColorStop(0, col(26)); gr.addColorStop(0.55, col(4)); gr.addColorStop(1, col(-34)); g.fillStyle = gr;   // gewölbt: Mitte hell, Rand dunkel (die Farbe ist zugleich die Höhenkarte)
+      g.beginPath(); g.moveTo(...mid(q[3], q[0])); for (let n = 0; n < 4; n++) g.quadraticCurveTo(...q[n], ...mid(q[n], q[(n + 1) % 4])); g.fill();
+      if (rnd() < 0.3) { g.fillStyle = 'rgba(238,244,255,0.75)'; for (let n = 0, m = 3 + rnd() * 7; n < m; n++) { const [px, py] = at(r0 + rnd() * 3, a0 + rnd() * step); g.beginPath(); g.arc(px, py, 1.5 + rnd() * 2.5, 0, 6.2832); g.fill(); } }   // Schnee in der Fuge
     }
   }
   for (let i = 0; i < 900; i++) {                                                                           // Schneereste, zum Rand hin mehr
