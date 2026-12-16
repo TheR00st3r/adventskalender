@@ -537,7 +537,7 @@ export function createVillage(env) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = i - HALF, z = j - HALF, r = Math.hypot(x, z);
     let c = 1 + Math.abs(r - 44) * 0.09;
-    if (r < 13 || r > 72 || env.pondSd(x, z) < 1.6 || !(env.loop ? env.loop.zonesFree(x, z) : env.zonesFree(x, z, 1)) || env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 3.6)
+    if (r < 13 || r > 72 || env.pondSd(x, z) < 1.6 || !(env.loop ? env.loop.zonesFree(x, z) : env.zonesFree(x, z, 1)) || env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 3.6) || (env.loop && Math.hypot(x - 15.2, z + 15.2) < 5.2)   // 15.2 / -15.2: Platz der Krippe, dort bleibt die Loipe weg
       || env.circles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.7) || taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1)) c = 0;   // 0 = gesperrt
     else {
       if (env.trees.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.9)) c += 14;
@@ -783,7 +783,7 @@ export function createVillage(env) {
   // nächste freie Stelle. free(x, z, m) prüft die Dinge der Welt, hier kommen die eigenen Bauten dazu.
   function settleWays(free) {
     const own = new Set(ways.posts.map((p) => p.block));
-    const open = (x, z, m) => free(x, z, m, own)
+    const open = (x, z, m) => free(x, z, m, own) && Math.hypot(x + 13, z - 5.3) > 4.2   // -13 / 5.3: dort kommt später das Glockenspiel hin
       && !shops.filter((b) => !b.k).some((b) => { const [lx, lz] = toShop(b, x, z); return Math.abs(lx) < 2.1 + m && lz > -2.3 - m && lz < 2.6 + m; })
       && !stalls.concat(env.stall, SPOTS.cans).some((q) => Math.hypot(q.x - x, q.z - z) < 1.4 + m);
     // der Pfosten selbst steht mit deutlichem Abstand zu Häusern und Läden, nicht in eine Lücke gequetscht
