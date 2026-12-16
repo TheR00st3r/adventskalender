@@ -297,6 +297,20 @@ const plankTex = () => _planks ||= (() => { const t = canvasTex(256, (g, s) => {
 // Bretter als Material (Farbe + Fugen als Bump), für Häuser-Holz und Marktbuden
 const planks = (color, o = {}) => bumped(new THREE.MeshLambertMaterial({ color, map: plankTex(), ...o }), plankBump(), 2.0);
 
+// Felsen: kantige Flächen mit Farbwechseln; was nach oben zeigt, ist verschneit (nach der Drehung in der Welt berechnet)
+function rockSnow(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRk;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 w = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n w = instanceMatrix * w;\n#endif\n vRk = (modelMatrix * w).xyz; }');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRk;').replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 wn = normalize(cross(dFdx(vRk), dFdy(vRk)));
+  float g = sin(vRk.x * 11.0 + sin(vRk.z * 7.0) * 2.0) * sin(vRk.y * 13.0 + vRk.z * 5.0), band = sin(vRk.y * 19.0 + sin(vRk.x * 3.0) * 2.0);
+  diffuseColor.rgb *= 0.9 + 0.22 * g + 0.1 * band;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.87, 0.98), smoothstep(0.24, 0.5, wn.y + 0.1 * g)); }`);
+  };
+  mat.customProgramCacheKey = () => 'rock-snow';
+  return mat;
+}
+
 // Schneeflocken nah an der Kamera: Größe deckeln (Anteil der Bildhöhe) und sanft ausblenden
 function nearFlakes(mat) {
   mat.onBeforeCompile = (sh) => {
@@ -485,7 +499,7 @@ function buildHouse(n) {
   // Deko: Busch, Brennholz, Schatten
   if (rng() > 0.35) {
     const side = rng() > 0.5 ? 1 : -1, bx = side * (w / 2 + 0.55);
-    const bush = new THREE.Mesh(bushGeometry(), grain(lambert(0x2a7a52), { scale: 28, amount: 0.9 })); bush.scale.set(0.84, 0.68, 0.84); bush.rotation.y = bx * 3; bush.position.set(bx, 0.3, fz - 0.1); H.add(bush);
+    const bush = new THREE.Mesh(bushGeometry(), grain(lambert(0x2a7a52, { vertexColors: true }), { scale: 28, amount: 0.9 })); bush.scale.set(0.84, 0.68, 0.84); bush.rotation.y = bx * 3; bush.position.set(bx, 0.3, fz - 0.1); H.add(bush);
     const cap = new THREE.Mesh(bushSnowGeometry(), snowMat); cap.scale.copy(bush.scale); cap.rotation.y = bush.rotation.y; cap.position.copy(bush.position); H.add(cap);
     for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), basic(0xe5484d)); const a = rng() * 6; b.position.set(bx + Math.cos(a) * 0.3, 0.3 + rng() * 0.2, fz - 0.1 + Math.sin(a) * 0.3 + 0.1); H.add(b); }
   }
@@ -1950,7 +1964,7 @@ export function createWorld(canvas, opts) {
       o.position.y = y + 0.48 * sc; o.updateMatrix(); cap.setMatrixAt(q, o.matrix); q++;
     }
     stump.count = cap.count = q; scene.add(stump, cap); rockInst.stump = [stump, cap];
-    const HN = 34, bush = new THREE.InstancedMesh(bushGeometry(), grain(lambert(0x246f48), { scale: 22, amount: 0.9 }), HN), snowc = new THREE.InstancedMesh(bushSnowGeometry(), lambert(0xffffff), HN), berry = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: hot(0xff3a3a, 1.3) }), HN * 7); let hb = 0, bb = 0;
+    const HN = 34, bush = new THREE.InstancedMesh(bushGeometry(), grain(lambert(0x246f48, { vertexColors: true }), { scale: 22, amount: 0.9 }), HN), snowc = new THREE.InstancedMesh(bushSnowGeometry(), lambert(0xffffff), HN), berry = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: hot(0xff3a3a, 1.3) }), HN * 7); let hb = 0, bb = 0;
     for (let n = 1; n <= 24 && hb < HN; n++) {
       const h = houses[n], u = h.userData;
       for (const side of [-1, 1]) {
@@ -1970,7 +1984,7 @@ export function createWorld(canvas, opts) {
   {
     const boulder = (amp) => { let g = new THREE.IcosahedronGeometry(1, 3); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g, 1e-4); const p = g.attributes.position, v = new THREE.Vector3();
       for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = Math.sin(v.x * 3.1 + 1.2) * Math.cos(v.y * 2.7 - 0.4) + 0.6 * Math.sin(v.z * 4.3 + v.x * 2.1) + 0.35 * Math.sin(v.y * 7.1 + v.z * 5.3); v.multiplyScalar(1 + n * amp); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; };
-    const N = 70, rockM = new THREE.InstancedMesh(boulder(0.16), lambert(0x7b84a0), N), capM = new THREE.InstancedMesh(boulder(0.1), lambert(0xffffff), N);
+    const N = 70, rockM = new THREE.InstancedMesh(boulder(0.16), rockSnow(lambert(0x7b84a0, { flatShading: true })), N), capM = new THREE.InstancedMesh(boulder(0.1), lambert(0xffffff), N);
     const o = new THREE.Object3D(); let k = 0, ka = 0;   // ka: Versuchszähler wie bisher (hält den rng-Verlauf der restlichen Welt), k: wirklich gesetzte Felsen
     for (let t = 0; t < 600 && ka < N; t++) {
       const a = rng() * 6.283, r = 10 + rng() * 85, x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -1980,7 +1994,7 @@ export function createWorld(canvas, opts) {
       o.position.set(x, y + s * 0.25, z); o.rotation.set(rot[0], rot[1], rot[2]); o.scale.set(s, s * 0.7, s * 0.9); o.updateMatrix(); rockM.setMatrixAt(k, o.matrix); rockSpots.push({ x, z, r: s * 1.05, set: 'rock', i: k });
       o.position.y = y + s * 0.5; o.rotation.set(0, rot[3], 0); o.scale.set(s * 0.8, s * 0.35, s * 0.7); o.updateMatrix(); capM.setMatrixAt(k, o.matrix); k++;
     }
-    rockM.count = capM.count = k; scene.add(rockM, capM); rockInst.rock = [rockM, capM];
+    rockM.count = capM.count = k; scene.add(rockM); rockInst.rock = [rockM, capM];   // Schnee liegt auf den Flächen selbst (rockSnow); capM bleibt nur fürs Wegräumen geführt
   }
 
   // Bäume (manche mit Lichterketten)
