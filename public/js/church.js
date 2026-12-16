@@ -24,46 +24,6 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (k) => { k = clamp(k, 0, 1); return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; };
 const ramp = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
 
-// ---------- Bauplatz: ebene Stelle knapp außerhalb des äußeren Ringwegs (r 29–52), Turm zur Dorfmitte, davor Platz zum Stehen ----------
-// env: heightAt, pondSd, onPath(x, z, m), zonesFree(x, z, m), houses [{x, z}], shops [{x, z, r}], circles [{x, z, r}], things, lamps, lines [[{x, z}|[x, z]]], loop [[x, z]], trainPts, sledLane, skiFree(x, z)
-export function planChurch(env) {
-  const P = (p) => (Array.isArray(p) ? { x: p[0], z: p[1] } : p);
-  const segOff = (x, z, l) => { let best = 1e9; for (let i = 1; i < l.length; i++) { const a = P(l[i - 1]), b = P(l[i]), dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); best = Math.min(best, Math.hypot(a.x + dx * t - x, a.z + dz * t - z)); } return best; };
-  const laneHit = (x, z, m) => { const L = env.sledLane; if (!L) return false; const t = (x - L.x) * L.ux + (z - L.z) * L.uz, d = Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz); return t > -10 && t < L.L + 4 && d < L.edge + m; };
-  const things = env.things.filter((t) => t.r > 0 && t.x < 1e4);
-  function solid(x, z, r) {   // ein Kreis des Grundrisses: nichts darf dort stehen oder vorbeiführen
-    if (env.pondSd(x, z) < r + 2 || env.onPath(x, z, r + 0.6) || !env.zonesFree(x, z, r + 1) || laneHit(x, z, r + 1) || !env.skiFree(x, z)) return false;
-    if (env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < r + 3.6) || env.shops.some((s) => Math.hypot(s.x - x, s.z - z) < r + s.r)) return false;
-    if (env.circles.some((c) => Math.hypot(c.x - x, c.z - z) < r + c.r + 0.5) || things.some((t) => Math.hypot(t.x - x, t.z - z) < r + 2)) return false;
-    if (env.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < r + 0.8) || env.trainPts.some((p) => Math.hypot(P(p).x - x, P(p).z - z) < r + 4)) return false;
-    if (env.loop.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < r + 2.5) || env.lines.some((l) => segOff(x, z, l) < r + 1.2)) return false;
-    return true;
-  }
-  function apron(x, z) {   // vor dem Turm stehen und zuschauen (Wege sind hier erlaubt)
-    if (env.pondSd(x, z) < 0.8 || !env.zonesFree(x, z, 0.5) || !env.skiFree(x, z)) return false;
-    if (env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 2.9) || env.circles.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.4) || env.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 0.6)) return false;
-    return !env.shops.some((s) => Math.hypot(s.x - x, s.z - z) < s.r - 1);
-  }
-  let best = null;
-  for (let pass = 0; pass < 3 && !best; pass++) {   // erst streng eben, notfalls etwas holpriger (der Sockel reicht tief genug hinunter)
-    const bumpy = [0.6, 1.0, 1.6][pass];
-    for (let deg = 0; deg < 360; deg += 1.5) for (let r = 29; r <= 52; r += 0.5) {
-      const a = deg * Math.PI / 180, x = Math.cos(a) * r, z = Math.sin(a) * r, s0 = Math.abs(r - 33) * 0.3;
-      if (best && s0 >= best.s) continue;
-      if (env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 8)) continue;   // schneller Vorabtest
-      const rot = Math.atan2(-x, -z), c = Math.cos(rot), sn = Math.sin(rot), wx = (lx, lz) => ({ x: x + lx * c + lz * sn, z: z - lx * sn + lz * c });
-      if (!FOOT.every(([lx, lz, rr]) => { const p = wx(lx, lz); return solid(p.x, p.z, rr); })) continue;
-      if (![[0, 5.6], [0, 7.0], [0, 8.4], [-1.2, 6.5], [1.2, 6.5]].every(([lx, lz]) => { const p = wx(lx, lz); return apron(p.x, p.z); })) continue;
-      let lo = 1e9, hi = -1e9;
-      for (const [lx, lz, rr] of FOOT) for (let i = 0; i < 8; i++) { const p = wx(lx + Math.cos(i * 0.785) * rr, lz + Math.sin(i * 0.785) * rr), h = env.heightAt(p.x, p.z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
-      if (hi - lo > bumpy) continue;
-      const s = s0 + (hi - lo) * 2; if (best && s >= best.s) continue;
-      best = { s, x, z, r, deg, rot, y: lo, bumps: hi - lo, pass };
-    }
-  }
-  return best;
-}
-
 export function createChurch({ scene, player, things, playerBlockers, figBlockers, audio, glowTex, heightAt, site, clearArea, onThing }) {
   const { x: CX, z: CZ, rot: ROT } = site, CY = site.y, cR = Math.cos(ROT), sR = Math.sin(ROT);
   const wx = (lx, lz) => ({ x: CX + lx * cR + lz * sR, z: CZ - lx * sR + lz * cR });   // Ortskoordinaten -> Welt

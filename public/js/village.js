@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { buildVillager, buildFox, buildSquirrel } from './characters.js';
 import { mergeStatic, snowRoof, bulbGeometry, lightSpill, firGarland, snowLump, softSnow, boxGeo } from './geom.js';
 import { createCrib } from './crib.js';
+import { PLAETZE } from './plaetze.js';
 import { POEMS, poemQuote } from './bookshop.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -61,22 +62,10 @@ export function createVillage(env) {
     return env.trees.filter((t) => Math.hypot(t.x - x, t.z - z) < t.r + rad + 0.4).length * 2 + env.rocks.filter((c) => Math.hypot(c.x - x, c.z - z) < c.r + rad).length;
   }
   // Bester Platz mit Vorderseite zur Dorfmitte; davor (front m) muss man stehen können
-  function findSite(rad, front, want, cost, out = false) {   // out: Vorderseite zeigt von der Mitte weg
-    let best = null;
-    for (let r = 10; r <= 52; r += 0.5) for (let a = 0; a < 6.283; a += 0.025) {
-      const x = Math.cos(a) * r, z = Math.sin(a) * r, c = cost(x, z, r, a); if (best && c >= best.s) continue;   // kann nicht mehr gewinnen: teure Prüfung sparen
-      const n = room(x, z, rad); if (n === false) continue;
-      const fx = x - Math.cos(a) * front * (out ? -1 : 1), fz = z - Math.sin(a) * front * (out ? -1 : 1);
-      if (env.pondSd(fx, fz) < 0.8 || env.houses.some((h) => Math.hypot(h.x - fx, h.z - fz) < 2.8) || env.circles.some((c) => Math.hypot(c.x - fx, c.z - fz) < c.r + 0.3) || taken.some((c) => Math.hypot(c.x - fx, c.z - fz) < c.r + 0.6) || !env.zonesFree(fx, fz, 0.5)) continue;
-      if (env.lamps.some((l) => [0.45, 0.75, 1, 1.35].some((k) => Math.hypot(l.x - x - (fx - x) * k, l.z - z - (fz - z) * k) < 1.5))) continue;   // keine Laterne vor der Auslage
-      const s = c + n * 1.5;
-      if (!best || s < best.s) best = { s, x, z, r, a, fx, fz };
-    }
-    if (!best || best.s > 1e8) { if (!out) console.warn('Kein Platz im Dorf für', want); return null; }
-    taken.push({ x: best.x, z: best.z, r: rad }, { x: best.fx, z: best.fz, r: 0.9 });
-    env.clearArea(best.x, best.z, rad + 0.5); env.clearArea(best.fx, best.fz, 1.1);
-    best.y = heightAt(best.x, best.z); best.rot = out ? Math.atan2(best.x, best.z) : Math.atan2(-best.x, -best.z);
-    return best;
+  // fester Platz aus plaetze.js (Haus bei x / z, davor fx / fz): Bäume und Felsen weg, Boden und Drehung zur Dorfmitte
+  function laden(p, rad) {
+    env.clearArea(p.x, p.z, rad + 0.5); env.clearArea(p.fx, p.fz, 1.1);
+    return { ...p, y: heightAt(p.x, p.z), rot: Math.atan2(-p.x, -p.z) };
   }
   const block = (x, z, r, lock) => { const c = { x, z, r, lock }; env.playerBlockers.push(c); env.colliders()?.push(c); return c; };
 
@@ -302,12 +291,9 @@ export function createVillage(env) {
     return { id: S.id, x: site.x, z: site.z, front: { x: front.x, z: front.z } };
   }
 
-  // Erst die großen Häuser (nah an der Dorfmitte), dann die Stände möglichst beim vorhandenen Stand
-  const near = (x, z, r) => r;
-  const cafeSite = findSite(2.7, 3.4, 'Café', near);
-  const cafe = cafeSite && shop('cafe', cafeSite);
-  const bookSite = findSite(2.7, 3.4, 'Buchhandlung', (x, z, r) => r + (cafe ? Math.min(14, Math.hypot(x - cafe.x, z - cafe.z)) * 0.5 : 0));
-  const bookshop = bookSite && shop('book', bookSite);
+  // Erst die großen Häuser, dann die Stände
+  const cafe = shop('cafe', laden(PLAETZE.cafe, 2.7));
+  const bookshop = shop('book', laden(PLAETZE.buchhandlung, 2.7));
   const stalls = [];
   const SPOTS = marketSpots(env.market), { mid, mr, a: stallA } = SPOTS;
   for (const S of STALLS) {
@@ -532,112 +518,9 @@ export function createVillage(env) {
     q.thing.x = g.position.x; q.thing.z = g.position.z;
   }
 
-  // ---------- Rundloipe: Wegsuche auf einem 1-m-Raster rund ums Dorf ----------
-  const N = 150, HALF = N / 2, cost = new Float32Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = i - HALF, z = j - HALF, r = Math.hypot(x, z);
-    let c = 1 + Math.abs(r - 44) * 0.09;
-    if (r < 13 || r > 72 || env.pondSd(x, z) < 1.6 || !(env.loop ? env.loop.zonesFree(x, z) : env.zonesFree(x, z, 1)) || env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 3.6) || (env.loop && Math.hypot(x - 15.2, z + 15.2) < 5.2)   // 15.2 / -15.2: Platz der Krippe, dort bleibt die Loipe weg
-      || env.circles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.7) || taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1)) c = 0;   // 0 = gesperrt
-    else {
-      if (env.trees.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.9)) c += 14;
-      if (env.rocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.9)) c += 14;
-      if (env.lamps.some((o) => Math.hypot(o.x - x, o.z - z) < 1.2)) c += 20;
-      if (env.things.some((o) => o.x < 1e4 && Math.hypot(o.x - x, o.z - z) < 2)) c += 8;
-    }
-    cost[j * N + i] = c;
-  }
-  const cellNear = (x, z) => { let best = -1, bd = 1e9; for (let dz = -14; dz <= 14; dz++) for (let dx = -14; dx <= 14; dx++) { const i = Math.round(x) + dx + HALF, j = Math.round(z) + dz + HALF; if (i < 0 || j < 0 || i >= N || j >= N || !cost[j * N + i]) continue; const d = Math.hypot(dx, dz) + cost[j * N + i] * 0.4; if (d < bd) { bd = d; best = j * N + i; } } return best; };
-  function route(from, to) {   // Dijkstra mit Halde
-    const dist = new Float64Array(N * N).fill(Infinity), prev = new Int32Array(N * N).fill(-1), heap = [[0, from]]; dist[from] = 0;
-    const push = (e) => { heap.push(e); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[i] = heap[p]; i = p; } heap[i] = e; };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[i] = heap[c]; i = c; } heap[i] = last; } return top; };
-    while (heap.length) {
-      const [d, u] = pop(); if (u === to) break; if (d > dist[u]) continue;
-      const ui = u % N, uj = (u - ui) / N;
-      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-        const i = ui + di, j = uj + dj; if ((!di && !dj) || i < 0 || j < 0 || i >= N || j >= N) continue;
-        const v = j * N + i; if (!cost[v]) continue; const nd = d + cost[v] * (di && dj ? 1.414 : 1); if (nd < dist[v]) { dist[v] = nd; prev[v] = u; push([nd, v]); }
-      }
-    }
-    if (!Number.isFinite(dist[to])) return null;
-    const out = []; for (let u = to; u !== from; u = prev[u]) out.push(u); return out.reverse();
-  }
-  const base = cost.slice();   // vor der Wegsuche, die befahrene Zellen verteuert
-  const clearAt = (x, z) => { const i = Math.round(x) + HALF, j = Math.round(z) + HALF; return i >= 0 && j >= 0 && i < N && j < N && base[j * N + i] > 0 && base[j * N + i] < 12; };   // frei von Häusern, Bäumen, Felsen, Laternen
-  function planLoop() {
-    const marks = []; for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, c = cellNear(Math.cos(a) * 44, Math.sin(a) * 44); if (c >= 0) marks.push(c); }
-    const cells = [];
-    for (let k = 0, from = marks[0]; k < marks.length; k++) {
-      const to = marks[(k + 1) % marks.length], part = route(from, to);
-      if (!part) continue;   // nicht erreichbare Marke überspringen
-      cells.push(...part); for (const c of part) cost[c] *= 1.8; from = to;   // schon befahrene Strecke meiden (keine Stichwege)
-    }
-    if (cells.length < 60) return null;
-    let pts = cells.map((c) => [c % N - HALF, Math.floor(c / N) - HALF]);
-    const open = (x, z) => cost[(Math.round(z) + HALF) * N + Math.round(x) + HALF] > 0;
-    const smoothen = (n) => { for (let it = 0; it < n; it++) pts = pts.map((p, i) => { const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length], x = (a[0] + 2 * p[0] + b[0]) / 4, z = (a[1] + 2 * p[1] + b[1]) / 4; return open(x, z) && (clearAt(x, z) || !clearAt(p[0], p[1])) ? [x, z] : p; }); };   // glätten, ohne in Gesperrtes zu rutschen
-    const even = () => { const s = [0]; for (let i = 1; i <= pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1])); const n = Math.round(s.at(-1)), out = []; for (let k = 0, i = 0; k < n; k++) { const d = k / n * s.at(-1); while (s[i + 1] < d) i++; const a = pts[i], b = pts[(i + 1) % pts.length], t = (d - s[i]) / (s[i + 1] - s[i] || 1); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } pts = out; };
-    // Zacken und Stichwege abschneiden: Wo die Spur einen großen Umweg macht und die Abkürzung frei ist, geradeaus
-    const cut = () => { even(); const n = pts.length;
-      for (const L of [60, 44, 32, 24, 16, 10, 7]) for (let i = 0; i < n; i++) {
-        const a = pts[i], b = pts[(i + L) % n], chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        let arc = 0; for (let k = 0; k < L; k++) { const p = pts[(i + k) % n], q = pts[(i + k + 1) % n]; arc += Math.hypot(q[0] - p[0], q[1] - p[1]); }
-        if (arc < chord * 1.4 || arc < chord + 2.5) continue;
-        let ok = true; for (let d = 0; d <= chord && ok; d += 0.4) ok = clearAt(a[0] + (b[0] - a[0]) * d / (chord || 1), a[1] + (b[1] - a[1]) * d / (chord || 1));
-        if (ok) for (let k = 1; k < L; k++) pts[(i + k) % n] = [a[0] + (b[0] - a[0]) * k / L, a[1] + (b[1] - a[1]) * k / L];
-      } };
-    smoothen(6); cut(); even(); smoothen(14); cut(); even(); smoothen(10);
-    const s = [0]; for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; s.push(s[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
-    return { pts, s, len: s.at(-1) };
-  }
-  // Umleitung: nur das Stück zwischen zwei Punkten der fertigen Loipe neu suchen (der Rest bleibt, damit sich Krippe & Co. nicht verschieben)
-  function bypass(l, { from, to, avoid }) {
-    const near = (q) => l.pts.reduce((b, p, i) => (Math.hypot(p[0] - q.x, p[1] - q.z) < Math.hypot(l.pts[b][0] - q.x, l.pts[b][1] - q.z) ? i : b), 0);
-    const i0 = near(from), i1 = near(to), n = l.pts.length, span = (i1 - i0 + n) % n, back = span > n / 2, a = back ? i1 : i0, len = back ? n - span : span;
-    const rot = l.pts.slice(a).concat(l.pts.slice(0, a)), p0 = rot[0], p1 = rot[len];
-    const saved = cost.slice(); cost.set(base);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (cost[j * N + i] && avoid.some((o) => Math.hypot(i - HALF - o.x, j - HALF - o.z) < o.r)) cost[j * N + i] += 30;
-    const cells = route(cellNear(p0[0], p0[1]), cellNear(p1[0], p1[1])); cost.set(saved);
-    if (!cells) return l;
-    let seg = [p0, ...cells.map((c) => [c % N - HALF, Math.floor(c / N) - HALF]).slice(1, -1), p1];
-    for (let it = 0; it < 14; it++) seg = seg.map((p, i) => { if (!i || i === seg.length - 1) return p; const q = [(seg[i - 1][0] + 2 * p[0] + seg[i + 1][0]) / 4, (seg[i - 1][1] + 2 * p[1] + seg[i + 1][1]) / 4]; return clearAt(q[0], q[1]) || !clearAt(p[0], p[1]) ? q : p; });
-    const pts = seg.concat(rot.slice(len + 1)), s = [0]; for (let i = 1; i <= pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1]));
-    return { pts, s, len: s.at(-1) };
-  }
-  // Wo die Rennstrecke die Loipe schneidet, wird nur dieses Stück abgerückt (auf gap Abstand zur Mittellinie) und nachgeglättet; der Rest bleibt
-  function dodge(l, { track, gap }) {
-    const P = l.pts, n = P.length, moved = new Set();
-    for (let it = 0; it < 12; it++) {
-      for (let i = 0; i < n; i++) {
-        const [x, z] = P[i]; let q = null, d = gap; for (const p of track) { const e = Math.hypot(x - p[0], z - p[1]); if (e < d) { d = e; q = p; } }
-        if (q) { P[i] = [q[0] + (x - q[0]) / (d || 1) * gap, q[1] + (z - q[1]) / (d || 1) * gap]; for (let k = -5; k <= 5; k++) moved.add((i + k + n) % n); }
-      }
-      for (const i of moved) { const a = P[(i - 1 + n) % n], b = P[(i + 1) % n]; P[i] = [(a[0] + 2 * P[i][0] + b[0]) / 4, (a[1] + 2 * P[i][1] + b[1]) / 4]; }
-    }
-    for (let i = 1; i <= n; i++) l.s[i] = l.s[i - 1] + Math.hypot(P[i % n][0] - P[i - 1][0], P[i % n][1] - P[i - 1][1]);
-    l.len = l.s[n];
-  }
-  // Spitze Kehren (über je 12 m gemessen) nur dort nachrunden; die übrige Spur bleibt liegen
-  function soften(l) {
-    const pts = l.pts.slice(), n = pts.length, at = (i) => pts[(i + n) % n];
-    const turn = (i) => { const a = at(i - 12), c = at(i), b = at(i + 12), ux = c[0] - a[0], uz = c[1] - a[1], vx = b[0] - c[0], vz = b[1] - c[1]; return Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)); };
-    for (let it = 0; it < 60; it++) {
-      const sharp = pts.map((p, i) => i).filter((i) => turn(i) > 1.15);   // 1,15 rad ≈ 66°
-      if (!sharp.length) break;
-      for (const j of new Set(sharp.flatMap((i) => Array.from({ length: 17 }, (_, k) => (i + k - 8 + n) % n)))) {
-        const a = at(j - 1), p = pts[j], b = at(j + 1), x = (a[0] + 2 * p[0] + b[0]) / 4, z = (a[1] + 2 * p[1] + b[1]) / 4;
-        if (base[(Math.round(z) + HALF) * N + Math.round(x) + HALF] > 0) pts[j] = [x, z];
-      }
-    }
-    pts.forEach(([x, z], i) => { if (pts[i] !== l.pts[i] && env.trees.some((t) => Math.hypot(t.x - x, t.z - z) < t.r)) env.clearArea(x, z, 0); });   // wo die Spur dafür in einen Baum rückt, weicht der Baum
-    const s = [0]; for (let i = 1; i <= n; i++) s.push(s[i - 1] + Math.hypot(at(i)[0] - at(i - 1)[0], at(i)[1] - at(i - 1)[1]));
-    return { pts, s, len: s.at(-1) };
-  }
-  let loop = planLoop();
-  if (loop && env.skiBypass) loop = bypass(loop, env.skiBypass);
-  if (loop) loop = soften(loop);
-  if (loop && env.loop) dodge(loop, env.loop);   // zuletzt: das Abrunden darf die Spur nicht wieder an die Rennstrecke ziehen
+  // ---------- Rundloipe: fester Verlauf (plaetze.js) ----------
+  const loop = (() => { const pts = PLAETZE.loipe.map(([x, z]) => [x, z]), s = [0]; for (let i = 1; i <= pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1])); return { pts, s, len: s.at(-1) }; })();
+  for (const [x, z] of PLAETZE.loipeBaum) env.clearArea(x, z, 0);
   const skiers = [];
   function loopAt(d, out) {
     d = ((d % loop.len) + loop.len) % loop.len; let lo = 0, hi = loop.pts.length;
@@ -666,10 +549,10 @@ export function createVillage(env) {
       things.push(sk.thing); skiers.push(sk);
     }
   }
-  // ---------- Lebende Krippe (crib.js): zuletzt, damit alles Übrige an seinem Platz bleibt; die Loipe läuft vorbei ----------
-  const nearLoop = (x, z, m) => !!loop && loop.pts.some((p) => Math.hypot(p[0] - x, p[1] - z) < m);
-  const cribCost = (x, z, r) => Math.abs(r - 21) + (nearLoop(x, z, 4.6) ? 1e6 : 0);
-  const cribSite = findSite(3.4, 4.4, 'Krippe', cribCost) || findSite(3.0, 3.8, 'Krippe (eng)', cribCost);
+  // ---------- Lebende Krippe (crib.js): zuletzt, damit alles Übrige an seinem Platz bleibt; die Loipe läuft vorbei (Platz: plaetze.js) ----------
+  const cribSite = { ...PLAETZE.krippe };
+  taken.push({ x: cribSite.x, z: cribSite.z, r: 3.4 }, { x: cribSite.fx, z: cribSite.fz, r: 0.9 });
+  env.clearArea(cribSite.x, cribSite.z, 3.9); env.clearArea(cribSite.fx, cribSite.fz, 1.1); cribSite.y = heightAt(cribSite.x, cribSite.z);
   const crib = cribSite && createCrib({ scene, site: cribSite, things, block, audio, say, hearts, camera, heightAt, glowTex, onThing, mode });
   if (cribSite) env.figBlockers.push({ x: cribSite.x, z: cribSite.z, r: 3.2 });
   // Laternenweg vom Dorfplatz zum Stall: durch die Lücke neben dem Café, über den Ringweg bis vor die Krippe
@@ -727,8 +610,6 @@ export function createVillage(env) {
       const spread = gs.reduce((sum, g) => sum + ((bearing(g.at(-1)) - bearing(g[0]) + 12.566) % 6.283) ** 2, 0);
       if (spread < bs) { bs = spread; groups = gs; }
     }
-    const free = (x, z) => !env.circles.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.45) && !env.things.some((t) => t.r < 4 && Math.hypot(t.x - x, t.z - z) < 2.7) && !env.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.4)
-      && !env.onPath(x, z, 0.35) && !env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 4.4 || Math.hypot(h.x - x * (1 - 1.2 / Math.hypot(x, z)), h.z - z * (1 - 1.2 / Math.hypot(x, z))) < 4.4) && !(cribWay && Math.hypot(cribWay[0].x - x, cribWay[0].z - z) < 2) && !ways.posts.some((p) => Math.hypot(p.x - x, p.z - z) < 6);
     const wood = lam(0x5a3a22), shape = new THREE.Shape(); shape.moveTo(0.02, -0.11); shape.lineTo(1.06, -0.11); shape.lineTo(1.22, 0); shape.lineTo(1.06, 0.11); shape.lineTo(0.02, 0.11); shape.closePath();
     const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025), plankM = lam(0x6b4224, { emissive: 0x1c1008 }), capM = lam(0xf6f9ff);
     // Vorder- und Rückseite in Pfeilform, damit Maserung und Schrift ohne Stoß bis in die Spitze laufen (hinten: u gespiegelt)
@@ -762,9 +643,7 @@ export function createVillage(env) {
     const read = (post) => onThing?.('ways', ways.posts.flatMap((p) => p.boards).filter((b) => b.on).map((b) => ({ name: b.name, dist: Math.round(Math.hypot(b.x - post.x, b.z - post.z)) })).sort((p, q) => p.dist - q.dist));
     for (const group of groups) {
       const mid = Math.atan2(group.reduce((v, t) => v + Math.sin(bearing(t)), 0), group.reduce((v, t) => v + Math.cos(bearing(t)), 0));
-      let spot = null, bd = 1e9;   // Wunschplatz: in der Richtung seiner Ziele, neben den Wegen
-      for (let r = 10.2; r <= 12; r += 0.2) for (let a = 0; a < 6.283; a += 0.02) { const x = Math.cos(a) * r, z = Math.sin(a) * r, d = turn(a, mid) + (r - 10.2) * 0.05; if (d < bd && free(x, z)) { bd = d; spot = { x, z }; } }
-      if (!spot) continue;
+      const spot = PLAETZE.wegweiser[ways.posts.length];
       const g = new THREE.Group(); g.position.set(spot.x, heightAt(spot.x, spot.z), spot.z); scene.add(g);
       const pole = new THREE.Group(); g.add(pole);
       box(pole, 0.12, 2.2, 0.12, wood, 0, 1.1, 0); const top = new THREE.Mesh(snowLump(1), lam(0xf6f9ff)); top.scale.set(0.12, 0.11, 0.12); top.position.y = 2.19; pole.add(top);
@@ -778,30 +657,6 @@ export function createVillage(env) {
     if (ways.posts.length) { const p = ways.posts[0]; Object.assign(ways, { x: p.x, z: p.z, thing: p.thing }); }
     // später dazugekommene Orte (Blockhaus) stehen oben am Pfosten, der in ihre Richtung zeigt und Platz hat
     ways.add = (t) => { const cost = (p) => p.boards.length * 10 + turn(p.mid, bearing(t)), post = [...ways.posts].sort((p, q) => cost(p) - cost(q))[0]; if (post) post.boards.unshift(entry(post, t)); };
-  }
-  // Ganz am Ende des Weltaufbaus (Wege, Häuschen, Bäume stehen jetzt fest): jeder Pfosten, der samt seinen Schildern irgendwo aneckt, rückt auf die
-  // nächste freie Stelle. free(x, z, m) prüft die Dinge der Welt, hier kommen die eigenen Bauten dazu.
-  function settleWays(free) {
-    const own = new Set(ways.posts.map((p) => p.block));
-    const open = (x, z, m) => free(x, z, m, own) && Math.hypot(x + 13, z - 5.3) > 4.2   // -13 / 5.3: dort kommt später das Glockenspiel hin
-      && !shops.filter((b) => !b.k).some((b) => { const [lx, lz] = toShop(b, x, z); return Math.abs(lx) < 2.1 + m && lz > -2.3 - m && lz < 2.6 + m; })
-      && !stalls.concat(env.stall, SPOTS.cans).some((q) => Math.hypot(q.x - x, q.z - z) < 1.4 + m);
-    // der Pfosten selbst steht mit deutlichem Abstand zu Häusern und Läden, nicht in eine Lücke gequetscht
-    const apart = (x, z) => !env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 4.4) && !shops.some((b) => { const [lx, lz] = toShop(b, x, z); return !b.k && Math.abs(lx) < 4 && lz > -4 && lz < 4.5; });
-    const fits = (p, x, z) => apart(x, z) && open(x, z, 0.8) && !env.things.some((t) => t.r < 4 && t !== p.thing && Math.hypot(t.x - x, t.z - z) < 2.7) && !env.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.4)
-      && !ways.posts.some((q) => q !== p && Math.hypot(q.x - x, q.z - z) < 6)
-      && p.boards.every((b) => { const L = Math.hypot(b.x - x, b.z - z) || 1; return [0.5, 0.9, 1.25].every((d) => open(x + (b.x - x) / L * d, z + (b.z - z) / L * d, 0.2)); });
-    for (const p of ways.posts) {
-      if (fits(p, p.x, p.z)) continue;
-      let spot = null, bd = 1e9;
-      for (let r = 9.8; r <= 30; r += 0.2) for (let a = 0; a < 6.283; a += 0.02) { const x = Math.cos(a) * r, z = Math.sin(a) * r, d = Math.abs(angDiff(a, p.mid)) * 3 + (r - 10.2 < 0 ? 0.1 : (r - 10.2) * 0.25); if (d < bd && fits(p, x, z)) { bd = d; spot = { x, z }; } }
-      if (!spot) { console.warn('Wegweiser: kein freier Platz gefunden'); continue; }
-      Object.assign(p, spot); p.g.position.set(spot.x, heightAt(spot.x, spot.z), spot.z);
-      for (const o of [p.thing, p.block]) { o.x = spot.x; o.z = spot.z; }
-      for (const b of p.boards) b.g.rotation.y = Math.atan2(-(b.z - spot.z), b.x - spot.x);
-    }
-    ways.posts.forEach((p, i) => { Object.assign(place.posts[i], { x: p.x, z: p.z }); });
-    if (ways.posts.length) { const p = ways.posts[0]; Object.assign(ways, { x: p.x, z: p.z }); Object.assign(place.ways, { x: p.x, z: p.z }); }
   }
   function setWays(isOpen) {
     for (const p of ways.posts) {
@@ -874,7 +729,7 @@ export function createVillage(env) {
 
   const place = { cafe, bookshop, stalls, market, cribWay, ways: { x: ways.x, z: ways.z }, posts: ways.posts.map((p) => ({ x: p.x, z: p.z })), crib: crib?.place, loop: loop && loop.pts.filter((_, i) => i % 3 === 0).map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)]) };
   return {
-    collide, settleWays, place, update, ball, ring, scare, sitView, stand,
+    collide, place, update, ball, ring, scare, sitView, stand,
     setWays, addWay: (t) => ways.add?.(t), setCrib: (open) => { crib?.setOpen(open); cribWayG.visible = open; }, setCribDay: (d) => crib?.setDay(d), cribSign: crib?.sign,
     get sitting() { return !!cur; }, sipThing: () => cur?.sipThing, bookDoor, cafeDoor,
     pick: [...foxes.map((o) => o.g), ...squirrels.map((o) => o.g), ...skiers.map((o) => o.g), ...(crib?.pick || [])], skierFigs: skiers.map((s) => s.fig),

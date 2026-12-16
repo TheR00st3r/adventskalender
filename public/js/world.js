@@ -19,6 +19,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createCurling } from './curling.js';
 import { createIceCarving } from './icecarve.js';
 import { createGlockenspiel } from './glockenspiel.js';
+import { PLAETZE } from './plaetze.js';
 import { createDosenwerfen } from './dosenwerfen.js';
 import { createSnowfight } from './snowfight.js';
 import { createRace, planRace, HALF } from './race.js';
@@ -31,18 +32,18 @@ import { createGriesgram } from './griesgram.js';
 import { createLostGift } from './lostgift.js';
 import { createStarJump } from './starjump.js';
 import { createLantern } from './lantern.js';
-import { createHerd, planHerd } from './herd.js';
+import { createHerd } from './herd.js';
 import { STEPS as SNOWMAN_STEPS, stageOf as snowmanStage, labelOf as snowmanLabel, loadStep as loadSnowmanStep, saveStep as saveSnowmanStep } from './snowman.js';
 // igloo.js (zweites Iglu zum Selberbauen) ist vorerst nicht eingebunden, weil es noch nicht fertig ist.
-import { createSauna, planSauna } from './sauna.js';
-import { createKota, planKota, kotaWay } from './kota.js';
+import { createSauna } from './sauna.js';
+import { createKota, kotaWay } from './kota.js';
 import { createDeerFly } from './deerfly.js';
-import { createCabin, planCabin } from './cabin.js';
+import { createCabin } from './cabin.js';
 import { createBookshop } from './bookshop.js';
 import { createCafe } from './cafe.js';
 import { createWaitingRoom } from './waitingroom.js';
-import { createChurch, planChurch } from './church.js';
-import { createKicksleds, planKicksleds } from './schlitten.js';
+import { createChurch } from './church.js';
+import { createKicksleds } from './schlitten.js';
 import { createSki, planSki, skiShape, skiMask } from './skihang.js';
 import { createApreSki } from './apreski.js';
 import { curveWay, buildWay } from './ways.js';
@@ -1166,23 +1167,8 @@ export function createWorld(canvas, opts) {
   const pondR = pond.r, PL = pond.len, skateArea = pond;   // der ganze Teich ist Schlittschuhbahn
   _pond = pond;
   // Eisstockbahn: eigenes schmales Eis (Stadion mit Radius RR, um RL gestreckt) parallel zum Teich, seitlich daneben (GAP m von Ufer zu Ufer).
-  // Bevorzugt links vom Teich (vom Dorf aus gesehen), so weit hinten wie möglich (hinteres Ende bei r ≤ 72), mit Abstand zu Häusern und ohne Skihang
   const RR = 3, RL = 13.5, GAP = 5.5;
-  const rinkS = (() => {
-    for (const sg of [-1, 1]) {   // sg = Seite: Richtung (-az, ax) * sg vom Teich aus
-      const nx = -pond.az * sg, nz = pond.ax * sg, D = pondR + GAP + RR;
-      for (let tb = PL + 4; tb >= RL - 6; tb -= 0.5) {   // tb: Mitte des hinteren Halbkreises, gemessen entlang der Teichachse ab x0
-        const x1 = pond.x0 + pond.ax * tb + nx * D, z1 = pond.z0 + pond.az * tb + nz * D, st = stadiumOf(x1 - pond.ax * RL, z1 - pond.az * RL, pond.ax, pond.az, RR, RL);
-        if (Math.hypot(x1, z1) + RR > 72) continue;
-        if (houseObstacles.some((hp) => stadiumNormal(st, hp.x, hp.z).d - RR < 6)) continue;
-        let ski = false; for (let k = 0; k <= 8 && !ski; k++) { const t = -RR + (RL + 2 * RR) * k / 8; for (const q of [-RR, 0, RR]) if (skiMask(st.x0 + st.ax * t - st.az * q, st.z0 + st.az * t + st.ax * q) > 0) ski = true; }
-        if (ski) continue;
-        return { ...st, side: sg };
-      }
-    }
-    const D = pondR + GAP + RR; console.warn('Eisstockbahn: kein freier Platz, Notplatz neben dem Teich');
-    return { ...stadiumOf(pond.x0 + pond.az * D, pond.z0 - pond.ax * D, pond.ax, pond.az, RR, RL), side: -1 };
-  })();
+  const B = PLAETZE.eisstockbahn, rinkS = { ...stadiumOf(B.x0, B.z0, pond.ax, pond.az, RR, RL), side: B.side };
   _rinkS = rinkS;
   { const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals(); }   // Boden um den Teich eben
   const stadiumAt = (p, off, f) => {   // Punkt auf der Uferlinie eines Stadions (um off nach außen versetzt), f = 0..1 einmal herum (ab dem hinteren Halbkreis); n = Richtung nach außen
@@ -4211,8 +4197,12 @@ function takeTool(t) {
     const now = performance.now(); if (now - (swept.get(sc) ?? -1e9) < 3000) return; swept.set(sc, now);   // Nachzügler (Modelle, Zielbanner ...)
     sc.traverse((o) => { const m = o.material; if (m && m.transparent && m.side === THREE.DoubleSide && (!m.isShaderMaterial || m.blending === THREE.AdditiveBlending)) m.forceSinglePass = true; });
   }
-  const draw = () => drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  const draw = () => !noDraw && drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  // Nur für Tests (window.__warp = n): je Bild n Zeitschritte rechnen und nur den letzten zeichnen. Der Test stellt dazu performance.now() auf eine Uhr mit Vorlauf (window.__skew).
+  let noDraw = false;
   function frame() {
+    for (let i = Math.min(window.__warp | 0, 40) - 1; i > 0; i--) { window.__skew += 50; noDraw = true; try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); } }
+    noDraw = false;
     try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); }
     requestAnimationFrame(frame);
   }
@@ -4492,15 +4482,12 @@ function takeTool(t) {
   village = createVillage({
     planks, scene, camera, player, things, playerBlockers, figBlockers: blockers, colliders: () => colliders, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, heightAt, glowTex, softTex,
     onThing: (id, v) => opts.onThing?.(id, v), mode: () => mode, onPath, cobbleTex, fire, enterBookshop: () => books?.enter(), enterCafe: () => cafeIn?.enter(),
-    skiBypass: { from: { x: -17.5, z: -40 }, to: { x: 7.6, z: -24 }, avoid: [{ x: 0.6, z: -30, r: 4.8 }] },   // die Loipe läuft nicht quer über den Anfang des Wegs zum Blockhaus
     trod: (x1, z1, x2, z2, w, o) => trodStrip(x1, z1, x2, z2, w, o),
     ways: [{ name: 'Bahnhof', key: 'train', ...train.feature.station }, { name: 'Backstube', key: 'bakery', x: bake.place.x, z: bake.place.z }, { name: 'Eisbahn', key: 'skate', x: pond.x0, z: pond.z0 },
       { name: 'Wäldchen', key: 'grove', x: grove.x, z: grove.z }, { name: 'Schneeballschlacht', key: 'snowfight', x: snow.place.x, z: snow.place.z }, { name: 'Rennstrecke', x: raceSite.line.x, z: raceSite.line.z }], pondSd, houses: houseObstacles, lamps: lampSpots, trees: treeObs, rocks: rockSpots, sledLane: sled.lane, stall, market: stallSpot, clearArea,
     // feste Hindernisse und freizuhaltende Plätze (ohne die Felsen: die dürfen weichen)
     circles: blockers.concat(extraBlockers, playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z)), keepClear.filter((c) => c.r > 2), stars.map((s) => ({ x: s.x, z: s.z, r: 1.5 }))),
     zonesFree: (x, z, m) => snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m) && (m < 1 || (bakeSite.free(x + m, z) && bakeSite.free(x - m, z) && trainSite.free(x + m, z) && trainSite.free(x - m, z) && trainSite.free(x, z + m) && trainSite.free(x, z - m))), things,
-    // Loipe: geplant wie mit der früheren Strecke; nur wo die neue sie schneidet, rückt sie zur Seite
-    loop: { zonesFree: (x, z) => snowArena.free(x, z, 1) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.clearOld(x, z, 1) && [[1, 0], [-1, 0]].every(([a]) => bakeSite.free(x + a, z) && trainSite.free(x + a, z)) && trainSite.free(x, z + 1) && trainSite.free(x, z - 1), track: raceSite.pts, gap: 3.9 },
   });
   features.village = village.place;
   { iceU.uMoon.value.copy(MOON_DIR); const near = lampSpots.slice().sort((a, b) => Math.hypot(a.x - skateArea.x, a.z - skateArea.z) - Math.hypot(b.x - skateArea.x, b.z - skateArea.z)); near.slice(0, 8).forEach((l, i) => iceU.uLamp.value[i].set(l.x, 2.6, l.z)); }
@@ -4531,20 +4518,14 @@ function takeTool(t) {
   pickables.push(...village.pick); for (const f of village.skierFigs) bake.addGiftTarget(f);
   // ---- Das eigene Blockhaus (cabin.js): ganz zuletzt, an einer ruhigen Stelle außerhalb des Dorfes ----
   {
-    const spots = [village.place.cafe, village.place.bookshop, ...(village.place.stalls || []), village.place.crib, grove, bake.place, snow.place, train.feature.station, ride.g.position, owlFig.g.position].filter(Boolean);
-    const site = planCabin({
-      heightAt, pondSd, houses: houseObstacles, spots, loop: village.place.loop || [], sledLane: sled.lane, ringR: ROADS[2],
-      circles: blockers.concat(extraBlockers, playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z)), keepClear.filter((c) => c.r > 2), stars.map((s) => ({ x: s.x, z: s.z, r: 1.5 }))),
-      zonesFree: (x, z, m) => snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m) && (m < 2 || [[m, 0], [-m, 0], [0, m], [0, -m], [m * 0.7, m * 0.7], [-m * 0.7, -m * 0.7], [m * 0.7, -m * 0.7], [-m * 0.7, m * 0.7]].every(([a, b]) => bakeSite.free(x + a, z + b) && trainSite.free(x + a, z + b))),
-    });
-    if (site) {
+    const site = structuredClone(PLAETZE.blockhaus);
       cabin = createCabin({
         scene, camera, canvas, player, things, playerBlockers, figBlockers: blockers, audio, heightAt, glowTex, softTex, touch: touchCapable, site, clearArea,
         hearts: (p, n) => spawnHearts(p, n), onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks,
       });
       features.cabin = cabin.place; colliders = null;
       village.addWay({ name: 'Unser Häuschen', x: cabin.place.x, z: cabin.place.z }); village.setWays((k) => !shut(k));
-    } else console.warn('Blockhaus: kein freier Bauplatz gefunden');
+
   }
   // ---- Skihang mit Sessellift (skihang.js): im Norden jenseits der Gleisrunde, das Gelände dort formt skiShape() schon beim Aufbau ----
   ski = createSki({
@@ -4586,52 +4567,20 @@ function takeTool(t) {
     // Der Rentierschlitten hält erst jetzt im ruhigen Südwesten: am ersten Halt standen sich Schlitten, Wege zu Bahnhof und Häuschen und Loipe im Weg
     // (Planung oben rechnet weiter mit dem alten Platz, damit sich sonst nichts verschiebt)
     ride.a0 = 2.38; placeRide(ride.s);
-    { // Dorfwegweiser: nie in oder an Gebäuden, Bäumen oder Wegen (jetzt steht alles)
-      const segs = lines.concat(lp.length ? [lp.concat([lp[0]]).map(([x, z]) => ({ x, z }))] : []).flatMap((l) => l.slice(1).map((b, i) => [Array.isArray(l[i]) ? { x: l[i][0], z: l[i][1] } : l[i], Array.isArray(b) ? { x: b[0], z: b[1] } : b]));
-      const c = cabin?.place;
-      village.settleWays((x, z, m, own) => !treeObs.concat(rockSpots).some((o) => o.r > 0 && Math.hypot(o.x - x, o.z - z) < o.r + m)
-        && !playerBlockers.some((o) => o.r > 0 && !own.has(o) && Math.hypot(o.x - x, o.z - z) < o.r + m * 0.6)
-        && !houseObstacles.some((h) => Math.hypot(h.x - x, h.z - z) < 2.9 + m) && !(c && Math.hypot(c.x - x, c.z - z) < 4.5 + m)
-        && !hollies.some((h) => !h.gone && Math.hypot(h.x - x, h.z - z) < h.r + m * 0.6)
-        && !onPath(x, z, m * 0.7) && !segs.some(([a, b]) => off({ x, z }, a, b) < 0.8 + m * 0.7)
-        && snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m) && pondSd(x, z) > 1 + m);
-      colliders = null;
-    }
     for (const t of [ride.thing, ...ride.pet.map((p) => p.thing)]) { const f = features.things.find((q) => q.label === t.label); if (f) { f.x = t.x; f.z = t.z; } }
   }
   { // ---- Dorfkirche mit Puppenspiel im Turm (church.js): knapp außerhalb des äußeren Ringwegs, wenn Dorf, Häuschen und Wege feststehen (ohne rng()) ----
-    const p = village.place, shops = [[p.cafe, 5.5], [p.bookshop, 6], [cabin?.place, 8], [p.crib, 6], [stall, 5], [bake.place, 6.5], [p.market, 10], [grove, 9], [train.feature.station, 10], [ride.g.position, 6], [owlFig.g.position, 2.5],
-      ...(p.stalls || []).map((s) => [s, 4]), ...(p.posts || []).map((s) => [s, 1.5])].filter(([s]) => s).map(([s, r]) => ({ x: s.x, z: s.z, r }));
-    const site = planChurch({
-      heightAt: meshH || heightAt, pondSd, onPath, houses: houseObstacles, shops, things, lamps: lampSpots, loop: p.loop || [], trainPts: train.feature.pts || [], sledLane: sled.lane,
-      lines: ways.map((w) => w.way.pts).concat(p.cribWay ? [p.cribWay] : []), skiFree: (x, z) => skiMask(x, z) <= 0.02 && !skiSite.inside(x, z),
-      circles: blockers.concat(extraBlockers, playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z)), keepClear.filter((c) => c.r > 2), stars.map((s) => ({ x: s.x, z: s.z, r: 1.5 }))),
-      zonesFree: (x, z, m) => snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m),
-    });
-    if (site) {
+    const site = structuredClone(PLAETZE.kirche);
       church = createChurch({ scene, player, things, playerBlockers, figBlockers: blockers, audio, glowTex, heightAt: meshH || heightAt, site, clearArea, onThing: (id, v) => opts.onThing?.(id, v) });
       const none = new THREE.Matrix4().makeScale(0, 0, 0);
       for (const h of hollies) if (!h.gone && Math.hypot(h.x - site.x, h.z - site.z) < h.r + 5.6) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }   // keine Büsche in den Mauern
       features.church = church.place; features.things.push({ x: church.thing.x, z: church.thing.z, label: church.thing.label }); colliders = null;
-    } else console.warn('Kirche: kein freier Bauplatz gefunden');
   }
-  // ---- Zweites Schneemobil am östlichen Dorfrand (immer da, ohne Schlüssel): erst jetzt, wenn alles steht, wird eine freie Stelle gesucht (ohne rng(), nichts verrutscht) ----
+  // ---- Zweites Schneemobil am östlichen Dorfrand (immer da, ohne Schlüssel): Platz in plaetze.js ----
   {
-    const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), L = sled.lane;
-    const far = (list, x, z, d) => list.every((p) => Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= (p.r || 0) + d);
-    const clear = (x, z, m) => far(treeObs, x, z, m) && far(rockSpots, x, z, m) && far(playerBlockers, x, z, m) && far(blockers, x, z, m) && far(extraBlockers, x, z, m) && far(houseObstacles, x, z, m + 3.5)
-      && pondSd(x, z) > m + 2 && raceSite.free(x, z, m + 2) && trainSite.free(x, z) && far(train.feature.pts, x, z, m + 5) && snowArena.free(x, z, m) && bakeSite.free(x, z)
-      && !onPath(x, z, m) && far(loop, x, z, m + 2) && lines.every((l) => far(l, x, z, m + 1.5))
-      && !(L && (x - L.x) * L.ux + (z - L.z) * L.uz > -8 && (x - L.x) * L.ux + (z - L.z) * L.uz < L.L && Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz) < L.edge + m);
-    let best = null, bd = 1e9;
-    for (let x = 28; x <= 56; x += 0.5) for (let z = -28; z <= 28; z += 0.5) {
-      const d = Math.hypot(x - 40, z), y = heightAt(x, z);   // (56 / -8 bleibt frei für eine Schneewelle)
-      if (d >= bd || Math.hypot(x - 56, z + 8) < 10 || !clear(x, z, 2.5) || !far(things.filter((t) => t.r > 0), x, z, 4) || [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([a, b]) => Math.abs(heightAt(x + a, z + b) - y) > 0.35)) continue;
-      const h = Math.atan2(-x, -z);   // Nase zum Dorf; davor muss man losfahren können
-      if ([3, 5, 7].every((s) => clear(x + Math.sin(h) * s, z + Math.cos(h) * s, 0.9))) { best = { x, z, h }; bd = d; }
-    }
+    const q = PLAETZE.blauesSchneemobil, best = { x: q.x, z: q.z, h: Math.atan2(-q.x, -q.z) };   // h: zum Dorf; abgestellt wird es andersherum
     if (best) {
-      // abgestellt mit der Nase vom Dorf weg (gesucht wurde mit freier Bahn zum Dorf, der Platz bleibt damit derselbe)
+      // abgestellt mit der Nase vom Dorf weg
       const m = addSnowmobile(best.x, best.z, best.h + Math.PI, true); clearArea(best.x, best.z, 3.8);   // keine Äste über dem Mobil
       features.things.push({ x: m.x, z: m.z, label: m.thing.label });
     } else console.warn('Zweites Schneemobil: keine freie Stelle gefunden');
@@ -4650,49 +4599,16 @@ function takeTool(t) {
     lost = createLostGift({ scene, camera, player, things, figures, griesgram, say, hearts: (p, n) => spawnHearts(p, n), puff, audio, glowTex, softTex, heightAt: meshH || heightAt, clear, onThing: (id, v) => opts.onThing?.(id, v),
       onFoot: () => mode === 'walk' && !uiBlocked() && !indoor.on && !train.on && !np.active && !np.flying && !fly.on && !vehicleBusy() && !sled.on && !skate.on && !curl.on && !carve?.on && !chimes?.on && !cans?.on && !snow.on && !fish.on && !village.sitting && !peek });
   }
-  { // ---- Eisschnitzerei am Teich (icecarve.js): Platz neben der Schlittschuhbank, erst jetzt, wenn alles steht (ohne rng()) ----
-    const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []);
-    // Läden, Stände und Häuschen stehen nicht in den Hindernislisten (Kästen): mit großzügigem Abstand
-    const shops = [[village.place.cafe, 5], [village.place.bookshop, 5.5], [cabin?.place, 6], [village.place.crib, 5], [stall, 4], [bake.place, 5], ...(village.place.stalls || []).map((s) => [s, 3.5])].filter(([s]) => s).map(([s, r]) => ({ x: s.x, z: s.z, r }));
-    const far = (list, x, z, d) => list.every((p) => !((p.r ?? 1) > 0) || Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= (p.r || 0) + d);
-    const free = (x, z, m, view = false) => far(treeObs, x, z, m) && far(rockSpots, x, z, view ? 0 : m * 0.5) && far(playerBlockers, x, z, m) && far(extraBlockers, x, z, m) && far(houseObstacles, x, z, view ? 3.2 : 5.2) && far(shops, x, z, view ? 0 : m)
-      && (view || (far(lampSpots, x, z, m + 0.3) && !onPath(x, z, 0.9) && far(loop, x, z, m + 0.6) && lines.every((l) => far(l, x, z, m + 0.4)) && things.every((t) => !(t.r > 0) || Math.hypot(t.x - x, t.z - z) > 3.6)));
+  { // ---- Eisschnitzerei am Teich (icecarve.js): am Ufer neben der Schlittschuhbank, Platz in plaetze.js ----
     carve = createIceCarving({
-      scene, camera, player, things, playerBlockers, figBlockers: blockers, audio, puff, glowTex, softTex, heightAt: meshH || heightAt, pond, benchA, free, clearArea,
+      scene, camera, player, things, playerBlockers, figBlockers: blockers, audio, puff, glowTex, softTex, heightAt: meshH || heightAt, site: PLAETZE.eisschnitzerei, clearArea,
       onThing: (id, v) => opts.onThing?.(id, v), setPrompt: roomHooks.setPrompt,
       canStart: () => mode === 'walk' && !uiBlocked() && !groveBusy() && !ski?.busy && !village?.sitting, onStart: () => { stopChop(); endPeek(); wtween = null; keys.clear(); },
     });
     features.icecarve = carve.place; features.things.push({ x: carve.place.x, z: carve.place.z, label: '🧊 Eisschnitzerei' }); colliders = null;
   }
-  { // ---- Glockenspiel (glockenspiel.js): freier Fleck auf dem Weihnachtsmarkt, abseits von Wegen, Wegweisern und Ständen (ohne rng()) ----
-    const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []);
-    const mid = village.place.market || { x: stall.x, z: stall.z };
-    const stands = [[stall, 3.4], ...(village.place.stalls || []).map((s) => [s, 2.9]), [village.place.cafe, 5], [village.place.bookshop, 5.5], [cabin?.place, 6], [bake.place, 5]].filter(([s]) => s).map(([s, r]) => ({ x: s.x, z: s.z, r }));
-    const far = (list, x, z, d) => list.every((p) => !((p.r ?? 1) > 0) || Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= (p.r || 0) + d);
-    const off = (x, z, l) => l.slice(1).reduce((best, b, i) => { const a = l[i], ax = a.x ?? a[0], az = a.z ?? a[1], dx = (b.x ?? b[0]) - ax, dz = (b.z ?? b[1]) - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t)); }, 1e9);
-    const clear = (x, z, m) => far(treeObs, x, z, m) && far(rockSpots, x, z, m) && far(playerBlockers, x, z, m) && far(blockers, x, z, m * 0.5) && far(extraBlockers, x, z, m) && far(lampSpots, x, z, m + 0.2)
-      && !onPath(x, z, m * 0.6) && far(loop, x, z, m + 0.5) && lines.every((l) => off(x, z, l) > m + 0.5);
-    // Dorfbewohner, Schneemänner und der Bauplatz für den eigenen Schneemann bekommen Ellbogenfreiheit
-    const folk = figures.filter((f) => f.g).map((f) => ({ x: f.g.position.x, z: f.g.position.z, r: 0.8 })).concat({ ...snowmanBuild.at, r: 1.2 });
-    // gut zu sehen: weder von der Marktmitte noch vom Zugang aus dem Dorf darf ein Stand davorstehen
-    const ml = Math.hypot(mid.x, mid.z) || 1, eyes = [[mid.x, mid.z], [mid.x * (1 - 8 / ml), mid.z * (1 - 8 / ml)]];
-    // Front zum Ringweg vor dem näheren Eingangsbogen: dort kommt man an (auch die Sicht von dort muss frei sein)
-    const front = (x, z) => (village.place.market?.arches || []).map((q) => { const a = Math.atan2(q.z, q.x), out = Math.sign(Math.sin(a - Math.atan2(mid.z, mid.x))), b = a + out * 0.12; return { x: Math.cos(b) * 17.4, z: Math.sin(b) * 17.4 }; })
-      .sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0] || mid;
-    const seen = (x, z) => [...eyes, [front(x, z).x, front(x, z).z]].every(([ex, ez]) => [-0.9, 0, 0.9].every((side) => { const l = Math.hypot(ex - x, ez - z) || 1, px = x + (ez - z) / l * side, pz = z - (ex - x) / l * side; return stands.every((s) => off(s.x, s.z, [[px, pz], [ex, ez]]) > 1.5); }));
-    let site = null, best = 1e9;
-    for (let R = 2.6; R <= 10; R += 0.2) for (let i = 0; i < 72; i++) {
-      const a = i / 72 * Math.PI * 2, x = mid.x + Math.cos(a) * R, z = mid.z + Math.sin(a) * R, to = front(x, z), l = Math.hypot(to.x - x, to.z - z), fx = (to.x - x) / l, fz = (to.z - z) / l;
-      // am liebsten nah an der Marktmitte und auf der Dorfseite (dort kommt man her)
-      const score = R + (Math.hypot(x, z) < ml ? 0 : 3);
-      if (score >= best || !far(stands, x, z, 0) || !far(houseObstacles, x, z, 4.4) || ![-1.1, 0, 1.1].every((s) => clear(x + fz * s, z - fx * s, 0.5) && far(folk, x + fz * s, z - fx * s, 0.6))) continue;
-      if (![1.4, 2.4, 3.4].every((k) => far(folk, x + fx * k, z + fz * k, 0.5)) || !seen(x, z)) continue;
-      if (!far(things.filter((t) => t.r > 0), x, z, 2.7)) continue;
-      // davor Platz zum Stehen und für die Kamera
-      if (![1.4, 2.4, 3.4, 4.2].every((k) => far(stands, x + fx * k, z + fz * k, -1.2) && far(treeObs, x + fx * k, z + fz * k, 0.4) && far(extraBlockers, x + fx * k, z + fz * k, 0.2) && far(lampSpots, x + fx * k, z + fz * k, 0.4))) continue;
-      best = score; site = { x, z, fx, fz };
-    }
-    if (!site) { const l = Math.hypot(mid.x, mid.z) || 1; site = { x: mid.x * (1 + 4 / l), z: mid.z * (1 + 4 / l), fx: -mid.x / l, fz: -mid.z / l }; console.warn('Glockenspiel: kein freier Platz, Notplatz am Markt'); }
+  { // ---- Glockenspiel (glockenspiel.js): auf dem Weihnachtsmarkt, Platz in plaetze.js ----
+    const site = { ...PLAETZE.glockenspiel };
     chimes = createGlockenspiel({
       scene, camera, player, things, playerBlockers, figBlockers: blockers, audio, puff, glowTex, heightAt: meshH || heightAt, site, clearArea, drunk,
       onThing: (id, v) => opts.onThing?.(id, v), setPrompt: roomHooks.setPrompt,
@@ -4741,19 +4657,8 @@ function takeTool(t) {
     };
     // fest = würde ein Fußgänger dort weggeschoben (Tunnelberg, Häuser, Bäume …): hinter der Welle soll Platz zum Landen sein
     const solidAt = (x, z) => { const px = player.x, pz = player.z; player.x = x; player.z = z; collidePlayer(true); const hit = Math.hypot(player.x - x, player.z - z) > 0.02; player.x = px; player.z = pz; return hit; };
-    const tun = train.feature.tunnel, R = 6, cand = [];
-    for (let x = -90; x <= 90; x += 2) for (let z = -90; z <= 90; z += 2) {
-      const r = Math.hypot(x, z); if (r < 47 || r > 88 || Math.hypot(x - tun.x, z - tun.z) < 30) continue;
-      const y = heightAt(x, z), tilt = Math.max(...[[R, 0], [-R, 0], [0, R], [0, -R]].map(([a, b]) => Math.abs(heightAt(x + a, z + b) - y)));
-      if (tilt > 1.8 || !clear(x, z, R + 0.8)) continue;
-      const open = []; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, c = Math.cos(a), sn = Math.sin(a); open.push([R + 4, R + 9, R + 14].every((d) => Math.hypot(x + c * d, z + sn * d) < 94 && !solidAt(x + c * d, z + sn * d) && far(treeObs, x + c * d, z + sn * d, 1))); }
-      const out = open.filter(Boolean).length, lanes = [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => open[i] && open[(i + 4) % 8]).map((i) => +(i * Math.PI / 4).toFixed(3));   // Richtungen (Winkel in x/z), in denen Anlauf und Landung frei sind
-      if (out < 4 || !lanes.length) continue;
-      cand.push({ x, z, lanes, s: Math.abs(r - 58) * 0.5 + tilt * 4 - out });
-    }
-    cand.sort((a, b) => a.s - b.s || a.x - b.x || a.z - b.z);
-    for (const c of cand) { if (_waves.length >= 8) break; if (_waves.every((w) => Math.hypot(w.x - c.x, w.z - c.z) >= 12.5)) _waves.push({ x: c.x, z: c.z, R, H: [1.4, 1.3, 1.5][_waves.length % 3], lanes: c.lanes }); }
-    if (_waves.length < 3) console.warn('Schneewellen: nur ' + _waves.length + ' freie Stellen');
+    const tun = train.feature.tunnel;
+    _waves.push(...PLAETZE.schneewellen.map((w) => ({ ...w })));
     // Boden darunter nachziehen (grobes Gitter) und darüber je Welle ein feines Stück Schnee, oben etwas heller
     { const P = gg.attributes.position; let dirty = false;
       for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (_waves.some((w) => Math.hypot(w.x - x, w.z - z) < w.R + 3.5)) { P.setY(i, heightAt(x, z)); dirty = true; } }
@@ -4773,12 +4678,11 @@ function takeTool(t) {
     }
     features.waves = _waves.map((w) => ({ ...w }));
     // Sternschanze: der Stern von der höchsten Tanne (Nr. 1) hängt dort über einer eigenen Tanne hinter einer Rampe
-    starJump = createStarJump({ scene, heightAt, clear, solidAt, trees: treeObs, waves: _waves, avoid: tun, blockers: playerBlockers });
+    starJump = createStarJump({ scene, heightAt, site: PLAETZE.sternschanze, blockers: playerBlockers });
     const st = stars[1];
     if (starJump && st) { Object.assign(st, starJump.star, { air: true }); st.g.position.set(st.x, st.y, st.z); features.starJump = { ...starJump.site, star: starJump.star }; colliders = null; }
-    { // Norwegische Schiebeschlitten (schlitten.js): leicht geneigte freie Stellen im Umland, nicht auf Welle, Sternschanze, Tunnelberg (ohne rng())
-      const avoid = [..._waves.map((w) => ({ x: w.x, z: w.z, r: w.R + 5 })), { x: tun.x, z: tun.z, r: 16 }]; if (starJump?.site) avoid.push({ x: starJump.site.x, z: starJump.site.z, r: (starJump.site.len || 10) + 4 });
-      const sites = planKicksleds({ heightAt, clear, solidAt, avoid, want: 2 });
+    { // Norwegische Schiebeschlitten (schlitten.js): Plätze in plaetze.js
+      const sites = PLAETZE.schiebeschlitten.start.map((q) => ({ ...q }));
       if (sites.length) {
         kick = createKicksleds({
           scene, camera, player, audio, puff, heightAt: meshH || heightAt, sites, things, collide: () => collidePlayer(true),
@@ -4790,40 +4694,33 @@ function takeTool(t) {
           canStart: () => mode === 'walk' && !uiBlocked() && !groveBusy() && !ski?.busy && !village?.sitting, onStart: () => { stopChop(); endPeek(); wtween = null; keys.clear(); },
         });
         features.kicksleds = kick.sites;
-      } else console.warn('Schiebeschlitten: keine freie Stelle');
+      }
     }
   }
   { // ---- Kota (kota.js): achteckige Blockhütte in der Senke vor dem Viadukt (Dorfseite), dazu ein Weg vom äußeren Ringweg zwischen Schneeballschlacht und Tannen hindurch.
     // Erst nach Schneewellen, Sternschanze und Schiebeschlitten (deren Plätze bleiben, wie sie waren); fällt keine Bäume (ohne rng()) ----
-    const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), L = sled.lane, G = meshH || heightAt;
+    const loop = village.place.loop || [], G = meshH || heightAt;
     const far = (list, x, z, d) => list.every((p) => !((p.r ?? 1) > 0) || Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= (p.r || 0) + d);
     const sj = starJump?.site, sjPts = sj ? [{ x: sj.x, z: sj.z, r: sj.len + 10 }, { x: sj.tree.x, z: sj.tree.z, r: 10 }] : [];
     const off = (p) => Math.hypot(p.x + 60, p.z + 18); meadowSled = (features.kicksleds || []).reduce((b, p) => (!b || off(p) < off(b) ? p : b), null);
     const runs = (features.kicksleds || []).filter((q) => q !== meadowSled).flatMap((q) => { const gx = heightAt(q.x + 1.5, q.z) - heightAt(q.x - 1.5, q.z), gz = heightAt(q.x, q.z + 1.5) - heightAt(q.x, q.z - 1.5), l = Math.hypot(gx, gz) || 1;
       return [0, 4, 8, 12, 15].map((d) => ({ x: q.x - gx / l * d, z: q.z - gz / l * d, r: d ? 2.2 : 8 })); });   // Schiebeschlitten samt Auslauf bergab
-    const shops = [[village.place.cafe, 7], [village.place.bookshop, 7], [cabin?.place, 10], [village.place.crib, 7], [stall, 6], [bake.place, 7], [village.place.market, 16], [features.church, 16], [HERD_OLD, 24], [snowmanBuild.ig, 9], [snowmanBuild.at, 4]].filter(([q]) => q).map(([q, r]) => ({ x: q.x, z: q.z, r }));
-    const spots = things.filter((t) => t.r > 0 && t.x < 1e4).map((t) => ({ x: t.x, z: t.z, r: 3 })), solid = playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z));
     // open: weder Welle, Schlittenauslauf, Schanze, Spielfeld der Arena, Rennstrecke noch Gleis (gilt auch für den Weg)
     const A = snow.place, field = (x, z, m) => { const dx = x - A.x, dz = z - A.z; return Math.abs(dx * A.ux + dz * A.uz + 0.4) > 7.4 + m || Math.abs(dz * A.ux - dx * A.uz) > 6.5 + m; };
     const open = (x, z, m, mr = m) => _waves.every((w) => Math.hypot(w.x - x, w.z - z) > w.R + 1.5 + m) && far(runs, x, z, mr) && far(sjPts, x, z, m) && field(x, z, m) && raceSite.free(x, z, m + 2) && far(train.feature.pts, x, z, m + 4);
-    const free = (x, z, m) => open(x, z, m, Math.min(m, 2.7)) && snowArena.free(x, z, m) && !(skiMask(x, z) > 0.02 || skiSite.inside(x, z) || pondSd(x, z) < m + 3 || onPath(x, z, m + 1) || !bakeSite.free(x, z) || !trainSite.free(x, z))
-      && !(L && (x - L.x) * L.ux + (z - L.z) * L.uz > -10 && (x - L.x) * L.ux + (z - L.z) * L.uz < L.L + 4 && Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz) < L.edge + m + 2)
-      && far(treeObs, x, z, m + 1.0) && far(solid, x, z, m) && far(blockers, x, z, m) && far(extraBlockers, x, z, m) && far(houseObstacles, x, z, m + 4) && far(shops, x, z, m) && far(spots, x, z, m) && far(lampSpots, x, z, m)
-      && hollies.every((h) => h.gone || Math.hypot(h.x - x, h.z - z) > h.r + m) && far(train.feature.pts, x, z, m + 5.5) && far(loop, x, z, m + 3) && lines.every((l) => far(l, x, z, m + 2));
     // Bauplatz am Hang: bis r0 eben, bis r1 zurück ins Gelände; die groben Gitterzellen darüber (box) bekommen ein feines Bodenstück, das keine Schneewelle berühren darf
     const PAD = { r0: 3.3, r1: 4.4, u0: 4.6, slope: 0.22, umax: 16, w0: 2.6, w1: 7 }, cell = (v) => { let i = 0; while (i < gAxis.length - 2 && gAxis[i + 1] <= v) i++; return i; };
-    // Kasten um den Bauplatz samt Rampe zur Tür (ramp: Achse und Länge/Breite); ohne Rampe nur der Kreis r1 (für die Platzsuche)
+    // Kasten um den Bauplatz samt Rampe zur Tür (ramp: Achse und Länge/Breite)
     const boxOf = (x, z, ramp) => {
       let x0 = x - PAD.r1, x1 = x + PAD.r1, z0 = z - PAD.r1, z1 = z + PAD.r1;
       if (ramp) for (const [u, v] of [[0, -1], [0, 1], [1, -1], [1, 1]]) { const a = u * ramp.umax, b = v * ramp.w1, px = x + ramp.ux * a - ramp.uz * b, pz = z + ramp.uz * a + ramp.ux * b; x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
       const i0 = cell(x0), i1 = cell(x1), j0 = cell(z0), j1 = cell(z1); return { i0, i1, j0, j1, box: [gAxis[i0], gAxis[i1 + 1], gAxis[j0], gAxis[j1 + 1]] };
     };
-    const padOk = (x, z) => { const { box: b } = boxOf(x, z); return _waves.every((w) => Math.hypot(Math.max(b[0] - w.x, 0, w.x - b[1]), Math.max(b[2] - w.z, 0, w.z - b[3])) > w.R + 1.4); };
     const keepTrees = (x, z, r) => { if (far(treeObs, x, z, r + 0.4)) clearArea(x, z, r); };   // nie Bäume fällen (Tannen an der Arena, Stern-Tanne): nur Felsen, wo kein Baum steht
     // Wegführung im Rahmen der Arena (u vom Dorf weg, v quer): an der Arena entlang, zwischen Fahnenstange und Tannen hindurch, dann hinunter in die Senke
     const P = (u, v) => ({ x: A.x + u * A.ux - v * A.uz, z: A.z + u * A.uz + v * A.ux });
     const route = [P(-7, 8.4), P(1, 8.5), P(8, 7.8), P(14, 2.5), P(16.5, -2.8), P(20, -8.5), P(26.2, -9.9)];   // hinter den Tannen hinunter, unterhalb der Schneewelle an der Tanne vorbei
-    const site = planKota({ free: (x, z, m) => free(x, z, m) && (m < 3 || padOk(x, z)), ground: G, via: trainSite.via, from: route[route.length - 1] });
+    const site = structuredClone(PLAETZE.kota);
     if (site) {
       { // Hang eben machen: Felsen weg, Höhe einstellen, grobe Gitterpunkte im Kasten unter das feine Bodenstück (Normalen bleiben, die Punkte sind verdeckt)
         // Rampe: von der Schwelle (u0) fällt die Fläche höchstens um slope je Meter, bleibt aber nie unter dem Gelände; nur aufgefüllt, nie abgegraben
@@ -4852,7 +4749,7 @@ function takeTool(t) {
       ways.push(buildWay({ scene, heightAt: G, way, style: 'kota', glowTex, playerBlockers, clearArea: keepTrees, free: deco }));
       for (let i = 1; i < way.pts.length; i++) pathSegs.push({ ax: way.pts[i - 1].x, az: way.pts[i - 1].z, bx: way.pts[i].x, bz: way.pts[i].z, hw: 0.95 });   // zählt für onPath
       features.ways = ways.map((w) => w.way.pts); colliders = null;
-    } else console.warn('Kota: kein freier Platz in der Senke vor dem Viadukt');
+    }
   }
   // Feines Bodenstück (0,5 m) über den Einschnitten der Rennstrecke: die groben Gitterpunkte darin liegen verdeckt darunter (alle Höhen stehen jetzt fest)
   // Stützmauern der Unterführung: an beiden Grabkanten, soweit die Wand dort senkrecht ist (nahe am Gleis); oben bündig mit dem ungegrabenen Boden,
@@ -4900,29 +4797,14 @@ function takeTool(t) {
     }
     const pm = new THREE.Mesh(g, ground.material); pm.name = 'einschnitt-boden'; scene.add(pm);
   }
-  // Die Weide liegt neben der Kota (von ihr aus gemessen, falls sich ihr Platz verschiebt)
-  const HERD_AT = kota ? { x: kota.place.x + 4.5, z: kota.place.z + 18.5 } : { x: -60, z: -18 };
   if (kota && kick) {   // der Schlitten von der Wiese (jetzt Rentierweide) steht näher an der Hütte, jenseits des Wegs
-    const K = kota.place, fx = Math.sin(K.rot), fz = Math.cos(K.rot), G = meshH || heightAt;   // fx/fz: zur Tür, (fz, -fx): quer dazu
-    const spot = [[5, 3.8], [6, 4.5], [4, 4.5], [7, 3.5], [3.5, 5]].map(([v, q]) => ({ x: K.x + fx * v + fz * q, z: K.z + fz * v - fx * q }))
-      .find((p) => !onPath(p.x, p.z, 0.8) && playerBlockers.concat(treeObs, rockSpots).every((c) => !(c.r > 0) || Math.hypot(c.x - p.x, c.z - p.z) > c.r + 0.8) && Math.abs(G(p.x + 1, p.z) - G(p.x - 1, p.z)) < 0.7);
-    if (spot) { kick.move(features.kicksleds.indexOf(meadowSled), { ...spot, dx: fz * 0.97 - fx * 0.23, dz: -fx * 0.97 - fz * 0.23 }); colliders = null; }
-    else console.warn('Schiebeschlitten an der Kota: keine freie Stelle');
+    kick.move(features.kicksleds.indexOf(meadowSled), { ...PLAETZE.schiebeschlitten.kota }); colliders = null;
   }
   { // ---- Fasssauna (sauna.js) hinter dem ersten Iglu, zwischen den Bäumen, mit beleuchtetem Weg vom äußeren Ringweg; ganz zuletzt (ohne rng()) ----
-    const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), L = sled.lane, G = meshH || heightAt;
+    const loop = village.place.loop || [], G = meshH || heightAt;
     const far = (list, x, z, d) => list.every((p) => !((p.r ?? 1) > 0) || Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= (p.r || 0) + d);
-    const sj = starJump?.site, sjPts = sj ? [{ x: sj.x, z: sj.z, r: (sj.len || 10) + 6 }, ...(sj.tree ? [{ x: sj.tree.x, z: sj.tree.z, r: 8 }] : [])] : [];
-    const shops = [[village.place.cafe, 7], [village.place.bookshop, 7], [cabin?.place, 10], [village.place.crib, 7], [stall, 6], [bake.place, 7], [village.place.market, 16], [features.church, 14], [features.kota, 10], [HERD_OLD, 20], [snowmanBuild.ig, 4.4], [snowmanBuild.at, 5], ...(features.kicksleds || []).map((q) => [q, 10])].filter(([q]) => q).map(([q, r]) => ({ x: q.x, z: q.z, r }));
-    const spots = things.filter((t) => t.r > 0 && t.x < 1e4).map((t) => ({ x: t.x, z: t.z, r: 2.5 })), solid = playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z));
-    const zones = (x, z, m) => !(skiMask(x, z) > 0.02 || skiSite.inside(x, z) || waveAt(x, z) > 0.02 || pondSd(x, z) < m + 2 || !snowArena.free(x, z, m) || !bakeSite.free(x, z) || !trainSite.free(x, z) || !raceSite.free(x, z, m + 2))
-      && !(L && (x - L.x) * L.ux + (z - L.z) * L.uz > -10 && (x - L.x) * L.ux + (z - L.z) * L.uz < L.L + 4 && Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz) < L.edge + m + 2);
-    const loopOff = (x, z) => loop.reduce((b, p, i) => { const q = loop[(i + 1) % loop.length], dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.min(b, Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z)); }, 1e9);   // Abstand zur Loipe (Strecke, nicht nur Stützpunkte)
-    const free = (x, z, m) => zones(x, z, m) && !onPath(x, z, m + 0.5) && far(treeObs, x, z, m) && far(rockSpots, x, z, m) && far(solid, x, z, m) && far(blockers, x, z, m) && far(extraBlockers, x, z, m) && far(houseObstacles, x, z, m + 3.5)
-      && far(shops, x, z, m) && far(spots, x, z, m) && far(lampSpots, x, z, m) && far(sjPts, x, z, m) && hollies.every((h) => h.gone || Math.hypot(h.x - x, h.z - z) > h.r + m) && far(train.feature.pts, x, z, m + 6) && loopOff(x, z) > m + 1 && lines.every((l) => far(l, x, z, m + 1.5));
-    const pathFree = (x, z) => zones(x, z, 0.5) && far(extraBlockers, x, z, 1.0) && far(houseObstacles, x, z, 3.2) && far(lampSpots, x, z, 0.9) && far(solid, x, z, 0.7) && far(rockSpots, x, z, 0.3) && loopOff(x, z) > 1.2 && lines.every((l) => far(l, x, z, 1.4)) && far(sjPts, x, z, 0);
-    const ring = (a) => { const r = ROADS[2] + ringOff(ROADS[2], a) + 1.0; return { x: Math.cos(a) * r, z: Math.sin(a) * r }; };   // Rand des äußeren Ringwegs
-    const site = planSauna({ ig: snowmanBuild.ig, free, pathFree, trees: treeObs, ground: G, ring });
+    const site = structuredClone(PLAETZE.sauna);
+    const solid = playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z));
     if (site) {
       const way = curveWay(site.start, site.end, { s: 0.35 });
       const deco = (x, z, r) => far(loop, x, z, r + 0.9) && houseObstacles.every((h) => Math.hypot(h.x - x, h.z - z) >= r + 2.6) && far(lampSpots, x, z, r + 0.6) && far(treeObs, x, z, r + 0.3) && far(extraBlockers, x, z, r + 0.3) && far(solid, x, z, r + 0.2)
@@ -4936,16 +4818,11 @@ function takeTool(t) {
         onFoot: () => mode === 'walk' && !indoor.on && !train.on && !np.active && !fly?.on });
       features.sauna = { ...sauna.place }; features.things.push({ x: site.x, z: site.z, label: '🧖 Sauna' });
       features.ways = ways.map((w) => w.way.pts); colliders = null;
-    } else console.warn('Sauna: kein freier Platz hinter dem Iglu gefunden');
+    }
     // Der zweite Schiebeschlitten stand weit draußen: er rückt ans Dorf, gleich hinter den äußeren Ringweg neben der Sauna; die Kufen zeigen hinaus
     const far2 = kick ? features.kicksleds.findIndex((q) => q !== meadowSled && q.x > 0 && q.z > 0) : -1;
     if (far2 >= 0) {
-      const T = { x: 24, z: 27 };   // Wunschplatz; genommen wird die nächste freie Stelle
-      const cand = [];
-      for (let x = T.x - 10; x <= T.x + 10; x += 0.5) for (let z = T.z - 10; z <= T.z + 10; z += 0.5) cand.push({ x, z, d: Math.hypot(x - T.x, z - T.z) });
-      const spot = cand.sort((a, b) => a.d - b.d).find((p) => { const l = Math.hypot(p.x, p.z); return [0, 2, 4].every((k) => free(p.x + p.x / l * k, p.z + p.z / l * k, k ? 0.5 : 1.0)); });
-      if (spot) { const l = Math.hypot(spot.x, spot.z); kick.move(far2, { x: spot.x, z: spot.z, dx: spot.x / l, dz: spot.z / l }); colliders = null; }
-      else console.warn('Schiebeschlitten am Dorfrand: keine freie Stelle');
+      kick.move(far2, { ...PLAETZE.schiebeschlitten.sauna }); colliders = null;
     }
   }
   { // Jetzt stehen alle Wege: Steine am Rand der neuen Wege (Kota, Sauna) und Bäume auf der Rodel-Fahrlinie räumen
@@ -4966,9 +4843,7 @@ function takeTool(t) {
       if (!far(train.feature.pts, x, z, m + 5) || !far(loop, x, z, m + 2) || !lines.every((l) => far(l, x, z, m + 1.5))) return false;
       const y = ground(x, z); return Math.abs(ground(x + 1, z) - y) < 0.4 && Math.abs(ground(x, z + 1) - y) < 0.4;
     };
-    const site = planHerd({ free, at: HERD_AT });
-    if (!site) console.warn('Rentierherde: kein freier Platz gefunden');
-    herd = createHerd({ scene, camera, player, things, site: site || HERD_AT, free, ground, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, onThing: (id, val) => opts.onThing?.(id, val), mode: () => (fly?.on ? 'fly' : mode) });   // im Sattel: die Herde sieht keinen Fußgänger
+    herd = createHerd({ scene, camera, player, things, site: { ...PLAETZE.herde }, free, ground, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, onThing: (id, val) => opts.onThing?.(id, val), mode: () => (fly?.on ? 'fly' : mode) });   // im Sattel: die Herde sieht keinen Fußgänger
     features.herd = { x: herd.site.x, z: herd.site.z }; pickables.push(...herd.pick);
   }
   // ---- Grüße aus dem Norden: vor Heiligabend meldet sich jeden zweiten Tag jemand vom Nordpol auf dem mittleren Ringweg ----

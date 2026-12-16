@@ -19,10 +19,12 @@ const poll = async (fn, ms) => { const end = Date.now() + ms * 6; while (Date.no
 const b = await chromium.launch({ args: GL });
 const open = async (opts, ctx0) => {
   const ctx = ctx0 || await b.newContext(opts), p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.addInitScript(() => { const real = performance.now.bind(performance); window.__skew = 0; performance.now = () => real() + window.__skew; });
+  const warp = (n) => p.evaluate((n) => { window.__warp = n; }, n), WARP = Number(process.env.WARP || 10);
   const load = async () => { await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 180000 }); await sleep(1000); await p.evaluate(() => document.getElementById('admin')?.remove()); };
   await load();
   const W = (fn, a) => p.evaluate(fn, a), info = () => W(() => window.__advent.world.trainInfo()), sim = () => W(() => window.__advent.world.simTime());
-  const wait = async (s) => { const t = await sim(); while ((await sim()) - t < s) await sleep(60); };   // Spielzeit
+  const wait = async (s) => { const t = await sim(); if (s >= 3) await warp(WARP); while ((await sim()) - t < s) await sleep(s >= 3 ? 20 : 60); if (s >= 3) await warp(1); };   // Spielzeit
   const act = (k, v) => W(([k, v]) => window.__advent.world.trainAct(k, v), [k, v]), speed = (k) => W((k) => window.__advent.world.trainSpeed(k), k);
   const shot = (n) => p.screenshot({ path: path.join(shots, n + '.png') });
   const label = async () => (await p.locator('#interact').isVisible()) ? await p.locator('#interact').innerText() : '';
@@ -30,7 +32,7 @@ const open = async (opts, ctx0) => {
   const F = await W(() => window.__advent.world.features.train), st = F.station;
   const S = (lx, lz) => ({ x: st.x + lx * Math.cos(st.rot) + lz * Math.sin(st.rot), z: st.z - lx * Math.sin(st.rot) + lz * Math.cos(st.rot) });   // Bahnhofs-Koordinaten -> Welt (+x Fahrtrichtung, +z Gleis)
   const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
-  const state = (s, ms = 240000) => poll(async () => (await info()).state === s, ms);
+  const state = async (s, ms = 240000) => { await warp(WARP); const ok = await poll(async () => (await info()).state === s, ms); await warp(1); return ok; };
   // Zug herholen und an der offenen Tür einsteigen (schnell)
   const arriveNow = async () => { await built(); await act('arrive'); await poll(async () => { const i = await info(); if (i.state === 'arriving' || i.state === 'return') await act('now'); return i.state === 'waiting'; }, 120000); };
   const boardNow = async (ci = 0) => { const bt = (await info()).board[ci]; await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.05), [bt.x, bt.z, st.rot + Math.PI]); await wait(0.3); await act('board', ci); return poll(async () => (await info()).on, 10000); };
@@ -254,7 +256,7 @@ try {
     const i = await info(), pos = await W(() => window.__advent.world.getPlayer());
     check(name + ' während der Fahrt: sauber ausgestiegen', !i.on && !(await p.locator('#tr-hud').isVisible()) && !(await W(() => document.body.classList.contains('train'))), JSON.stringify({ on: i.on, state: i.state }));
     if (name === 'Übersicht') { await W(([x, z]) => window.__advent.world.lookAtPoint(x, z, 50, 40), [st.x * 0.4, st.z * 0.4]); await wait(0.5); await shot('PX13-uebersicht'); }
-    await p.locator('#modal-close').click().catch(() => {});
+    await p.locator('#modal-close').click({ timeout: 1500 }).catch(() => {});
   }
   await W(() => window.__advent.world.setMode('walk'));
   // Viadukt und Tunnel von außen

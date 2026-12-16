@@ -5,19 +5,20 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { raffen, sleep, zeitraffer } from './warp.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), shots = path.join(root, 'screenshots'); fs.mkdirSync(shots, { recursive: true });
-const PORT = 3977, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PORT = 3977, BASE = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-gg-')) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
-const b = await chromium.launch({ args: GL });
+const b = zeitraffer(await chromium.launch({ args: GL }));
 try {
   for (const [name, opt] of [['desktop', { viewport: { width: 1100, height: 760 } }], ['handy', { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }]]) {
     const p = await (await b.newContext(opt)).newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (/Bildfehler|Modell nicht|Nachbearbeitung/.test(m.text())) errs.push(m.text()); });
     await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(4000);
     await p.evaluate(() => document.getElementById('admin')?.remove());
     const W = (fn, a) => p.evaluate(fn, a), info = () => W(() => window.__advent.world.griesgramInfo());
-    const until = (cond, ms = 30000) => p.waitForFunction(cond, null, { timeout: ms, polling: 50 }).then(() => true, () => false);
+    const until = raffen((cond, ms = 30000) => p.waitForFunction(cond, null, { timeout: ms, polling: 50 }).then(() => true, () => false));
     // Sammelheft ohne die zufällige Sternschnuppe; Meldungen ebenso (auch den Hinweis auf den Gruß aus dem Norden)
     const quiet = () => W(() => { const t = document.getElementById('toast'), x = t.hidden || /Sternschnuppe|Stern \d von|Trixi ist da|Tatzenspuren|mürrische Nachricht|⭐ /.test(t.textContent) ? '' : t.textContent; return x + '|' + Object.keys(JSON.parse(localStorage.getItem('album') || '{}')).filter((k) => k !== 'shooting').join(); });
     // Blick auf ihn richten (Standort bleibt)

@@ -17,19 +17,6 @@ const WALK = 0.6, TROT = 1.1, FLEE = 4.8;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const LINES = ['*schnaubt wohlig*', '*stupst dich mit der weichen Nase an*', '*kaut zufrieden weiter*', '*wackelt mit den Ohren*'];
 
-// Platz suchen: free(x, z, m) = im Umkreis m ist nichts im Weg. Grobes Raster (2 m) höchstens `reach` m um die Wunschstelle `at` (die Wiese neben
-// der Kota), gewählt wird die Stelle mit der größten freien Fläche ringsum, möglichst nah an `at`.
-export function planHerd({ free, at, reach = 10 }) {
-  const S = 2, seen = new Map(), ok = (x, z) => { const k = x + ',' + z; if (!seen.has(k)) seen.set(k, free(x, z, 1)); return seen.get(k); };
-  let best = null, bs = -Infinity;
-  for (let i = -reach; i <= reach; i += S) for (let j = -reach; j <= reach; j += S) {
-    const x = at.x + i, z = at.z + j, d = Math.hypot(i, j); if (d > reach || !ok(x, z) || !free(x, z, 2)) continue;
-    let n = 0; for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) if (a * a + b * b <= 36 && ok(x + a * S, z + b * S)) n++;
-    const s = n - d * 1.5; if (s > bs) { bs = s; best = { x, z, cells: n }; }
-  }
-  return best;
-}
-
 // Vorlage in Bauteile zerlegen: je Mesh die Geometrie im Raum ihres Gelenks (Rumpf: Tierraum; Kopf, Beine: Drehpunkt)
 function template() {
   const t = buildReindeer(false, true), scale = t.scale.x, P = t.userData.parts; t.scale.setScalar(1); t.position.set(0, 0, 0); t.updateMatrixWorld(true);
