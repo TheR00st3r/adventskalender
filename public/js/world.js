@@ -4590,8 +4590,8 @@ function takeTool(t) {
       && !(L && (x - L.x) * L.ux + (z - L.z) * L.uz > -8 && (x - L.x) * L.ux + (z - L.z) * L.uz < L.L && Math.abs((z - L.z) * L.ux - (x - L.x) * L.uz) < L.edge + m);
     let best = null, bd = 1e9;
     for (let x = 28; x <= 56; x += 0.5) for (let z = -28; z <= 28; z += 0.5) {
-      const d = Math.hypot(x - 40, z), y = heightAt(x, z);
-      if (d >= bd || !clear(x, z, 2.5) || !far(things.filter((t) => t.r > 0), x, z, 4) || [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([a, b]) => Math.abs(heightAt(x + a, z + b) - y) > 0.35)) continue;
+      const d = Math.hypot(x - 40, z), y = heightAt(x, z);   // (56 / -8 bleibt frei für eine Schneewelle)
+      if (d >= bd || Math.hypot(x - 56, z + 8) < 10 || !clear(x, z, 2.5) || !far(things.filter((t) => t.r > 0), x, z, 4) || [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([a, b]) => Math.abs(heightAt(x + a, z + b) - y) > 0.35)) continue;
       const h = Math.atan2(-x, -z);   // Nase zum Dorf; davor muss man losfahren können
       if ([3, 5, 7].every((s) => clear(x + Math.sin(h) * s, z + Math.cos(h) * s, 0.9))) { best = { x, z, h }; bd = d; }
     }
