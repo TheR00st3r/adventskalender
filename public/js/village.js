@@ -570,8 +570,25 @@ export function createVillage(env) {
     const pts = seg.concat(rot.slice(len + 1)), s = [0]; for (let i = 1; i <= pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1]));
     return { pts, s, len: s.at(-1) };
   }
+  // Spitze Kehren (über je 12 m gemessen) nur dort nachrunden; die übrige Spur bleibt liegen
+  function soften(l) {
+    const pts = l.pts.slice(), n = pts.length, at = (i) => pts[(i + n) % n];
+    const turn = (i) => { const a = at(i - 12), c = at(i), b = at(i + 12), ux = c[0] - a[0], uz = c[1] - a[1], vx = b[0] - c[0], vz = b[1] - c[1]; return Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)); };
+    for (let it = 0; it < 60; it++) {
+      const sharp = pts.map((p, i) => i).filter((i) => turn(i) > 1.15);   // 1,15 rad ≈ 66°
+      if (!sharp.length) break;
+      for (const j of new Set(sharp.flatMap((i) => Array.from({ length: 17 }, (_, k) => (i + k - 8 + n) % n)))) {
+        const a = at(j - 1), p = pts[j], b = at(j + 1), x = (a[0] + 2 * p[0] + b[0]) / 4, z = (a[1] + 2 * p[1] + b[1]) / 4;
+        if (base[(Math.round(z) + HALF) * N + Math.round(x) + HALF] > 0) pts[j] = [x, z];
+      }
+    }
+    pts.forEach(([x, z], i) => { if (pts[i] !== l.pts[i] && env.trees.some((t) => Math.hypot(t.x - x, t.z - z) < t.r)) env.clearArea(x, z, 0); });   // wo die Spur dafür in einen Baum rückt, weicht der Baum
+    const s = [0]; for (let i = 1; i <= n; i++) s.push(s[i - 1] + Math.hypot(at(i)[0] - at(i - 1)[0], at(i)[1] - at(i - 1)[1]));
+    return { pts, s, len: s.at(-1) };
+  }
   let loop = planLoop();
   if (loop && env.skiBypass) loop = bypass(loop, env.skiBypass);
+  if (loop) loop = soften(loop);
   const skiers = [];
   function loopAt(d, out) {
     d = ((d % loop.len) + loop.len) % loop.len; let lo = 0, hi = loop.pts.length;

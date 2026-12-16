@@ -63,7 +63,7 @@ try {
     const d1 = await dist(); check(name + ': ist nach der Flucht weg', await until(() => !window.__advent.world.griesgramInfo().on, 8000), d1.toFixed(1) + ' m');
 
     // Schneeball: aus 8 m gezielt werfen
-    await W(() => { const w = window.__advent.world; w.setPlayer(0, 14, 0, -0.05); w.griesgramNow(); }); await sleep(300);
+    await W(() => window.__advent.world.setPlayer(0, 14, 0, -0.05)); await sleep(300); await W(() => window.__advent.world.griesgramNow()); await sleep(300);   // erst mit nachgezogener Kamera auftreten lassen
     let hit = false;
     for (let i = 0; i < 6 && !hit; i++) {
       await W(() => { const w = window.__advent.world, g = w.griesgramInfo(), q = w.getPlayer(), ux = q.x - g.x, uz = q.z - g.z, l = Math.hypot(ux, uz), x = g.x + ux / l * 7, z = g.z + uz / l * 7; w.setPlayer(x, z, Math.atan2(ux, uz), -0.09); });

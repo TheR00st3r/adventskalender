@@ -4040,6 +4040,7 @@ function takeTool(t) {
     audio?.murmur?.(mk.x, mk.z);
     audio?.update({ gust, fireDist: Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), fireAt: fire, listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / fl, fz: _shv.z / fl }, sleighDist: fly.bellDist() });   // der Schlitten am Himmel fliegt lautlos
     for (const c of clouds) { const u = c.userData; u.a += u.sp * dt * (0.5 + gust); c.position.set(Math.cos(u.a) * u.R, u.y, Math.sin(u.a) * u.R); }
+    if (drunk.out()) shoot.next = Math.max(shoot.next, t + 8);   // hinter der Blackout-Blende keine Sternschnuppe, und ihre Meldung nicht über „Ausgeschlafen“
     if (shoot.t < 0 && t > shoot.next) launchShoot();   // Sternschnuppe
     else if (shoot.t >= 0) updateShoot(t, dt);
     pondFx.acc += dt;
@@ -4618,6 +4619,11 @@ function takeTool(t) {
       features.sauna = { ...sauna.place }; features.things.push({ x: site.x, z: site.z, label: '🧖 Sauna' });
       features.ways = ways.map((w) => w.way.pts); colliders = null;
     } else console.warn('Sauna: kein freier Platz hinter dem Iglu gefunden');
+  }
+  { // Jetzt stehen alle Wege: Steine am Rand der neuen Wege (Kota, Sauna) und Bäume auf der Rodel-Fahrlinie räumen
+    for (const c of rockSpots.filter((c) => onPath(c.x, c.z, c.r + 0.5))) clearArea(c.x, c.z, 0.01);
+    const L = sled.lane, inLane = (c) => { const t = (c.x - L.x) * L.ux + (c.z - L.z) * L.uz; return t > -5 && t < L.L - 41 && Math.abs((c.z - L.z) * L.ux - (c.x - L.x) * L.uz) < c.r + 1.5; };
+    for (const c of treeObs.filter((c) => c.r > 0 && inLane(c))) clearArea(c.x, c.z, 0);
   }
   { // ---- Rentierherde im Umland (herd.js): auf der Wiese neben der Kota; ganz zuletzt, wenn auch Kota, ihr Weg und die Sauna stehen (ohne rng()) ----
     const loop = village.place.loop || [], lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), L = sled.lane, v = village.info();
