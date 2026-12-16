@@ -72,7 +72,8 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   const glows = [];
   const glow = (x, y, z, s, o, color = 0xffb050) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(x, y, z); sp.scale.set(s, s, 1); sp.userData.o = o; root.add(sp); glows.push(sp); return sp; };
   const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffa850, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-  const pool = (x, z, s) => put(poolGeo, poolMat, x, heightAt(x, z) + 0.06, z, s, 1, s, root);
+  const pools = [];   // Lichtflecken auf dem Schnee: am Ende ein gemeinsames Mesh
+  const pool = (x, z, s) => pools.push(poolGeo.clone().scale(s, 1, s).translate(x, heightAt(x, z) + 0.06, z));
 
   for (let d = 0; d <= len; d += 1.4) { const p = at(d); clearArea(p.x, p.z, 1.6); }
 
@@ -263,11 +264,15 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
 
   // ---------- Fußspuren: zum Häuschen zwei Paar nebeneinander ----------
   {
-    const geo = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), mat = new THREE.MeshBasicMaterial({ color: 0x232b55, transparent: true, opacity: station ? 0.2 : 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const geo = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), mat = new THREE.MeshBasicMaterial({ color: 0x232b55, transparent: true, opacity: station ? 0.5 : 0.65, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const prints = new THREE.Group(); root.add(prints);
     for (const [off, size] of station ? [[-0.3, 1], [0.34, 0.9]] : [[-0.43, 1], [0.45, 0.82]]) for (let d = 1.6 + off, k = 0; d < len - 1.2; d += 0.42 * (0.9 + size * 0.1), k++) {
       const q = side(d, off + (k % 2 ? 0.085 : -0.085) + Math.sin(d * 0.9 + off * 4) * 0.05);
-      put(geo, mat, q.x, q.y + 0.092, q.z, 0.052 * size, 1, 0.098 * size, root).rotation.y = Math.atan2(q.p.tx, q.p.tz);
+      put(geo, mat, q.x, q.y + 0.01, q.z, 0.052 * size, 1, 0.098 * size, prints).rotation.y = Math.atan2(q.p.tx, q.p.tz);
     }
+    mergeStatic(prints);   // gut 200 Abdrücke: ein Zeichenaufruf statt je einer
+    prints.children.forEach((o) => { o.renderOrder = 3; });   // nach dem Belag (2), sonst übermalt er sie
+    if (pools.length) root.add(new THREE.Mesh(mergeGeometries(pools), poolMat));
   }
 
   mergeStatic(solid);

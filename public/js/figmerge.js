@@ -14,6 +14,7 @@ const _s = new THREE.Vector3();
 function kindOf(m) {
   if (Array.isArray(m) || m.map || m.bumpMap || m.transparent || m.side !== THREE.FrontSide || m.blending !== THREE.NormalBlending || !m.depthWrite || !m.fog) return null;
   if (!m.isMeshBasicMaterial && !m.isMeshLambertMaterial) return null;
+  if (m.userData.selfLit) return 0;   // Krippenfiguren (crib.js): leuchten ein wenig in ihrer eigenen Farbe
   if (m.onBeforeCompile === PLAIN) return m.isMeshBasicMaterial ? 4 : 0;
   return { 'fabric-knit': 1, 'fabric-folds': 2, grain: 3 }[m.customProgramCacheKey()] ?? null;
 }
@@ -31,6 +32,7 @@ function bake(o, kind, to, root, size) {
   for (let i = 0; i < n; i++) {
     col.set([m.color.r * (vc ? vc.getX(i) : 1), m.color.g * (vc ? vc.getY(i) : 1), m.color.b * (vc ? vc.getZ(i) : 1)], i * 3);
     if (e) em.set([e.r * m.emissiveIntensity, e.g * m.emissiveIntensity, e.b * m.emissiveIntensity], i * 3);
+    if (m.userData.selfLit) for (let c = 0; c < 3; c++) em[i * 3 + c] += col[i * 3 + c] * m.userData.selfLit;
     at.set([P.getX(i) * k[0], P.getY(i) * k[1], P.getZ(i) * k[2]], i * 3);
     sty[i * 2] = kind === 3 ? -grain.scale : kind;   // negativ = Korn mit dieser Körnung
     sty[i * 2 + 1] = kind === 3 ? grain.amount * (vc?.itemSize === 4 ? vc.getW(i) : 1) : 0;

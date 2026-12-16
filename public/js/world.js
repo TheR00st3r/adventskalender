@@ -2339,7 +2339,7 @@ export function createWorld(canvas, opts) {
       if (f.wave > 0) { P.armR.rotation.x = 0.55; P.armR.rotation.z = 2.4 + Math.sin(f.phase * 12) * 0.35; } else P.armR.rotation.z = 0;
       P.head.rotation.z = walking ? 0 : Math.sin(f.phase * 1.3) * 0.08;
       if (P.tail) P.tail.rotation.x = 0.25 + (walking ? Math.sin(f.phase * 9) * 0.22 : Math.sin(f.phase * 1.4) * 0.06);
-      if (P.breath) { const c = (f.phase * 0.32) % 1, on = c < 0.55; P.breath.material.opacity = on ? (1 - c / 0.55) * 0.5 : 0; P.breath.position.z = 0.26 + c * 0.55; P.breath.position.y = 1.02 + c * 0.12; const bs = 0.1 + c * 0.45; P.breath.scale.set(bs, bs, 1); }
+      if (P.breath) { const c = (f.phase * 0.32) % 1, on = c < 0.55; P.breath.visible = on; P.breath.material.opacity = on ? (1 - c / 0.55) * 0.5 : 0; P.breath.position.z = 0.26 + c * 0.55; P.breath.position.y = 1.02 + c * 0.12; const bs = 0.1 + c * 0.45; P.breath.scale.set(bs, bs, 1); }
     }
     f.wave = Math.max(0, f.wave - dt);
   }

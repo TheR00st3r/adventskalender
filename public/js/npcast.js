@@ -4,6 +4,7 @@
 // und der tollpatschige Eisbär Balbo mit rotem Schal. Lokale Koordinaten wie in northpole.js (x + OX in der Welt).
 import * as THREE from 'three';
 import { buildRabbit, buildFox } from './characters.js';
+import { compactFigure } from './figmerge.js';
 import { hasModel, instance } from './models.js';
 
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -90,6 +91,7 @@ export function elfKit() {
       mesh(cap, new THREE.SphereGeometry(0.222, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.46), red); ring(cap, 0.219, 0.017, redD, 0, 0.028, 0); ball(cap, 0.03, redD, 0, 0.228, 0);
       const peak = mesh(cap, new THREE.CylinderGeometry(0.13, 0.13, 0.018, 20, 1, false, -Math.PI / 2, Math.PI), redD, 0, 0.032, 0.17); peak.rotation.x = 0.1; peak.scale.z = 0.75;
     }
+    compactFigure(v, Object.values(P));
     return { v, P };
   }
   const TRIXI = { hair: 0xf7c93a, style: 'trixi', legs: 'white', nose: 0.1, ear: 0.95 };

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { buildVillager } from './characters.js';
 import { hasModel, instance } from './models.js';
+import { compactFigure } from './figmerge.js';
 import { mergeStatic, softSnow, boxGeo } from './geom.js';
 
 // Ab welchem Dezembertag was an der Krippe steht, und was das Dorf an diesem Tag erzählt (der leere Stall ist von Anfang an da)
@@ -67,7 +68,7 @@ export function createCrib(env) {
   // Figuren aus Blender (assets/blender/nativity.py): Farben stecken in den Punkten, dazu ein leichtes Eigenleuchten in derselben Farbe
   const selfLit = new Map();
   const lifted = (m, k) => {
-    if (!selfLit.has(k)) { const c = m.clone(); c.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ' + k.toFixed(2) + ';'); }; c.customProgramCacheKey = () => 'selfLit' + k; selfLit.set(k, c); }
+    if (!selfLit.has(k)) { const c = m.clone(); c.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ' + k.toFixed(2) + ';'); }; c.customProgramCacheKey = () => 'selfLit' + k; c.userData.selfLit = k; selfLit.set(k, c); }
     return selfLit.get(k);
   };
   function sculpt(name, k = 0.2) {
@@ -183,7 +184,7 @@ export function createCrib(env) {
   // Maria, Josef und die Hirten: eigene Figuren aus Blender; fehlt eine Datei, steht dort ein Dorfbewohner
   function person(id, model, colors, x, z, ry, scale = 1) {
     let g, head;
-    if (hasModel(model)) { const m = sculpt(model); g = m.g; head = m.head; }
+    if (hasModel(model)) { const m = sculpt(model); g = m.g; head = m.head; compactFigure(g, [head]); }
     else { g = buildVillager(colors); head = g.userData.parts.head; }
     g.position.set(x, floor(x, z) + 0.02, z); g.rotation.y = ry; g.scale.setScalar(scale); root.add(g);
     const f = FOLK[id], fig = figure(g, f.name, f.lines); g.userData.crib = id; parts[id].objs.push(g); parts[id].figs.push(fig);
@@ -205,7 +206,8 @@ export function createCrib(env) {
       const head = m.getObjectByName('head'); for (const n of ['nose', 'eyes', 'shine', 'horns']) { const o = m.getObjectByName(n); if (o) head.attach(o); }
       const glowK = kind === 'sheep' ? 0x4a4650 : 0x241c18;   // ganz leichtes Eigenleuchten, sonst verschwinden die Tiere in der blauen Nacht
       g.traverse((o) => { if (o.isMesh && o.material.name === 'fur') { const k = kind; if (!furs.has(k)) furs.set(k, Object.assign(o.material.clone(), { emissive: new THREE.Color(glowK) })); o.material = furs.get(k); } });
-      return { g, head, tail: m.getObjectByName('tail') };
+      const tail = m.getObjectByName('tail'); compactFigure(g, [head, tail]);
+      return { g, head, tail };
     }
     const g = new THREE.Group(), big = kind === 'sheep' ? 1 : 1.9, c = warm(kind === 'sheep' ? 0xf4f0e6 : kind === 'ox' ? 0x8a5a3a : 0x8d8a90, 0.25);
     const body = add(g, new THREE.CapsuleGeometry(0.17 * big, 0.28 * big, 8, 16), c, 0, 0.38 * big, 0); body.rotation.x = Math.PI / 2;
