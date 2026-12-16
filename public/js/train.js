@@ -15,6 +15,7 @@ import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { SONGS, songLines } from './songs.js';
 import { buildVillager } from './characters.js';
+import { tierGeo, tierSnow } from './geom.js';
 import { longDate } from './unlocks.js';   // Fahrplan: Tage aus der Freischaltung (config.json → freischaltung.train / .nordpol)
 
 const deg = Math.PI / 180;
@@ -167,9 +168,10 @@ export function createTrain(opts) {
       }
       // Die Rennstrecke bleibt frei, samt Platz für die Kronen (erst nach dem Würfeln: der übrige Wald steht wie bisher)
       if (opts.trackFree) for (let i = firs.length - 1; i >= 0; i--) if (!opts.trackFree(firs[i].x, firs[i].z, 0.31 * firs[i].h)) firs.splice(i, 1);
-      const fg = (() => { const parts = []; const cone = (r, h, y, c) => { const g = new THREE.ConeGeometry(r, h, 8).translate(0, y, 0); const cc = new THREE.Color(c), arr = []; for (let i = 0; i < g.attributes.position.count; i++) { const k = g.attributes.position.getY(i) > y + h * 0.2 ? 1 : 0; const cl = cc.clone().lerp(new THREE.Color(0xf2f6ff), k * 0.55); arr.push(cl.r, cl.g, cl.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3)); return g.toNonIndexed(); };
+      const fg = (() => { const parts = []; const tint = (g, c) => { const n = g.toNonIndexed(), col = new THREE.Color(c), arr = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < arr.length; i += 3) col.toArray(arr, i); n.deleteAttribute('uv'); n.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return n; };
+        const cone = (r, h, y, c, v) => [tint(tierGeo(r, h, 6, 12).clone().translate(0, y, 0), c), tint(tierSnow(r, h, 6, v, 12, 3).clone().translate(0, y, 0), 0xe4ecfb)];
         parts.push(new THREE.CylinderGeometry(0.06, 0.09, 0.4, 5).translate(0, 0.2, 0).toNonIndexed()); parts.at(-1).setAttribute('color', new THREE.Float32BufferAttribute(new Array(parts.at(-1).attributes.position.count * 3).fill(0.3), 3));
-        parts.push(cone(0.42, 0.55, 0.55, 0x1d4f36), cone(0.33, 0.48, 0.85, 0x22583c), cone(0.22, 0.42, 1.12, 0x266040));
+        parts.push(...cone(0.42, 0.55, 0.55, 0x1d4f36, 0), ...cone(0.33, 0.48, 0.85, 0x22583c, 1), ...cone(0.22, 0.42, 1.12, 0x266040, 2));
         const pos = [], col = []; for (const p of parts) { pos.push(...p.attributes.position.array); col.push(...p.attributes.color.array); }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; })();
       const im = new THREE.InstancedMesh(fg, lam(0xffffff, { vertexColors: true }), firs.length), o = new THREE.Object3D();

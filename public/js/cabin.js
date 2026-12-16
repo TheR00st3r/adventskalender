@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { lookScore, pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, tierGeo, tierSnow } from './geom.js';
 import { SONGS, hz } from './songs.js';
 
 const EYE = 1.62, R = 0.28, FADE = 0.35, SIPS = 5;
@@ -134,7 +134,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
   for (const [lx, lz, sc] of [[-6.2, -1.8, 1.25], [6.0, -2.6, 1.05], [-4.6, -4.6, 0.95], [3.4, -5.1, 1.35], [6.5, 2.4, 0.8], [0.2, -5.8, 1.1]]) {
     const p = local(lx, lz), t = new THREE.Group(); t.position.set(p.x, p.y - 0.05, p.z); t.scale.setScalar(sc); yard.add(t);
     put(new THREE.CylinderGeometry(0.16, 0.2, 0.6, 8), wood, 0, 0.3, 0, t);
-    [[1.15, 1.2, 0.95], [0.93, 1.1, 1.6], [0.7, 0.95, 2.18], [0.46, 0.85, 2.72]].forEach(([r, h, y]) => { put(new THREE.ConeGeometry(r, h, 13), greenA, 0, y, 0, t); put(new THREE.ConeGeometry(r * 0.62, h * 0.55, 13), snowM, 0, y + h * 0.25, 0, t); });
+    [[1.15, 1.2, 0.95], [0.93, 1.1, 1.6], [0.7, 0.95, 2.18], [0.46, 0.85, 2.72]].forEach(([r, h, y]) => { put(tierGeo(r, h, 9), greenA, 0, y, 0, t).rotation.y = y * 4; put(tierSnow(r, h, 9, Math.round(y * 3 + lx) & 1), snowM, 0, y, 0, t).rotation.y = y * 4; });
     playerBlockers.push({ x: p.x, z: p.z, r: 0.75 * sc });
   }
   mergeStatic(yard);

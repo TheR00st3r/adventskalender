@@ -1,8 +1,8 @@
 // Gestaltete Wege vom Dorf zum Blockhaus und zum Bahnhof: geschwungen statt schnurgerade, mit eigenem Belag, Schneewällen,
 // Laternen mit Lichtkegel und etwas Schmuck je Ziel. Eigener Zufall (fester Startwert): das übrige Dorf verschiebt sich nicht.
 import * as THREE from 'three';
+import { mergeStatic, tierGeo, tierSnow } from './geom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic } from './geom.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -238,13 +238,13 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     }
   }
   // kleine Tannen und Stechpalmen, locker abwechselnd
-  const cone = new THREE.ConeGeometry(1, 1, 11), leaf = lam(0x24553a);
+  const leaf = lam(0x24553a);
   for (let d = 2.6, k = 0; d < len - 3.4; d += 1.5 + rnd() * 0.9, k++) {
     const q = side(d, (k % 2 ? -1 : 1) * (width(d) / 2 + 0.95 + rnd() * 0.7)); if (!room(q, 0.45)) continue;
     if (rnd() < 0.55) {
       const s = 0.75 + rnd() * 0.55;
       put(new THREE.CylinderGeometry(0.06, 0.08, 0.22, 7), wood, q.x, q.y + 0.1, q.z);
-      for (const [r, h, y] of [[0.4, 0.5, 0.38], [0.31, 0.45, 0.64], [0.21, 0.4, 0.89]]) { put(cone, green, q.x, q.y + y * s, q.z, r * s, h * s, r * s); put(cone, snow, q.x, q.y + (y + h * 0.27) * s, q.z, r * s * 0.55, h * s * 0.48, r * s * 0.55); }
+      [[0.4, 0.5, 0.38], [0.31, 0.45, 0.64], [0.21, 0.4, 0.89]].forEach(([r, h, y], i) => { put(tierGeo(r, h, 8), green, q.x, q.y + y * s, q.z, s, s, s).rotation.y = k + i * 2.1; put(tierSnow(r, h, 8, (k + i) % 3), snow, q.x, q.y + y * s, q.z, s, s, s).rotation.y = k + i * 2.1; });
     } else {
       for (const [dx, dy, dz, r] of [[0, 0.17, 0, 0.27], [0.2, 0.12, 0.08, 0.18], [-0.18, 0.12, -0.06, 0.2]]) put(ball, leaf, q.x + dx, q.y + dy, q.z + dz, r, r * 0.85, r);
       for (let i = 0; i < 9; i++) { const a = rnd() * 6.283, h = rnd(); put(ball, red, q.x + Math.cos(a) * 0.27 * (1 - h * 0.5), q.y + 0.14 + h * 0.22, q.z + Math.sin(a) * 0.27 * (1 - h * 0.5), 0.036, 0.036, 0.036); }

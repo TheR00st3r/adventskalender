@@ -9,7 +9,7 @@
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, drapeOnGrid } from './geom.js';
+import { mergeStatic, drapeOnGrid, tierGeo, tierSnow } from './geom.js';
 import { buildVillager } from './characters.js';
 
 const XC = 28, ZB = -92, HB = 4.5;
@@ -175,7 +175,7 @@ export function createSki(env) {
   // ---- Wald an den Flanken und hinter dem Gipfel (instanziert: eine Tanne = ein Stück, ein Zeichenaufruf) ----
   {
     const parts = [[CY(0.13, 0.18, 1.0, 0, 0.5, 0, 6), 0x5a3a22]];
-    [[1.25, 1.7, 1.3], [1.0, 1.55, 2.2], [0.74, 1.35, 3.0], [0.46, 1.1, 3.7]].forEach(([r, h, y]) => { parts.push([new THREE.ConeGeometry(r, h, 8).translate(0, y, 0), 0x1d5a40]); parts.push([new THREE.ConeGeometry(r * 0.72, h * 0.32, 8).translate(0, y + h * 0.36, 0), 0xf2f6ff]); });
+    [[1.25, 1.8, 1.35], [0.92, 1.7, 2.45], [0.58, 1.5, 3.5]].forEach(([r, h, y], i) => { parts.push([tierGeo(r, h, 6, 12).clone().translate(0, y, 0), 0x1d5a40]); parts.push([tierSnow(r, h, 6, i, 12, 3).clone().translate(0, y, 0), 0xf2f6ff]); });
     const geo = bake(parts), spots = [];
     const near = (x, z, d) => spots.some((q) => Math.hypot(q.x - x, q.z - z) < d) || trees.some((t) => t.r > 0 && Math.hypot(t.x - x, t.z - z) < t.r + 1.4);
     for (let tries = 0; tries < 9000 && spots.length < 380; tries++) {

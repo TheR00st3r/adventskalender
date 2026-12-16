@@ -1,6 +1,7 @@
 // Sternschanze draußen im Umland: Rampe, dahinter eine Tanne und über deren Spitze einer der goldenen Sterne. Nur mit Schwung vom Schneemobil zu holen.
 // Den Flug rechnet die Sprungphysik der Kuppen in world.js (crestHop); hier gibt es nur Platzsuche (ohne rng()), Bau und Absprung.
 import * as THREE from 'three';
+import { tierGeo, tierSnow } from './geom.js';
 
 const LEN = 5, W = 3.8, H = 1.5, TREE_AT = 7, TREE_H = 3, STAR_H = 4;   // Meter; TREE_AT ab der Absprungkante
 const VY = 0.5, VY_MAX = 7.5, V_MIN = 3;                                 // Abflug nach oben aus dem Tempo
@@ -62,9 +63,9 @@ export function createStarJump({ scene, heightAt, clear, solidAt, trees, waves, 
   { // die Tanne darunter, verschneit
     const [x, z] = P(LEN + TREE_AT, 0), tree = new THREE.Group(); tree.position.set(x, heightAt(x, z), z); grp.add(tree);
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.7, 8), lam(0x4a2f1c)); trunk.position.y = 0.35; tree.add(trunk);
-    [[1.1, 1.3, 0.5], [0.85, 1.15, 1.2], [0.6, 1.05, 1.95]].forEach(([r, h, y]) => {
-      const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10), lam(0x1f5a3a, 0x0a2016)); c.position.y = y + h / 2; tree.add(c);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, h * 0.55, 10), lam(0xf0f5ff, 0x28324e)); cap.position.y = y + h - h * 0.55 / 2 + 0.02; tree.add(cap);
+    [[1.1, 1.3, 0.5], [0.85, 1.15, 1.2], [0.6, 1.05, 1.95]].forEach(([r, h, y], i) => {
+      const c = new THREE.Mesh(tierGeo(r, h, 9), lam(0x1f5a3a, 0x0a2016)); c.position.y = y + h / 2; c.rotation.y = i * 2.1; tree.add(c);
+      const cap = new THREE.Mesh(tierSnow(r, h, 9, i), lam(0xf0f5ff, 0x28324e)); cap.position.copy(c.position); cap.rotation.y = c.rotation.y; tree.add(cap);
     });
   }
   const [tx, tz] = P(LEN + TREE_AT, 0);

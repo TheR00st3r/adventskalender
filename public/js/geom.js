@@ -4,6 +4,35 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// Astetage mit durchhängendem, gewelltem Rand (statt glattem Kegel); je Größe einmal berechnet und geteilt
+const tierCache = new Map();
+export function tierGeo(r, hh, lobes = 7, segs = 24) {
+  const key = r.toFixed(2) + hh.toFixed(2) + lobes + '/' + segs; let g = tierCache.get(key); if (g) return g;
+  const full = [[0, hh / 2], [r * 0.22, hh * 0.2], [r * 0.52, -hh * 0.12], [r * 0.82, -hh * 0.38], [r, -hh / 2 + 0.05], [r * 0.93, -hh / 2], [r * 0.6, -hh / 2 + 0.12], [0, -hh / 2 + 0.25]];
+  const pts = (segs < 16 ? [full[0], full[2], full[4], full[7]] : full).reverse().map(([x, y]) => new THREE.Vector2(x, y));   // wenige Segmente: Wälder in der Ferne, gröberes Profil
+  g = new THREE.LatheGeometry(pts, segs); const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), rr = Math.hypot(x, z); if (rr < 0.01) continue; const a = Math.atan2(z, x), f = rr / r, w = Math.cos(a * lobes), k = 1 + 0.08 * w * f; p.setXYZ(i, x * k, p.getY(i) - 0.1 * Math.max(0, w) * f * f * r, z * k); }
+  g.computeVertexNormals(); tierCache.set(key, g); return g;
+}
+// Schnee auf einer Astetage: unregelmäßige Decke von der Spitze herab, die auf den Zweigspitzen weiter reicht als dazwischen (kein gleichmäßiger Ring).
+// Folgt der Form von tierGeo; variant gibt drei verschiedene Verwehungen (eigene Winkel statt Zufall: die Welt bleibt gleich).
+export function tierSnow(r, hh, lobes, variant, SEG = 42, ROW = 6) {
+  const key = 's' + r.toFixed(2) + hh.toFixed(2) + lobes + variant + '/' + SEG; let g = tierCache.get(key); if (g) return g;
+  const pos = [], idx = [], prof = [[0, hh / 2], [r * 0.22, hh * 0.2], [r * 0.52, -hh * 0.12], [r * 0.82, -hh * 0.38], [r, -hh / 2 + 0.05]];
+  const at = (u) => { const t = Math.min(0.999, u) * 4, i = Math.floor(t), k = t - i; return [prof[i][0] + (prof[i + 1][0] - prof[i][0]) * k, prof[i][1] + (prof[i + 1][1] - prof[i][1]) * k]; };
+  const thick = 0.025 + r * 0.035, ph = variant * 2.1;
+  for (let j = 0; j <= ROW; j++) for (let i = 0; i <= SEG; i++) {
+    const a = (i % SEG) / SEG * Math.PI * 2, w = Math.cos(a * lobes);
+    const reach = Math.min(0.95, 0.43 + 0.3 * Math.max(0, w) + 0.1 * Math.sin(a * 3 + ph) + 0.07 * Math.sin(a * 5 + ph * 2));
+    const edge = j === ROW, u = edge ? reach + 0.035 : reach * j / (ROW - 1), [pr, py] = at(u), fr = pr / r, k = 1 + 0.08 * w * fr;
+    const lift = edge ? 0 : thick * (j === ROW - 1 ? 0.75 : 1) * (1 + 0.35 * Math.sin(a * 7 + j * 2.3 + ph)) + (j ? 0 : thick);
+    const out = pr * k + (j ? 0.012 : 0);
+    pos.push(Math.cos(a) * out, py - 0.1 * Math.max(0, w) * fr * fr * r + lift, Math.sin(a) * out);
+  }
+  for (let j = 0; j < ROW; j++) for (let i = 0; i < SEG; i++) { const p = j * (SEG + 1) + i, q = p + SEG + 1; idx.push(p, p + 1, q, p + 1, q + 1, q); }
+  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); g.computeVertexNormals();
+  tierCache.set(key, g); return g;
+}
 /** Lichterketten-Birne: leicht länglich, oben heller, mit dunkler Fassung. Die Helligkeit steckt in den Vertexfarben (userData.shade: mergeStatic rechnet sie mit ein),
  *  damit die Birne aus der Nähe nicht wie eine flache Scheibe aussieht. Einzeln gezeichnete Materialien brauchen vertexColors. */
 export function bulbGeometry(r) {
