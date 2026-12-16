@@ -318,9 +318,9 @@ function onThing(id, v) {
   else if (id === 'cafe-sip') ui.toast(v.text, 2800);
   else if (id === 'cafe-enter') ui.toast(v.first ? '☕ Willkommen im Café Zimtstern! Am Tresen bei Frau Zimt bestellen, dann am Fensterplatz genießen. Ein Platz am Ofen ist auch noch frei.' : v.drink ? '☕ Schön warm hier! Am Fensterplatz wartet noch dein ' + v.drink + '.' : '☕ Die Türglocke bimmelt. Es duftet nach Zimt!', v.first ? 7000 : 3000);
   else if (id === 'cafe-hint') ui.toast(v, 4500);
-  else if (id === 'laden-enter') ui.toast(v.first ? '🎄 Willkommen bei Nussknacker & Stern! Unten die große Pyramide, links oben die Räucherstube, unterm Dach der Christbaumschmuck. Die Treppen knarren – das gehört so.' : '🎄 Schön, dass du wieder da bist. Es duftet nach Weihrauch.', 6000);
+  else if (id === 'laden-enter') ui.toast(v.first ? '🎄 Willkommen bei Nussknacker & Stern! Schau ruhig ums Eck und die Stiegen hinauf – der Laden ist größer, als man denkt.' : '🎄 Schön, dass du wieder da bist. Es duftet nach Weihrauch.', 6000);
   else if (id === 'laden-hint') ui.toast(v, 4500);
-  else if (id === 'laden-bauble') ui.toast('🎄 Eine ' + v.name + ' – Herr Lametta hängt sie für dich an den Baum unten (' + v.n + ').', 3800);
+  else if (id === 'laden-bauble') ui.toast('🎄 Eine ' + v.name + ' – Herr Lametta hängt sie für dich an den Baum in der Christbaumstube (' + v.n + ').', 3800);
   else if (id === 'station-enter') ui.toast(v?.id === 'np-station' ? '🎅 Bahnhof Nordpol: warm und gemütlich. Frag den Wichtel am Schalter, wärm dich am Ofen oder warte auf der Bank.' : '🚉 Willkommen im Warteraum! Am Schalter fragen, am Ofen aufwärmen oder auf der Bank auf den Zug warten.', 6000);
   else if (id === 'station-hint') ui.toast(v, 4500);
   else if (id === 'cafe-in-sit') ui.toast('🪑 Ein Platz am Fenster. ' + (v.drink ? (TOUCH ? 'Knopf = trinken · wischen = umschauen · Joystick = aufstehen.' : 'E = trinken · Maus = umschauen · loslaufen oder Esc = aufstehen.') : 'Noch nichts bestellt? Am Tresen hilft Frau Zimt. ' + (TOUCH ? 'Joystick = aufstehen.' : 'Loslaufen oder Esc = aufstehen.')), 5000);

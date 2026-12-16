@@ -1,5 +1,5 @@
-// Weihnachtsladen (weihnachtsladen.js): steht frei am Dorfrand (Loipe führt hinten vorbei), drinnen drei Ebenen nur über die Treppen erreichbar,
-// Geländer halten, Pyramide, Räuchermännchen, Nussknacker, Schwibbogen, Stern, Spieldose und Kugeln reagieren, hinaus vor die Tür
+// Weihnachtsladen (weihnachtsladen.js): steht frei am Dorfrand (Loipe führt hinten vorbei), drinnen kleine Stuben, enge Gänge und Stiegen, die man
+// zu Fuß der Reihe nach entdeckt; Wände halten, Pyramide, Räuchermännchen, Nussknacker, Schwibbogen, Stern, Spieldose, Kugeln, Modellbahn, hinaus
 //   node tests/weihnachtsladen.mjs        (Screenshots landen in ../screenshots, Präfix WL)
 import { GL } from './gl.mjs';
 import { chromium } from 'playwright';
@@ -32,32 +32,42 @@ try {
   check('Drinnen', (await info()).inside); await shot('eingang');
   const at = async (x, z, tx, tz, pitch) => { await W(([x, z, tx, tz, pitch]) => window.__advent.world.ladenAt(x, z, Math.atan2(x - tx, z - tz), pitch), [x, z, tx, tz, pitch]); await sleep(500); };
   const go = (x, z) => W(([x, z]) => window.__advent.world.ladenGoto(x, z), [x, z]);
-  // ---- Ebenen: nur über die Treppen
-  await at(-3.5, 0.3, -3.5, -3, 0); let q = await go(-3.5, -3);
-  check('Hochparterre nicht ohne Treppe', q.y < 0.1 && q.z > -1.0, JSON.stringify(q));
-  await at(-1.7, 1.4, -1.7, -3, 0.15); await shot('treppe1'); q = await go(-1.7, -2);
-  check('Über die erste Treppe nach oben', Math.abs(q.y - 1.25) < 0.05, JSON.stringify(q));
-  q = await go(-1.7, -2.0); const side = await go(0.6, -2.0);
-  check('Geländer hält am Rand', side.y > 1.2 && side.x < -0.5, JSON.stringify(side));
-  await at(-1.4, -2.0, -4.4, -3.4, -0.3); await shot('raeucherstube');
-  await at(-1.4, -3.85, 3, -3.85, 0.2); await shot('treppe2'); q = await go(2.6, -3.0);
-  check('Über die zweite Treppe auf den Dachboden', Math.abs(q.y - 2.5) < 0.05 && q.x > 2, JSON.stringify(q));
-  const rim = await go(2.6, 1.5); check('Dachboden-Geländer hält', rim.y > 2.4 && rim.z < -1.2, JSON.stringify(rim));
-  await at(2.2, -1.9, 3.6, -4.2, -0.15); await shot('dachboden');
-  await at(2.4, -1.7, -1.5, 2.5, -0.35); await shot('galerieblick');
+  // ---- Verwinkelt: von der Tür zu Fuß durch alle Stuben bis ins Winterzimmer und zurück
+  const walk = async (pts) => { let q; for (const [x, z] of pts) q = await go(x, z); return q; };
+  const there = (q, x, z, y) => Math.hypot(q.x - x, q.z - z) < 0.15 && Math.abs(q.y - y) < 0.08;
+  const WAY = [
+    ['Räucherstube (ums Eck)', [[-0.2, 4.9], [-0.2, 2.6], [-1.1, 2.4], [-1.1, 0.8], [-2.5, 0.8], [-4.35, 0.6]], -4.35, 0.6, 0],
+    ['Christbaumstube (über die Stiege)', [[-4.35, -0.5], [-4.35, -4.2]], -4.35, -4.2, 1.3],
+    ['Pyramiden und Spieldosen (hinter dem Kamin)', [[-4.35, -5.85], [-0.95, -5.85], [-0.95, -3.4], [-0.4, -2.4]], -0.4, -2.4, 1.3],
+    ['Dachstube (steile Stiege)', [[0.9, -2.6], [0.9, -3.15], [4.6, -3.15]], 4.6, -3.15, 2.6],
+    ['Winterzimmer (Durchschlupf)', [[6.15, -2.2], [6.15, 0.7]], 6.15, 0.7, 2.6],
+  ];
+  await at(-0.2, 4.9, -0.2, 0, 0);
+  for (const [name, pts, x, z, y] of WAY) { const q = await walk(pts); check('Zu Fuß: ' + name, there(q, x, z, y), JSON.stringify(q)); }
+  const home = await walk([...WAY.flatMap((w) => w[1]).reverse(), [0.15, 4.9]]); check('Zu Fuß zurück zur Tür', there(home, 0.15, 4.9, 0), JSON.stringify(home));
+  // ---- Wände und Möbel halten
+  const wall = async (name, from, to, ok) => { await at(from[0], from[1], to[0], to[1], 0); const q = await go(to[0], to[1]); check(name, ok(q), JSON.stringify(q)); };
+  await wall('Keine Abkürzung durch die Wand in die Räucherstube', [-1.1, 3.0], [-4.5, 0.6], (q) => q.x > -2.0);
+  await wall('Stiege hat Wände an beiden Seiten', [-4.35, -2.2], [-2.0, -2.2], (q) => q.x < -4.0 && q.y > 0.3);
+  await wall('Wand zwischen den oberen Stuben', [-0.4, -2.4], [-4.5, -4.5], (q) => q.x > -1.6 && q.z > -4.0);
+  await wall('Winterzimmer nur durch den Durchschlupf', [4.3, -2.0], [4.3, 1.0], (q) => q.z < -1.4);
+  await wall('Theke hält', [0.2, 3.5], [1.6, 3.5], (q) => q.x < 0.6);
+  // ---- Bilder
+  const views = [['eingang', 0.15, 4.9, -0.5, 2, -0.1], ['gang', -1.3, 0.8, -3.6, 0.8, -0.1], ['raeucherstube', -3.9, 0.7, -6.4, 0.2, -0.2], ['stiege', -4.35, -0.45, -4.35, -3.5, 0.15], ['baumstube', -3.5, -3.9, -6, -5.8, -0.1],
+    ['pyramiden', -0.95, -4.2, 0.2, -2, -0.1], ['dachstube', 4.3, -2, 6.2, -4.4, -0.1], ['winterzimmer', 6.6, 0.5, 5, 2.2, -0.35]];
+  for (const [n, ...v] of views) { await at(...v); await sleep(300); await shot(n); }
   // ---- Aktionen
   const spot = async (name, args, word) => { await at(...args); const t = (await info()).prompt || ''; check('Knopf: ' + name, t.includes(word), t); };
-  await spot('Kugel', [3.3, -1.7, 3.3, -2.6, -0.1], 'Christbaumkugel'); await p.keyboard.press('KeyE'); await sleep(300); check('Kugel ausgesucht', (await info()).baubles === 1);
-  await spot('Nussknacker', [3.0, -3.0, 3.0, -4.3, -0.2], 'Nuss'); await p.keyboard.press('KeyE');
-  await spot('Räuchermännchen', [-3.2, -3.0, -4.5, -3.2, -0.4], 'Räucher'); await p.keyboard.press('KeyE'); await sleep(2500); check('Es raucht', (await info()).smoke > 10); await shot('rauch');
-  await spot('Schwibbogen', [-2.5, -3.0, -2.5, -4.3, -0.25], 'Schwibbogen'); await p.keyboard.press('KeyE'); await sleep(300); check('Schwibbogen leuchtet', (await info()).arch); await shot('schwibbogen');
-  await at(-1.7, -1.6, -1.7, 2, -0.3); q = await go(-1.7, 1.6); check('Wieder hinunter', q.y < 0.05, JSON.stringify(q));
-  await spot('Pyramide', [2.0, 3.3, 2.0, 1.7, -0.25], 'Pyramide'); await p.keyboard.press('KeyE'); await sleep(300); check('Pyramide dreht schneller', (await info()).spin > 0.5); await shot('pyramide');
-  await spot('Herr Lametta', [2.9, -0.1, 4.55, 0.1, 0], 'Lametta');
-  await spot('Spieldose', [0.45, -1.7, 0.45, -2.85, -0.45], 'Spieldose'); await shot('winkel');
-  await at(-0.5, 1.0, -4.4, 3.2, 0); await shot('baum');
-  await at(-3.0, 3.6, 3, -2, 0.12); await shot('raum');
-  await spot('Ausgang', [0, 3.2, 0, 4.5, -0.05], 'Nach draußen'); await p.keyboard.press('KeyE');
+  await spot('Kugel', [-5.1, -5.1, -5.9, -5.9, -0.2], 'Christbaumkugel'); await p.keyboard.press('KeyE'); await sleep(300); check('Kugel ausgesucht', (await info()).baubles === 1);
+  await spot('Stern', [-4.3, -3.8, -4.3, -4.3, 0.5], 'Stern'); await p.keyboard.press('KeyE'); await sleep(300); check('Stern aus', !(await info()).star);
+  await spot('Nussknacker', [5.45, -3.1, 5.45, -4.35, -0.3], 'Nuss'); await p.keyboard.press('KeyE');
+  await spot('Modellbahn', [5.4, 0.45, 5.4, 1.75, -0.5], 'Modellbahn'); await p.keyboard.press('KeyE'); await sleep(300); check('Bahn hält', !(await info()).train); await shot('modellbahn');
+  await spot('Räuchermännchen', [-5.1, 0.45, -6.25, 0.45, -0.4], 'Räucher'); await p.keyboard.press('KeyE'); await sleep(2500); check('Es raucht', (await info()).smoke > 10); await shot('rauch');
+  await spot('Schwibbogen', [0.1, -2.4, 0.1, -1.45, -0.25], 'Schwibbogen'); await p.keyboard.press('KeyE'); await sleep(300); check('Schwibbogen leuchtet', (await info()).arch); await shot('schwibbogen');
+  await spot('Spieldose', [0.45, -2.65, 0.45, -3.67, -0.45], 'Spieldose');
+  await spot('Pyramide', [-0.55, 4.6, -1.45, 4.7, -0.3], 'Pyramide'); await p.keyboard.press('KeyE'); await sleep(300); check('Pyramide dreht schneller', (await info()).spin > 0.5); await shot('pyramide');
+  await spot('Herr Lametta', [0.3, 3.5, 1.5, 3.5, -0.05], 'Lametta'); await shot('theke');
+  await spot('Ausgang', [0.15, 4.6, 0.15, 5.6, -0.05], 'Nach draußen'); await p.keyboard.press('KeyE');
   await p.waitForFunction(() => !window.__advent.world.ladenInfo().on, null, { timeout: 60000 }); await sleep(600);
   await W((L) => window.__advent.world.setPlayer(L.door.x, L.door.z, Math.atan2(L.door.x - L.x, L.door.z - L.z), -0.05), L); await sleep(700);
   check('Wieder draußen, Türknopf ist zurück', /Weihnachtsladen/.test(await p.locator('#interact').innerText()));
