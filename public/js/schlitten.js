@@ -28,22 +28,6 @@ export function buildKicksled() {
 }
 
 // Plätze suchen: leicht geneigte, freie Stellen im Umland mit freiem Auslauf bergab. clear(x, z, m) / solidAt kommen aus world.js (wie bei den Schneewellen).
-export function planKicksleds({ heightAt, clear, solidAt, avoid = [], want = 2 }) {
-  const far = (x, z, d) => avoid.every((a) => Math.hypot(a.x - x, a.z - z) >= a.r + d), out = [], cand = [];
-  const grad = (x, z) => { const e = 1.5; return [(heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e), (heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e)]; };
-  for (let x = -90; x <= 90; x += 2) for (let z = -90; z <= 90; z += 2) {
-    const r = Math.hypot(x, z); if (r < 47 || r > 86 || !far(x, z, 3)) continue;
-    const [gx, gz] = grad(x, z), s = Math.hypot(gx, gz); if (s < 0.04 || s > 0.3) continue;
-    const dx = -gx / s, dz = -gz / s;   // bergab
-    if (!clear(x, z, 1.6) || solidAt(x, z)) continue;
-    let ok = true; for (const d of [3, 6, 9, 12, 15]) { const px = x + dx * d, pz = z + dz * d; if (Math.hypot(px, pz) > 91 || !far(px, pz, 1.5) || !clear(px, pz, 1.4) || solidAt(px, pz)) { ok = false; break; } }
-    if (ok) cand.push({ x, z, dx, dz, s: Math.abs(s - 0.12) * 20 + Math.abs(r - 58) * 0.1 });
-  }
-  cand.sort((a, b) => a.s - b.s || a.x - b.x || a.z - b.z);
-  for (const c of cand) { if (out.length >= want) break; if (out.every((o) => Math.hypot(o.x - c.x, o.z - c.z) >= 24)) { out.push(c); avoid.push({ x: c.x, z: c.z, r: 4 }); } }
-  return out;
-}
-
 export function createKicksleds({ scene, camera, player, things, block, audio, puff, heightAt, sites, setPrompt, onThing, canStart, onStart, steer, fwd, esc, collide }) {
   const S = { on: false, cur: null, v: 0, h: 0, pushes: 0, idle: 0, snd: 0, top: 0, dist: 0 };
   const list = sites.map((p, i) => {

@@ -7,32 +7,7 @@ const LEN = 5, W = 3.8, H = 1.5, TREE_AT = 7, TREE_H = 3, STAR_H = 4;   // Meter
 const VY = 0.5, VY_MAX = 7.5, V_MIN = 3;                                 // Abflug nach oben aus dem Tempo
 const RUN = 20, LAND = 30;                                               // Anlauf und Auslauf, die frei sein müssen
 
-export function createStarJump({ scene, heightAt, clear, solidAt, trees, waves, avoid, blockers }) {
-  // freie, möglichst ebene Gerade suchen; kürzerer Anlauf nur, wenn sonst nichts passt
-  const lane = (x, z, dx, dz, run, land) => {
-    const y = heightAt(x, z); let bumps = 0;
-    for (let al = -run; al <= LEN + land; al += 1.5) for (const ac of [-1.8, 0, 1.8]) {
-      const px = x + dx * al - dz * ac, pz = z + dz * al + dx * ac, d = Math.abs(heightAt(px, pz) - y);
-      if (Math.hypot(px, pz) > 94 || d > 1.6 || solidAt(px, pz) || waves.some((w) => Math.hypot(w.x - px, w.z - pz) < w.R) || trees.some((t) => Math.hypot(t.x - px, t.z - pz) < (t.r || 0) + 0.8)) return null;
-      bumps += d;
-    }
-    return bumps;
-  };
-  let site = null;
-  for (const [run, land] of [[RUN, LAND], [14, 24]]) {
-    let best = 1e9;
-    for (let x = -80; x <= 80; x += 3) for (let z = -80; z <= 80; z += 3) {
-      const r = Math.hypot(x, z); if (r < 48 || r > 84 || Math.hypot(x - avoid.x, z - avoid.z) < 30 || !clear(x, z, 3.5)) continue;
-      for (let i = 0; i < 16; i++) {
-        const a = i * Math.PI / 8, dx = Math.cos(a), dz = Math.sin(a), tx = x + dx * (LEN + TREE_AT), tz = z + dz * (LEN + TREE_AT);
-        const near = Math.abs(r - 58) * 0.3; if (near >= best || !clear(tx, tz, 1.5)) continue;
-        const bumps = lane(x, z, dx, dz, run, land); if (bumps === null) continue;
-        const s = near + bumps * 0.15; if (s < best) { best = s; site = { x, z, dx, dz }; }
-      }
-    }
-    if (site) break;
-  }
-  if (!site) { console.warn('Sternschanze: kein freier Platz'); return null; }
+export function createStarJump({ scene, heightAt, site, blockers }) {   // site: fester Platz (plaetze.js)
   const { x: OX, z: OZ, dx, dz } = site;
   const P = (al, ac) => [OX + dx * al - dz * ac, OZ + dz * al + dx * ac];
   const local = (x, z) => ({ al: (x - OX) * dx + (z - OZ) * dz, ac: -(x - OX) * dz + (z - OZ) * dx });
