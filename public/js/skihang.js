@@ -1,5 +1,5 @@
 // Skihang im Norden, hinter Bahnhof und Häuschen (jenseits der Gleisrunde): eigener Hügel mit präparierter Piste und Flutlicht, Zweier-Sessellift,
-// Ski- und Snowboardverleih, lange Abfahrt (~140 m) mit Torlauf und Zeitmessung (Start- und Zielbogen, 10 Tore), große Schanze am linken Pistenrand auf halber Höhe,
+// Ski- und Snowboardverleih, lange Abfahrt (~140 m) mit Torlauf und Zeitmessung (10 Tore), große Schanze am linken Pistenrand auf halber Höhe,
 // Gipfelplateau mit Platz für die Après-Ski-Hütte (HUT, gebaut in apreski.js), vier Wintersportler (zwei auf Ski, zwei auf dem Snowboard), die anstehen, Lift fahren
 // und abfahren. Shift bzw. 💨 (Handy) halten = schneller.
 // skiShape() formt das Gelände (world.js: naturalHeight) – rein rechnerisch, auf dem Gleis und um das Dorf bleibt der Boden unverändert.
@@ -8,8 +8,8 @@
 // Lokale Koordinaten: s = Meter hangaufwärts ab der Talkante (z = ZB - s), w = Meter quer (x = XC + w). Talwärts = +z.
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, drapeOnGrid, tierGeo, tierSnow, softSnow, snowBox } from './geom.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
 
 const XC = 28, ZB = -92, HB = 4.5;
@@ -26,19 +26,42 @@ const P0 = -30, PS = 0.5, PROF = [], PMAX = 236;
 { const grade = (s) => { if (s <= 0) return 0; for (let i = 1; i < GRADE.length; i++) if (s <= GRADE[i][0]) { const [a, ga] = GRADE[i - 1], [b, gb] = GRADE[i], t = (s - a) / (b - a); return ga + (gb - ga) * t * t * (3 - 2 * t); } return GRADE.at(-1)[1]; };
   let h = 0; for (let s = P0; s <= PMAX + 1; s += PS) { PROF.push(h); h += grade(s + PS / 2) * PS; } }
 const prof = (s) => { const f = (Math.max(P0, Math.min(PMAX, s)) - P0) / PS, i = Math.floor(f), t = f - i; return PROF[i] + (PROF[i + 1] - PROF[i]) * t; };
+// Zwei lange Abfahrten ab der Bergstation östlich vorbei, unter dem Lift hindurch zurück in den Zielauslauf: die Umfahrung außen um den ganzen
+// Ostkamm (in weiten Kehren, dadurch flacher) und die Kammabfahrt oben auf dem Grat. Stützpunkte [s, w], s aufsteigend; dazwischen weich
+const spline = (pts) => {
+  const slope = (i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; return (b[1] - a[1]) / (b[0] - a[0]); };
+  return (s) => {
+    const c = Math.max(pts[0][0], Math.min(pts.at(-1)[0], s)); let i = 0; while (i < pts.length - 2 && pts[i + 1][0] < c) i++;
+    const [s0, w0] = pts[i], [s1, w1] = pts[i + 1], h = s1 - s0, t = (c - s0) / h, t2 = t * t, t3 = t2 * t;
+    return w0 * (2 * t3 - 3 * t2 + 1) + w1 * (3 * t2 - 2 * t3) + h * (slope(i) * (t3 - 2 * t2 + t) + slope(i + 1) * (t3 - t2));
+  };
+};
+const ROUTE = [[14, -5], [24, 16], [34, 40], [44, 66], [56, 90], [68, 102], [82, 92], [96, 84], [110, 94], [122, 98], [132, 86], [141, 66], [149, 44]];
+const RIDGE = [[14, -5], [24, 16], [34, 38], [46, 54], [60, 61], [76, 58], [92, 62], [108, 59], [122, 60], [134, 56], [142, 50], [149, 44]];
+export const wr = spline(ROUTE), wk = spline(RIDGE);
+const MID = 90;   // an dieser Höhe zeigt sich, welche der beiden man fährt
+// Funpark westlich der Piste: Streifen w ±half um die Mitte; dafür rückt dort der Westkamm nach außen
+const PARK = { s0: 30, s1: 138, w: -37, half: 8 };
+export const pw = (s) => PARK.w + 20 * (1 - ss(0, 34, s));   // Mittellinie samt Auslauf: unten schwenkt er zur Piste hinüber
+const parkK = (s) => ss(30, 46, s) * (1 - ss(132, 148, s));
 // Gewicht des Geländes (0 = natürlicher Boden): unten schmal (Gleis und Rodelhang bleiben unberührt), nach oben so breit, dass beide Kämme darauf stehen; je höher, desto breiter läuft die Außenflanke aus
 export function skiMask(x, z) {
-  const w = x - XC, s = ZB - z; if (s < -20 || s > 220 || w < -92 || w > 92) return 0;
+  const w = x - XC, s = ZB - z; if (s < -20 || s > 220 || w < -110 || w > 136) return 0;
   const along = ss(-20, -12, s) * (1 - ss(200, 218, s)); if (along <= 0) return 0;
-  const Wm = w < 0 ? 20 + Math.min(30, Math.max(0, s + 12)) * 0.8 + 16 * ss(30, 60, s) : 20 + 24 * ss(-20, -6, s) + 20 * ss(10, 40, s);
+  const Wm = w < 0 ? 20 + Math.min(30, Math.max(0, s + 12)) * 0.8 + 16 * ss(30, 60, s) + 18 * parkK(s) : 20 + 24 * ss(-20, -6, s) + 20 * ss(10, 40, s) + 46 * ss(20, 36, s) * (1 - ss(170, 192, s));
   return along * (1 - ss(Wm, Wm + 8 + 0.35 * Math.max(0, prof(s)), Math.abs(w)));
 }
 // Kessel: die Piste liegt im Talboden, West- und Ostkamm steigen daneben an (Grat leicht gezackt); der Westkamm beginnt erst weiter oben (Abstand zum Gleis)
 export function skiShape(x, z, h) {
   const m = skiMask(x, z); if (m <= 0) return h;
-  const w = x - XC, s = ZB - z, crest = 1 + 0.2 * Math.sin(s * 0.09 + (w > 0 ? 2 : 0)) + 0.1 * Math.sin(s * 0.23);
-  const wall = w < 0 ? 15 * ss(30, 54, -w) * ss(30, 60, s) : 15 * ss(40, 60, w) * ss(8, 40, s);
-  const H = HB + prof(s) + wall * crest + 0.45 * ss(12, 24, Math.abs(w - wc(s))) * Math.sin(x * 0.23 + z * 0.11) * Math.sin(z * 0.19 - x * 0.07);   // abseits der Piste leicht gewellt
+  const w = x - XC, s = ZB - z, rough = 0.2 * Math.sin(s * 0.09 + (w > 0 ? 2 : 0)) + 0.1 * Math.sin(s * 0.23);
+  // Westkamm: innen am Funpark vorbei. Ostkamm: oben ein befahrbarer Grat (Kammabfahrt, w 54..66), der nach oben flach ausläuft, sodass es auf ihm
+  // durchgehend bergab geht; seine Zacken sitzen nur an den Flanken
+  const foot = 30 + 18 * parkK(s);
+  const wall = w < 0 ? 15 * ss(foot, foot + 24, -w) * ss(30, 60, s) : 15 * ss(38, 54, w) * (1 - ss(66, 80, w)) * ss(42, 88, s) * (1 - ss(60, 142, s));
+  const crest = 1 + rough * (w > 0 ? ss(6, 16, Math.abs(w - 60)) : 1);
+  const ramp = ss(137, 145, s) * (1 - ss(146, 154, s)) * (1 - ss(2.5, 6, Math.abs(w - LIFT.wU)));   // Schneerampe am Ausstieg oben
+  const H = HB + prof(s) + ramp + wall * crest + 0.45 * ss(12, 24, Math.abs(w - wc(s))) * Math.sin(x * 0.23 + z * 0.11) * Math.sin(z * 0.19 - x * 0.07);   // abseits der Piste leicht gewellt
   return h + (H - h) * m;
 }
 // Ausläufer des Ostkamms bis über das Gleis (dort der Bergtunnel, train.js): [x, z, Gipfelhöhe]; quer dazu fällt er auf 0, damit die Portale frei stehen.
@@ -59,10 +82,10 @@ const LIFT = { wU: 29, wD: 32.2, wC: 30.6, R: 1.6, sB: -6, sT: 147, v: 4.5, n: 3
 LIFT.LUP = LIFT.sT - LIFT.sB; LIFT.ARC = Math.PI * LIFT.R; LIFT.LOOP = 2 * LIFT.LUP + 2 * LIFT.ARC; LIFT.gap = LIFT.LOOP / LIFT.n;
 LIFT.sOff = LIFT.sT - 2.5;   // Ausstieg oben (bergauf) bzw. Einstieg oben (talwärts)
 const STOPS = { up: { on: -3.5 - LIFT.sB, off: LIFT.sOff - LIFT.sB }, down: { on: LIFT.LUP + LIFT.ARC + (LIFT.sT - LIFT.sOff), off: LIFT.LUP + LIFT.ARC + (LIFT.sT + 3.5) } };
-const ZONE = { w0: -48, w1: 50, s0: -22, s1: 188 };   // Skigebiet (unten schmaler, siehe inside)
+const ZONE = { w0: -62, w1: 116, s0: -22, s1: 188 };   // Skigebiet (unten schmaler, siehe inside)
 // Après-Ski-Hütte auf dem Gipfelplateau (gebaut in apreski.js): Mitte (s, w), yaw = Drehung um die Hochachse in Weltkoordinaten (0 = Front talwärts, also +z),
-// halfW quer (x/w), halfD längs (z/s). Der Platz ist eben (Plateau s 144–166), frei von Bäumen, Felsen, Lift, Masten und Startbogen; vom Liftausstieg (s 144,5, w 27) zu Fuß
-// oder auf Ski erreichbar, von der Front fährt man talwärts in den Startbogen (s 140).
+// halfW quer (x/w), halfD längs (z/s). Der Platz ist eben (Plateau s 144–166), frei von Bäumen, Felsen, Lift, Masten und Start; vom Liftausstieg (s 144,5, w 27) zu Fuß
+// oder auf Ski erreichbar, von der Front fährt man talwärts zur Startlinie (s 140).
 const HUT = { s: 157, w: -6, yaw: 0, halfW: 7, halfD: 6 };
 // Tore: 13 m auseinander, 5 m breit, Mitte nur 1,2 m links/rechts der Pistenmitte – die Bögen gibt schon die Piste vor
 const GATES = [132, 119, 106, 93, 80, 67, 54, 41, 28, 15].map((s, i) => { const side = i % 2 ? 1 : -1, c = wc(s) + side * 1.2; return { n: i + 1, s, side, c, w0: c - 2.5, w1: c + 2.5, red: i % 2 === 0 }; });
@@ -74,11 +97,28 @@ const GEAR = {
 };
 const G = 9.81, MU = 0.045, VMAX = 26;
 const BOOST = { acc: 3.0, vtop: 27, drag: 0.35, vmax: 29 };   // Shift bzw. 💨 halten: kräftiger Stockschub, windschnittiger, höheres Höchsttempo
-const rampH = (x, z) => { const { s, w } = LOC(x, z), a = KICK.s0 - s; if (a < 0 || a >= KICK.len || Math.abs(w - KICK.w) > KICK.half) return 0; return KICK.h * Math.pow(a / KICK.len, KICK.pow) * ss(0, 0.5, KICK.half - Math.abs(w - KICK.w)); };
+// Hindernisse: große Schanze an der Piste und der Funpark. Schanze: steigt talwärts von s0 bis zur Kante bei s0 - len. Box/Rail: kurze Auffahrt, dann eben (zum Gleiten)
+const OBST = [
+  KICK,
+  { s0: 118, len: 3.2, w: -37, half: 2.2, h: 0.9, pow: 1.5 },
+  { s0: 104, len: 9, w: -34, half: 0.9, h: 0.5, box: 'Box' },
+  { s0: 86, len: 4.5, w: -39, half: 2.2, h: 1.5, pow: 1.6 },
+  { s0: 70, len: 9, w: -35, half: 0.45, h: 0.55, box: 'Rail' },
+  { s0: 52, len: 6, w: -38, half: 2.6, h: 2.2, pow: 1.7 },
+];
+const obstAt = (x, z) => {
+  const { s, w } = LOC(x, z);
+  for (const o of OBST) {
+    const a = o.s0 - s; if (a < 0 || a >= o.len || Math.abs(w - o.w) > o.half) continue;
+    return { o, h: o.h * (o.box ? ss(0, 1.6, a) : Math.pow(a / o.len, o.pow)) * ss(0, o.box ? 0.15 : 0.5, o.half - Math.abs(w - o.w)) };
+  }
+  return null;
+};
+const rampH = (x, z) => obstAt(x, z)?.h || 0;
 
 export function planSki() {
   return {
-    XC, ZB, HB, W, LOC, wc, HALF, LIFT, STOPS, ZONE, GATES, START, FINISH, KICK, HUT, rampH,
+    XC, ZB, HB, W, LOC, wc, wr, wk, pw, ROUTE, PARK, OBST, HALF, LIFT, STOPS, ZONE, GATES, START, FINISH, KICK, HUT, rampH,
     // Blickrichtung (hd, wie R.hd: Fahrt ist -sin/-cos) von (ax, az) nach (bx, bz)
     yawTo: (ax, az, bx, bz) => Math.atan2(-(bx - ax), -(bz - az)),
     inside: (x, z) => { const { s, w } = LOC(x, z); return w >= (s < 10 ? -30 : ZONE.w0) && w <= (s < 10 ? 40 : ZONE.w1) && s >= ZONE.s0 && s <= ZONE.s1; },
@@ -101,7 +141,7 @@ const CY = (r0, r1, h, x, y, z, seg = 8) => new THREE.CylinderGeometry(r0, r1, h
 function cvs(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const fmt = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); };
-function readRec() { try { const r = JSON.parse(localStorage.getItem('ski') || 'null'); if (r) return { runs: r.runs | 0, best: +r.best || 0, bestBoard: +r.bestBoard || 0 }; } catch { /* egal */ } return { runs: 0, best: 0, bestBoard: 0 }; }
+function readRec() { try { const r = JSON.parse(localStorage.getItem('ski') || 'null'); if (r) return { runs: r.runs | 0, best: +r.best || 0, bestBoard: +r.bestBoard || 0, bestRoute: +r.bestRoute || 0, bestRidge: +r.bestRidge || 0 }; } catch { /* egal */ } return { runs: 0, best: 0, bestBoard: 0, bestRoute: 0, bestRidge: 0 }; }
 
 // Brett als gezogenes Profil: Abschnitte (Mitte x, Höhe y der Unterseite, Länge z, halbe Breite hw), Dicke t. Jede Fläche zeigt nach außen (Lambert, einseitig).
 function sweep(sec, t, x0 = 0) {
@@ -173,6 +213,11 @@ export function createSki(env) {
   const H = (s, w) => { const p = W(s, w); return heightAt(p.x, p.z); };
   const gH = (x, z) => heightAt(x, z) + rampH(x, z);   // Boden für die Fahrt (mit Schanze)
   const rnd = mulberry(7919);
+  const way = [];   // Funpark samt Auslauf und beide Abfahrten: [s, w, freier Umkreis]
+  for (let s = -8; s <= PARK.s1 + 6; s += 2) way.push([s, pw(s), PARK.half + 2]);
+  for (let s = ROUTE[0][0]; s <= ROUTE.at(-1)[0] + 4; s += 2) way.push([s, wr(s), 8], [s, wk(s), 7]);
+  const free = (s, w, m = 0) => way.some(([ws, ww, r]) => Math.hypot(ws - s, ww - w) < r + m);
+  for (const [s, w, r] of way) for (let d = -r + 2; d <= r - 2; d += 3) { const p = W(s, w + d); clearArea(p.x, p.z, 2.4); }
   // ---- Platz schaffen: Bäume und Felsen der Welt auf Piste, Lift und Talstation weichen (die Flanken bleiben, dort wächst der eigene Wald) ----
   for (let s = -14; s <= 170; s += 3) for (let w = -30; w <= 39; w += 3) { if (s < -2 ? w < -18 || w > 38 : Math.abs(w - wc(s)) > HALF + 9 && (w < LIFT.wU - 4 || w > LIFT.wD + 7)) continue; const p = W(s, w); clearArea(p.x, p.z, 2.4); }
 
@@ -184,12 +229,17 @@ export function createSki(env) {
       for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(Math.random() * w, Math.random() * h, 6 + Math.random() * 14, 1.5); }
       const im = g.getImageData(0, 0, w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = x / (w - 1); im.data[(y * w + x) * 4 + 3] = Math.min(1, Math.min(u, 1 - u) * 9) * 255 * 0.92; } g.putImageData(im, 0, 0);
     }); tex.wrapT = THREE.RepeatWrapping;
-    const K = 14, pos = [], uv = [], idx = [], s0 = -9, s1 = START.s + 6, n = s1 - s0;
-    for (let i = 0; i <= n; i++) { const s = s1 - i, c = wc(s), hw = HALF + 0.8 + (s < 0 ? (-s) * 0.6 : 0); for (let k = 0; k <= K; k++) { const p = W(s, c + (k / K * 2 - 1) * hw); pos.push(p.x, 0, p.z); uv.push(k / K, i / 5); } }
+    const strip = (s0, s1, center, half) => {
+    const K = 14, pos = [], uv = [], idx = [], n = s1 - s0;
+    for (let i = 0; i <= n; i++) { const s = s1 - i, c = center(s), hw = half(s); for (let k = 0; k <= K; k++) { const p = W(s, c + (k / K * 2 - 1) * hw); pos.push(p.x, 0, p.z); uv.push(k / K, i / 5); } }
     for (let i = 0; i < n; i++) for (let k = 0; k < K; k++) { const a = i * (K + 1) + k, b = a + 1, c = a + K + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     const m = new THREE.Mesh(drapeOnGrid(g, meshH.axis, meshH, 0.035), lam(0xffffff, { map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, emissive: 0x2a3860, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     m.frustumCulled = false; grp.add(m);
+    };
+    strip(-9, START.s + 6, wc, (s) => HALF + 0.8 + (s < 0 ? -s * 0.6 : 0));
+    strip(-6, PARK.s1, pw, () => PARK.half);
+    for (const f of [wr, wk]) strip(ROUTE[0][0], ROUTE.at(-1)[0] + 4, f, (s) => 5 * Math.min(1.8, Math.hypot(1, f(s + 0.5) - f(s - 0.5))));   // quer zum Hang gleich breit
   }
 
   // ---- Wald an den Flanken und hinter dem Gipfel (instanziert: eine Tanne = ein Stück, ein Zeichenaufruf) ----
@@ -198,8 +248,9 @@ export function createSki(env) {
     [[1.25, 1.8, 1.35], [0.92, 1.7, 2.45], [0.58, 1.5, 3.5]].forEach(([r, h, y], i) => { parts.push([tierGeo(r, h, 6, 12).clone().translate(0, y, 0), 0x1d5a40]); parts.push([tierSnow(r, h, 6, i, 12, 3).clone().translate(0, y, 0), 0xf2f6ff]); });
     const geo = bake(parts), spots = [];
     const near = (x, z, d) => spots.some((q) => Math.hypot(q.x - x, q.z - z) < d) || trees.some((t) => t.r > 0 && Math.hypot(t.x - x, t.z - z) < t.r + 1.4);
-    for (let tries = 0; tries < 14000 && spots.length < 560; tries++) {
-      const s = -10 + rnd() * 215, w = -66 + rnd() * 138;
+    for (let tries = 0; tries < 22000 && spots.length < 820; tries++) {
+      const s = -10 + rnd() * 215, w = -82 + rnd() * 200;
+      if (free(s, w, 1.5)) continue;
       if (s < LIFT.sT + 4 && (Math.abs(w - wc(s)) < HALF + 9 || (w > LIFT.wU - 4 && w < LIFT.wD + 7))) continue;   // Piste und Lift
       if (s < -2 && w > -30 && w < 42) continue;                                           // Talstation, Verleih, Zugang
       if (s > START.s - 6 && s < HUT.s + HUT.halfD + 9 && w > -26 && w < 40) continue;     // Gipfelplateau mit Hütte
@@ -231,8 +282,8 @@ export function createSki(env) {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const spots = [];
     for (let tries = 0; tries < 2000 && spots.length < 110; tries++) {
-      const s = 25 + rnd() * 180, w = rnd() < 0.5 ? -(38 + rnd() * 24) : 46 + rnd() * 20, p = W(s, w);
-      if (skiMask(p.x, p.z) > 0.5) spots.push({ x: p.x, z: p.z, k: 0.7 + rnd() * rnd() * 2.6, a: rnd() * 6.28, b: rnd() });
+      const s = 25 + rnd() * 180, w = rnd() < 0.5 ? -(38 + rnd() * 40) : 46 + rnd() * 24, p = W(s, w);
+      if (skiMask(p.x, p.z) > 0.5 && !free(s, w, 2)) spots.push({ x: p.x, z: p.z, k: 0.7 + rnd() * rnd() * 2.6, a: rnd() * 6.28, b: rnd() });
     }
     const inst = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true, flatShading: true }), spots.length), o = new THREE.Object3D();
     spots.forEach((q, i) => { o.position.set(q.x, meshH(q.x, q.z), q.z); o.rotation.set(q.b * 0.5, q.a, 0); o.scale.set(q.k, q.k * 0.75, q.k * 0.9); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); if (plan.inside(q.x, q.z)) playerBlockers.push({ x: q.x, z: q.z, r: q.k * 0.8 }); });
@@ -353,7 +404,7 @@ export function createSki(env) {
     for (const [lx, lz, r] of [[-1.2, -0.4, 1.6], [1.2, -0.4, 1.6], [-0.2, 2.25, 0.3], [-2.6, 2.25, 0.2], [2.6, 2.25, 0.2], [-1.65, 2.3, 0.3], [1.17, 2.3, 0.3], [-3.05, 2.55, 0.3]]) { const q = at(lx, lz); playerBlockers.push({ x: q.x, z: q.z, r }); }
   }
 
-  // ---- Tore, Start- und Zielbogen, Schanze ----
+  // ---- Tore, Schanzen, Wegweiser ----
   {
     const g3 = new THREE.Group(); grp.add(g3);
     const atlas = cvs(1024, 256, (g, w, h) => { for (let k = 0; k < 16; k++) { const x = (k % 8) * 128, y = Math.floor(k / 8) * 128, red = k % 2 === 0; g.fillStyle = red ? '#d62d2d' : '#2a62d6'; g.fillRect(x, y, 128, 128); g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(x, y, 128, 8); g.fillRect(x, y + 120, 128, 8); g.fillStyle = '#fff'; g.font = 'bold 84px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k + 1), x + 64, y + 68); } });
@@ -366,37 +417,92 @@ export function createSki(env) {
         const toC = Math.sign(gt.c - w); for (const f of [1, -1]) { const flag = new THREE.Mesh(fg, flagM); flag.position.set(p.x + toC * 0.4, y + 1.6, p.z + f * 0.01); flag.rotation.y = f > 0 ? 0 : Math.PI; g3.add(flag); }
       }   // Torstangen sind Kippstangen: kein Hindernis, man fährt sie einfach um
     }
-    const banner = (text, sub, col) => cvs(1024, 200, (c, w, h) => { c.fillStyle = col; c.fillRect(0, 0, w, h); for (let k = 0; k < 64; k++) { c.fillStyle = k % 2 ? '#fff' : '#111'; c.fillRect(k * 16, 0, 16, 14); c.fillRect(k * 16, h - 14, 16, 14); } c.fillStyle = '#ffe9b0'; c.font = 'bold 92px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, h / 2 - 10); c.font = '32px Georgia, serif'; c.fillText(sub, w / 2, h / 2 + 52); });
-    for (const [L0, txt, sub, col] of [[START, 'START', 'Torlauf · ' + GATES.length + ' Tore · Zeit läuft ab hier', '#16244d'], [FINISH, 'ZIEL', 'Torlauf · Nordhang', '#7a1820']]) {
-      const c = wc(L0.s), tex = banner(txt, sub, col);
-      for (const k of [-1, 1]) { const p = W(L0.s, c + k * L0.half), y = H(L0.s, c + k * L0.half), post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 4.2, 0.22), lam(0x6a4326)); post.position.set(p.x, y + 2.1, p.z); g3.add(post); playerBlockers.push({ x: p.x, z: p.z, r: 0.25 }); }
-      const pa = W(L0.s, c), ya = Math.max(H(L0.s, c - L0.half), H(L0.s, c + L0.half)) + 3.5;
-      for (const f of [1, -1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(2 * L0.half - 0.6, 1.0), bas(0xffffff, { map: tex })); b.position.set(pa.x, ya, pa.z + f * 0.04); b.rotation.y = f > 0 ? 0 : Math.PI; g3.add(b); }
-    }
     mergeStatic(g3);
-    // Schanze: Keil aus Schnee mit oranger Kante, Fähnchen
-    const NA = 12, NB = 8, pos = [], cl = [], idx = [], top = new THREE.Color(0xf6f9ff), side = new THREE.Color(0xc4d2f0), stripe = new THREE.Color(0xff9a1a), grid = [];
-    const vert = (x, y, z, c) => { pos.push(x, y, z); cl.push(c.r, c.g, c.b); return pos.length / 3 - 1; };
-    for (let a = 0; a <= NA; a++) { const s = KICK.s0 - Math.min(KICK.len - 0.001, a / NA * KICK.len), row = []; for (let b = 0; b <= NB; b++) { const w = KICK.w + (b / NB * 2 - 1) * KICK.half, p = W(s, w); row.push(vert(p.x, heightAt(p.x, p.z) + rampH(p.x, p.z) + 0.02, p.z, a >= NA - 1 ? stripe : b === 0 || b === NB ? side : top)); } grid.push(row); }
-    for (let a = 0; a < NA; a++) for (let b = 0; b < NB; b++) idx.push(grid[a][b], grid[a + 1][b], grid[a][b + 1], grid[a][b + 1], grid[a + 1][b], grid[a + 1][b + 1]);
-    const back = grid[NA].map((v) => { const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2]; return [vert(x, y, z, side), vert(x, heightAt(x, z) - 0.3, z, side)]; });
-    for (let b = 0; b < NB; b++) idx.push(back[b][0], back[b][1], back[b + 1][0], back[b + 1][0], back[b][1], back[b + 1][1]);
-    const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); kg.setIndex(idx); kg.computeVertexNormals();
-    grp.add(new THREE.Mesh(kg, lam(0xffffff, { vertexColors: true, side: THREE.DoubleSide, emissive: 0x2a3860 })));
+    // Schanzen, Boxen und Rails: dem Boden folgende Körper mit farbiger Kante
+    for (const o of OBST) {
+      const NA = o.box ? 18 : 12, NB = o.half < 1 ? 2 : 8, pos = [], cl = [], idx = [], grid = [];
+      const top = new THREE.Color(o.box === 'Rail' ? 0x9aa3b8 : o.box ? 0x2f7de0 : 0xf6f9ff), side = new THREE.Color(o.box ? 0x3a4052 : 0xc4d2f0), stripe = new THREE.Color(o.box ? 0xffc83d : 0xff9a1a);
+      const vert = (x, y, z, c) => { pos.push(x, y, z); cl.push(c.r, c.g, c.b); return pos.length / 3 - 1; };
+      for (let a = 0; a <= NA; a++) { const s = o.s0 - Math.min(o.len - 0.001, a / NA * o.len), row = []; for (let b = 0; b <= NB; b++) { const w = o.w + (b / NB * 2 - 1) * o.half * 0.999, p = W(s, w); row.push(vert(p.x, heightAt(p.x, p.z) + rampH(p.x, p.z) + 0.02, p.z, a >= NA - 1 ? stripe : b === 0 || b === NB ? (o.box ? stripe : side) : top)); } grid.push(row); }
+      for (let a = 0; a < NA; a++) for (let b = 0; b < NB; b++) idx.push(grid[a][b], grid[a + 1][b], grid[a][b + 1], grid[a][b + 1], grid[a + 1][b], grid[a + 1][b + 1]);
+      // Flanken und Stirnseite bis in den Schnee
+      for (const line of [grid[NA], grid.map((r) => r[0]), grid.map((r) => r[NB])]) {
+        const v = line.map((i) => { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; return [vert(x, y, z, side), vert(x, heightAt(x, z) - 0.3, z, side)]; });
+        for (let i = 0; i < v.length - 1; i++) idx.push(v[i][0], v[i][1], v[i + 1][0], v[i + 1][0], v[i][1], v[i + 1][1]);
+      }
+      const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); kg.setIndex(idx); kg.computeVertexNormals();
+      grp.add(new THREE.Mesh(kg, lam(0xffffff, { vertexColors: true, side: THREE.DoubleSide, emissive: 0x2a3860 })));
+    }
+    // Die Abfahrten sind mit Stangen markiert (Umfahrung orange, Kamm grün); dem Ausstieg gegenüber zwei Wegweiser: links Torlauf und Funpark, rechts die Abfahrten
+    const marks = new THREE.Group(); grp.add(marks);
+    const schild = cvs(1024, 512, (c) => { c.font = 'bold 64px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; }), tafel = bas(0xffffff, { map: schild }); let n = 0;   // alle Schildseiten in einer Textur: ein Zeichenaufruf
+    for (const [s, w, dir, boards] of [[155.5, 25, -1, [['Torlauf', '#7a1820'], ['Funpark', '#4a2a6e']]], [155.5, 32.5, 1, [['Umfahrung', '#1d5a40'], ['Kammweg', '#1d4a6e']]]]) {
+      const p = W(s, w), y = H(s, w), post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.6, 0.14), lam(0x6a4326)); post.position.set(p.x, y + 1.3, p.z); marks.add(post); playerBlockers.push({ x: p.x, z: p.z, r: 0.2 });
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.22), lam(0xf4f8ff)); cap.position.set(p.x, y + 2.65, p.z); marks.add(cap);
+      boards.forEach(([txt, col], i) => {
+        for (const f of [1, -1]) {   // f = 1: Seite zum Ausstieg; von hinten zeigt der Pfeil andersherum
+          const d = dir * f, k = n++, c = schild.image.getContext('2d'), cx = (k % 2) * 512, cy = (k >> 1) * 128;
+          c.fillStyle = col; c.fillRect(cx, cy, 512, 128); c.strokeStyle = '#ffe9b0'; c.lineWidth = 8; c.strokeRect(cx + 6, cy + 6, 500, 116); c.fillStyle = '#fff'; c.fillText(d < 0 ? '⬅ ' + txt : txt + ' ➡', cx + 256, cy + 68);
+          const g = new THREE.PlaneGeometry(2.1, 0.52), uv = g.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setXY(q, (k % 2 + uv.getX(q)) / 2, 1 - ((k >> 1) + 1 - uv.getY(q)) / 4);
+          const b = new THREE.Mesh(g, tafel); b.position.set(p.x, y + 2.3 - i * 0.6, p.z + f * 0.08); b.rotation.y = f > 0 ? 0 : Math.PI; marks.add(b);
+        }
+      });
+    }
+    const poleG = new THREE.CylinderGeometry(0.04, 0.05, 1.5, 5);
+    for (const [f, col, half] of [[wr, 0xff8a1a, 5.5], [wk, 0x35c46a, 4.5]]) {
+      const m0 = lam(col, { emissive: new THREE.Color(col).multiplyScalar(0.22) });
+      for (let s = ROUTE[0][0] + 8, run = 0; s < ROUTE.at(-1)[0] - 4; s += 0.5) {
+        const k = f(s + 0.25) - f(s - 0.25), len = Math.hypot(0.5, k); run += len; if (run < 7) continue; run = 0;
+        for (const side of [-half, half]) { const ds = -side * k / len, dw = side * 0.5 / len, p = W(s + ds, f(s) + dw), m = new THREE.Mesh(poleG, m0); m.position.set(p.x, H(s + ds, f(s) + dw) + 0.7, p.z); marks.add(m); }   // quer zur Spur
+      }
+    }
+    mergeStatic(marks);
   }
 
   // ---- Flutlicht: Masten an beiden Rändern, Lichtschein als Punktwolke (ein Zeichenaufruf) ----
   {
     const mg = new THREE.Group(); grp.add(mg); const glow = [];
-    for (let s = -2; s <= START.s + 2; s += 16) for (const side of [-19.5, 19.5]) {
-      const w = wc(s) + side, p = W(s, w), y = H(s, w), m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 8, 6), lam(0x8a93a8)); m.position.set(p.x, y + 4, p.z); mg.add(m);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 0.3), lam(0x3a4052)); head.position.set(p.x - Math.sign(side) * 0.4, y + 8.1, p.z); mg.add(head);
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.24), bas(0xfff4d0)); lamp.position.set(p.x - Math.sign(side) * 0.4, y + 7.9, p.z); mg.add(lamp);
-      glow.push(p.x - Math.sign(side) * 0.4, y + 7.8, p.z); playerBlockers.push({ x: p.x, z: p.z, r: 0.25 });
+    const masts = [];
+    for (let s = -2; s <= START.s + 2; s += 16) for (const side of [-19.5, 19.5]) if (!free(s, wc(s) + side, -2)) masts.push([s, wc(s) + side, side]);
+    for (let s = 40; s <= 140; s += 20) masts.push([s, PARK.w - PARK.half - 2, -1]);
+    // Masten der Abfahrten stehen quer zur Spur (Außenseite bzw. links vom Kamm) und nirgends, wo eine Spur vorbeikommt
+    for (const [f, side, from, to, step] of [[wr, 1, 40, 140, 20], [wk, -1, 56, 128, 24]]) for (let s = from; s <= to; s += step) {
+      const k = f(s + 0.5) - f(s - 0.5), len = Math.hypot(1, k), ms = s - side * k / len * 9, mw = f(s) + side / len * 9;
+      if (!free(ms, mw, -0.5)) masts.push([ms, mw, side]);
+    }
+    const pools = [], beams = [];
+    const steel = lam(0x2b3247), house = lam(0x454e68), snow = lam(0xf4f8ff), glas = bas(0xfff2c4), up = new THREE.Vector3(0, 1, 0);
+    const add = (geo, mat, x, y, z, q) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); if (q) o.quaternion.copy(q); mg.add(o); return o; };
+    for (const [s, w, side] of masts) {
+      const p = W(s, w), y = H(s, w), ax = -Math.sign(side), top = y + 7.8;   // ax: Richtung zur Piste
+      add(CY(0.26, 0.3, 0.5, 0, 0, 0, 8), steel, p.x, y + 0.15, p.z); add(CY(0.1, 0.27, 0.14, 0, 0, 0, 8), snow, p.x, y + 0.47, p.z);
+      add(CY(0.07, 0.13, 7.8, 0, 0, 0, 8), steel, p.x, y + 3.9, p.z);
+      add(BX(0.1, 0.1, 1.5, 0, 0, 0), steel, p.x, top, p.z); add(BX(0.16, 0.07, 1.56, 0, 0, 0), snow, p.x, top + 0.08, p.z);
+      // zwei Strahler, schräg nach unten auf die Piste gerichtet
+      const dir = new THREE.Vector3(ax * 0.8, -0.6, 0), q = new THREE.Quaternion().setFromUnitVectors(up, dir);
+      for (const dz of [-0.48, 0.48]) {
+        const c = new THREE.Vector3(p.x + ax * 0.2, top + 0.1, p.z + dz), at = (d) => c.clone().addScaledVector(dir, d);
+        add(CY(0.27, 0.13, 0.42, 0, 0, 0, 10), house, c.x, c.y, c.z, q);
+        const l = at(0.215); add(CY(0.23, 0.23, 0.02, 0, 0, 0, 10), glas, l.x, l.y, l.z, q);
+        const n = at(-0.02); add(BX(0.3, 0.05, 0.34, 0, 0, 0), snow, n.x + ax * 0.12, n.y + 0.22, n.z, q);
+        glow.push(l.x + dir.x * 0.1, l.y + dir.y * 0.1, l.z);
+      }
+      // Lichtfleck auf dem Schnee (auf die Bodenfläche gelegt) und ein zarter Kegel dorthin
+      const cx = p.x + ax * 7, pool = new THREE.PlaneGeometry(13, 14).rotateX(-Math.PI / 2).translate(cx, 0, p.z);
+      pools.push(drapeOnGrid(pool, meshH.axis, meshH, 0.07));
+      const from = new THREE.Vector3(p.x + ax * 0.45, top - 0.1, p.z), way = new THREE.Vector3(cx, meshH(cx, p.z), p.z).sub(from), len = way.length();
+      const beam = new THREE.CylinderGeometry(0.35, 2.8, len, 16, 1, true).translate(0, -len / 2, 0);
+      beam.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, way.normalize().negate())).translate(from.x, from.y, from.z); beams.push(beam);
+      playerBlockers.push({ x: p.x, z: p.z, r: 0.3 });
     }
     mergeStatic(mg);
+    const fade = (geos, map, color, opacity) => { const m = new THREE.Mesh(mergeGeometries(geos), bas(color, { map, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); m.renderOrder = 2; grp.add(m); };
+    const rund = cvs(128, 128, (c) => { const g = c.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, '#fff'); g.addColorStop(0.55, '#777'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
+    const lang = cvs(4, 128, (c) => { const g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, '#fff'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 4, 128); });
+    fade(pools, rund, 0xffd99a, 0.26);
+    fade(beams, lang, 0xffe6b8, 0.07);
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glow, 3));
-    grp.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: glowTex(), color: 0xfff0c8, size: 5.5, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending })));
+    grp.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: glowTex(), color: 0xfff0c8, size: 2.2, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })));
   }
 
   // ---- Schild am Zugang (zeigt zum Dorf) ----
@@ -432,7 +538,7 @@ export function createSki(env) {
   }
 
   // ---- Zustand des Spielers ----
-  const R = { state: 'off', gear: null, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, vyG: 0, hd: Math.PI, steer: 0, air: false, airT: 0, ax: 0, az: 0, maxAir: 0, eye: 1.45, chair: null, seat: 1, dir: 'up', ps: 0, pw: 0, run: null, top: false, lastYaw: 0, idleLook: 0, snd: 0, spray: 0, hitT: 0, forced: null, auto: null, hops: 0, airs: [], downs: 0, lifts: 0, waitT: 0, boost: 0, boostT: 0, vTop: 0 };
+  const R = { state: 'off', gear: null, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, vyG: 0, hd: Math.PI, steer: 0, air: false, airT: 0, ax: 0, az: 0, maxAir: 0, eye: 1.45, chair: null, seat: 1, dir: 'up', ps: 0, pw: 0, run: null, top: false, lastYaw: 0, idleLook: 0, snd: 0, spray: 0, hitT: 0, forced: null, auto: null, hops: 0, airs: [], downs: 0, lifts: 0, waitT: 0, boost: 0, boostT: 0, vTop: 0, tricks: 0, lastTrick: null };
   const gearMesh = { ski: new THREE.Mesh(gearGeo('ski', 0xe5484d, 0xffffff, { boots: 0x2a3a6e }), lam(0xffffff, { vertexColors: true })), board: new THREE.Mesh(gearGeo('board', 0x2a62d6, 0xffc83d, { look: 1, boots: 0x3a3f4e }), lam(0xffffff, { vertexColors: true })) };
   for (const m of Object.values(gearMesh)) { m.visible = false; m.rotation.order = 'YXZ'; m.frustumCulled = false; scene.add(m); }
   // Spuren im Schnee (Ringpuffer): zwei Rillen für Ski, eine breite fürs Brett
@@ -463,7 +569,7 @@ export function createSki(env) {
     const v = Math.hypot(R.vx, R.vz) * 3.6; put(elSpeed, 'v', R.state === 'gear' ? (R.boost > 0.5 ? '💨 ' : '') + Math.round(v) + ' km/h' : ''); if (elSpeed) elSpeed.hidden = R.state !== 'gear';
     if (btnBoost) btnBoost.hidden = R.state !== 'gear';
     if (elTime) { elTime.hidden = !R.run; if (R.run) put(elTime, 't', '⏱ ' + fmt(R.run.t + R.run.pen * PEN)); }
-    if (elGates) { elGates.hidden = !R.run; if (R.run) put(elGates, 'gt', '🚩 ' + R.run.ok + '/' + GATES.length); }
+    if (elGates) { elGates.hidden = !R.run; if (R.run) put(elGates, 'gt', R.run.route ? { umf: '⛰️ Umfahrung', kamm: '🏔️ Kammweg' }[R.run.way] || '⛰️ Abfahrt' : '🚩 ' + R.run.ok + '/' + GATES.length); }
     if (btnExit) btnExit.hidden = !(R.state === 'gear' || R.state === 'queue');
   }
 
@@ -510,17 +616,13 @@ export function createSki(env) {
     paint(); onThing?.('lift-ride', { dir: R.dir, kind: R.gear });
   }
   function unboard() {
-    const top = R.dir === 'up', p = top ? W(L.sOff - 0.9, L.wU - 1.8) : W(-3.4, L.wD + 1.5); let yaw = top ? Math.atan2(0.6, -0.8) : -Math.PI / 2;   // oben: Blick talwärts nach Westen, unten: vom Lift weg nach Osten
-    if (R.chairYaw !== undefined) {   // seitlich aussteigen: 90° zur Sitzrichtung (nicht 180° herumreißen), und zwar zur Piste hin
-      const pc = W(top ? L.sOff - 0.9 : -3.4, wc(top ? L.sOff - 0.9 : -3.4)), dx = pc.x - p.x, dz = pc.z - p.z, base = R.chairYaw + Math.PI;
-      const best = [base + Math.PI / 2, base - Math.PI / 2].sort((a, b) => (-Math.sin(b) * dx - Math.cos(b) * dz) - (-Math.sin(a) * dx - Math.cos(a) * dz))[0];
-      yaw = wrapA(best);
-    }
+    // geradeaus vom Sessel rutschen (oben die Rampe hinunter); zu Fuß tritt man dabei zur Seite
+    const top = R.dir === 'up', side = R.gear ? 0 : 1.8, p = top ? W(L.sOff + 0.5, L.wU - side) : W(-3.8, L.wD + side), yaw = top ? 0 : Math.PI;
     leaveSeat(); R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.vy = 0; R.air = false;
-    if (R.gear) { R.state = 'gear'; R.hd = yaw; const fx = -Math.sin(yaw), fz = -Math.cos(yaw); R.vx = fx * 2.2; R.vz = fz * 2.2; player.yaw = yaw; player.pitch = -0.3; R.top = top; }
+    if (R.gear) { R.state = 'gear'; R.hd = yaw; const fx = -Math.sin(yaw), fz = -Math.cos(yaw); const v = top ? 5.5 : 2.2; R.vx = fx * v; R.vz = fz * v; player.yaw = yaw; player.pitch = -0.3; R.top = top; }
     else { R.state = 'off'; player.x = p.x; player.z = p.z; player.yaw = yaw; player.pitch = -0.05; player.vx = player.vz = 0; collide(); setP(null); }
     R.lastYaw = player.yaw; audio?.whoosh?.(); paint();
-    if (R.state === 'gear') status(top ? 'Oben! Links hinüber zum Startbogen – dort läuft die Zeit.' : 'Unten angekommen.', 4);
+    if (R.state === 'gear') status(top ? 'Oben! Links geht’s zu Torlauf und Funpark, rechts zur Umfahrung und auf den Kamm.' : 'Unten angekommen.', 4);
   }
 
   // ---- Fahrt ----
@@ -550,6 +652,7 @@ export function createSki(env) {
     const wantB = inp.boost && !brake ? 1 : 0; if (wantB && R.boost < 0.05) { R.boostT = 0; audio?.whoosh?.(); } R.boost += (wantB - R.boost) * Math.min(1, dt * 6); R.boostT += dt; R.boostIn = wantB;
     let ev = null;
     for (let k = 0; k < sub; k++) ev = step(h, gr, brake, tuck, R.boost) || ev;
+    tricks(dt, inp); if (!R.air) T.spin *= Math.exp(-6 * dt);   // nach halben Drehungen dreht der Blick sanft zurück
     R.vTop = Math.max(R.vTop, Math.hypot(R.vx, R.vz));
     // Kamera: Blick folgt dem Kurs (Lenken dreht mit, Umschauen bleibt; ohne Umschauen dreht sie sanft zurück), Neigung mit dem Hang, Schräglage in der Kurve
     const sp = Math.hypot(R.vx, R.vz), fx = -Math.sin(R.hd), fz = -Math.cos(R.hd);
@@ -557,8 +660,8 @@ export function createSki(env) {
     const slope = (gH(R.x + fx * 0.8, R.z + fz * 0.8) - gH(R.x - fx * 0.8, R.z - fz * 0.8)) / 1.6;
     R.eye += ((tuck || R.boost > 0.5 ? 1.12 : brake ? 1.42 : 1.36) - R.eye) * Math.min(1, dt * 5);
     const shake = sp > 6 && !R.air ? Math.sin(performance.now() * 0.047) * (0.004 + 0.004 * R.boost) * Math.min(1, sp / 15) : 0;
-    _cam.set(R.x - fx * 0.15, R.y + R.eye + shake, R.z - fz * 0.15);
-    camera.position.copy(_cam); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch + Math.atan(slope) * 0.45, player.yaw, -R.steer * gr.roll * Math.min(1, sp / 6));
+    _cam.set(R.x, R.y + R.eye + shake, R.z);   // Augen über den Bindungen
+    camera.position.copy(_cam); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch + Math.atan(slope) * 0.45 + flipAngle(), player.yaw + T.spin, -R.steer * gr.roll * Math.min(1, sp / 6));
     R.lastYaw = player.yaw; player.x = R.x; player.z = R.z; player.y = camera.position.y;
     poseGear(dt, sp); tracks(sp);
     // Geräusche und Schneestaub
@@ -566,17 +669,41 @@ export function createSki(env) {
     R.spray -= dt; if (!R.air && ((brake > 0.3 && sp > 3) || (Math.abs(R.steer) > 0.6 && sp > 9)) && R.spray < 0) { R.spray = 0.07; puff(_v.set(R.x + fx * 0.6, R.y + 0.25, R.z + fz * 0.6), 2); }
     else if (!R.air && R.boost > 0.5 && sp > 4 && R.spray < 0) { R.spray = 0.11; puff(_v.set(R.x - fx * 0.9, R.y + 0.15, R.z - fz * 0.9), 1); }   // 💨 Schneefahne hinter einem
     if (ev?.land && ev.t > 0.25) { audio?.thud?.(); puff(_v.set(R.x, R.y + 0.2, R.z), 10); }
-    if (ev?.land && ev.t > 0.6) { R.airs.push({ t: ev.t, dist: ev.dist, impact: ev.impact, s: LOC(R.x, R.z).s }); status('✈️ ' + ev.t.toFixed(1).replace('.', ',') + ' s Flug · ' + Math.round(ev.dist) + ' m weit!' + (ev.hard ? ' Harte Landung – Knie federn!' : ''), 2.4); onThing?.('ski-air', { t: ev.t, dist: ev.dist, kind: R.gear }); }
+    const tricked = ev?.land ? landTricks(ev.t) : false;
+    if (ev?.land && ev.t > 0.6 && !tricked) { R.airs.push({ t: ev.t, dist: ev.dist, impact: ev.impact, s: LOC(R.x, R.z).s }); status('✈️ ' + ev.t.toFixed(1).replace('.', ',') + ' s Flug · ' + Math.round(ev.dist) + ' m weit!' + (ev.hard ? ' Harte Landung – Knie federn!' : ''), 2.4); onThing?.('ski-air', { t: ev.t, dist: ev.dist, kind: R.gear }); }
     afterMove();
     // Knopf: Lift, Rückgabe am Verleih, Abschnallen im Stand
     const d = (q) => Math.hypot(q.x - R.x, q.z - R.z);
     setP(sp < 5 && d(tLift) < 3.2 ? aLift : sp < 5 && d(tDown) < 3.2 ? aDown : sp < 3 && d(rack.c) < 3.6 ? aBack : sp < 1.6 && !R.run ? aOff : null);
   }
+  // Tricks: in der Luft lenken = drehen, „zurück“ = Salto, ⤴️ bzw. Leertaste = Griff. Was beim Absprung schon gedrückt war, zählt erst nach dem Loslassen.
+  const SPIN = 6.5, FLIP = 0.8, TAU = Math.PI * 2;
+  const T = { spin: 0, flip: 0, grab: false, armS: false, armB: false, slide: 0, box: null };
+  function tricks(dt, inp) {
+    if (!R.air || R.auto) { T.armS = T.armB = false; return; }
+    if (Math.abs(R.steer) < 0.15 && !inp.s) T.armS = true; if (inp.f > -0.2) T.armB = true;
+    if (T.armS && inp.s) T.spin -= Math.sign(inp.s) * SPIN * dt;
+    if (T.flip > 0 || (T.armB && inp.f < -0.5)) T.flip = Math.min(FLIP, T.flip + dt);
+  }
+  function landTricks(t) {
+    const half = Math.round(Math.abs(T.spin) / Math.PI), off = Math.abs(Math.abs(T.spin) - half * Math.PI), names = [];
+    const bad = off > 0.7 || (T.flip > 0 && T.flip < FLIP * 0.85);
+    if (half) names.push(half * 180 + '°'); if (T.flip > 0) names.push('Salto'); if (T.grab) names.push('Griff');
+    const pts = half * 100 + (T.flip > 0 ? 300 : 0) + (T.grab ? 100 : 0) + Math.round(t * 50);
+    const done = names.length > 0 || bad;
+    T.spin = bad ? 0 : wrapA(T.spin); T.flip = 0; T.grab = false;
+    if (!done) return false;
+    if (bad) { R.vx *= 0.35; R.vz *= 0.35; audio?.splat?.(); status('💥 Verpatzt! Erst fertig drehen, dann landen.', 2.6); return true; }
+    R.tricks++; R.lastTrick = { name: names.join(' + '), pts }; audio?.fanfare?.(false); status('🤸 ' + R.lastTrick.name + ' · ' + pts + ' Punkte', 3); onThing?.('ski-trick', { ...R.lastTrick, kind: R.gear });
+    return true;
+  }
+  const flipAngle = () => { const k = T.flip / FLIP; return TAU * (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2); };
+
   function step(dt, gr, brake, tuck, boost = 0) {
     const e = 0.5, gx = (gH(R.x + e, R.z) - gH(R.x - e, R.z)) / (2 * e), gz = (gH(R.x, R.z + e) - gH(R.x, R.z - e)) / (2 * e);
     let sp = Math.hypot(R.vx, R.vz);
     // Lenken: auch im Stand (Treten), schnell etwas träger
-    const turn = gr.turn * (0.6 + 0.4 * Math.min(1, sp / 4)) / (1 + sp / 36) * (R.air ? 0.45 : 1) * (brake ? 1.15 : 1);
+    const turn = gr.turn * (0.6 + 0.4 * Math.min(1, sp / 4)) / (1 + sp / 36) * (R.air ? (R.auto ? 0.45 : 0) : 1) * (brake ? 1.15 : 1);   // in der Luft ändert Lenken nicht den Kurs, sondern dreht (Tricks)
     const dh = -R.steer * turn * dt; R.hd += dh; player.yaw += dh;
     const fx = -Math.sin(R.hd), fz = -Math.cos(R.hd), rx = Math.cos(R.hd), rz = -Math.sin(R.hd);
     if (!R.air) {
@@ -585,7 +712,8 @@ export function createSki(env) {
       // Kantengriff: Quergeschwindigkeit wird großteils in Fahrt umgelenkt (Carven); beim Bremsen rutschen die Kanten (Pflug/Driften)
       const grip = gr.grip * (1 - 0.72 * brake), nvr = vr * Math.exp(-grip * dt);
       vf = (vf >= 0 ? 1 : -1) * Math.sqrt(vf * vf + (vr * vr - nvr * nvr) * (0.93 - 0.6 * brake)); vr = nvr;   // Schwung bleibt (fast) erhalten, Rutschen kostet
-      const v2 = vf * vf + vr * vr, v = Math.sqrt(v2), dec = (gr.drag * (1 - 0.48 * tuck) * (1 - BOOST.drag * boost)) * v2 + MU * G * k + brake * (3.2 + v * 0.45);
+      const v2 = vf * vf + vr * vr, v = Math.sqrt(v2), on = obstAt(R.x, R.z)?.o.box || null, dec = (gr.drag * (1 - 0.48 * tuck) * (1 - BOOST.drag * boost)) * v2 + (on ? 0.1 : 1) * MU * G * k + brake * (3.2 + v * 0.45);
+      if (on) { T.box = on; T.slide += dt; } else if (T.slide) { if (T.slide > 0.35) { const pts = Math.round(T.slide * 200); R.tricks++; R.lastTrick = { name: T.box + '-Slide', pts }; status('🛹 ' + R.lastTrick.name + ' · ' + pts + ' Punkte', 2.4); onThing?.('ski-trick', { ...R.lastTrick, kind: R.gear }); } T.slide = 0; }
       const kk = v > 1e-5 ? Math.max(0, v - dec * dt) / v : 0; vf *= kk; vr *= kk;
       // Anschieben (Schlittschuhschritt): nur langsam und wo es kaum bergab geht; bergauf schafft man weniger Tempo, je steiler, desto weniger (Schwung von vorher bleibt)
       const down = -(gx * fx + gz * fz), pushMax = Math.max(1.4, 3.8 - Math.max(0, -down) * 14); if (tuck > 0 && vf < pushMax && down < 0.12) vf += 2.8 * tuck * dt;
@@ -606,12 +734,13 @@ export function createSki(env) {
       if (R.y <= g1) { ev = { land: true, t: R.airT, dist: Math.hypot(R.x - R.ax, R.z - R.az), impact: (g1 - (R.y - R.vy * dt)) / dt - R.vy }; R.y = g1; R.air = false; R.vyG = (gH(R.x + R.vx * dt, R.z + R.vz * dt) - g1) / dt; if (ev.impact > 8) { R.vx *= 0.85; R.vz *= 0.85; ev.hard = true; } }
     } else {
       const vyG = (g1 - R.y) / dt;
-      if (R.vyG - vyG > G * dt * 1.7 && sp > 4 && R.vyG > -2) { R.air = true; R.vy = R.vyG; R.y += R.vy * dt; R.airT = 0; R.ax = ox; R.az = oz; if (R.y <= g1) { R.y = g1; R.air = false; } }
+      if (R.vyG - vyG > G * dt * 1.7 && sp > 4 && R.vyG > -2 && !obstAt(R.x, R.z)?.o.box) { R.air = true; R.vy = R.vyG; R.y += R.vy * dt; R.airT = 0; R.ax = ox; R.az = oz; if (R.y <= g1) { R.y = g1; R.air = false; } }   // auf Box und Rail hebt man nicht ab
       else { R.y = g1; R.vyG = vyG; }
     }
     return ev;
   }
   function hop() {
+    if (R.state === 'gear' && R.air && !R.auto) { if (!T.grab && R.airT > 0.12) { T.grab = true; audio?.pop?.(); } return true; }
     if (R.state === 'gear' && !R.air) { R.air = true; R.vy = Math.max(0, R.vyG) + GEAR[R.gear].hop; R.airT = 0; R.ax = R.x; R.az = R.z; R.hops++; audio?.whoosh?.(); return true; }
     return R.state !== 'off';
   }
@@ -620,7 +749,7 @@ export function createSki(env) {
     const m = gearMesh[R.gear]; if (!m) return;
     if (R.state === 'lift' && R.chair) { seatPos(R.chair, R.seat, 0, -0.6, 0.5, _v); m.position.copy(_v); m.rotation.set(-0.35, R.chair.pos.yaw + Math.PI, 0); return; }
     const fx = -Math.sin(R.hd), fz = -Math.cos(R.hd), slope = (gH(R.x + fx * 0.6, R.z + fz * 0.6) - gH(R.x - fx * 0.6, R.z - fz * 0.6)) / 1.2;
-    m.position.set(R.x + fx * 0.32, R.y + 0.01, R.z + fz * 0.32); m.rotation.set(R.air ? Math.atan(slope) * 0.5 + 0.15 : Math.atan(slope), R.hd, R.steer * 0.22 * Math.min(1, sp / 5));
+    m.position.set(R.x, R.y + (T.grab && R.air ? 0.35 : 0.01), R.z); m.rotation.set((R.air ? Math.atan(slope) * 0.5 + 0.15 : Math.atan(slope)) + flipAngle(), R.hd + T.spin, R.steer * 0.22 * Math.min(1, sp / 5));
   }
   function tracks(sp) {
     if (R.air || sp < 0.5) { trkS.lx = R.x; trkS.lz = R.z; return; }
@@ -644,7 +773,17 @@ export function createSki(env) {
     const cross = (line) => ps > line && s <= line, wAt = (line) => pw + (w - pw) * (ps - line) / (ps - s || 1);
     if (s > START.s - 3) R.top = true;
     if (R.top && s < 2) { R.top = false; R.downs++; onThing?.('ski-down', { kind: R.gear }); }
-    if (cross(START.s) && Math.abs(wAt(START.s) - wc(START.s)) < START.half) { R.run = { t: 0, pen: 0, ok: 0, miss: 0, kind: R.gear, gates: GATES.map(() => 'open') }; audio?.raceBeep?.(true); status('⏱ Los! Durch alle ' + GATES.length + ' Tore – ausgelassene geben +' + PEN + ' s.', 3); onThing?.('ski-run-start', { kind: R.gear }); }
+    const rs = ROUTE.at(-1)[0] - 2;
+    if (cross(rs) && Math.abs(wAt(rs) - wr(rs)) < 6) { R.top = true; R.run = { t: 0, pen: 0, route: true, way: null, gates: [], kind: R.gear }; audio?.raceBeep?.(true); status('⏱ Außen herum den orangen Stangen nach, auf den Kamm den grünen!', 4); }
+    else if (cross(START.s) && Math.abs(wAt(START.s) - wc(START.s)) < START.half) { R.run = { t: 0, pen: 0, ok: 0, miss: 0, kind: R.gear, gates: GATES.map(() => 'open') }; audio?.raceBeep?.(true); status('⏱ Los! Durch alle ' + GATES.length + ' Tore – ausgelassene geben +' + PEN + ' s.', 3); onThing?.('ski-run-start', { kind: R.gear }); }
+    else if (R.run?.route) {
+      if (cross(MID)) { const x = wAt(MID); R.run.way = Math.abs(x - wr(MID)) < 12 ? 'umf' : Math.abs(x - wk(MID)) < 12 ? 'kamm' : null; if (!R.run.way) R.run = null; }
+      if (R.run?.way && cross(FINISH.s) && Math.abs(wAt(FINISH.s) - wc(FINISH.s)) < FINISH.half + 3) {
+        const rec = readRec(), time = R.run.t, ridge = R.run.way === 'kamm', key = ridge ? 'bestRidge' : 'bestRoute', isBest = !rec[key] || time < rec[key]; if (isBest) rec[key] = time;
+        try { localStorage.setItem('ski', JSON.stringify(rec)); } catch { /* egal */ }
+        R.lastRoute = { time, isBest, best: rec[key], way: R.run.way, kind: R.run.kind }; audio?.fanfare?.(true); status((ridge ? '🏁 Über den Kamm: ' : '🏁 Um den Berg: ') + fmt(time) + (isBest ? ' · Rekord!' : ' · Rekord ' + fmt(rec[key])), 6); onThing?.('ski-route', R.lastRoute); R.run = null;
+      } else if (R.run && (s < FINISH.s - 4 || s > rs + 5 || R.run.t > 300)) R.run = null;
+    }
     else if (R.run) {
       for (const [i, g] of GATES.entries()) if (R.run.gates[i] === 'open' && cross(g.s)) { const x = wAt(g.s); if (x >= g.w0 && x <= g.w1) { R.run.gates[i] = 'ok'; R.run.ok++; audio?.gate?.(true); status('Tor ' + g.n + ' ✓', 1.2); } else { R.run.gates[i] = 'miss'; R.run.miss++; R.run.pen++; audio?.gate?.(false); status('Tor ' + g.n + ' ausgelassen: +' + PEN + ' s', 2.2); } }
       if (cross(FINISH.s)) {
@@ -753,7 +892,7 @@ export function createSki(env) {
   function update(dt, blocked) {
     if (statusT > 0 && (statusT -= dt) <= 0) put(elStatus, 'st', '');
     // weit weg (im Dorf hinter dem Nebel): nichts zeichnen, nur der Lift läuft weiter
-    const cx = camera.position.x, cz = camera.position.z, dc = Math.hypot(Math.max(0, Math.abs(cx - (XC + 2)) - 62), Math.max(0, Math.abs(cz - (ZB - 76)) - 98));   // Kasten um Hang, Lift und Gipfel (s -22 … 174)
+    const cx = camera.position.x, cz = camera.position.z, dc = Math.hypot(Math.max(0, Math.abs(cx - (XC + 18)) - 90), Math.max(0, Math.abs(cz - (ZB - 76)) - 98));   // Kasten um Hang, Lift und Gipfel (s -22 … 174)
     const vis = showOverride ?? (R.state !== 'off' || dc < (scene.fog ? scene.fog.far : 115) + 5); if (vis !== near) { near = vis; grp.visible = vis; }
     // Figuren sind je ~25 Teile: nur in Sichtweite zeichnen
     if (near) for (const n of npcs) n.g.visible = showOverride || Math.hypot(n.x - cx, n.z - cz) < 75;
@@ -770,18 +909,21 @@ export function createSki(env) {
     const look = Math.max(3, Math.min(A.lmax ?? 8, Math.hypot(R.vx, R.vz) * (A.la ?? 0.6)));
     if (A.gates) { const ks = [[START.s + 2, wc(START.s + 2)], ...GATES.map((g) => [g.s, g.c + (A.miss ? g.side * 6 : 0)]), [2, wc(2)]], q = s - look * (A.lq ?? 1), i = ks.findIndex((k) => k[0] <= q); tw = i <= 0 ? (i ? ks[ks.length - 1][1] : ks[0][1]) : ks[i - 1][1] + (ks[i][1] - ks[i - 1][1]) * (ks[i - 1][0] - q) / (ks[i - 1][0] - ks[i][0]); }
     if (A.kicker) tw = s > KICK.s0 - KICK.len + 0.5 ? KICK.w : wc(s - 4);
+    if (A.route) tw = s > ROUTE[0][0] + 4 ? (A.route === 'kamm' ? wk : wr)(s - look * 0.5) : wc(s - 4);
+    if (A.park) tw = s > PARK.s0 ? A.park : wc(s - 4);
     const fx = -Math.sin(R.hd), fz = -Math.cos(R.hd), aim = W(s - look, tw), want = Math.atan2(-(aim.x - R.x), -(aim.z - R.z)), err = wrapA(want - R.hd);
     const sp = Math.hypot(R.vx, R.vz); return { f: A.f ?? (sp > (A.vmax || 13) ? -0.6 : 0.3), s: Math.max(-1, Math.min(1, -err * (A.k ?? 6))), lx: 0, ly: 0, boost: A.b && sp < (A.vmax || 13) ? 1 : 0 };
   }
 
   const sTop = START.s + 6;
-  const place = { x: XC, z: ZB - 70, base: W(-6, 0), lift: [W(L.sB, L.wC), W(L.sT, L.wC)], shop: W(shop.s, shop.w), hut: W(HUT.s, HUT.w), outline: [W(-9, wc(-9) - HALF), W(sTop, wc(sTop) - HALF), W(sTop, wc(sTop) + HALF), W(-9, wc(-9) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), piste: Array.from({ length: 31 }, (_, i) => { const s = sTop - i * (sTop + 8) / 30; return [W(s, wc(s) - HALF), W(s, wc(s) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); }) };
+  const band = (s0, s1, c, h) => Array.from({ length: 25 }, (_, i) => { const s = s1 - i * (s1 - s0) / 24; return [W(s, c(s) - h), W(s, c(s) + h)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); });
+  const place = { extra: [band(-6, PARK.s1, pw, PARK.half), band(ROUTE[0][0], ROUTE.at(-1)[0], wr, 5.5), band(ROUTE[0][0], ROUTE.at(-1)[0], wk, 4.5)], x: XC, z: ZB - 70, base: W(-6, 0), lift: [W(L.sB, L.wC), W(L.sT, L.wC)], shop: W(shop.s, shop.w), hut: W(HUT.s, HUT.w), outline: [W(-9, wc(-9) - HALF), W(sTop, wc(sTop) - HALF), W(sTop, wc(sTop) + HALF), W(-9, wc(-9) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), piste: Array.from({ length: 31 }, (_, i) => { const s = sTop - i * (sTop + 8) / 30; return [W(s, wc(s) - HALF), W(s, wc(s) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); }) };
   return {
     place, plan, update, drive, hop, stop, equip, queueUp,
     get busy() { return R.state !== 'off'; }, get riding() { return R.state === 'lift'; },
     escape: () => { if (R.state === 'queue' && R.gear) { R.state = 'gear'; paint(); } else if (R.state === 'gear' || R.state === 'queue') stop(); else if (R.state === 'lift') status('Vom Sessel springt man nicht ab – oben steigst du aus. 🙂', 2.5); },
     pick: npcs.map((n) => n.g), figs: npcs.map((n) => n.fig),
-    info: () => { const { s, w } = LOC(R.x, R.z); return { state: R.state, gear: R.gear, x: R.x, z: R.z, y: R.y, s, w, v: Math.hypot(R.vx, R.vz), vx: R.vx, vz: R.vz, hd: R.hd, air: R.air, hops: R.hops, boost: R.boost, boostIn: !!R.boostIn, pad: padBoost, vTop: R.vTop, airs: R.airs.slice(), downs: R.downs, lifts: R.lifts, dir: R.dir, run: R.run && { ...R.run, gates: [...R.run.gates] }, last: R.lastRun || null, record: readRec(), seat: R.chair ? R.chair.i : -1, prompt: prompt?.label || null,
+    info: () => { const { s, w } = LOC(R.x, R.z); return { state: R.state, gear: R.gear, x: R.x, z: R.z, y: R.y, s, w, v: Math.hypot(R.vx, R.vz), vx: R.vx, vz: R.vz, hd: R.hd, air: R.air, hops: R.hops, boost: R.boost, boostIn: !!R.boostIn, pad: padBoost, vTop: R.vTop, airs: R.airs.slice(), tricks: R.tricks, lastTrick: R.lastTrick, lastRoute: R.lastRoute, spin: T.spin, flip: T.flip, grab: T.grab, downs: R.downs, lifts: R.lifts, dir: R.dir, run: R.run && { ...R.run, gates: [...R.run.gates] }, last: R.lastRun || null, record: readRec(), seat: R.chair ? R.chair.i : -1, prompt: prompt?.label || null,
       npcs: npcs.map((n) => ({ name: n.name, kind: n.kind, state: n.state, x: n.x, z: n.z, y: n.y, s: LOC(n.x, n.z).s, w: LOC(n.x, n.z).w, air: n.air })), chairs: chairs.map((c) => ({ s: c.pos.s, w: c.pos.w, y: c.pos.y, seat: c.seat.map((q) => q === 'me' ? 'me' : q ? q.name : null) })), visible: grp.visible }; },
     // für Tests: an Stelle (s, w) setzen, Blick/Kurs hd, Tempo v talwärts entlang hd
     at: (s, w, hd = Math.PI, v = 0) => { const p = W(s, w); R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.hd = hd; R.steer = 0; player.yaw = hd; R.lastYaw = hd; R.vx = -Math.sin(hd) * v; R.vz = -Math.cos(hd) * v; R.vy = 0; R.vyG = (gH(p.x + R.vx * 0.05, p.z + R.vz * 0.05) - R.y) / 0.05; R.air = false; R.ps = s; R.pw = w; R.run = null; R.top = s > START.s - 3; player.x = p.x; player.z = p.z; },
