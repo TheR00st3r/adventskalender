@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { pickLooked } from './look.js';
 import { buildVillager } from './characters.js';
+import { nutcracker, smoker, tree as spanTree, gift, bauble, baubleNest, angel } from './ladenfiguren.js';
 import { mergeStatic, snowRoof, lightSpill, firGarland } from './geom.js';
 
 const EYE = 1.62, R = 0.28, FADE = 0.35, BOB = 0.45, H1 = 1.3, H2 = 2.6;
@@ -75,39 +76,20 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     return mesh(g, new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: tx, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 0.3 }), x, y, z);
   };
 
-  // ---------- Figuren aus Holz ----------
-  function nutcracker(g, x, y, z, s, coat, jaws) {
-    const n = new THREE.Group(); n.position.set(x, y, z); n.scale.setScalar(s); g.add(n);
-    const skin = warm(0xf0c9a0), black = lam(0x1d1a1a), gold = warm(0xe2b34a), body = warm(coat);
-    for (const k of [-1, 1]) { box(n, 0.07, 0.2, 0.09, black, k * 0.055, 0.1, 0); box(n, 0.05, 0.18, 0.06, body, k * 0.14, 0.34, 0); }
-    box(n, 0.21, 0.24, 0.14, body, 0, 0.32, 0); box(n, 0.22, 0.035, 0.15, gold, 0, 0.23, 0);
-    box(n, 0.17, 0.17, 0.14, skin, 0, 0.53, 0); for (const k of [-1, 1]) ball(n, 0.017, black, k * 0.04, 0.56, 0.072);
-    box(n, 0.12, 0.025, 0.02, lam(0xffffff), 0, 0.49, 0.075);
-    cyl(n, 0.11, 0.11, 0.16, black, 0, 0.69, 0); cyl(n, 0.115, 0.115, 0.03, gold, 0, 0.63, 0); ball(n, 0.03, warm(0xd43a3f), 0, 0.79, 0);
-    const jaw = box(jaws ? new THREE.Group() : n, 0.13, 0.05, 0.05, warm(0xffffff, 0.12), 0, 0.445, 0.075);
-    if (jaws) { jaw.parent.userData.dyn = true; n.add(jaw.parent); jaws.push(jaw); }   // bleibt beim Zusammenfassen einzeln
-    return n;
-  }
-  function smoker(g, x, y, z, coat, hat) {
-    cyl(g, 0.065, 0.085, 0.2, warm(coat), x, y + 0.1, z); ball(g, 0.062, warm(0xf0c9a0), x, y + 0.25, z);
-    cone(g, 0.085, 0.12, warm(hat), x, y + 0.36, z); ball(g, 0.018, lam(0x2a1c14), x, y + 0.235, z + 0.062);   // offener Mund, hier kommt der Rauch heraus
-    cyl(g, 0.012, 0.012, 0.11, lam(0x4a2a16), x + 0.05, y + 0.2, z + 0.07).rotation.x = 1.2;
-    return new THREE.Vector3(x, y + 0.24, z + 0.08);
-  }
   // Weihnachtspyramide: Stockwerke mit Säulen und Figuren, oben das Flügelrad; die drehenden Teile liegen in eigenen Gruppen
   function pyramid(g, x, y, z, s, spin) {
     const p = new THREE.Group(); p.position.set(x, y, z); p.scale.setScalar(s); g.add(p);
     const wood = warm(0xc99a5e), dark = warm(0x7a4a26);
     [[0.42, 0.0], [0.31, 0.34], [0.21, 0.64]].forEach(([r, h], lvl) => {
-      cyl(p, r, r, 0.04, dark, 0, h + 0.02, 0, 16);
+      cyl(p, r, r, 0.04, dark, 0, h + 0.02, 0, 16); for (let i = 0; i < 16 - lvl * 3; i++) { const a = i / (16 - lvl * 3) * 6.283; ball(p, 0.014, wood, Math.cos(a) * r, h + 0.048, Math.sin(a) * r); }
       const ring = new THREE.Group(); ring.position.y = h + 0.04; p.add(ring); spin.push({ o: ring, k: lvl % 2 ? -0.6 : 1 });
-      for (let i = 0; i < 5 - lvl; i++) { const a = i / (5 - lvl) * 6.283, px = Math.cos(a) * r * 0.66, pz = Math.sin(a) * r * 0.66; cone(ring, 0.04, 0.12, warm([0xd43a3f, 0x2f6fb3, 0x2f8a55, 0xf3ead6, 0xe2b34a][(i + lvl) % 5]), px, 0.06, pz, 8); ball(ring, 0.028, warm(0xf0c9a0), px, 0.14, pz); }
+      for (let i = 0; i < 5 - lvl; i++) { const a = i / (5 - lvl) * 6.283, px = Math.cos(a) * r * 0.66, pz = Math.sin(a) * r * 0.66; cone(ring, 0.04, 0.12, warm([0xd43a3f, 0x2f6fb3, 0x2f8a55, 0xf3ead6, 0xe2b34a][(i + lvl) % 5]), px, 0.06, pz, 8); ball(ring, 0.028, warm(0xf0c9a0), px, 0.14, pz); ball(ring, 0.009, warm(0xe79a8a), px * 1.11, 0.14, pz * 1.11); cone(ring, 0.026, 0.045, warm([0x4a2a16, 0xc4262e, 0x2f5e42][(i + lvl) % 3]), px, 0.182, pz, 8); }
       for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785; cyl(p, 0.012, 0.012, 0.3, wood, Math.cos(a) * r * 0.9, h + 0.19, Math.sin(a) * r * 0.9, 6); }
     });
     cyl(p, 0.015, 0.015, 1.15, dark, 0, 0.58, 0, 6);
     const wheel = new THREE.Group(); wheel.position.y = 1.15; p.add(wheel); spin.push({ o: wheel, k: 1.6 });
     for (let i = 0; i < 10; i++) { const arm = new THREE.Group(); arm.rotation.y = i * 0.628; wheel.add(arm); box(arm, 0.3, 0.008, 0.085, wood, 0.2, 0, 0).rotation.x = 0.4; }
-    for (let i = 0; i < 6; i++) { const a = i * 1.047; cyl(p, 0.018, 0.018, 0.09, warm(0xf3ead6), Math.cos(a) * 0.46, 0.09, Math.sin(a) * 0.46, 8); cone(p, 0.016, 0.05, lit(0xffc860, 2), Math.cos(a) * 0.46, 0.17, Math.sin(a) * 0.46, 6); }
+    for (let i = 0; i < 6; i++) { const a = i * 1.047; cyl(p, 0.032, 0.02, 0.022, wood, Math.cos(a) * 0.46, 0.045, Math.sin(a) * 0.46, 10); cyl(p, 0.008, 0.008, 0.03, dark, Math.cos(a) * 0.43, 0.035, Math.sin(a) * 0.43, 5).rotation.set(Math.sin(a) * 1.57, 0, -Math.cos(a) * 1.57); cyl(p, 0.018, 0.018, 0.09, warm(0xf3ead6), Math.cos(a) * 0.46, 0.09, Math.sin(a) * 0.46, 8); cone(p, 0.016, 0.05, lit(0xffc860, 2), Math.cos(a) * 0.46, 0.17, Math.sin(a) * 0.46, 6); }
     glow(p, 0xffc060, 1.0, 0.25, 0, 0.3, 0);
     return p;
   }
@@ -215,12 +197,13 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     for (const y of [1.08, 1.52, 1.94]) tbox(n, len - 0.006, 0.035, 0.21, dark, 0, y, 0.105);
     [0.66, 1.1, 1.54].forEach((y, l) => { const m = Math.max(1, Math.floor((len - 0.1) / 0.23));
       for (let i = 0; i < m; i++) { const x = -len / 2 + (i + 0.5) * len / m, k = (i * 3 + l * 5 + seed) % 7;
-        if (k === 0 || k === 5) nutcracker(n, x, y, 0.11, 0.42, [0xc4262e, 0x2f6fb3, 0x2f8a55, 0x7a4a8e][(i + l + seed) % 4]);
-        else if (k === 1) smoker(n, x, y, 0.09, [0x2f6e4c, 0x8e2f3a, 0x2f5f8e, 0xa8782f][(i + l + seed) % 4], 0x4a2a16);
-        else if (k === 2) { cone(n, 0.075, 0.28, warm(0x2f7d4f), x, y + 0.18, 0.11, 8); cyl(n, 0.014, 0.014, 0.05, lam(0x4a2a16), x, y + 0.025, 0.11, 6); ball(n, 0.022, gold, x, y + 0.34, 0.11); }
-        else if (k === 3) { tbox(n, 0.15, 0.13, 0.13, warm([0xc4262e, 0x2f6fb3, 0xe2b34a][(i + seed) % 3]), x, y + 0.065, 0.11); box(n, 0.03, 0.135, 0.135, warm(0xf3ead6), x, y + 0.068, 0.11); }
-        else if (k === 4) mstar(n, x, y + 0.11, 0.11, 0.095, warm([0xf6d37a, 0xe0553f, 0xf6f3ec][(l + seed) % 3], 0.6));
-        else for (const [dx, dy] of [[-0.05, 0.05], [0.05, 0.05], [0, 0.13]]) ball(n, 0.045, warm(BAUBLES[(i + l + seed + (dy > 0.1 ? 2 : 0)) % 6][1], 0.45), x + dx, y + dy, 0.11);
+        if (k === 0) nutcracker(n, x, y, 0.11, 0.42, [0xc4262e, 0x2f6fb3, 0x2f8a55, 0x7a4a8e, 0xe2b34a][(i + l + seed) % 5]);
+        else if (k === 1) smoker(n, x, y, 0.09, [0x2f6e4c, 0x8e2f3a, 0x2f5f8e, 0xa8782f, 0x7a4a8e][(i + l + seed) % 5], [0x4a2a16, 0xc4262e, 0x2f5e42][(i + seed) % 3]);
+        else if (k === 2) spanTree(n, x, y, 0.11, i + l + seed);
+        else if (k === 3) gift(n, x, y, 0.11, i + l + seed);
+        else if (k === 4) { cyl(n, 0.04, 0.048, 0.016, dark, x, y + 0.008, 0.11, 10); cyl(n, 0.006, 0.006, 0.1, dark, x, y + 0.064, 0.11, 6); mstar(n, x, y + 0.19, 0.11, 0.095, warm([0xf6d37a, 0xe0553f, 0xf6f3ec][(l + seed) % 3], 0.6)); }
+        else if (k === 5) angel(n, x, y, 0.1, i + l + seed);
+        else baubleNest(n, x, y, 0.11, BAUBLES.map((b) => b[1]), i + l + seed);
       } });
   }
   // Wandlampe über den Regalen: Messingplatte, Arm, Glas; sie ragt nur 18 cm vor, man stößt sich nirgends den Kopf
@@ -293,7 +276,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     }
     // Schmuck unter der Decke: Kugeln und kleine Sterne an Fäden
     if (!a.axis && a.h > 2.15) for (let i = 0; i < Math.floor(w * d * 1.1); i++) { const x = x0 + 0.3 + (i * 0.618 % 1) * (w - 0.6), z = z0 + 0.3 + (i * 0.414 % 1) * (d - 0.6), y = a.y + a.h - 0.14, drop = 0.03 + (i % 3) * 0.03;
-      box(g, 0.005, drop, 0.005, lam(0x8a7a5a), x, y - drop / 2, z); if (i % 4) ball(g, 0.045, warm(BAUBLES[i % 6][1], 0.5), x, y - drop - 0.045, z); else mstar(g, x, y - drop - 0.08, z, 0.085, warm(0xf6d37a, 0.8)); }
+      box(g, 0.005, drop, 0.005, lam(0x8a7a5a), x, y - drop / 2, z); if (i % 4) bauble(g, x, y - drop - 0.062, z, 0.045, BAUBLES[i % 6][1], i); else mstar(g, x, y - drop - 0.08, z, 0.085, warm(0xf6d37a, 0.8)); }
     if (a.slope) for (const [x, k] of [[x0 + 0.25, 1], [x1 - 0.25, -1]]) { tbox(g, 0.72, 0.07, d, wood(0x6a4428), x, a.y + a.h - 0.25, cz).rotation.z = k * 0.62; for (const z of [z0 + 0.5, cz, z1 - 0.5]) tbox(g, 0.76, 0.1, 0.12, beam, x, a.y + a.h - 0.28, z).rotation.z = k * 0.62; }
     return g;
   }
@@ -316,7 +299,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     // Räucherkammer: Tisch voller Männchen, Kachelofen
     g = groups.rauch; table(g, -6.6, -5.95, -0.3, 1.2, 0, 0.78);
     mouth = [];
-    for (let i = 0; i < 6; i++) mouth.push(smoker(g, -6.34 + (i % 2) * 0.22, 0.78, -0.15 + i * 0.24, [0x2f6e4c, 0x8e2f3a, 0x2f5f8e, 0x7a4a8e, 0xa8782f, 0x4a4a5a][i], i % 2 ? 0x2a1a10 : 0x8e2f3a));
+    for (let i = 0; i < 6; i++) mouth.push(smoker(g, -6.34 + (i % 2) * 0.22, 0.78, -0.15 + i * 0.24, [0x2f6e4c, 0x8e2f3a, 0x2f5f8e, 0x7a4a8e, 0xa8782f, 0x4a4a5a][i], i % 2 ? 0x2a1a10 : 0x8e2f3a, 1.57 + (i % 3 - 1) * 0.3));
     { const tile = warm(0x3f7a5e, 0.08), trim = warm(0x2d5c46, 0.08);
       tbox(g, 0.85, 0.5, 0.6, plaster(0x9a8a78), -4.02, 0.25, 1.8); for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) box(g, 0.17, 0.22, 0.5, tile, -4.31 + c * 0.19, 0.64 + r * 0.24, 1.83);
       box(g, 0.83, 0.07, 0.56, trim, -4.02, 1.56, 1.82); box(g, 0.5, 0.45, 0.4, tile, -4.02, 1.82, 1.88); box(g, 0.24, 0.2, 0.02, lit(0xff7a20, 1.6), -4.02, 0.68, 1.57); box(g, 0.3, 0.03, 0.04, lam(0x1a1210), -4.02, 0.79, 1.56); glow(I, 0xff7a30, 0.9, 0.35, -4.02, 0.7, 1.5); }
@@ -326,7 +309,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     cyl(g, 0.09, 0.11, 0.3, lam(0x4a2a16), -5.92, H1 + 0.15, -5.92);
     for (const [r, h, y] of [[0.47, 0.7, 0.62], [0.37, 0.62, 1.05], [0.26, 0.52, 1.45]]) cone(g, r, h, warm(0x1f5c38, 0.18), -5.92, H1 + y, -5.92, 14);
     cone(g, 0.05, 0.16, warm(0xf6d37a, 0.9), -5.92, H1 + 1.8, -5.92, 6);
-    for (let i = 0; i < 22; i++) { const t = i / 22, a = i * 2.4, r = 0.45 * (1 - t) + 0.07, y = H1 + 0.42 + t * 1.25; ball(g, 0.038, warm(BAUBLES[i % 6][1], 0.6), -5.92 + Math.cos(a) * r, y, -5.92 + Math.sin(a) * r); }
+    for (let i = 0; i < 22; i++) { const t = i / 22, a = i * 2.4, r = 0.45 * (1 - t) + 0.07, y = H1 + 0.42 + t * 1.25; bauble(g, -5.92 + Math.cos(a) * r, y, -5.92 + Math.sin(a) * r, 0.038, BAUBLES[i % 6][1], i); }
     // Hinter dem Kamin: gemauerter Schlot, steht vor Leisten und Pfosten der Wand
     { const brick = texture((q) => { const r = rnd(5); q.fillStyle = '#b9a896'; q.fillRect(0, 0, 256, 256); for (let j = 0; j < 8; j++) for (let i = -1; i < 4; i++) { const v = r() * 40; q.fillStyle = `rgb(${150 + v | 0},${70 + v / 2 | 0},${52 + v / 3 | 0})`; q.fillRect(i * 85 + (j % 2) * 42 + 3, j * 32 + 3, 79, 26); } });
       const h = 2.6 - 0.004, m = mesh(groups.kamin2, new THREE.BoxGeometry(0.09, h, 1.0), new THREE.MeshLambertMaterial({ map: brick, emissive: 0x1c0c08 }), -0.145, H1 + h / 2, -4.45);
@@ -337,9 +320,9 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     box(g, 0.3, 0.15, 0.22, warm(0x8e2630), 0.45, H1 + 0.63, -3.67); cyl(g, 0.065, 0.065, 0.2, warm(0xe2b34a), 0.45, H1 + 0.74, -3.67).rotation.z = Math.PI / 2;
     table(g, -0.6, 0.8, -1.65, -1.2, H1, 0.82);
     for (const x of [-1.35, 1.15]) table(g, x - 0.22, x + 0.22, x < 0 ? -1.75 : -3.65, x < 0 ? -1.4 : -3.3, H1, 0.55);
-    { const y = H1 + 0.86, z = -1.45; mesh(g, new THREE.TorusGeometry(0.5, 0.035, 8, 28, Math.PI), warm(0xc99a5e), 0.1, y, z); tbox(g, 1.09, 0.05, 0.12, warm(0xc99a5e), 0.1, y, z);
+    { const y = H1 + 0.86, z = -1.45; mesh(g, new THREE.TorusGeometry(0.5, 0.035, 8, 28, Math.PI), warm(0xc99a5e), 0.1, y, z); mesh(g, new THREE.TorusGeometry(0.43, 0.014, 6, 28, Math.PI), warm(0xc99a5e), 0.1, y, z); for (let i = 1; i < 12; i++) ball(g, 0.012, warm(0x8a5a32), 0.1 + Math.cos(i * 0.2618) * 0.465, y + Math.sin(i * 0.2618) * 0.465, z); tbox(g, 1.09, 0.05, 0.12, warm(0xc99a5e), 0.1, y, z);
       for (let i = 0; i < 7; i++) { const a = 0.22 + i * 0.45, x = 0.1 + Math.cos(a) * 0.5, cy = y + Math.sin(a) * 0.5; cyl(g, 0.014, 0.014, 0.08, warm(0xf3ead6), x, cy + 0.06, z, 8); arch.push(cone(I, 0.018, 0.05, lit(0xffc860, 2.2), x, cy + 0.125, z, 7)); }
-      for (const [x, c] of [[-0.15, 0x2f5f8e], [0.1, 0x8e2f3a], [0.35, 0x2f6e4c]]) { cone(g, 0.055, 0.18, warm(c), x, y + 0.11, z, 9); ball(g, 0.034, warm(0xf0c9a0), x, y + 0.23, z); }
+      angel(g, 0.1, y + 0.02, z, 0); smoker(g, -0.12, y + 0.02, z, 0x2f5f8e, 0x4a2a16); smoker(g, 0.32, y + 0.02, z, 0x2f6e4c, 0x8e2f3a); spanTree(g, -0.27, y + 0.02, z, 1); spanTree(g, 0.47, y + 0.02, z, 2);
       arch.push(glow(I, 0xffb860, 1.3, 0.25, 0.1, y + 0.3, z - 0.05)); }
     // Dachstube: Nussknacker-Parade
     g = groups.dach; table(g, 4.4, 6.5, -4.6, -4.1, H2, 0.8);
@@ -349,10 +332,10 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     g = groups.winter;
     table(g, 4.65, 6.15, 1.15, 2.35, H2, 0.74); box(g, 1.46, 0.02, 1.16, warm(0xeef2fb, 0.2), 5.4, H2 + 0.75, 1.75);
     // Häuser und Bäume stehen im Inneren des Gleisovals (Mitte 5.4 / 1.75, Halbachsen 0.64 / 0.48), mit Abstand zu den Schienen
-    [[-0.28, -0.09], [0, -0.19], [0.28, -0.09], [-0.17, 0.14], [0.17, 0.14]].forEach(([dx, dz], i) => { const x = 5.4 + dx, z = 1.75 + dz; box(g, 0.14, 0.11, 0.12, warm([0xc4262e, 0xd9c3a0, 0x2f6fb3, 0x8a5a36, 0xe2b34a][i]), x, H2 + 0.815, z); cone(g, 0.115, 0.085, warm(0xf6f9ff, 0.2), x, H2 + 0.912, z, 4).rotation.y = Math.PI / 4; box(g, 0.035, 0.045, 0.005, lit(0xffc860, 1.6), x, H2 + 0.81, z + 0.063); });
-    for (const [dx, dz] of [[-0.42, 0.05], [0.41, 0.07], [-0.07, -0.01], [0.07, -0.03], [0, 0.07], [-0.01, 0.24], [0.33, 0.11]]) cone(g, 0.04, 0.13, warm(0x1f5c38, 0.2), 5.4 + dx, H2 + 0.825, 1.75 + dz, 7);
+    [[-0.28, -0.09], [0, -0.19], [0.28, -0.09], [-0.17, 0.14], [0.17, 0.14]].forEach(([dx, dz], i) => { const x = 5.4 + dx, z = 1.75 + dz; box(g, 0.14, 0.11, 0.12, warm([0xc4262e, 0xd9c3a0, 0x2f6fb3, 0x8a5a36, 0xe2b34a][i]), x, H2 + 0.815, z); cone(g, 0.115, 0.085, warm(0xf6f9ff, 0.2), x, H2 + 0.912, z, 4).rotation.y = Math.PI / 4; box(g, 0.028, 0.055, 0.005, warm(0x4a2a16), x, H2 + 0.788, z + 0.063); for (const k of [-1, 1]) { box(g, 0.03, 0.032, 0.005, lit(0xffc860, 1.6), x + k * 0.043, H2 + 0.822, z + 0.063); box(g, 0.038, 0.006, 0.008, warm(0xf3ead6), x + k * 0.043, H2 + 0.803, z + 0.064); box(g, 0.005, 0.032, 0.03, lit(0xffc860, 1.4), x + k * 0.072, H2 + 0.822, z); } box(g, 0.026, 0.06, 0.026, warm(0x8a3a2a), x + 0.038, H2 + 0.925, z - 0.02); box(g, 0.032, 0.01, 0.032, warm(0xf6f9ff), x + 0.038, H2 + 0.958, z - 0.02); });
+    for (const [dx, dz] of [[-0.42, 0.05], [0.41, 0.07], [-0.07, -0.01], [0.07, -0.03], [0, 0.07], [-0.01, 0.24], [0.33, 0.11]]) for (let t = 0; t < 3; t++) cone(g, 0.044 - t * 0.01, 0.055, warm(0x1f5c38, 0.2), 5.4 + dx, H2 + 0.792 + t * 0.033, 1.75 + dz, 8);
     for (let i = 0; i < 44; i++) { const k = i / 44 * 6.283; box(g, 0.035, 0.012, 0.11, lam(0x3a2a1a), 5.4 + Math.cos(k) * 0.64, H2 + 0.766, 1.75 + Math.sin(k) * 0.48).rotation.y = -Math.atan2(Math.cos(k) * 0.48, -Math.sin(k) * 0.64); }
-    loco = [0, 1, 2].map((i) => { const c = new THREE.Group(); I.add(c); box(c, 0.13, 0.07, 0.08, warm([0xc4262e, 0x2f6fb3, 0x2f8a55][i], 0.4), 0, 0.045, 0); if (!i) { cyl(c, 0.022, 0.022, 0.06, lam(0x1d1a1a), 0.035, 0.105, 0, 8); box(c, 0.05, 0.06, 0.085, lam(0x1d1a1a), -0.04, 0.11, 0); ball(c, 0.014, lit(0xfff0b0, 2), 0.07, 0.05, 0); } else box(c, 0.1, 0.02, 0.07, warm(0xf3ead6), 0, 0.09, 0); c.userData.lag = i * 0.27; return c; });
+    loco = [0, 1, 2].map((i) => { const c = new THREE.Group(); I.add(c); box(c, 0.13, 0.07, 0.08, warm([0xc4262e, 0x2f6fb3, 0x2f8a55][i], 0.4), 0, 0.045, 0); if (!i) { cyl(c, 0.022, 0.022, 0.06, lam(0x1d1a1a), 0.035, 0.105, 0, 8); box(c, 0.05, 0.06, 0.085, lam(0x1d1a1a), -0.04, 0.11, 0); ball(c, 0.014, lit(0xfff0b0, 2), 0.07, 0.05, 0); } else box(c, 0.1, 0.02, 0.07, warm(0xf3ead6), 0, 0.09, 0); for (const dx of [-0.045, 0.045]) for (const dz of [-0.044, 0.044]) cyl(c, 0.018, 0.018, 0.01, lam(0x1d1a1a), dx, 0.018, dz, 10).rotation.x = Math.PI / 2; c.userData.lag = i * 0.27; return c; });
     for (let i = 0; i < 90; i++) ball(I, 0.006 + (i % 3) * 0.003, lit(0xffffff, 1.6), 3.65 + (i * 0.618 % 1) * 3.5, H2 + 2.66 - (i % 4) * 0.015, 0.05 + (i * 0.414 % 1) * 3.1);
     // Wandlampen [Fläche, Seite, Stelle entlang der Wand]; Stiegen: Höhe an ihrer Stelle
     for (const [id, side, along] of [['stube', 'n', 1.2], ['stube', 'w', 3.2], ['stube', 'e', 2.5], ['gang1', 'w', 1.6], ['gang1', 'e', 0.8], ['gang2', 's', -2.7], ['rauch', 'n', -5.8], ['rauch', 'w', 0.45],
@@ -378,7 +361,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
       box(head, 0.022, 0.007, 0.007, rim, 0, 0.086, 0.245); }
     tree = new THREE.Group(); I.add(tree); built = true; hang(Math.min(S.baubles, 24));
   }
-  function hang(n) { while (tree && hung.length < n) { const i = hung.length, t = (i % 12) / 12, a = i * 1.9 + 0.7, r = 0.49 * (1 - t) + 0.09; hung.push(ball(tree, 0.05, warm(BAUBLES[i % 6][1], 0.8), -5.92 + Math.cos(a) * r, H1 + 0.48 + t * 1.2, -5.92 + Math.sin(a) * r)); } }
+  function hang(n) { while (tree && hung.length < n) { const i = hung.length, t = (i % 12) / 12, a = i * 1.9 + 0.7, r = 0.49 * (1 - t) + 0.09; hung.push(bauble(tree, -5.92 + Math.cos(a) * r, H1 + 0.48 + t * 1.2, -5.92 + Math.sin(a) * r, 0.05, BAUBLES[i % 6][1], i + 1)); } }
 
   // ---------- Tun ----------
   const P = { x: 0, z: 4.9, y: 0, vx: 0, vz: 0, bob: 0, stride: 0 };
