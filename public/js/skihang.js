@@ -17,42 +17,57 @@ const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const pick = (a) => a[(Math.random() * a.length) | 0];
 const W = (s, w) => ({ x: XC + w, z: ZB - s }), LOC = (x, z) => ({ s: ZB - z, w: x - XC });
-export const wc = (s) => -3 + 2.5 * Math.sin(s * 0.085);   // Mittellinie der Piste
+export const wc = (s) => -6 + 8 * ss(10, 45, s) * Math.sin((s - 8) * 2 * Math.PI / 90);   // Mittellinie der Piste: weite Kurven (Radius ab ~15 m), unten gerade
 const HALF = 11;                                            // halbe Pistenbreite
-// Höhenprofil hangaufwärts: Neigung (dh/ds) an Stützstellen, dazwischen weich; oben ein Plateau, dahinter fällt der Rücken ab
+// Höhenprofil hangaufwärts: Neigung (dh/ds) an Stützstellen, dazwischen weich; oben ein Plateau, dahinter der Gipfel
 // Lange Abfahrt (Start s 140, Ziel s 3): flacher Auslauf, Mittelteil, steiler Hang unter der Schanze (Landezone), Gipfelplateau s 144–166 mit Après-Ski-Hütte (HUT)
-const GRADE = [[0, 0], [10, 0.22], [22, 0.3], [40, 0.3], [50, 0.24], [62, 0.42], [80, 0.5], [94, 0.5], [101, 0.27], [118, 0.3], [132, 0.34], [138, 0.2], [144, 0], [166, 0], [174, -1.1], [240, -1.1]];
+const GRADE = [[0, 0], [10, 0.22], [22, 0.3], [40, 0.3], [50, 0.24], [62, 0.42], [80, 0.5], [94, 0.5], [101, 0.27], [118, 0.3], [132, 0.34], [138, 0.2], [144, 0], [166, 0], [176, 0.75], [196, 0.75], [208, 0]];
 const P0 = -30, PS = 0.5, PROF = [], PMAX = 236;
 { const grade = (s) => { if (s <= 0) return 0; for (let i = 1; i < GRADE.length; i++) if (s <= GRADE[i][0]) { const [a, ga] = GRADE[i - 1], [b, gb] = GRADE[i], t = (s - a) / (b - a); return ga + (gb - ga) * t * t * (3 - 2 * t); } return GRADE.at(-1)[1]; };
   let h = 0; for (let s = P0; s <= PMAX + 1; s += PS) { PROF.push(h); h += grade(s + PS / 2) * PS; } }
 const prof = (s) => { const f = (Math.max(P0, Math.min(PMAX, s)) - P0) / PS, i = Math.floor(f), t = f - i; return PROF[i] + (PROF[i + 1] - PROF[i]) * t; };
-// Gewicht des Hügels (0 = natürlicher Boden): unten schmal (Gleis und Rodelhang bleiben unberührt), nach oben breiter, hinter dem Gipfel aus; je höher, desto breiter läuft die Flanke aus
+// Gewicht des Geländes (0 = natürlicher Boden): unten schmal (Gleis und Rodelhang bleiben unberührt), nach oben so breit, dass beide Kämme darauf stehen; je höher, desto breiter läuft die Außenflanke aus
 export function skiMask(x, z) {
-  const w = x - XC, s = ZB - z; if (s < -20 || s > 216 || w < -78 || w > 78) return 0;
-  const along = ss(-20, -12, s) * (1 - ss(194, 214, s)); if (along <= 0) return 0;
-  const Wm = 20 + Math.min(30, Math.max(0, s + 12)) * 0.8; return along * (1 - ss(Wm, Wm + 8 + 0.35 * Math.max(0, prof(s)), Math.abs(w)));
+  const w = x - XC, s = ZB - z; if (s < -20 || s > 220 || w < -92 || w > 92) return 0;
+  const along = ss(-20, -12, s) * (1 - ss(200, 218, s)); if (along <= 0) return 0;
+  const Wm = w < 0 ? 20 + Math.min(30, Math.max(0, s + 12)) * 0.8 + 16 * ss(30, 60, s) : 20 + 24 * ss(-20, -6, s) + 20 * ss(10, 40, s);
+  return along * (1 - ss(Wm, Wm + 8 + 0.35 * Math.max(0, prof(s)), Math.abs(w)));
 }
+// Kessel: die Piste liegt im Talboden, West- und Ostkamm steigen daneben an (Grat leicht gezackt); der Westkamm beginnt erst weiter oben (Abstand zum Gleis)
 export function skiShape(x, z, h) {
   const m = skiMask(x, z); if (m <= 0) return h;
-  const w = x - XC, s = ZB - z, aw = Math.abs(w);
-  const H = HB + prof(s) * (1 - 0.7 * ss(24, 44, aw)) + 0.45 * ss(15, 27, aw) * Math.sin(x * 0.23 + z * 0.11) * Math.sin(z * 0.19 - x * 0.07);   // abseits der Piste leicht gewellt
+  const w = x - XC, s = ZB - z, crest = 1 + 0.2 * Math.sin(s * 0.09 + (w > 0 ? 2 : 0)) + 0.1 * Math.sin(s * 0.23);
+  const wall = w < 0 ? 15 * ss(30, 54, -w) * ss(30, 60, s) : 15 * ss(40, 60, w) * ss(8, 40, s);
+  const H = HB + prof(s) + wall * crest + 0.45 * ss(12, 24, Math.abs(w - wc(s))) * Math.sin(x * 0.23 + z * 0.11) * Math.sin(z * 0.19 - x * 0.07);   // abseits der Piste leicht gewellt
   return h + (H - h) * m;
+}
+// Ausläufer des Ostkamms bis über das Gleis (dort der Bergtunnel, train.js): [x, z, Gipfelhöhe]; quer dazu fällt er auf 0, damit die Portale frei stehen.
+// Liegt nicht in naturalHeight, sondern kommt erst mit der Bahn dazu (sonst stiege das Gleis mit).
+export const SPUR = [[88, -104, 14], [97, -70, 15], [101, -32, 13], [97, -4, 12], [88, 9, 11.5], [78.6, 10.2, 11], [68, 11, 6], [58, 12, 0]];
+export function spurShape(x, z, h) {
+  if (x < 40 || x > 120 || z < -122 || z > 32) return h;
+  let d = 1e9, top = 0;
+  for (let i = 1; i < SPUR.length; i++) {
+    const [ax, az, ah] = SPUR[i - 1], [bx, bz, bh] = SPUR[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    const q = Math.hypot(ax + dx * t - x, az + dz * t - z); if (q < d) { d = q; top = ah + (bh - ah) * t; }
+  }
+  return h + Math.max(0, top - h) * (1 - ss(5, 17, d));
 }
 
 // Lift: Bergfahrt auf wU, Talfahrt auf wD, Seilscheiben bei sB (Tal) und sT (Berg); Einstieg/Ausstieg je Richtung
-const LIFT = { wU: 14, wD: 17.2, wC: 15.6, R: 1.6, sB: -6, sT: 147, v: 4.5, n: 30, hang: 3.25 };
+const LIFT = { wU: 29, wD: 32.2, wC: 30.6, R: 1.6, sB: -6, sT: 147, v: 4.5, n: 30, hang: 3.25 };
 LIFT.LUP = LIFT.sT - LIFT.sB; LIFT.ARC = Math.PI * LIFT.R; LIFT.LOOP = 2 * LIFT.LUP + 2 * LIFT.ARC; LIFT.gap = LIFT.LOOP / LIFT.n;
 LIFT.sOff = LIFT.sT - 2.5;   // Ausstieg oben (bergauf) bzw. Einstieg oben (talwärts)
 const STOPS = { up: { on: -3.5 - LIFT.sB, off: LIFT.sOff - LIFT.sB }, down: { on: LIFT.LUP + LIFT.ARC + (LIFT.sT - LIFT.sOff), off: LIFT.LUP + LIFT.ARC + (LIFT.sT + 3.5) } };
-const ZONE = { w0: -30, w1: 34, s0: -22, s1: 174 };
+const ZONE = { w0: -48, w1: 50, s0: -22, s1: 188 };   // Skigebiet (unten schmaler, siehe inside)
 // Après-Ski-Hütte auf dem Gipfelplateau (gebaut in apreski.js): Mitte (s, w), yaw = Drehung um die Hochachse in Weltkoordinaten (0 = Front talwärts, also +z),
-// halfW quer (x/w), halfD längs (z/s). Der Platz ist eben (Plateau s 144–166), frei von Bäumen, Felsen, Lift, Masten und Startbogen; vom Liftausstieg (s 144,5, w 12) zu Fuß
+// halfW quer (x/w), halfD längs (z/s). Der Platz ist eben (Plateau s 144–166), frei von Bäumen, Felsen, Lift, Masten und Startbogen; vom Liftausstieg (s 144,5, w 27) zu Fuß
 // oder auf Ski erreichbar, von der Front fährt man talwärts in den Startbogen (s 140).
 const HUT = { s: 157, w: -6, yaw: 0, halfW: 7, halfD: 6 };
-// Tore: 13 m auseinander, 5 m breit, Mitte 3 m links/rechts der Pistenmitte – die Innenstangen stehen nur 0,5 m neben der Mitte, mit Tempo genügen sanfte Bögen
-const GATES = [132, 119, 106, 93, 80, 67, 54, 41, 28, 15].map((s, i) => { const side = i % 2 ? 1 : -1, c = wc(s) + side * 3.0; return { n: i + 1, s, side, c, w0: c - 2.5, w1: c + 2.5, red: i % 2 === 0 }; });
+// Tore: 13 m auseinander, 5 m breit, Mitte nur 1,2 m links/rechts der Pistenmitte – die Bögen gibt schon die Piste vor
+const GATES = [132, 119, 106, 93, 80, 67, 54, 41, 28, 15].map((s, i) => { const side = i % 2 ? 1 : -1, c = wc(s) + side * 1.2; return { n: i + 1, s, side, c, w0: c - 2.5, w1: c + 2.5, red: i % 2 === 0 }; });
 const START = { s: 140, half: 8 }, FINISH = { s: 3, half: 9 }, PEN = 2;
-const KICK = { s0: 104, len: 5.5, w: wc(101) - 8.5, half: 2.0, h: 1.9, pow: 1.6 };   // Schanze: steigt talwärts von s0 bis zur Kante bei s0 - len, nach vorn steiler (Absprungwinkel)
+const KICK = { s0: 104, len: 5.5, w: wc(101) - 7.5, half: 2.0, h: 1.9, pow: 1.6 };   // Schanze: steigt talwärts von s0 bis zur Kante bei s0 - len, nach vorn steiler (Absprungwinkel)
 const GEAR = {
   ski: { name: 'Ski', icon: '⛷️', turn: 2.4, grip: 7.5, drag: 0.0125, hop: 3.0, roll: 0.1 },
   board: { name: 'Snowboard', icon: '🏂', turn: 2.1, grip: 5.6, drag: 0.0135, hop: 3.6, roll: 0.17 },
@@ -61,20 +76,12 @@ const G = 9.81, MU = 0.045, VMAX = 26;
 const BOOST = { acc: 3.0, vtop: 27, drag: 0.35, vmax: 29 };   // Shift bzw. 💨 halten: kräftiger Stockschub, windschnittiger, höheres Höchsttempo
 const rampH = (x, z) => { const { s, w } = LOC(x, z), a = KICK.s0 - s; if (a < 0 || a >= KICK.len || Math.abs(w - KICK.w) > KICK.half) return 0; return KICK.h * Math.pow(a / KICK.len, KICK.pow) * ss(0, 0.5, KICK.half - Math.abs(w - KICK.w)); };
 
-// Gipfelzaun: oben bleibt man auf dem Plateau (s ≤ back); seitlich rückt die Grenze zwischen s0 und s1 von der Geländegrenze (ZONE) auf lo..hi zusammen. Talwärts (Piste, Lift) ist offen.
-const FENCE = { s0: 126, s1: 142, lo: -21, hi: 23, back: 166 };
-const fenceW = (s) => { const k = ss(FENCE.s0, FENCE.s1, s); return [ZONE.w0 + (FENCE.lo - ZONE.w0) * k, ZONE.w1 + (FENCE.hi - ZONE.w1) * k]; };
-
 export function planSki() {
   return {
-    XC, ZB, HB, W, LOC, wc, HALF, LIFT, STOPS, ZONE, GATES, START, FINISH, KICK, HUT, rampH, FENCE,
+    XC, ZB, HB, W, LOC, wc, HALF, LIFT, STOPS, ZONE, GATES, START, FINISH, KICK, HUT, rampH,
     // Blickrichtung (hd, wie R.hd: Fahrt ist -sin/-cos) von (ax, az) nach (bx, bz)
     yawTo: (ax, az, bx, bz) => Math.atan2(-(bx - ax), -(bz - az)),
-    // wer oben über den Zaun will (zu Fuß, auf Ski/Brett, mit dem Schneemobil), wird zurückgesetzt; sonst null
-    summit: (x, z) => { const { s, w } = LOC(x, z); if (s < FENCE.s0 || s > 240 || Math.abs(w) > 60) return null; const [lo, hi] = fenceW(s), cs = Math.min(FENCE.back, s), cw = Math.max(lo, Math.min(hi, w)); return cs === s && cw === w ? null : W(cs, cw); },
-    inside: (x, z) => { const { s, w } = LOC(x, z); return w >= ZONE.w0 && w <= ZONE.w1 && s >= ZONE.s0 && s <= ZONE.s1; },
-    // Weltgrenze (r 96) gilt hier nicht: drin bleibt alles, wer knapp herausrutscht, wird an den Rand gesetzt, sonst null (= normale Grenze)
-    keep: (x, z) => { const { s, w } = LOC(x, z), cw = Math.max(ZONE.w0, Math.min(ZONE.w1, w)), cs = Math.max(ZONE.s0, Math.min(ZONE.s1, s)); return Math.hypot(cw - w, cs - s) < 4 ? W(cs, cw) : null; },
+    inside: (x, z) => { const { s, w } = LOC(x, z); return w >= (s < 10 ? -30 : ZONE.w0) && w <= (s < 10 ? 40 : ZONE.w1) && s >= ZONE.s0 && s <= ZONE.s1; },
   };
 }
 
@@ -167,7 +174,7 @@ export function createSki(env) {
   const gH = (x, z) => heightAt(x, z) + rampH(x, z);   // Boden für die Fahrt (mit Schanze)
   const rnd = mulberry(7919);
   // ---- Platz schaffen: Bäume und Felsen der Welt auf Piste, Lift und Talstation weichen (die Flanken bleiben, dort wächst der eigene Wald) ----
-  for (let s = -14; s <= 170; s += 3) for (let w = -24; w <= 24; w += 3) { if (s < -2 && (w < -18 || w > 23)) continue; const p = W(s, w); clearArea(p.x, p.z, 2.4); }
+  for (let s = -14; s <= 170; s += 3) for (let w = -30; w <= 39; w += 3) { if (s < -2 ? w < -18 || w > 38 : Math.abs(w - wc(s)) > HALF + 9 && (w < LIFT.wU - 4 || w > LIFT.wD + 7)) continue; const p = W(s, w); clearArea(p.x, p.z, 2.4); }
 
   // ---- Piste: präparierter Schnee (Rillen der Pistenraupe), deckungsgleich auf dem Boden, weich auslaufende Ränder ----
   {
@@ -191,11 +198,11 @@ export function createSki(env) {
     [[1.25, 1.8, 1.35], [0.92, 1.7, 2.45], [0.58, 1.5, 3.5]].forEach(([r, h, y], i) => { parts.push([tierGeo(r, h, 6, 12).clone().translate(0, y, 0), 0x1d5a40]); parts.push([tierSnow(r, h, 6, i, 12, 3).clone().translate(0, y, 0), 0xf2f6ff]); });
     const geo = bake(parts), spots = [];
     const near = (x, z, d) => spots.some((q) => Math.hypot(q.x - x, q.z - z) < d) || trees.some((t) => t.r > 0 && Math.hypot(t.x - x, t.z - z) < t.r + 1.4);
-    for (let tries = 0; tries < 9000 && spots.length < 380; tries++) {
-      const s = -10 + rnd() * 205, w = -50 + rnd() * 100, aw = Math.abs(w - (w > 0 ? 1.5 : 0));
-      if (s < LIFT.sT + 4 && w > -21 && w < 21.5) continue;                                // Piste und Lift
-      if (s < -2 && aw < 27) continue;                                                     // Talstation, Verleih, Zugang
-      if (s > START.s - 6 && s < HUT.s + HUT.halfD + 9 && w > -26 && w < 25) continue;     // Gipfelplateau mit Hütte
+    for (let tries = 0; tries < 14000 && spots.length < 560; tries++) {
+      const s = -10 + rnd() * 215, w = -66 + rnd() * 138;
+      if (s < LIFT.sT + 4 && (Math.abs(w - wc(s)) < HALF + 9 || (w > LIFT.wU - 4 && w < LIFT.wD + 7))) continue;   // Piste und Lift
+      if (s < -2 && w > -30 && w < 42) continue;                                           // Talstation, Verleih, Zugang
+      if (s > START.s - 6 && s < HUT.s + HUT.halfD + 9 && w > -26 && w < 40) continue;     // Gipfelplateau mit Hütte
       if (!plan.inside(W(s, w).x, W(s, w).z) && rnd() < 0.6) continue;
       const p = W(s, w); if (skiMask(p.x, p.z) < 0.25 && s < 10) continue;                // nicht ins Dorfland hinunter
       if (near(p.x, p.z, 2.6)) continue;
@@ -204,23 +211,32 @@ export function createSki(env) {
     const inst = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true }), spots.length), o = new THREE.Object3D();
     spots.forEach((q, i) => { o.position.set(q.x, meshH(q.x, q.z) - 0.12, q.z); o.rotation.set(0, q.a, 0); o.scale.setScalar(q.k); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); if (plan.inside(q.x, q.z)) playerBlockers.push({ x: q.x, z: q.z, r: 0.55 * q.k + 0.2 }); });
     grp.add(inst);
+    // Tannen auf dem Ausläufer (eigene Instanzen an der Szene: er liegt fern vom Hang, wo die Skigruppe ausgeblendet wird), abseits von Gleis und Portalen
+    const sp = [];
+    for (let tries = 0; tries < 600 && sp.length < 45; tries++) {
+      const i = 1 + (rnd() * (SPUR.length - 1) | 0), [ax, az] = SPUR[i - 1], [bx, bz] = SPUR[i], t = rnd(), x = ax + (bx - ax) * t + (rnd() - 0.5) * 24, z = az + (bz - az) * t + (rnd() - 0.5) * 24;
+      if (Math.abs(x - 78.6) < 12 && z > -12 || sp.some((q) => Math.hypot(q.x - x, q.z - z) < 3)) continue;
+      sp.push({ x, z, k: 0.7 + rnd() * 0.6, a: rnd() * 6.28 });
+    }
+    const si = new THREE.InstancedMesh(geo, inst.material, sp.length);
+    sp.forEach((q, i) => { o.position.set(q.x, meshH(q.x, q.z) - 0.12, q.z); o.rotation.set(0, q.a, 0); o.scale.setScalar(q.k); o.updateMatrix(); si.setMatrixAt(i, o.matrix); playerBlockers.push({ x: q.x, z: q.z, r: 0.55 * q.k + 0.2 }); });
+    scene.add(si);
   }
 
-  // ---- Fangnetz am Gipfel: hinter dem Plateau und an den Seiten (die Grenze selbst setzt plan.summit) ----
+  // ---- Felsen an den Kämmen (instanziert, Schnee auf den oberen Flächen) ----
   {
-    const line = [], out = 0.45;
-    for (let s = FENCE.s0; s < FENCE.back; s += 2.5) line.push([s, fenceW(s)[0] - out]);
-    for (let w = FENCE.lo - out; w < FENCE.hi + out; w += 2.5) line.push([FENCE.back + out, w]);
-    for (let s = FENCE.back + out; s > FENCE.s0; s -= 2.5) line.push([s, fenceW(s)[1] + out]);
-    line.push([FENCE.s0, fenceW(FENCE.s0)[1] + out]);
-    const parts = [], pts = line.map(([s, w]) => { const p = W(s, w); return new THREE.Vector3(p.x, meshH(p.x, p.z), p.z); });   // auf dem gezeichneten Boden (grobes Raster), nicht auf der analytischen Höhe
-    pts.forEach((a, i) => {
-      parts.push([CY(0.045, 0.055, 1.25, a.x, a.y + 0.5, a.z, 6), 0x6a4a30], [CY(0.06, 0.06, 0.08, a.x, a.y + 1.16, a.z, 6), 0xf4f8ff]);
-      const b = pts[i + 1]; if (!b) return;
-      const d = new THREE.Vector3().subVectors(b, a), len = d.length(), rot = new THREE.Matrix4().lookAt(d, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
-      for (const [y, t] of [[1.0, 0.09], [0.72, 0.035], [0.46, 0.035]]) parts.push([new THREE.BoxGeometry(0.03, t, len).applyMatrix4(rot).translate((a.x + b.x) / 2, (a.y + b.y) / 2 + y, (a.z + b.z) / 2), 0xd8343c]);
-    });
-    grp.add(new THREE.Mesh(bake(parts), lam(0xffffff, { vertexColors: true })));
+    const geo = new THREE.DodecahedronGeometry(1).toNonIndexed(); geo.computeVertexNormals();
+    const nr = geo.attributes.normal, col = new Float32Array(nr.count * 3), c = new THREE.Color();
+    for (let i = 0; i < nr.count; i++) { c.set(nr.getY(i) > 0.4 ? 0xe8eefc : 0x565d6e); col.set([c.r, c.g, c.b], i * 3); }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const spots = [];
+    for (let tries = 0; tries < 2000 && spots.length < 110; tries++) {
+      const s = 25 + rnd() * 180, w = rnd() < 0.5 ? -(38 + rnd() * 24) : 46 + rnd() * 20, p = W(s, w);
+      if (skiMask(p.x, p.z) > 0.5) spots.push({ x: p.x, z: p.z, k: 0.7 + rnd() * rnd() * 2.6, a: rnd() * 6.28, b: rnd() });
+    }
+    const inst = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true, flatShading: true }), spots.length), o = new THREE.Object3D();
+    spots.forEach((q, i) => { o.position.set(q.x, meshH(q.x, q.z), q.z); o.rotation.set(q.b * 0.5, q.a, 0); o.scale.set(q.k, q.k * 0.75, q.k * 0.9); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); if (plan.inside(q.x, q.z)) playerBlockers.push({ x: q.x, z: q.z, r: q.k * 0.8 }); });
+    grp.add(inst);
   }
 
   // ---- Sessellift: Stationen, Stützen, Seil, Sessel ----
@@ -296,7 +312,7 @@ export function createSki(env) {
   const seatPos = (c, k, lx, ly, lz, out) => out.set((k ? 0.38 : -0.38) + lx, -L.hang + ly, lz).applyMatrix4(c.m);
 
   // ---- Verleih: Holzhütte mit Ständer für Ski und Snowboards ----
-  const shop = { s: -7, w: -13 };
+  const shop = { s: -7, w: 8 };
   const rack = {};
   {
     const g = new THREE.Group(), p = W(shop.s, shop.w), y = H(shop.s, shop.w); g.position.set(p.x, y, p.z); g.rotation.y = Math.PI / 2; grp.add(g);   // Front (+z lokal) zeigt nach Osten zum Lift
@@ -372,11 +388,11 @@ export function createSki(env) {
   // ---- Flutlicht: Masten an beiden Rändern, Lichtschein als Punktwolke (ein Zeichenaufruf) ----
   {
     const mg = new THREE.Group(); grp.add(mg); const glow = [];
-    for (let s = -2; s <= START.s + 2; s += 16) for (const w of [-19.5, 20]) {
-      const p = W(s, w), y = H(s, w), m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 8, 6), lam(0x8a93a8)); m.position.set(p.x, y + 4, p.z); mg.add(m);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 0.3), lam(0x3a4052)); head.position.set(p.x - Math.sign(w) * 0.4, y + 8.1, p.z); mg.add(head);
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.24), bas(0xfff4d0)); lamp.position.set(p.x - Math.sign(w) * 0.4, y + 7.9, p.z); mg.add(lamp);
-      glow.push(p.x - Math.sign(w) * 0.4, y + 7.8, p.z); playerBlockers.push({ x: p.x, z: p.z, r: 0.25 });
+    for (let s = -2; s <= START.s + 2; s += 16) for (const side of [-19.5, 19.5]) {
+      const w = wc(s) + side, p = W(s, w), y = H(s, w), m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 8, 6), lam(0x8a93a8)); m.position.set(p.x, y + 4, p.z); mg.add(m);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 0.3), lam(0x3a4052)); head.position.set(p.x - Math.sign(side) * 0.4, y + 8.1, p.z); mg.add(head);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.24), bas(0xfff4d0)); lamp.position.set(p.x - Math.sign(side) * 0.4, y + 7.9, p.z); mg.add(lamp);
+      glow.push(p.x - Math.sign(side) * 0.4, y + 7.8, p.z); playerBlockers.push({ x: p.x, z: p.z, r: 0.25 });
     }
     mergeStatic(mg);
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glow, 3));
@@ -504,7 +520,7 @@ export function createSki(env) {
     if (R.gear) { R.state = 'gear'; R.hd = yaw; const fx = -Math.sin(yaw), fz = -Math.cos(yaw); R.vx = fx * 2.2; R.vz = fz * 2.2; player.yaw = yaw; player.pitch = -0.3; R.top = top; }
     else { R.state = 'off'; player.x = p.x; player.z = p.z; player.yaw = yaw; player.pitch = -0.05; player.vx = player.vz = 0; collide(); setP(null); }
     R.lastYaw = player.yaw; audio?.whoosh?.(); paint();
-    if (R.state === 'gear') status(top ? 'Oben! Talwärts geht’s los – durch den Startbogen läuft die Zeit.' : 'Unten angekommen.', 4);
+    if (R.state === 'gear') status(top ? 'Oben! Links hinüber zum Startbogen – dort läuft die Zeit.' : 'Unten angekommen.', 4);
   }
 
   // ---- Fahrt ----
@@ -692,7 +708,7 @@ export function createSki(env) {
       const c = n.chair; seatPos(c, n.seat, 0, 0, 0.02, _s);
       n.x = _s.x; n.z = _s.z; n.y = _s.y; n.yaw = c.pos.yaw; pose = 'sit';
     } else if (n.state === 'exit') {
-      const s1 = START.s + 1, to = W(s1, npcPath(n, s1)), k = Math.min(1, n.t / 2.6), e = k * k * (3 - 2 * k);
+      const s1 = START.s + 1, to = W(s1, npcPath(n, s1)), k = Math.min(1, n.t / 4.5), e = k * k * (3 - 2 * k);   // vom Lift (w 29) hinüber zum Start
       n.x = n.from.x + (to.x - n.from.x) * e; n.z = n.from.z + (to.z - n.from.z) * e; n.y = heightAt(n.x, n.z); n.yaw = Math.atan2(to.x - n.from.x, to.z - n.from.z);
       if (k >= 1) { n.state = 'down'; n.s = s1; n.v = 2; n.t = 0; n.ph = rnd() * 6.28; }
     } else if (n.state === 'down') {
@@ -737,7 +753,7 @@ export function createSki(env) {
   function update(dt, blocked) {
     if (statusT > 0 && (statusT -= dt) <= 0) put(elStatus, 'st', '');
     // weit weg (im Dorf hinter dem Nebel): nichts zeichnen, nur der Lift läuft weiter
-    const cx = camera.position.x, cz = camera.position.z, dc = Math.hypot(Math.max(0, Math.abs(cx - (XC + 2)) - 36), Math.max(0, Math.abs(cz - (ZB - 76)) - 98));   // Kasten um Hang, Lift und Gipfel (s -22 … 174)
+    const cx = camera.position.x, cz = camera.position.z, dc = Math.hypot(Math.max(0, Math.abs(cx - (XC + 2)) - 62), Math.max(0, Math.abs(cz - (ZB - 76)) - 98));   // Kasten um Hang, Lift und Gipfel (s -22 … 174)
     const vis = showOverride ?? (R.state !== 'off' || dc < (scene.fog ? scene.fog.far : 115) + 5); if (vis !== near) { near = vis; grp.visible = vis; }
     // Figuren sind je ~25 Teile: nur in Sichtweite zeichnen
     if (near) for (const n of npcs) n.g.visible = showOverride || Math.hypot(n.x - cx, n.z - cz) < 75;

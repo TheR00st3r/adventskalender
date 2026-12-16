@@ -41,7 +41,7 @@ try {
   // --- Lage: alles, was der Hang verformt oder belegt, bleibt fern von Bahn, Wegen, Häusern, Loipe, Rennstrecke, Rodelbahn, Teich ---
   const geo = await W(async () => {
     const { skiMask } = await import('/js/skihang.js'); const w = window.__advent.world, f = w.features, pts = [];
-    for (let x = -60; x <= 120; x += 2) for (let z = -330; z <= -40; z += 2) if (skiMask(x, z) > 0.002) pts.push([x, z]);
+    for (let x = -70; x <= 130; x += 2) for (let z = -330; z <= -40; z += 2) if (skiMask(x, z) > 0.002) pts.push([x, z]);
     const dmin = (list) => { let m = 1e9; for (const [x, z] of pts) for (const q of list) { const d = Math.hypot((q.x ?? q[0]) - x, (q.z ?? q[1]) - z); if (d < m) m = d; } return m; };
     const l = w.sledLane(), laneD = (x, z) => { const t = Math.max(0, Math.min(l.L, (x - l.x) * l.ux + (z - l.z) * l.uz)); return Math.hypot(x - l.x - l.ux * t, z - l.z - l.uz * t); };
     const sp = [f.snowfight, f.bakery, f.grove, f.curling.house, f.fire, f.train.station, { x: f.pond.x0, z: f.pond.z0 }, f.cabin];
@@ -51,7 +51,7 @@ try {
   check('Lage: Hang verformt die Bahn nirgends (Maske auf den Gleisen 0)', geo.railMask === 0 && geo.n > 2000, J(geo));
   check('Lage: frei von Rennstrecke, Loipe, Wegen, Häusern, Rodelbahn, Teich und Plätzen', geo.race > 20 && geo.loop > 20 && geo.ways > 15 && geo.houses > 25 && geo.spots > 15 && geo.lane > 15 && !geo.onPath);
   check('Karte: Skihang mit Piste, Lift und Verleih eingetragen', place.piste?.length > 10 && place.lift?.length === 2 && !!place.shop, J({ base: place.base, shop: place.shop }));
-  const terr = await W(() => { const w = window.__advent.world, pl = w.skiPlan(); return { top: w.skiGround(150, -3), base: w.skiGround(-4, -3), plateau: w.skiGround(160, -3) - w.skiGround(146, -3), len: pl.START.s - pl.FINISH.s, sT: pl.LIFT.sT, cab: Array.from({ length: 26 }, (_, i) => -4 + i * 6).map((s) => w.skiCable(s) - w.skiGround(s, 15.6)) }; });
+  const terr = await W(() => { const w = window.__advent.world, pl = w.skiPlan(); return { top: w.skiGround(150, -3), base: w.skiGround(-4, -3), plateau: w.skiGround(160, -3) - w.skiGround(146, -3), len: pl.START.s - pl.FINISH.s, sT: pl.LIFT.sT, cab: Array.from({ length: 26 }, (_, i) => -4 + i * 6).map((s) => w.skiCable(s) - w.skiGround(s, 30.6)) }; });
   check('Gelände: lange Abfahrt (Start–Ziel > 130 m), Berg ~45 m hoch, oben flach, Seil überall über dem Boden', terr.len > 130 && terr.top - terr.base > 35 && Math.abs(terr.plateau) < 0.3 && Math.min(...terr.cab) > 2.5, J({ ...terr, cab: Math.min(...terr.cab) }));
   // Platz für die Après-Ski-Hütte (apreski.js): eben, im begehbaren Bereich, ohne Bäume, Masten, Lift und Startbogen
   const hut = await W(() => { const w = window.__advent.world, pl = w.skiPlan(), H = pl.HUT; if (!H) return null; const hs = []; for (let a = -1; a <= 1; a += 0.25) for (let c = -1; c <= 1; c += 0.25) hs.push(w.skiGround(H.s + c * H.halfD, H.w + a * H.halfW));
@@ -76,7 +76,7 @@ try {
 
   // --- Fahrphysik ---
   const ride = (o) => W(([o]) => { const w = window.__advent.world; w.skiAuto(null); w.skiAt(o.s, o.w, Math.PI + (o.a || 0), o.v || 0); w.skiForce(o.in); const r = w.skiSim(o.t); return { v: r.v, s: r.s, w: r.w, hd: r.hd, y: r.y, slip: Math.abs(Math.atan2(Math.sin(Math.atan2(-r.vx, -r.vz) - r.hd), Math.cos(Math.atan2(-r.vx, -r.vz) - r.hd))) }; }, [o]);
-  const wc = (s) => -3 + 2.5 * Math.sin(s * 0.085);
+  const ramp = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, wc = (s) => -6 + 8 * ramp(10, 45, s) * Math.sin((s - 8) * 2 * Math.PI / 90);
   const free = await ride({ s: 44, w: wc(44) - 7, in: { f: 0, s: 0 }, t: 4 }), tuck = await ride({ s: 44, w: wc(44) - 7, in: { f: 1, s: 0 }, t: 4 }), brk = await ride({ s: 44, w: wc(44) - 7, in: { f: -1, s: 0 }, t: 4 });
   check('Hangabtrieb: rollt los, Hocke schneller, Bremsen langsamer', free.v > 5 && tuck.v > free.v + 0.3 && brk.v < free.v * 0.6, J({ free: free.v, tuck: tuck.v, brake: brk.v }));
   const stopT = await W(() => { const w = window.__advent.world; w.skiAt(30, -3, Math.PI, 12); w.skiForce({ f: -1, s: 0 }); let t = 0; for (; t < 12; t += 0.1) if (w.skiSim(0.1).v < 0.5) break; return t; });
@@ -86,22 +86,22 @@ try {
   const carve = await ride({ s: 44, w: wc(44), a: 1.2, v: 8, in: { f: 0, s: 0 }, t: 1.2 });
   check('Kanten greifen: quer zum Hang fährt man in Blickrichtung, rutscht kaum', carve.v > 6 && carve.slip < 0.12 && carve.w > 4, J(carve));
   const cross = await ride({ s: 12, w: -26, v: 15, a: -0.6, in: { f: 0, s: 0 }, t: 4 });
-  check('Rand: Wald/Zone hält einen am Hang', Math.abs(cross.w) < 34 && cross.s > -22, J(cross));
+  check('Rand: Wald/Zone hält einen am Hang', Math.abs(cross.w) < 49 && cross.s > -22, J(cross));
   await W(() => { const w = window.__advent.world; if (w.skiInfo().state === 'off') { w.setPlayer(17, -86, 0, -0.2); w.skiEquip('ski'); } });
   const hop = await W(() => { const w = window.__advent.world; w.skiAt(20, -3, Math.PI, 6); w.skiForce({ f: 0, s: 0 }); w.jump(); const a = w.skiInfo(); const r = w.skiSim(2); return { air: a.air, hops: r.hops, land: !r.air }; });
   check('Springen mit Leertaste: hebt ab und landet', hop.air && hop.hops >= 1 && hop.land, J(hop));
 
   // --- Sessellift hinauf (Spieler auf Ski an der gelben Linie, Knopf, Sessel nimmt mit) ---
-  await W(() => { const w = window.__advent.world; w.skiForce(null); w.skiAt(-3.5, 14, 0, 0); w.skiForce({ f: 0, s: 0 }); w.skiSim(0.2); });
+  await W(() => { const w = window.__advent.world; w.skiForce(null); w.skiAt(-3.5, 29, 0, 0); w.skiForce({ f: 0, s: 0 }); w.skiSim(0.2); });
   check('Lift: Knopf „Sessellift fahren“ an der Talstation', /Sessellift fahren/.test((await info()).prompt || ''), (await info()).prompt);
   await W(() => window.__advent.world.skiQueue('up'));
   const up = await W(() => { const w = window.__advent.world; let boarded = -1, t = 0, maxY = 0; for (; t < 70; t += 0.25) { const r = w.skiSim(0.25); if (r.state === 'lift' && boarded < 0) boarded = t; if (r.state === 'lift') maxY = Math.max(maxY, r.y); if (boarded >= 0 && r.state === 'gear') break; } return { boarded, t, ...w.skiInfo(), maxY }; });
   check('Lift: Sessel nimmt einen mit, oben steigt man auf Ski aus (Fahrt unter 45 s)', up.boarded >= 0 && up.boarded < 12 && up.state === 'gear' && up.s > 140 && up.t - up.boarded < 45 && up.lifts >= 1, J({ boarded: up.boarded, t: up.t, s: up.s, w: up.w, st: up.state }));
-  await W(() => { const w = window.__advent.world; w.skiAt(20, 15.6, 0, 0); w.skiQueue('up'); w.skiSim(0.1); for (let t = 0; t < 12; t += 0.2) if (w.skiSim(0.2).state === 'lift') break; w.skiSim(4); });
+  await W(() => { const w = window.__advent.world; w.skiAt(20, 30.6, 0, 0); w.skiQueue('up'); w.skiSim(0.1); for (let t = 0; t < 12; t += 0.2) if (w.skiSim(0.2).state === 'lift') break; w.skiSim(4); });
   await shot('SK2-sessellift');
 
   // --- Torlauf mit Autopilot vom Gipfel: alle zehn Tore, Zeit, Bestzeit, Abfahrt zählt ---
-  const run = await W(() => { const w = window.__advent.world, S = w.skiPlan().START.s + 4; w.skiForce(null); w.skiAt(S, -3, Math.PI, 2); w.skiAuto({ gates: true, vmax: 12 }); let r; for (let t = 0; t < 90; t += 0.25) { r = w.skiSim(0.25); if (r.last && r.s < 0) break; } w.skiAuto(null); w.skiForce({ f: -1, s: 0 }); w.skiSim(3); return w.skiInfo(); });
+  const run = await W(() => { const w = window.__advent.world, S = w.skiPlan().START.s + 4; for (let t = 0; t < 60 && w.skiInfo().state === 'lift'; t += 0.5) w.skiSim(0.5); w.skiForce(null); w.skiAt(S, -3, Math.PI, 2); w.skiAuto({ gates: true, vmax: 12 }); let r; for (let t = 0; t < 90; t += 0.25) { r = w.skiSim(0.25); if (r.last && r.s < 0) break; } w.skiAuto(null); w.skiForce({ f: -1, s: 0 }); w.skiSim(3); return w.skiInfo(); });
   check('Torlauf: alle 10 Tore, Zeit gemessen, Bestzeit gespeichert, Abfahrt gezählt', run.last && run.last.missed === 0 && run.last.ok === 10 && run.last.time > 10 && run.record?.best > 0 && run.downs >= 1, J({ last: run.last, rec: run.record, downs: run.downs }));
   // Tore mit Tempo: ohne zu bremsen (laufen lassen bzw. Hocke) kommt man durch alle Tore, langsamste Stelle bleibt flott
   const fast = await W(() => { const w = window.__advent.world, S = w.skiPlan().START.s + 4, out = [];
@@ -126,7 +126,7 @@ try {
   check('Shift halten: Schub an (Anzeige 💨), loslassen: aus', sh.boost > 0.9 && /💨/.test(sh.hud) && sh2.b < 0.1 && !/💨/.test(sh2.hud), J({ on: sh.boost, hud: sh.hud, off: sh2 }));
 
   // --- Lift ins Tal (oben einsteigen) ---
-  const dn = await W(() => { const w = window.__advent.world; w.skiForce({ f: 0, s: 0 }); w.skiAt(w.skiPlan().LIFT.sOff, 17.2 + 1.5, Math.PI, 0); w.skiQueue('down'); let b = false; for (let t = 0; t < 70; t += 0.25) { const r = w.skiSim(0.25); if (r.state === 'lift') b = true; if (b && r.state !== 'lift') break; } return { b, ...w.skiInfo() }; });
+  const dn = await W(() => { const w = window.__advent.world; w.skiForce({ f: 0, s: 0 }); w.skiAt(w.skiPlan().LIFT.sOff, 32.2 + 1.5, Math.PI, 0); w.skiQueue('down'); let b = false; for (let t = 0; t < 70; t += 0.25) { const r = w.skiSim(0.25); if (r.state === 'lift') b = true; if (b && r.state !== 'lift') break; } return { b, ...w.skiInfo() }; });
   check('Lift: auch talwärts, unten steigt man aus', dn.b && dn.state === 'gear' && dn.s < 2, J({ s: dn.s, w: dn.w, st: dn.state }));
 
   // --- Snowboard: Brett leihen, Schanze ---
@@ -135,7 +135,7 @@ try {
   check('Snowboard: große Schanze, lange in der Luft und weit (> 1,3 s, > 12 m), sanft gelandet', air.gear === 'board' && air.airs.some((a) => a.t > 1.3 && a.d > 12 && a.imp < 8), J(air));
   // Schanze bei verschiedenem Tempo: Landung stets auf der Piste (frei, im steilen Landehang oder später), nie auf der Kante
   const kick = await W(() => { const w = window.__advent.world, pl = w.skiPlan(), K = pl.KICK, out = []; w.skiEquip('ski');
-    for (const v of [6, 10, 14, 18]) { w.skiAt(K.s0 + 3, K.w, Math.PI, v); w.skiForce({ f: 0, s: 0 }); const n0 = w.skiInfo().airs.length; let r; for (let t = 0; t < 6; t += 0.05) r = w.skiSim(0.05); const a = r.airs.slice(n0)[0]; out.push(a ? { v, t: +a.t.toFixed(2), d: +a.dist.toFixed(1), imp: +a.impact.toFixed(1), s: +a.s.toFixed(0), w: +(r.w - pl.wc(r.s)).toFixed(1) } : { v, none: true }); }
+    for (const v of [6, 10, 14, 18]) { w.skiAt(K.s0 + 3, K.w, Math.PI, v); w.skiForce({ f: 0, s: 0 }); const n0 = w.skiInfo().airs.length; let r; for (let t = 0; t < 6; t += 0.05) r = w.skiSim(0.05); const a = r.airs.slice(n0)[0]; out.push(a ? { v, t: +a.t.toFixed(2), d: +a.dist.toFixed(1), imp: +a.impact.toFixed(1), s: +a.s.toFixed(0), w: +(K.w - pl.wc(a.s)).toFixed(1) } : { v, none: true }); }
     w.skiForce(null); w.skiEquip('board'); return out; });
   check('Schanze: je schneller, desto weiter; Landung auf der Piste', kick.every((k) => !k.none && Math.abs(k.w) < 11) && kick[3].d > kick[1].d && kick[3].t > 2, J(kick));
   await W(() => { const w = window.__advent.world, K = w.skiPlan().KICK; w.skiAt(K.s0 + 7, K.w, Math.PI, 13); w.skiForce({ f: 0, s: 0 }); w.skiSim(0.3); w.skiForce(null); });
@@ -207,7 +207,7 @@ try {
     check(`${name}: mit Meldung keine Überlappungen`, !o2.bad.length && !o2.off.length, J(o2.bad));
     await q.screenshot({ path: path.join(shots, `SK-handy-${name}-meldung.png`), timeout: 120000 });
     // im Sessel: Knöpfe weg, nur Umschauen
-    await Q(() => { const w = window.__advent.world; w.skiAt(-3.5, 14, 0, 0); w.skiQueue('up'); for (let t = 0; t < 14; t += 0.2) if (w.skiSim(0.2).state === 'lift') break; w.skiSim(3); }); await sleep(500);
+    await Q(() => { const w = window.__advent.world; w.skiAt(-3.5, 29, 0, 0); w.skiQueue('up'); for (let t = 0; t < 14; t += 0.2) if (w.skiSim(0.2).state === 'lift') break; w.skiSim(3); }); await sleep(500);
     const o3 = await overlaps(q), st = (await Q(() => window.__advent.world.skiInfo())).state;
     check(`${name}: im Sessellift keine Überlappungen, Aktionsknöpfe aus`, st === 'lift' && !o3.bad.length && !o3.off.length && !o3.seen.includes('#actions'), J({ st, ...o3 }));
     await q.screenshot({ path: path.join(shots, `SK-handy-${name}-lift.png`), timeout: 120000 });

@@ -44,7 +44,8 @@ import { createCafe } from './cafe.js';
 import { createWaitingRoom } from './waitingroom.js';
 import { createChurch } from './church.js';
 import { createKicksleds } from './schlitten.js';
-import { createSki, planSki, skiShape, skiMask } from './skihang.js';
+import { createSki, planSki, skiShape, skiMask, spurShape } from './skihang.js';
+import { WELT } from './plaetze.js';
 import { createApreSki } from './apreski.js';
 import { curveWay, buildWay } from './ways.js';
 import { cribNews } from './crib.js';
@@ -945,8 +946,8 @@ export function createWorld(canvas, opts) {
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.repeat.set(110, 110); noise.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());   // Schneeboden bleibt auch flach und weit entfernt scharf statt zu verwaschen
   // Boden als ungleichmäßiges Gitter: im ebenen Dorf (|x|,|z| < 30) grob, in der Hügelzone dicht (3 m, wie die Höhenfunktion es braucht), weit draußen im Dunst wieder grob.
   // Das spart gegenüber dem 200x200-Gitter rund 60.000 Dreiecke; die Gitterlinien in der Hügelzone liegen eng genug, dass Objekte auf heightAt() nicht schweben.
-  // Nach Norden reicht das dichte Gitter bis -276 (langer Skihang mit Gipfel bei z ≈ -250, skihang.js), dahinter grob bis -320
-  const gAxis = []; for (let v = -320; v < -276; v += 11) gAxis.push(v); for (let v = -276; v < -150; v += 3) gAxis.push(v); for (let v = -150; v < -30; v += 3) gAxis.push(v); for (let v = -30; v < 30; v += 12) gAxis.push(v); for (let v = 30; v < 150; v += 3) gAxis.push(v); for (let v = 150; v <= 220; v += 10) gAxis.push(v);
+  // Durchgehend 3 m bis -312: dieselbe Achse gilt für x und z, und im Streifen -30..30 liegen jetzt Piste (Skikessel) und Bergtunnel
+  const gAxis = [-320]; for (let v = -312; v < 150; v += 3) gAxis.push(v); for (let v = 150; v <= 220; v += 10) gAxis.push(v);
   const gg = (() => {
     const N = gAxis.length, pos = new Float32Array(N * N * 3), uv = new Float32Array(N * N * 2), idx = [];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, x = gAxis[i], z = gAxis[j]; pos[k * 3] = x; pos[k * 3 + 1] = heightAt(x, z); pos[k * 3 + 2] = z; uv[k * 2] = (x + 220) / 440; uv[k * 2 + 1] = 1 - (z + 220) / 440; }
@@ -2083,7 +2084,7 @@ export function createWorld(canvas, opts) {
   })();
   // ---- PolarXpress (train.js): Strecke rund ums Dorf planen, Boden entlang des Gleises angleichen, Zugangsweg zum Bahnhof. Bäume, Felsen und Stümpfe auf der Strecke
   // werden wie bei Arena und Backstube erst nach dem Würfeln verworfen; was nur der Bahn weicht, merkt sich trainSite.dropped (Rodelhang und Schneemobil-Parkplatz rechnen damit wie bisher)
-  const trainSite = planTrainSite({ natural: naturalHeight });
+  const trainSite = planTrainSite({ natural: naturalHeight, spur: spurShape });
   _track = trainSite.ground;
   { const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals(); }
   // (der Weg zum Bahnhof entsteht weiter unten mit ways.js; nicht in pathSegs: sonst würden Felsen anders verworfen)
@@ -2505,6 +2506,22 @@ export function createWorld(canvas, opts) {
     const d = Math.sqrt(bd); if (d <= RACE_KEEP) return { x, z }; if (d > RACE_KEEP + 3) return null;
     const p = P[b], k = RACE_KEEP / d; return { x: p[0] + (x - p[0]) * k, z: p[1] + (z - p[1]) * k };
   }
+  // Weltgrenze (plaetze.js WELT): drin ist, wer im Kreis, in einem Gebiet oder im Korridor der Rennstrecke steht; sonst an den nächsten Rand
+  function worldKeep() {
+    const x = player.x, z = player.z, rr = Math.hypot(x, z); if (rr <= WELT.radius) return;
+    let bx = x * WELT.radius / rr, bz = z * WELT.radius / rr, bd = rr - WELT.radius;
+    for (const P of WELT.gebiete) {
+      let inside = false;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const [ax, az] = P[j], [cx, cz] = P[i];
+        if ((cz > z) !== (az > z) && x < ax + (z - az) / (cz - az) * (cx - ax)) inside = !inside;
+        const dx = cx - ax, dz = cz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z);
+        if (d < bd) { bd = d; bx = px; bz = pz; }
+      }
+      if (inside) return;
+    }
+    const q = raceKeep(x, z) || { x: bx, z: bz }; player.x = q.x; player.z = q.z;
+  }
   function collidePlayer(sled = false) {   // sled: das Schneemobil (passt durch die Röhre des Tunnelbergs)
     for (let it = 0; it < 2; it++) {
       for (let n = 1; n <= 24; n++) {
@@ -2532,8 +2549,7 @@ export function createWorld(canvas, opts) {
         if (d < c.r && d > 0.001) { player.x = c.x + (ox / d) * c.r; player.z = c.z + (oz / d) * c.r; }
       }
     }
-    const rr = Math.hypot(player.x, player.z); if (rr > 96) { const q = skiSite.keep(player.x, player.z) || raceKeep(player.x, player.z); if (q) { player.x = q.x; player.z = q.z; } else { player.x *= 96 / rr; player.z *= 96 / rr; } }   // am Skihang reicht die Welt weiter
-    { const q = skiSite.summit(player.x, player.z); if (q) { player.x = q.x; player.z = q.z; } }   // Fangnetz um das Gipfelplateau
+    worldKeep();
   }
 
   function beforeDoor(n) {   // steht man vor der Tür dieses Hauses?
@@ -3506,7 +3522,7 @@ export function createWorld(canvas, opts) {
       if (nearT !== want) { nearN = null; nearT = want; nearLabel = want ? want.label : null; onNearDoor?.(want ? { kind: 'thing', label: want.label, alt: want !== smExit && !race.on ? smExit.label : null } : null); } }
   }
   const vehicleBusy = () => sm.on || ride.on || !!train?.on || !!ski?.busy || !!fly?.on;
-  // Schneemobil in eine andere Welt und zurück (northpole.js: durch den Eisberg-Tunnel). env = { scene, ground, collide } bzw. null = Dorf; abgestellte Mobile wandern mit
+  // Schneemobil in eine andere Welt und zurück (northpole.js: durch den Bergtunnel). env = { scene, ground, collide } bzw. null = Dorf; abgestellte Mobile wandern mit
   const smAway = () => smobiles.find((m) => m.env) || null;
   function moveSnowmobile(env, x, z, h, v = 0) {
     const m = env ? sm : smAway() || sm; race.stop(true);
@@ -3590,7 +3606,7 @@ export function createWorld(canvas, opts) {
     village: { scene, ground: (x, z) => heightAt(x, z), cabin: () => cabin?.place?.door || null },   // für den Rundflug übers Dorf
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
     canStart: () => mode === 'walk' && !uiBlocked(), onStart: () => { wtween = null; keys.clear(); },
-    // Schneemobil (für den Weg durch den Eisberg-Tunnel): wer gerade fährt, das dort abgestellte, aufsteigen, hinüber/zurück, nach Hause
+    // Schneemobil (für den Weg durch den Bergtunnel): wer gerade fährt, das dort abgestellte, aufsteigen, hinüber/zurück, nach Hause
     snowmobile: { driving: () => (sm.on && mode === 'walk' ? { x: sm.x, z: sm.z, h: sm.h, v: sm.v, away: !!sm.env } : null), parked: () => { const m = smAway(); return m && !m.on ? { x: m.x, z: m.z } : null; },
       ride: () => { const m = smAway(); if (m) enterSnowmobile(m); }, move: moveSnowmobile, home: snowmobileHome },
   });
@@ -4911,7 +4927,7 @@ function takeTool(t) {
     raceSim: (sec, step = 1 / 60) => { for (let t = 0; t < sec; t += step) { updateWalk(step); race.update(step, false); } return race.info(); }, smSpeed: (v) => { sm.v = v; },
     smCam: (o) => { sm.dbgCam = o ? () => { camera.position.set(sm.x + o.dx, heightAt(sm.x, sm.z) + o.dy, sm.z + o.dz); camera.lookAt(sm.x + (o.lx || 0), sm.g.position.y + (o.ly ?? 0.8), sm.z + (o.lz || 0)); } : null; },
     smTo: (x, z, h = sm.h, v) => { if (sm.on) player.yaw += h - sm.h; if (sm.crest) { sm.crest = sm.air = false; sm.lift = sm.vy = 0; } sm.x = x; sm.z = z; sm.h = h; if (v !== undefined) sm.v = v; trk.lx = x; trk.lz = z; poseSnowmobile(1); },   // fahrend versetzen (Tests)
-    tubeAt: (lx, lz) => { const w = trainSite.tun.world(lx, lz); return { x: w.x, z: w.z, h: trainSite.tun.yaw }; }, tubeLocal: (x, z) => trainSite.tun.local(x, z),   // Tunnelachse (Tests)
+    tubeAt: (lx, lz) => { const w = trainSite.tun.world(lx, lz); return { x: w.x, z: w.z, h: w.yaw }; }, tubeLocal: (x, z) => trainSite.tun.local(x, z),   // Tunnelachse (Tests)
     wallProbe: (from, to, far = 0.36) => {   // zu Fuß von from nach to laufen (mit Kollision), dann Strahlen rundum auf Augenhöhe: nächste Wandfläche
       const old = { x: player.x, z: player.z }; player.x = from[0]; player.z = from[1]; collidePlayer();
       const n = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.08);

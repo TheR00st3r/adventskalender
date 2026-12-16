@@ -1,7 +1,7 @@
 // Nordpol: großes Finale des PolarXpress, ab Heiligabend (24.12. bis Jahresende). Der Nordpol ist eine eigene, abgelegene Welt (eigene Szene,
 // eigene Koordinaten ab x = 3000, eigener Himmel mit Nordlicht, eigener Schneefall) und existiert nur, solange man dort ist.
-// Fahrt: Route 'nordpol' (Dorfstrecke wie die Runde) -> im Eisberg-Tunnel Überblendung -> Route 'np-hin' (Nordpolstrecke aus dem Südportal des Bergrückens
-// bis zum Bahnhof „Nordpol“) -> Halt. Heim: 'np-heim' (weiter um den Platz herum ins Nordportal) -> Überblendung -> 'heim' (aus dem Eisberg-Tunnel zum Dorfbahnhof).
+// Fahrt: Route 'nordpol' (Dorfstrecke wie die Runde) -> im Bergtunnel Überblendung -> Route 'np-hin' (Nordpolstrecke aus dem Südportal des Bergrückens
+// bis zum Bahnhof „Nordpol“) -> Halt. Heim: 'np-heim' (weiter um den Platz herum ins Nordportal) -> Überblendung -> 'heim' (aus dem Bergtunnel zum Dorfbahnhof).
 // Am Nordpol: Platz mit dem rot-weißen Pfahl, großer Baum, begehbare Werkstatt unter der Glaskuppel (Förderband, Werkbänke, Wichtel bei der Arbeit),
 // Schlitten mit Rentieren. Kuppel, Berg mit Haus, Rutsche, Startbahn und Wälder baut npland.js.
 // Der Weihnachtsmann wartet am Pfahl und schenkt das erste Geschenk von Weihnachten: das silberne Glöckchen (localStorage 'bell'); danach startet sein Schlitten.
@@ -13,7 +13,7 @@
 // Trixis Elfenflug in nptrixi.js, die Folge „Grantelbarts Streich“ in npquest.js; Rudolph, Thron und Grantelbart baut npfigures.js.
 // Nach dem ersten Besuch sitzt der Weihnachtsmann auf seinem Thron in der Werkstatt.
 // Das Glöckchen lässt sich überall läuten (Knopf 🔔, Taste G); Dorfbewohner und Rentiere in der Nähe reagieren.
-// Geheimer Weg (erst ab der Freischaltung „nordpol“, ohne Hinweis im Dorf): mit dem Schneemobil in den Eisberg-Tunnel – Überblendung – heraus aus dem Südportal
+// Geheimer Weg (erst ab der Freischaltung „nordpol“, ohne Hinweis im Dorf): mit dem Schneemobil in den Bergtunnel – Überblendung – heraus aus dem Südportal
 // des Bergrückens. Am Nordpol fährt man querfeldein durch den Korridor bis zur Siedlung (eigene Kollision, flacher Boden), steigt ab, nutzt alles; zurück durch eines der beiden Portale
 // (Überblendung), dann rollt man auf der anderen Seite aus dem Dorftunnel. Abbruch/Neuladen: das Mobil steht wieder an seinem Platz im Dorf.
 // Der Zufallsstrom der Welt wird hier nie benutzt (Math.random bzw. eigener Zufall).
@@ -56,11 +56,11 @@ const BOOK = { x: -2.9, z: -2.6 }, POST = { x: 10.5, z: 17.5, ry: -Math.PI / 2 }
 const ELF_NAMES = ['Pepe', 'Lotti', 'Fanni', 'Knut', 'Mila', 'Bo', 'Wilma', 'Jakob', 'Ida', 'Emil'];
 const ELF_LINES = ['Pssst … das wird eine Überraschung!', 'Noch 3.271 Teddys bis heute Abend!', 'Ich bin hier für die Schleifen zuständig. Sehr wichtige Aufgabe!', 'Hast du den Weihnachtsmann schon getroffen? Er steht am rot-weißen Pfahl.',
   'Die Rentiere sind heute ganz zappelig.', 'Kling, klong, tock! Hörst du die Hämmer?', 'Wir Wichtel frieren nie – wir haben warme Socken.', 'Die Lieblingsfarbe vom Weihnachtsmann? Rot. Natürlich.'];
-const SANTA_LINES = ['Ho ho ho! Da bist du ja! Willkommen am Nordpol! 🎅', 'Den ganzen Weg mit dem PolarXpress – durch den Eisberg und unter dem Nordlicht hindurch. Das traut sich nicht jeder!',
+const SANTA_LINES = ['Ho ho ho! Da bist du ja! Willkommen am Nordpol! 🎅', 'Den ganzen Weg mit dem PolarXpress – durch den Berg und unter dem Nordlicht hindurch. Das traut sich nicht jeder!',
   'Bevor heute Nacht die Geschenke verteilt werden, darf ein Gast das allererste Geschenk von Weihnachten bekommen …', '… und dieses Jahr bist das du! Schau mal, was ich hier habe. ✨',
   'Ein silbernes Glöckchen vom Geschirr meiner Rentiere. Wenn du es läutest, spitzen sie die Ohren – ganz egal, wie weit weg sie sind.',
   'Pass gut darauf auf! Und jetzt muss ich los – heute Nacht ist viel zu tun. Frohe Weihnachten! 🎄'];
-const GIFT_LINE = 4, SLED_LINE = 'Mit dem Schneemobil durch den Eisberg? Den geheimen Weg finden nur ganz wenige. Das traut sich nicht jeder!';
+const GIFT_LINE = 4, SLED_LINE = 'Mit dem Schneemobil durch den Berg? Den geheimen Weg finden nur ganz wenige. Das traut sich nicht jeder!';
 const SANTA_CHAT = ['Ho ho ho! Läutest du auch fleißig dein Glöckchen?', 'Die Wichtel sind dieses Jahr schneller als je zuvor!', 'Rudolf hat schon nach dir gefragt.', 'Gute Heimfahrt – und frohe Weihnachten!'];
 const RING_LINES = ['Oh, ein Glöckchen! Jetzt ist wirklich Weihnachten! 🔔', 'Klingt das schön – wie vom Schlitten des Weihnachtsmanns!', 'Hörst du? Da klingt Weihnachten! ✨', 'Woher hast du das denn? Doch nicht etwa vom Nordpol?'];
 const RING_DEER = ['*spitzt die Ohren* Das kenne ich! 🦌', 'Schnaub! Das klingt nach Zuhause!', 'Klingeling! Das ist doch vom Schlitten!'];
@@ -95,9 +95,9 @@ export function createNorthPole(opts) {
   // ---------- Routen (das Dorf kennt nur 'nordpol'; die übrigen sind intern) ----------
   const NP_FAST = 1.4, NP_ACC = 1.05;   // die lange Nordpol-Fahrt geht zügiger als die Dorfrunde (auch in den Langsamfahrstellen), Halte bremsen weich wie sonst
   const dorfSpeed = (s) => train.routes.dorf.speed(s) * NP_FAST;
-  const OUT_SIGHTS = train.routes.dorf.sights.filter((g) => g.id !== 'bakery').map((g) => g.id === 'tunnel' ? { ...g, text: '⛰️ Festhalten! Heute nehmen wir im Eisberg-Tunnel die geheime Abzweigung – zum Nordpol! ✨' } : g);
+  const OUT_SIGHTS = train.routes.dorf.sights.filter((g) => g.id !== 'bakery').map((g) => g.id === 'tunnel' ? { ...g, text: '⛰️ Festhalten! Heute nehmen wir im Bergtunnel die geheime Abzweigung – zum Nordpol! ✨' } : g);
   train.addRoute({ id: 'nordpol', name: 'Zum Nordpol', emoji: '🎅', available: () => open, start: STOPV, len: LV, accel: NP_ACC, speed: dorfSpeed, sights: OUT_SIGHTS,
-    boardText: '🎅 Heute geht es zum Nordpol! Such dir einen Fensterplatz – die Fahrt geht durch den Eisberg-Tunnel.', departText: 'Abfahrt zum Nordpol! 🎅🚂',
+    boardText: '🎅 Heute geht es zum Nordpol! Such dir einen Fensterplatz – die Fahrt geht durch den Bergtunnel.', departText: 'Abfahrt zum Nordpol! 🎅🚂',
     onDepart: () => { ensure(); onThing?.('np-depart'); },
     tick: (api) => { const r = api.ride(); if (!fade && r.on && r.sL - 14 >= T0 - 17) startFade('to'); } });
   train.addRoute({ id: 'np-hin', name: 'Nordpol', hidden: true, foreign: true, available: () => false, track: npTrack, start: NP_START, len: NP_STOP - NP_START, accel: NP_ACC, speed: () => 6.25 * NP_FAST,
@@ -108,9 +108,9 @@ export function createNorthPole(opts) {
     sights: [{ s: NP_STOP - 2, id: 'bye', text: '👋 Tschüss, Nordpol! Winkt den Wichteln zu!' }, { s: S_ST + 120, id: 'deer', text: '🦌 Da drüben an der Futterkrippe stehen Rentiere – eins hat eine leuchtend rote Nase.' },
       { s: S_ENTRY - 155, id: 'workshop', text: '🏰 Da oben auf dem Berg: das Haus des Weihnachtsmanns – und die Rutsche hinunter zur Werkstatt!' }, { s: S_ENTRY - 45, id: 'mountain', text: '⛰️ Gleich geht es in den Berg – auf der anderen Seite ist unser Dorf!' }],
     tick: (api) => { const r = api.ride(); if (!fade && r.on && r.sL - 14 >= S_ENTRY - 2) startFade('home'); } });
-  train.addRoute({ id: 'heim', name: 'Heim', hidden: true, available: () => false, start: T0 + 15, len: LV - (T0 + 15) + STOPV, accel: NP_ACC, speed: dorfSpeed,
-    sights: [{ s: T0 + 1, id: 'back', text: '🏠 Wieder im Eisberg-Tunnel – gleich sind wir zu Hause!' }, { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir am Bahnhof.', need: 'bakery', alt: '🏡 Links liegt das Dorf. Gleich sind wir am Bahnhof.' },
-      { s: 486, id: 'station', text: '🚉 Nächster Halt: Dorfbahnhof. Willkommen zurück!' }],
+  // Heimfahrt ab dem Tunnelausgang: nur noch ein kurzes Stück, deshalb langsam und mit einer Ansage
+  train.addRoute({ id: 'heim', name: 'Heim', hidden: true, available: () => false, start: T0 + 15, len: LV - (T0 + 15) + STOPV, accel: NP_ACC, speed: (s) => Math.min(dorfSpeed(s), 5),
+    sights: [{ s: T0 + 1, id: 'back', text: '🏠 Wieder im Bergtunnel – gleich sind wir zu Hause!' }],
     onArrive: (api) => { api.arriveHome(false); api.say('Dorfbahnhof! Willkommen zu Hause! 🏠'); onThing?.('np-home', { bell: hasBell() }); } });
   const npStop = { id: 'nordpol', hold: true, route: 'np-heim', fl: PLAT.y,
     spot: () => ({ x: OX - 2.1, z: 43.2, yaw: 0, fl: PLAT.y }), board: (p) => p,
@@ -706,7 +706,7 @@ export function createNorthPole(opts) {
     for (const s of sparks) { if (!s.visible) continue; const u = s.userData; u.life -= dt; if (u.life <= 0) { s.visible = false; continue; } s.position.addScaledVector(u.v, dt); u.v.y -= dt * 0.6; s.material.opacity = Math.min(1, u.life * 1.6) * 0.9; }
     paintHud();
   }
-  // geheimer Weg: wer mit dem Schneemobil tief genug in eine Röhre fährt (Dorf: Eisberg-Tunnel, egal von welcher Seite; Nordpol: eines der beiden Portale)
+  // geheimer Weg: wer mit dem Schneemobil tief genug in eine Röhre fährt (Dorf: Bergtunnel, egal von welcher Seite; Nordpol: eines der beiden Portale)
   function sledCheck() {
     const d = !fade && SM?.driving(); if (!d) return;
     if (!active && open && !d.away && train.tube.deep(d.x, d.z)) { sledDir = train.tube.dir(d.h); startFade('sled-to'); }
