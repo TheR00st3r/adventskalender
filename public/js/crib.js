@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { buildVillager } from './characters.js';
 import { hasModel, instance } from './models.js';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, softSnow, boxGeo } from './geom.js';
 
 // Ab welchem Dezembertag was an der Krippe steht, und was das Dorf an diesem Tag erzählt (der leere Stall ist von Anfang an da)
 export const STAGES = [
@@ -59,7 +59,7 @@ export function createCrib(env) {
   const warm = (c, k = 0.3) => lam(c, { emissive: new THREE.Color(c).multiplyScalar(k) });
   const lit = (c, k = 1.4) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
   const add = (g, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
-  const box = (g, w, h, d, mat, x, y, z) => add(g, new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+  const box = (g, w, h, d, mat, x, y, z) => add(g, boxGeo(w, h, d, mat), mat, x, y, z);
   const ball = (g, r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = add(g, new THREE.SphereGeometry(r, 16, 12), mat, x, y, z); m.scale.set(sx, sy, sz); return m; };
   const glow = (g, color, opacity, sx, sy, x, y, z) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(sx, sy, 1); s.position.set(x, y, z); g.add(s); return s; };
   let seed = 2112; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -84,7 +84,7 @@ export function createCrib(env) {
   // ---------- Stall: Bretterwand, vier Pfosten, Satteldach mit Schnee ----------
   const hut = new THREE.Group(); root.add(hut);
   {
-    const wood = warm(0x6a4a2e, 0.22), dark = warm(0x4a3220, 0.2), plank = warm(0x7a5836, 0.24), snow = lam(0xf6f9ff, { emissive: 0x1c2230 }), straw = warm(0xd9b25a, 0.34);
+    const wood = warm(0x6a4a2e, 0.22), dark = warm(0x4a3220, 0.2), plank = warm(0x7a5836, 0.24), snow = softSnow(lam(0xf6f9ff, { emissive: 0x1c2230 })), straw = warm(0xd9b25a, 0.34);
     for (let i = 0; i < 14; i++) { const x = -1.95 + i * 0.3; box(hut, 0.27, 2.15 + (i % 3) * 0.04, 0.09, i % 2 ? wood : plank, x, 1.07, -2.1); }
     for (const x of [-2.1, 2.1]) { for (const z of [-2.1, 0.15]) box(hut, 0.18, 2.3, 0.18, dark, x, 1.15, z); for (const y of [0.35, 0.8]) box(hut, 0.1, 0.14, 2.1, wood, x, y, -1.0); box(hut, 0.16, 0.16, 2.45, dark, x, 2.26, -0.98); }
     for (const z of [-2.1, 0.15]) box(hut, 4.4, 0.16, 0.16, dark, 0, 2.26, z);

@@ -5,7 +5,7 @@
 // Spuren in den Dunst. Draußen verfliegt alles wieder. „Bewegung reduzieren“: nur ein leichter, ruhender Dunst. Kein localStorage.
 // Lokale Koordinaten: Fassachse entlang z, Tür vorn (+z), lx quer, lz zur Tür hin (wie igloo.js).
 import * as THREE from 'three';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, snowLump, softSnow, boxGeo } from './geom.js';
 
 const R = 1.1, RI = 1.04, HALF = 1.5, AY = 1.18, FY = 0.26;   // Außen-/Innenradius, halbe Länge (Wand zu Wand), Achshöhe, Boden innen
 const DOOR = 0.42, DOOR_TOP = 1.98, LANE = 0.4, FUNNEL = 0.08, BACK = -0.1, OUT = 1.55, ENDS = 1.95;   // Türbreite/2, Türsturz, Gang drinnen, Spur durch die Tür, Abstand zum Ofen, Kollisionskasten außen
@@ -146,7 +146,7 @@ export function createSauna({ scene, site, things, figBlockers, player, audio, g
   const ext = new THREE.Group(), int = new THREE.Group(); root.add(ext, int);
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
   const warmL = (c, o = {}) => lam(c, { emissive: 0x6a3816, ...o });   // drinnen: vom Ofen angestrahlt
-  const box = (w, h, d, mat, x, y, z, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); parent.add(m); return m; };
+  const box = (w, h, d, mat, x, y, z, parent) => { const m = new THREE.Mesh(boxGeo(w, h, d, mat), mat); m.position.set(x, y, z); parent.add(m); return m; };
   const rnd = seeded(907);
 
   // Texturen: Dauben (längs), Bretter der Stirnwände (senkrecht)
@@ -154,7 +154,7 @@ export function createSauna({ scene, site, things, figBlockers, player, audio, g
   const boards = (base, gap) => { const t = canvasTex(256, 256, (g, w, h) => { const n = 8, bw = w / n; for (let i = 0; i < n; i++) { const k = 0.86 + rnd() * 0.22; g.fillStyle = `rgb(${Math.round(base[0] * k)},${Math.round(base[1] * k)},${Math.round(base[2] * k)})`; g.fillRect(i * bw, 0, bw, h); g.fillStyle = gap; g.fillRect(i * bw, 0, 2, h); if (rnd() < 0.6) { g.fillStyle = 'rgba(70,40,20,.35)'; g.beginPath(); g.ellipse(i * bw + bw / 2, rnd() * h, 3, 5, 0, 0, 7); g.fill(); } } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
   const staveOut = staves([176, 118, 72], 'rgba(40,22,10,.75)'), staveIn = staves([232, 178, 118], 'rgba(90,50,22,.55)');
   const boardOut = boards([168, 112, 68], 'rgba(40,22,10,.75)'), boardIn = boards([236, 184, 124], 'rgba(90,50,22,.5)');
-  const wood = lam(0xffffff, { map: staveOut, side: THREE.DoubleSide }), woodDark = lam(0x7a5030), iron = lam(0x2b2b33), snow = lam(0xeef4ff), snowD = lam(0xeef4ff, { side: THREE.DoubleSide });
+  const wood = lam(0xffffff, { map: staveOut, side: THREE.DoubleSide }), woodDark = lam(0x7a5030), iron = lam(0x2b2b33), snow = softSnow(lam(0xeef4ff)), snowD = lam(0xeef4ff, { side: THREE.DoubleSide });
 
   // ---- außen: Fass, Bänder, Böcke, Stirnwände, Tür, Fenster, Vordach, Podest, Schnee, Ofenrohr ----
   const Z0 = -HALF - 0.08, Z1 = HALF + 0.32;   // Dauben stehen hinten etwas, vorn als kleines Vordach über
@@ -194,8 +194,8 @@ export function createSauna({ scene, site, things, figBlockers, player, audio, g
   for (const s of [-1, 1]) box(0.08, 0.12, 0.78, woodDark, s * 0.66, 0.06, HALF + 0.44, ext);
   // Schnee: Kappe auf dem Fass, Häufchen auf dem Vordach und am Podest
   { const g = new THREE.CylinderGeometry(R + 0.05, R + 0.05, Z1 - Z0 + 0.04, 26, 1, true, Math.PI - 0.95, 1.9); g.rotateX(Math.PI / 2); g.translate(0, AY, (Z0 + Z1) / 2); ext.add(new THREE.Mesh(g, snowD)); }
-  for (let i = 0; i < 7; i++) { const z = Z0 + 0.3 + i * (Z1 - Z0 - 0.6) / 6, m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), snow); m.scale.set(0.42 + rnd() * 0.25, 0.07 + rnd() * 0.04, 0.34 + rnd() * 0.2); m.position.set((rnd() - 0.5) * 0.3, AY + R + 0.1, z); ext.add(m); }   // Unterkante über der Innendecke
-  for (const [x, z, s] of [[-0.95, HALF + 0.9, 0.32], [0.95, HALF + 0.75, 0.26], [-1.2, -0.6, 0.36], [1.25, 0.4, 0.3], [0.2, -HALF - 0.4, 0.34]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 7), snow); m.scale.set(s * 1.4, s * 0.45, s); m.position.set(x, 0.02, z); ext.add(m); }
+  for (let i = 0; i < 7; i++) { const z = Z0 + 0.3 + i * (Z1 - Z0 - 0.6) / 6, m = new THREE.Mesh(snowLump(i), snow); m.scale.set(0.36 + rnd() * 0.2, 0.09 + rnd() * 0.05, 0.3 + rnd() * 0.16); m.position.set((rnd() - 0.5) * 0.3, AY + R + 0.05, z); m.rotation.y = i * 2.1; ext.add(m); }   // Unterkante über der Innendecke
+  for (const [x, z, s] of [[-0.95, HALF + 0.9, 0.32], [0.95, HALF + 0.75, 0.26], [-1.2, -0.6, 0.36], [1.25, 0.4, 0.3], [0.2, -HALF - 0.4, 0.34]]) { const m = new THREE.Mesh(snowLump(Math.round(s * 40)), snow); m.scale.set(s * 1.25, s * 0.45, s * 0.9); m.position.set(x, -0.02, z); m.rotation.y = x * 2 + z; ext.add(m); }
   // Ofenrohr durchs Dach mit Hütchen
   const PZ = -1.12;
   { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.64, 12), iron); p.position.set(0, AY + R + 0.3, PZ); ext.add(p);   // beginnt über der Innendecke

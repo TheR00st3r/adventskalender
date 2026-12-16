@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, softSnow, boxGeo } from './geom.js';
 import { grain } from './detail.js';
 import { buildVillager } from './characters.js';
 
@@ -74,8 +74,8 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
   const SIGN = wx(-7.4, -3.4);
   {
     const s = new THREE.Group(); s.position.set(-7.4, 0, -3.4); s.rotation.y = -Math.PI / 2; arena.add(s);   // Vorderseite zum Dorf
-    const wood = lam(0x8a5a2a), dark = lam(0x5e3b1c), snow = lam(0xf6f9ff);
-    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); s.add(o); return o; };
+    const wood = lam(0x8a5a2a), dark = lam(0x5e3b1c), snow = softSnow(lam(0xf6f9ff));
+    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(boxGeo(w, h, d, m), m); o.position.set(x, y, z); s.add(o); return o; };
     for (const k of [-1, 1]) box(0.1, 1.7, 0.1, dark, k * 0.78, 0.85, 0);
     box(1.8, 0.72, 0.07, wood, 0, 1.38, 0); box(1.88, 0.08, 0.16, snow, 0, 1.78, 0);
     box(0.62, 0.36, 0.46, wood, 1.25, 0.18, 0.1); box(0.66, 0.05, 0.5, dark, 1.25, 0.37, 0.1);

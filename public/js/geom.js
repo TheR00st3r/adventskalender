@@ -12,7 +12,10 @@ export function tierGeo(r, hh, lobes = 7, segs = 24) {
   const pts = (segs < 16 ? [full[0], full[2], full[4], full[7]] : full).reverse().map(([x, y]) => new THREE.Vector2(x, y));   // wenige Segmente: Wälder in der Ferne, gröberes Profil
   g = new THREE.LatheGeometry(pts, segs); const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), rr = Math.hypot(x, z); if (rr < 0.01) continue; const a = Math.atan2(z, x), f = rr / r, w = Math.cos(a * lobes), k = 1 + 0.08 * w * f; p.setXYZ(i, x * k, p.getY(i) - 0.1 * Math.max(0, w) * f * f * r, z * k); }
-  g.computeVertexNormals(); tierCache.set(key, g); return g;
+  g.computeVertexNormals();
+  const col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) col.fill(0.55 + 0.75 * Math.min(1, Math.hypot(p.getX(i), p.getZ(i)) / r) ** 2, i * 3, i * 3 + 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.userData.shade = true;   // mergeStatic rechnet die Helligkeit ein
+  tierCache.set(key, g); return g;
 }
 // Schnee auf einer Astetage: unregelmäßige Decke von der Spitze herab, die auf den Zweigspitzen weiter reicht als dazwischen (kein gleichmäßiger Ring).
 // Folgt der Form von tierGeo; variant gibt drei verschiedene Verwehungen (eigene Winkel statt Zufall: die Welt bleibt gleich).
@@ -53,6 +56,29 @@ export function snowDrift(len, width, h, seed) {
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1; idx.push(a, c, b, b, c, c + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
   g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+/** Material als Schnee markieren: die Quader-Helfer (boxGeo) bauen daraus weiche Schneedecken statt Klötze. */
+export const softSnow = (m) => (m.userData.soft = true, m);
+export const boxGeo = (w, h, d, mat) => (mat?.userData.soft ? snowBox(w, h, d) : new THREE.BoxGeometry(w, h, d));
+/** Schneedecke mit den Maßen eines Quaders (Mitte im Ursprung): runde Ecken, unregelmäßiger Rand, buckelige Oberseite. Geteilt – vor dem Verformen klonen. */
+const slabs = new Map();
+export function snowBox(w, h, d) {
+  const key = [w, h, d].map((v) => v.toFixed(3)).join(); let g = slabs.get(key); if (g) return g;
+  const r = Math.min(h * 1.2, w * 0.45, d * 0.45), ph = (w * 13 + d * 7) % 6.283, amp = Math.min(h * 0.4, 0.035);
+  const axis = (len) => { const e = [0, 0.07, 0.25, 0.55, 1].map((k) => k * r - len / 2), n = Math.min(28, Math.ceil((len - 2 * r) / 0.11)); return [...e, ...Array.from({ length: Math.max(0, n - 1) }, (_, i) => e[4] + (len - 2 * r) * (i + 1) / n), ...e.map((v) => -v).reverse()]; };
+  const xs = axis(w), zs = axis(d), N = xs.length, pos = [], idx = [], wob = (t) => 0.6 * Math.sin(t * 11 + ph) + 0.4 * Math.sin(t * 23 + ph * 2);
+  for (const top of [1, 0]) for (const z0 of zs) for (const x0 of xs) {
+    let x = x0, z = z0, dx = w / 2 - Math.abs(x), dz = d / 2 - Math.abs(z), edge = Math.min(dx, dz);
+    const R = r * 1.5;
+    if (dx < R && dz < R) { let ox = R - dx, oz = R - dz; const L = Math.hypot(ox, oz); if (L > R) { ox *= R / L; oz *= R / L; x = Math.sign(x0) * (w / 2 - R + ox); z = Math.sign(z0) * (d / 2 - R + oz); } edge = R - Math.min(R, L); }
+    const prof = Math.sqrt(1 - (1 - Math.min(1, Math.max(0, edge / r))) ** 2), lift = top * prof * (h * 1.12 + Math.min(h * 0.24, 0.04) * (Math.sin(x0 * 3.3 + ph) * Math.sin(z0 * 2.7 + ph * 1.7) + 0.45 * Math.sin((x0 + z0) * 5.9 + ph)));
+    pos.push(x + amp * wob(z0) * x0 / (w / 2), lift - h / 2, z + amp * wob(x0 + 1) * z0 / (d / 2));
+  }
+  for (const [o, up] of [[0, true], [N * zs.length, false]]) for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < N - 1; i++) {
+    const a = o + j * N + i, b = a + 1, c = a + N, e = c + 1; if (up) idx.push(a, c, b, b, c, e); else idx.push(a, b, c, b, e, c);
+  }
+  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); g.computeVertexNormals();
+  slabs.set(key, g); return g;
 }
 /** Schneewulst auf der Traufe: eine durchgehende Rolle mit wechselnder Dicke (Stützwerte radii), an den Enden rund. Entlang x. */
 export function snowRoll(len, radii) {
@@ -227,10 +253,24 @@ export function snowRoof(mat, w, d) {
   return g;
 }
 
+/** Halbkugel (Radius 1) als unregelmäßiger Schneeklumpen: verbeulter Umriss und buckelige Oberfläche statt glattem Ei. Drei Varianten, geteilt. */
+const lumps = [];
+export function snowLump(v = 0) {
+  v = ((v % 3) + 3) % 3; if (lumps[v]) return lumps[v];
+  const g = new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), p = g.attributes.position, ph = v * 2.3 + 0.7;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x);
+    const rim = 1 + (0.13 * Math.sin(a * 3 + ph) + 0.08 * Math.sin(a * 5 + ph * 2.1) + 0.04 * Math.sin(a * 9 + ph)) * Math.hypot(x, z);
+    const top = 1 + 0.16 * Math.sin(x * 5.1 + ph) * Math.sin(z * 4.3 + ph * 1.7) + 0.08 * Math.sin((x + z) * 9 + ph);
+    p.setXYZ(i, x * rim, y * top, z * rim);
+  }
+  g.computeVertexNormals(); return (lumps[v] = g);
+}
+
 /** Weiche Schneehaube ohne Randwulst: flach gewölbt, leicht überstehend, mit zwei flachen Buckeln. Unterseite bei y = 0, Mitte im Ursprung. */
 export function snowMound(mat, w, d, h = 0.1) {
   const g = new THREE.Group();
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat); dome.scale.set(w / 2 + 0.02, h, d / 2 + 0.02); dome.position.y = -h * 0.15; g.add(dome);
-  for (const [x, z, k] of [[-0.22, 0.1, 0.55], [0.2, -0.12, 0.45]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat); b.scale.set(w * 0.3 * k + 0.08, h * 0.7, d * 0.3 * k + 0.08); b.position.set(x * w, h * 0.5, z * d); g.add(b); }
+  const dome = new THREE.Mesh(snowLump(Math.round(w * 10)), mat); dome.scale.set(w / 2 + 0.02, h, d / 2 + 0.02); dome.position.y = -h * 0.15; g.add(dome);
+  for (const [x, z, k] of [[-0.22, 0.1, 0.55], [0.2, -0.12, 0.45]]) { const b = new THREE.Mesh(snowLump(Math.round(d * 10) + (x > 0 ? 1 : 2)), mat); b.scale.set(w * 0.3 * k + 0.08, h * 0.7, d * 0.3 * k + 0.08); b.position.set(x * w, h * 0.5, z * d); g.add(b); }
   return g;
 }

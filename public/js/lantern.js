@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
 import { hasModel } from './models.js';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, softSnow, boxGeo } from './geom.js';
 import { LANTERN_SONG, songLines } from './songs.js';
 
 const GAP = 1.15, SPEED = 1.05, STAY = 28, CELL = 0.5, HALF = 34;
@@ -36,8 +36,8 @@ export function createLantern(env) {
   spot ||= { x: Math.cos(want) * 10.6, z: Math.sin(want) * 10.6, a: want };
   const stand = new THREE.Group(); stand.position.set(spot.x, heightAt(spot.x, spot.z), spot.z); stand.rotation.y = Math.atan2(-spot.x, -spot.z); scene.add(stand);
   {
-    const wood = lam(0x4a2f1c), snow = lam(0xf6f9ff), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); stand.add(m); return m; };
-    const box = (w, h, d, mat, x, y, z) => add(new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+    const wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); stand.add(m); return m; };
+    const box = (w, h, d, mat, x, y, z) => add(boxGeo(w, h, d, mat), mat, x, y, z);
     for (const x of [-0.72, 0.72]) { box(0.09, 1.85, 0.09, wood, x, 0.92, 0); box(0.14, 0.06, 0.14, snow, x, 1.88, 0); add(new THREE.SphereGeometry(0.22, 10, 8), snow, x, 0, 0).scale.y = 0.4; }
     box(1.62, 0.07, 0.07, wood, 0, 1.72, 0);
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');

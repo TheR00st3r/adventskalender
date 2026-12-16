@@ -9,7 +9,7 @@
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, drapeOnGrid, tierGeo, tierSnow } from './geom.js';
+import { mergeStatic, drapeOnGrid, tierGeo, tierSnow, softSnow, snowBox } from './geom.js';
 import { buildVillager } from './characters.js';
 
 const XC = 28, ZB = -92, HB = 4.5;
@@ -211,7 +211,7 @@ export function createSki(env) {
   }
   {
     const st = new THREE.Group(); grp.add(st);
-    const steel = lam(0x8a93a8, { emissive: 0x12151e }), dark = lam(0x3a4052), wood = lam(0x7a5030), roofM = lam(0xb0302e), snowM = lam(0xf4f8ff), yel = lam(0xffc83d, { emissive: 0x3a2a00 });
+    const steel = lam(0x8a93a8, { emissive: 0x12151e }), dark = lam(0x3a4052), wood = lam(0x7a5030), roofM = lam(0xb0302e), snowM = softSnow(lam(0xf4f8ff)), yel = lam(0xffc83d, { emissive: 0x3a2a00 });
     const mesh = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); st.add(o); return o; };
     // Seil: beide Stränge und die Bögen um die Scheiben als dünne Röhre
     const rope = []; const q = {}; for (let p = 0; p <= L.LOOP; p += 1) { chairAt(p, q); rope.push(new THREE.Vector3(q.x, q.y + 0.06, q.z)); }
@@ -231,11 +231,13 @@ export function createSki(env) {
       const wheel = new THREE.TorusGeometry(L.R, 0.09, 6, 28).rotateX(Math.PI / 2); mesh(wheel, dark, c.x, y + 0.08, c.z);
       mesh(CY(0.3, 0.38, y - g + 0.9, 0, 0, 0, 10), steel, c.x, g + (y - g + 0.9) / 2, c.z);
       const rc = W(s0 - dir * 0.6, L.wC);   // Dach über der Scheibe, etwas nach außen versetzt
-      mesh(BX(6.6, 0.25, 5.6, 0, 0, 0), roofM, rc.x, y + 1.35, rc.z); mesh(BX(6.8, 0.12, 5.8, 0, 0, 0), snowM, rc.x, y + 1.53, rc.z);
+      mesh(BX(6.6, 0.25, 5.6, 0, 0, 0), roofM, rc.x, y + 1.35, rc.z); mesh(snowBox(6.8, 0.38, 5.8), snowM, rc.x, y + 1.66, rc.z);
       for (const a of [-3, 3]) for (const b of [-2.2, 2.2]) { const q = W(s0 - dir * 0.6 + b, L.wC + a), gq = H(s0 - dir * 0.6 + b, L.wC + a); mesh(BX(0.22, y + 1.3 - gq, 0.22, 0, 0, 0), steel, q.x, gq + (y + 1.3 - gq) / 2, q.z); playerBlockers.push({ x: q.x, z: q.z, r: 0.3 }); }
       // Häuschen des Liftwarts (rechts der Talfahrt) mit Fenster
       const hp = W(s0 - dir * 0.5, L.wD + 3.2), hg = H(s0 - dir * 0.5, L.wD + 3.2);
-      mesh(BX(2.4, 2.3, 2.4, 0, 0, 0), wood, hp.x, hg + 1.15, hp.z); mesh(BX(2.9, 0.2, 2.9, 0, 0, 0), roofM, hp.x, hg + 2.4, hp.z); mesh(BX(3.0, 0.14, 3.0, 0, 0, 0), snowM, hp.x, hg + 2.56, hp.z);
+      mesh(BX(2.4, 2.3, 2.4, 0, 0, 0), wood, hp.x, hg + 1.15, hp.z); mesh(BX(2.9, 0.2, 2.9, 0, 0, 0), roofM, hp.x, hg + 2.4, hp.z); mesh(snowBox(3.0, 0.32, 3.0), snowM, hp.x, hg + 2.66, hp.z);
+      for (let k = 1; k < 7; k++) mesh(BX(2.43, 0.035, 2.43, 0, 0, 0), dark, hp.x, hg + k * 0.33, hp.z);   // Bretterfugen und Eckbalken
+      for (const [ex, ez] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) mesh(BX(0.18, 2.3, 0.18, 0, 0, 0), dark, hp.x + ex * 1.18, hg + 1.15, hp.z + ez * 1.18);
       mesh(BX(0.05, 0.8, 1.2, 0, 0, 0), bas(0xffd890), hp.x - 1.22, hg + 1.45, hp.z);
       playerBlockers.push({ x: hp.x, z: hp.z, r: 1.6 }, { x: c.x, z: c.z, r: 0.5 });
     }
@@ -268,16 +270,18 @@ export function createSki(env) {
   const rack = {};
   {
     const g = new THREE.Group(), p = W(shop.s, shop.w), y = H(shop.s, shop.w); g.position.set(p.x, y, p.z); g.rotation.y = Math.PI / 2; grp.add(g);   // Front (+z lokal) zeigt nach Osten zum Lift
-    const wood = lam(0x8a5a32), dark = lam(0x5a3a22), roofM = lam(0x9a2a2a), snowM = lam(0xf4f8ff), win = bas(0xffd890);
+    const wood = lam(0x8a5a32), dark = lam(0x5a3a22), roofM = lam(0x9a2a2a), snowM = softSnow(lam(0xf4f8ff)), win = bas(0xffd890);
     const add = (geo, m, x, yy, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, yy, z); o.rotation.y = ry; g.add(o); return o; };
     add(new THREE.BoxGeometry(4.2, 2.6, 3.0), wood, 0, 1.3, -0.4);
-    for (const s of [-1, 1]) { const r = add(new THREE.BoxGeometry(4.8, 0.16, 2.1), roofM, 0, 3.05, -0.4 + s * 0.85); r.rotation.x = s * 0.55; const c = add(new THREE.BoxGeometry(4.9, 0.1, 2.1), snowM, 0, 3.15, -0.4 + s * 0.9); c.rotation.x = s * 0.55; }
+    for (let k = 1; k < 8; k++) add(new THREE.BoxGeometry(4.215, 0.035, 3.015), dark, 0, k * 0.33, -0.4);   // Bretterfugen und Eckbalken
+    for (const ex of [-2.08, 2.08]) for (const ez of [-1.88, 1.08]) add(new THREE.CylinderGeometry(0.12, 0.13, 2.6, 10), dark, ex, 1.3, ez);
+    for (const s of [-1, 1]) { const r = add(new THREE.BoxGeometry(4.8, 0.16, 2.1), roofM, 0, 3.05, -0.4 + s * 0.85); r.rotation.x = s * 0.55; const c = add(snowBox(4.9, 0.1, 2.1), snowM, 0, 3.15, -0.4 + s * 0.9); c.rotation.x = s * 0.55; }
     add(new THREE.BoxGeometry(1.7, 0.9, 0.06), win, -0.9, 1.5, 1.13); add(new THREE.BoxGeometry(2.0, 0.1, 0.45), dark, -0.9, 1.0, 1.3);   // Ausgabefenster mit Theke
     add(new THREE.BoxGeometry(0.9, 1.9, 0.06), dark, 1.3, 0.95, 1.13);
     // Ständer aus Holz: drei Pfosten mit Kappen, Handlauf mit Schneehaube, Fußlatte mit Kerben, Schrägstreben; Schildchen „SKI“ und „BOARDS“
     const light = lam(0xa8723e);
-    for (const x of [-2.6, -0.2, 2.6]) { add(new THREE.BoxGeometry(0.13, 1.42, 0.13), dark, x, 0.71, 2.22); add(new THREE.CylinderGeometry(0.0, 0.11, 0.12, 4), dark, x, 1.48, 2.22, Math.PI / 4); add(new THREE.BoxGeometry(0.15, 0.05, 0.15), snowM, x, 1.43, 2.22); }
-    add(new THREE.BoxGeometry(5.5, 0.1, 0.09), light, 0, 1.22, 2.24); add(new THREE.BoxGeometry(5.5, 0.05, 0.13), snowM, 0, 1.3, 2.24);
+    for (const x of [-2.6, -0.2, 2.6]) { add(new THREE.BoxGeometry(0.13, 1.42, 0.13), dark, x, 0.71, 2.22); add(new THREE.CylinderGeometry(0.0, 0.11, 0.12, 4), dark, x, 1.48, 2.22, Math.PI / 4); add(snowBox(0.15, 0.05, 0.15), snowM, x, 1.43, 2.22); }
+    add(new THREE.BoxGeometry(5.5, 0.1, 0.09), light, 0, 1.22, 2.24); add(snowBox(5.5, 0.05, 0.13), snowM, 0, 1.3, 2.24);
     add(new THREE.BoxGeometry(5.5, 0.09, 0.08), light, 0, 0.3, 2.24);
     for (let i = 0; i < 18; i++) add(new THREE.BoxGeometry(0.03, 0.05, 0.02), dark, -2.45 + i * 0.29, 0.33, 2.29);   // Kerben
     for (const [x, s] of [[-2.6, 1], [2.6, -1]]) { const b = add(new THREE.BoxGeometry(0.07, 1.1, 0.07), dark, x + s * 0.32, 0.6, 2.05); b.rotation.z = s * 0.55; }

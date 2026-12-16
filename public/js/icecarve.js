@@ -3,7 +3,7 @@
 // Der Platz wird ohne den Zufallsstrom der Welt gesucht; die Deko hat ihren eigenen Zufall (rand(seed)), Splitter und Funkeln nutzen Math.random.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, softSnow, boxGeo } from './geom.js';
 
 export const MOTIFS = [
   { id: 'star', emoji: '⭐', name: 'Stern', done: 'Dein Stern' },
@@ -126,9 +126,9 @@ export function createIceCarving({ scene, camera, player, things, playerBlockers
   const rnd = rand(1206), root = new THREE.Group(); root.position.set(SX, gy, SZ); root.rotation.y = face; scene.add(root);
   {
     const deco = new THREE.Group(); root.add(deco);
-    const lam = (c, extra) => new THREE.MeshLambertMaterial({ color: c, ...extra }), wood = lam(0x8a5a2a), dark = lam(0x5e3b1c), snow = lam(0xf6f9ff), steel = lam(0xaab4c4);
+    const lam = (c, extra) => new THREE.MeshLambertMaterial({ color: c, ...extra }), wood = lam(0x8a5a2a), dark = lam(0x5e3b1c), snow = softSnow(lam(0xf6f9ff)), steel = lam(0xaab4c4);
     const mesh = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); deco.add(o); return o; };
-    const box = (w, h, d, m, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z);
+    const box = (w, h, d, m, x, y, z) => mesh(boxGeo(w, h, d, m), m, x, y, z);
     mesh(new THREE.CylinderGeometry(0.72, 0.86, BASE_Y, 12), snow, 0, BASE_Y / 2, 0);
     for (let i = 0; i < 9; i++) { const a = rnd() * 6.283, s = mesh(new THREE.SphereGeometry(0.12 + rnd() * 0.12, 8, 6), snow, Math.cos(a) * 0.82, 0.04, Math.sin(a) * 0.82); s.scale.y = 0.55; }
     // Werkbank links

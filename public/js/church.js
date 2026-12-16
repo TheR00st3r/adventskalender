@@ -7,7 +7,7 @@
 // Kein Innenraum. Der Zufallsstrom `rng` der Welt wird nie benutzt; Bäume und Felsen auf dem Bauplatz werden weggeräumt (env.clearArea).
 // Ortskoordinaten: Ursprung Mitte Grundriss, +z = Turmseite zum Dorf, Turm vorn (z 1.7..4.3), Schiff dahinter, Apsis hinten.
 import * as THREE from 'three';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, snowLump, softSnow, boxGeo } from './geom.js';
 import { bumped } from './detail.js';
 
 const SHOW = 25, COOL = 60;   // Dauer des Stücks und Pause danach (Sekunden)
@@ -72,7 +72,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
   const lit = (c, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
   const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
-  const box = (parent, w, h, d, mat, x, y, z) => add(parent, new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+  const box = (parent, w, h, d, mat, x, y, z) => add(parent, boxGeo(w, h, d, mat), mat, x, y, z);
   const glow = (parent, color, opacity, sx, sy, x, y, z) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(sx, sy, 1); s.position.set(x, y, z); parent.add(s); return s; };
   function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 
@@ -85,7 +85,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   masonry.wrapS = masonry.wrapT = THREE.RepeatWrapping;
   const inMetres = (geo) => { const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (Math.abs(n.getX(i)) > 0.6 ? p.getZ(i) : p.getX(i)) / TILE, p.getY(i) / TILE); return geo; };
   const stoneBox = (w, h, d, x, y, z) => add(g, inMetres(new THREE.BoxGeometry(w, h, d).translate(x, y, z)), wall, 0, 0, 0);
-  const wall = bumped(lam(0xf1e7d2, { map: masonry, emissive: 0x17110a }), masonry, 2.2), stone = lam(0x7a7f8e), dark = lam(0x5b606e), roof = lam(0x6b3a2e), wood = lam(0x4a2f1c), snow = lam(0xf6f9ff), gold = lam(0xd9a640, { emissive: 0x3a2a08 });
+  const wall = bumped(lam(0xf1e7d2, { map: masonry, emissive: 0x17110a }), masonry, 2.2), stone = lam(0x7a7f8e), dark = lam(0x5b606e), roof = lam(0x6b3a2e), wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), gold = lam(0xd9a640, { emissive: 0x3a2a08 });
   const ice = lam(0xdcefff, { emissive: 0x24425c });
 
   // ---------- Sockel (reicht in den Hang hinein), Kirchenschiff, Apsis ----------
@@ -143,11 +143,18 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   const clockMat = new THREE.MeshBasicMaterial({ map: clockTex, color: 0xd8d0c0 });
   for (const [x, z, ry] of [[0, FACE + 0.02, 0], [TH + 0.015, TZ, Math.PI / 2], [-TH - 0.015, TZ, -Math.PI / 2]]) { const m = add(g, new THREE.CircleGeometry(0.48, 28), clockMat, x, 8.45, z); m.rotation.y = ry; add(g, new THREE.TorusGeometry(0.51, 0.055, 6, 28), gold, x, 8.45, z).rotation.y = ry; }
   // Rosette über der Figurennische
-  const roseTex = canvasTex(256, 256, (c, w) => { const m = w / 2; c.fillStyle = '#3a2a18'; c.beginPath(); c.arc(m, m, m - 2, 0, 7); c.fill();
-    const cols = ['#d8433a', '#3a6fd8', '#f2c24a', '#3fae6a', '#9a52c8', '#f08a3a'];
-    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; c.fillStyle = cols[i % cols.length]; c.beginPath(); c.ellipse(m + Math.cos(a) * 70, m + Math.sin(a) * 70, 40, 20, a, 0, 7); c.fill(); }
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.26; c.fillStyle = cols[(i + 2) % cols.length]; c.beginPath(); c.arc(m + Math.cos(a) * 30, m + Math.sin(a) * 30, 15, 0, 7); c.fill(); }
-    c.fillStyle = '#ffe9a0'; c.beginPath(); c.arc(m, m, 16, 0, 7); c.fill(); c.strokeStyle = '#3a2a18'; c.lineWidth = 6; c.beginPath(); c.arc(m, m, m - 8, 0, 7); c.stroke(); });
+  const roseTex = canvasTex(512, 512, (c, w) => {
+    const m = w / 2, TAU = Math.PI * 2; let sd = 61; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const at = (a, r) => [m + Math.cos(a) * r, m + Math.sin(a) * r];
+    const glass = (col, x, y, r) => { const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, '#fff6d8'); gr.addColorStop(0.3, col); gr.addColorStop(1, col); c.fillStyle = gr; c.fill(); c.lineWidth = 7; c.strokeStyle = '#1b130c'; c.stroke(); };
+    c.fillStyle = '#5a5148'; c.beginPath(); c.arc(m, m, m, 0, TAU); c.fill();   // Steingrund des Maßwerks
+    for (let i = 0; i < 24; i++) { const a0 = (i / 24) * TAU, a1 = a0 + TAU / 24; c.beginPath(); c.arc(m, m, m - 14, a0, a1); c.arc(m, m, m - 50, a1, a0, true); c.closePath(); glass(['#b5302c', '#2c55b8', '#c99426', '#2c8a54'][i % 4], ...at((a0 + a1) / 2, m - 32), 60); }
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, h = TAU / 26; c.beginPath(); c.moveTo(...at(a, 62)); c.quadraticCurveTo(...at(a - h * 1.5, 140), ...at(a, m - 62)); c.quadraticCurveTo(...at(a + h * 1.5, 140), ...at(a, 62)); glass(i % 2 ? '#2f62c9' : '#c2342f', ...at(a, 135), 80);
+      c.beginPath(); c.arc(...at(a + TAU / 24, m - 84), 21, 0, TAU); glass(i % 2 ? '#e0a93a' : '#7c46ad', ...at(a + TAU / 24, m - 84), 34); }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.26; c.beginPath(); c.arc(...at(a, 44), 25, 0, TAU); glass(['#2c8a54', '#e0a93a', '#2c55b8'][i % 3], ...at(a, 44), 36); }
+    c.beginPath(); c.arc(m, m, 25, 0, TAU); glass('#ffd86a', m, m, 30);
+    c.strokeStyle = '#1b130c'; c.lineWidth = 3; for (let i = 0; i < 90; i++) { const [x, y] = at(rnd() * TAU, 70 + rnd() * 170), a = rnd() * TAU; c.globalAlpha = 0.3; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 18, y + Math.sin(a) * 18); c.stroke(); } c.globalAlpha = 1;   // feine Bleistege
+  });
   add(g, new THREE.CircleGeometry(0.72, 32), new THREE.MeshBasicMaterial({ map: roseTex }), 0, 7.0, FACE + 0.015);
   add(g, new THREE.TorusGeometry(0.76, 0.07, 6, 32), stone, 0, 7.0, FACE + 0.03);
   box(g, 1.7, 0.1, 0.2, snow, 0, 6.2, FACE + 0.08);
@@ -162,7 +169,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     for (const s of [-1, 1]) { box(g, 0.05, 0.3, 0.05, wood, s * 1.0, 1.95, FACE + 0.15); box(g, 0.16, 0.24, 0.16, lit(0xffc66a, 1.3), s * 1.0, 1.72, FACE + 0.22); glow(g, 0xffb860, 0.4, 0.9, 0.9, s * 1.0, 1.72, FACE + 0.35); } }
   // Schneewehen am Sockel
   for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.max(Math.abs(c) / 2.55, Math.abs(s) / 3.7), x = c * k, z = s * k - 0.9; if (z > 3.0 && Math.abs(x) < 1.4) continue;
-    const m = add(g, new THREE.IcosahedronGeometry(0.3 + (i % 3) * 0.08, 1), snow, x, 0.22, z); m.scale.set(1, 0.5, 1); }
+    const r = 0.34 + (i % 3) * 0.08, m = add(g, snowLump(i), snow, x, 0.04, z); m.scale.set(r, r * 0.85, r); m.rotation.y = i * 2.4; }
 
   // ---------- Figurenspiel vorn am Turm: Nische mit Rundbogen, zwei Türflügel, Balkon mit Geländer ----------
   // Umriss der Öffnung (Ortskoordinaten relativ zu Mitte/Boden der Nische): Rechteck bis zum Kämpfer, darüber Halbkreis

@@ -3,7 +3,7 @@
 // Punkte = eigene Stöcke, die näher liegen als der beste Stock des Gegners. Gerechnet wird in Bahnkoordinaten (s ab Abwurflinie, q quer).
 // Die Welt reicht nur herein, was gebraucht wird; der gemeinsame Zufallsstrom `rng` der Welt wird hier nie benutzt (nur Math.random).
 import * as THREE from 'three';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, softSnow, boxGeo } from './geom.js';
 import { buildSnowman } from './characters.js';
 
 const PER_TEAM = 4, STOCK_R = 0.19, DAUBE_R = 0.1, ICE_Y = 0.082;
@@ -58,8 +58,8 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
   const out = { x: st.x - mid.x, z: st.z - mid.z }; { const L = Math.hypot(out.x, out.z) || 1; out.x /= L; out.z /= L; }   // vom Eis weg
   const rack = new THREE.Group(); rack.position.set(st.x + out.x * 0.5, 0, st.z + out.z * 0.5); rack.rotation.y = Math.atan2(-out.x, -out.z); scene.add(rack);
   {
-    const lam = (c) => new THREE.MeshLambertMaterial({ color: c }), wood = lam(0x8a5a2a), dark = lam(0x5e3b1c), snow = lam(0xf6f9ff);
-    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); rack.add(o); return o; };
+    const lam = (c) => new THREE.MeshLambertMaterial({ color: c }), wood = lam(0x8a5a2a), dark = lam(0x5e3b1c), snow = softSnow(lam(0xf6f9ff));
+    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(boxGeo(w, h, d, m), m); o.position.set(x, y, z); rack.add(o); return o; };
     box(1.5, 0.08, 0.5, wood, 0, 0.42, 0); for (const s of [-1, 1]) box(0.1, 0.4, 0.42, dark, s * 0.64, 0.2, 0);
     for (const s of [-1, 1]) box(0.09, 1.55, 0.09, dark, s * 0.72, 0.77, -0.34);
     box(1.66, 0.5, 0.05, wood, 0, 1.3, -0.34); box(1.72, 0.07, 0.12, snow, 0, 1.585, -0.34);

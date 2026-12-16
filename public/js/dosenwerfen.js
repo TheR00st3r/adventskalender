@@ -60,7 +60,7 @@ export function createDosenwerfen({ scene, camera, canvas, player, things, playe
     for (let i = 0; i < 10; i++) { const m = i % 2 ? white : red; box(0.28, 0.07, 1.55, m, -1.26 + i * 0.28, 2.56, -0.14).rotation.x = 0.12; box(0.27, 0.2, 0.04, m, -1.26 + i * 0.28, 2.37, 0.66); }
     { const sn = snowRoof(snow, 2.9, 1.65); sn.position.set(0, 2.595, -0.14); sn.rotation.x = 0.12; deco.add(sn); }   // auf den Streifen, gleiche Neigung
     deco.add(firGarland(-1.28, 1.28, 0.76, 0.62, 3, 0.11));
-    for (const [x, y] of [[0.78, 0.9], [0.95, 0.9], [1.12, 0.9], [0.86, 1.03], [1.03, 1.03], [0.95, 1.16]]) mesh(new THREE.SphereGeometry(BALL_R, 10, 8), ball, x, y, 0.5);   // Schneebälle am Tresen
+    for (const [x, y] of [[0.78, 0.9], [0.95, 0.9], [1.12, 0.9], [0.86, 1.03], [1.03, 1.03], [0.95, 1.16]]) { const g = new THREE.IcosahedronGeometry(BALL_R, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + 0.11 * Math.sin(p.getX(i) * 70 + x * 9) * Math.sin(p.getY(i) * 60 + y * 7) + 0.07 * Math.sin(p.getZ(i) * 90); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } g.computeVertexNormals(); mesh(g, ball, x, y, 0.5); }   // Schneebälle am Tresen
     // Rückseite: Bretter, Girlande
     for (let i = 0; i < 11; i++) box(0.025, 2.3, 0.02, dark, -1.15 + i * 0.23, 1.17, -0.868);
     deco.add(firGarland(-1.22, 1.22, 2.26, -0.93, 3, 0.14));

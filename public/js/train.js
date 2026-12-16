@@ -18,6 +18,20 @@ import { buildVillager } from './characters.js';
 import { tierGeo, tierSnow } from './geom.js';
 import { longDate } from './unlocks.js';   // Fahrplan: Tage aus der Freischaltung (config.json → freischaltung.train / .nordpol)
 
+// Mauerwerk nur per Shader (keine UVs nötig): versetzte Quader mit Fugen. Helle Stellen (Schnee) bleiben unberührt.
+function masonry(src) {
+  const m = src.clone();
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSt = transformed;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSt;').replace('#include <color_fragment>', `#include <color_fragment>
+{ vec2 u = vec2((vSt.x + vSt.z) * 1.7, vSt.y * 3.3); u.x += mod(floor(u.y), 2.0) * 0.5; vec2 c = floor(u), f = fract(u);
+  float tone = 0.72 + 0.56 * fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453), joint = step(0.05, f.x) * step(0.09, f.y);
+  float k = mix(1.0, tone * mix(0.62, 1.0, joint), 1.0 - smoothstep(0.25, 0.7, max(fwidth(u.x), fwidth(u.y))));
+  diffuseColor.rgb *= mix(k, 1.0, smoothstep(0.45, 0.6, diffuseColor.g)); }`);
+  };
+  m.customProgramCacheKey = () => 'masonry'; return m;
+}
+
 const deg = Math.PI / 180;
 const ss = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -231,7 +245,7 @@ export function createTrain(opts) {
     if (T) {
       const src = part('viaduct'); src.updateMatrixWorld(true); const meshes = []; src.traverse((o) => { if (o.isMesh) meshes.push(o); });
       for (const me of meshes) {
-        const im = new THREE.InstancedMesh(me.geometry, me.material, VN), o = new THREE.Object3D();
+        const im = new THREE.InstancedMesh(me.geometry, masonry(me.material), VN), o = new THREE.Object3D();
         for (let i = 0; i < VN; i++) { const s = SV + (i - (VN - 1) / 2) * 8; path.at(s, _p); o.position.set(_p.x, railY(s), _p.z); o.rotation.set(0, Math.atan2(_p.hx, _p.hz), 0); o.updateMatrix(); im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(o.matrix, me.matrixWorld)); }
         im.computeBoundingSphere(); root.add(im);
       }

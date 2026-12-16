@@ -8,7 +8,7 @@ const tex = (s, fn) => { const c = document.createElement('canvas'); c.width = c
 const rand = (seed) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;   // eigener Zufall: die Weltgenerierung bleibt unberührt
 
 let logMats = null;
-function woodMats() {
+export function woodMats() {
   if (logMats) return logMats;
   const r = rand(77);
   const barkT = tex(128, (g, s) => {   // Rinde: längs verlaufende Furchen und helle Grate
@@ -125,6 +125,7 @@ const smooth = (geo) => { const g = mergeVertices(geo.deleteAttribute('uv') || g
 export function campfire(snowMat) {
   const g = new THREE.Group(), r = rand(11), mats = woodMats(), rm = rockMat();
   // Aufgetauter Boden: dunkle, feuchte Erde und Asche, weich auslaufend in den Schnee (Feuer schmilzt ein Stück rundherum)
+  const rms = [rm, ...[0x8d8a92, 0xa9a39c].map((c) => { const m = rm.clone(); m.color.set(c); return m; })];
   const melt = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 5.0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, map: tex(128, (g, s) => {
     const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
     gr.addColorStop(0, 'rgba(26,22,20,1)'); gr.addColorStop(0.5, 'rgba(34,28,25,1)'); gr.addColorStop(0.68, 'rgba(50,44,41,0.88)'); gr.addColorStop(0.86, 'rgba(84,80,86,0.4)'); gr.addColorStop(1, 'rgba(120,120,130,0)');
@@ -148,12 +149,17 @@ export function campfire(snowMat) {
   const N = 16;
   for (let i = 0; i < N; i++) {   // Steinkranz: viele mittelgroße, flache, abgerundete Steine – kein Schnee, das Feuer taut ihn weg
     const a = (i / N) * 6.283 + (r() - 0.5) * 0.12, k = 0.14 + r() * 0.07;
-    const s = new THREE.Mesh(smooth(noisy(new THREE.IcosahedronGeometry(1, 3), 0.07, 20 + i)), rm);
+    const s = new THREE.Mesh(smooth(noisy(new THREE.IcosahedronGeometry(1, 3), 0.11, 20 + i)), rms[(i * 2) % 3]);
     s.scale.set(k * (1.25 + r() * 0.35), k * (0.5 + r() * 0.15), k * (0.95 + r() * 0.2)); s.rotation.set((r() - 0.5) * 0.25, -a + (r() - 0.5) * 0.5, (r() - 0.5) * 0.25);
     s.position.set(Math.cos(a) * 0.88, k * 0.3, Math.sin(a) * 0.88); g.add(s);
   }
-  for (let i = 0; i < 6; i++) { const a = ((i + 0.3) / 6) * 6.283, k = 0.11 + r() * 0.04; const s = new THREE.Mesh(smooth(noisy(new THREE.IcosahedronGeometry(1, 2), 0.08, 70 + i)), rm); s.scale.set(k * 1.2, k * 0.55, k); s.rotation.set(0, -a + (r() - 0.5) * 0.6, 0); s.position.set(Math.cos(a) * 0.8, 0.2, Math.sin(a) * 0.8); g.add(s); }
-  const burnt = mats.map((m) => { const c = m.clone(); c.color.set(0x6b625c); return c; });
+  for (let i = 0; i < 6; i++) { const a = ((i + 0.3) / 6) * 6.283, k = 0.11 + r() * 0.04; const s = new THREE.Mesh(smooth(noisy(new THREE.IcosahedronGeometry(1, 2), 0.12, 70 + i)), rms[(i + 1) % 3]); s.scale.set(k * 1.2, k * 0.55, k); s.rotation.set(0, -a + (r() - 0.5) * 0.6, 0); s.position.set(Math.cos(a) * 0.8, 0.2, Math.sin(a) * 0.8); g.add(s); }
+  const burnt = mats.map((m) => { const c = m.clone(); c.color.set(0x55504c); return c; });
+  { let sd = 5; const k = () => ((sd = (sd * 16807) % 2147483647) / 2147483647), cracks = tex(128, (g, s) => {   // Glutrisse: unten am Feuer dicht, zickzack quer durch die Kohle
+      g.fillStyle = '#000'; g.fillRect(0, 0, s, s); g.lineCap = 'round';
+      for (let i = 0; i < 42; i++) { let x = k() * s, y = k() * s; g.strokeStyle = k() < 0.3 ? '#ffb040' : '#d8420c'; g.lineWidth = 1 + k() * 2.5; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 4; j++) { x += (k() - 0.5) * 14; y += 3 + k() * 7; g.lineTo(x, y); } g.stroke(); }
+    });
+    cracks.repeat.set(2, 1); burnt[0].emissiveMap = cracks; burnt[0].emissive.set(0xffffff); }
   for (let i = 0; i < 6; i++) {   // verkohlte Scheite im Tipi
     const a = (i / 6) * 6.283 + 0.4, pv = new THREE.Group(); pv.position.set(Math.cos(a) * 0.5, 0.06, Math.sin(a) * 0.5); pv.rotation.y = -(a + Math.PI);
     const l = new THREE.Mesh(logGeometry(), burnt); l.scale.set(1.5 + r() * 0.3, 0.8, 0.8); const t = 0.95 + r() * 0.2; l.rotation.z = t; l.position.set(Math.cos(t) * 0.45, Math.sin(t) * 0.45, 0); pv.add(l); g.add(pv);

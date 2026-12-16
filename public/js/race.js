@@ -4,7 +4,7 @@
 // planRace() ist reine Rechnung (ohne three.js-Objekte): die Welt braucht die Strecke schon beim Würfeln der Bäume, damit dort Bäume und Felsen weichen.
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt (nur Math.random).
 import * as THREE from 'three';
-import { mergeStatic, drapeOnGrid } from './geom.js';
+import { mergeStatic, drapeOnGrid, boxGeo, softSnow } from './geom.js';
 import { hasModel, instance } from './models.js';
 import { buildVillager, buildSnowman } from './characters.js';
 
@@ -193,8 +193,8 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
     const ln = plan.line, g = new THREE.Group(); archG.add(g); grp.add(archG);
     archG.position.set(ln.x, ground(ln.x, ln.z), ln.z); archG.rotation.y = ln.h;   // lokal: +z = Fahrtrichtung, +x = (cos h, -sin h) = rechts
     const wood = lam(0x6a4326), dark = lam(0x20232e, { emissive: 0x0a0a10 });
-    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
-    for (const s of [-1, 1]) { box(0.2, 4.4, 0.2, wood, s * 3.9, 1.5, 0); box(0.5, 0.12, 0.5, lam(0xf6f9ff), s * 3.9, 3.78, 0); }
+    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(boxGeo(w, h, d, m), m); o.position.set(x, y, z); g.add(o); return o; };
+    for (const s of [-1, 1]) { box(0.2, 4.4, 0.2, wood, s * 3.9, 1.5, 0); box(0.5, 0.12, 0.5, softSnow(lam(0xf6f9ff)), s * 3.9, 3.78, 0); }
     box(8.2, 0.16, 0.16, wood, 0, 3.62, 0);
     const bt = cvs(1024, 200, (c, w, h) => {
       c.fillStyle = '#16244d'; c.fillRect(0, 0, w, h); for (let i = 0; i < 2; i++) for (let k = 0; k < 64; k++) { c.fillStyle = (k + i) % 2 ? '#fff' : '#111'; c.fillRect(k * 16, i * 16 + (i ? h - 32 : 0), 16, 16); }

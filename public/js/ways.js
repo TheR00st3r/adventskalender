@@ -89,10 +89,18 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; root.add(band);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
   }
   if (!station) {   // Trittscheiben aus Baumstämmen, leicht versetzt wie Schritte
-    const disc = new THREE.CylinderGeometry(1, 1.06, 1, 11), bark = lam(0x7a5234), face = lam(0xd0a273), ring = lam(0xb4855a);
+    const disc = new THREE.CylinderGeometry(1, 1.06, 1, 11), top = new THREE.CircleGeometry(0.8, 22).rotateX(-Math.PI / 2), bark = lam(0x4d3524);
+    const face = lam(0xffffff, { map: canvas(128, 128, (g) => {
+      let s = 41; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+      g.fillStyle = '#8c6b47'; g.fillRect(0, 0, 128, 128);
+      for (let k = 58; k > 4; k -= 13) { g.fillStyle = '#62462c'; g.beginPath(); g.arc(66, 62, k, 0, 6.2832); g.fill(); g.fillStyle = '#9a7750'; g.beginPath(); g.arc(66, 62, k - 5, 0, 6.2832); g.fill(); }
+      for (let k = 6; k < 62; k += 4 + r() * 4) { g.strokeStyle = `rgba(70,45,24,${0.3 + r() * 0.35})`; g.lineWidth = 0.8 + r() * 1.6; g.beginPath(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * 6.2832, q = k + Math.sin(a * 3 + k) * 1.3; g.lineTo(66 + Math.cos(a) * q, 62 + Math.sin(a) * q); } g.stroke(); }
+      g.strokeStyle = 'rgba(45,28,14,.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(66, 62); g.lineTo(88, 54); g.lineTo(118, 50); g.stroke();   // Trockenriss
+      for (let i = 0; i < 24; i++) { const a = 2.1 + (r() - 0.5) * 2.4, q = 46 + r() * 20, x = 64 + Math.cos(a) * q, y = 64 + Math.sin(a) * q, R = 6 + r() * 14, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, 'rgba(232,240,255,.85)'); gr.addColorStop(1, 'rgba(232,240,255,0)'); g.fillStyle = gr; g.fillRect(x - R, y - R, R * 2, R * 2); }   // Schnee von einer Seite hereingeweht
+    }) });
     for (let d = 1.1, k = 0; d < len - 0.5; d += 0.66, k++) {
       const q = side(d, (k % 2 ? 0.17 : -0.17) + (rnd() - 0.5) * 0.1), r = 0.2 + rnd() * 0.075, turn = rnd() * 6;
-      put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r).rotation.y = turn; put(disc, face, q.x, q.y + 0.052, q.z, r * 0.82, 0.056, r * 0.82).rotation.y = turn; put(disc, ring, q.x, q.y + 0.055, q.z, r * 0.42, 0.054, r * 0.42); put(disc, face, q.x, q.y + 0.058, q.z, r * 0.3, 0.052, r * 0.3);
+      put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r).rotation.y = turn; put(top, face, q.x, q.y + 0.077, q.z, r, 1, r).rotation.y = turn;
       if (rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snow, q.x + Math.cos(a) * r * 0.72, q.y + 0.07, q.z + Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34).rotation.y = -a + Math.PI / 2; }
     }
   } else {   // Bordsteine

@@ -3,7 +3,7 @@
 // Der Zufallsstrom der Welt (rng) wird nie benutzt, hier gilt ein eigener Zufall: Das übrige Dorf bleibt unverändert.
 import * as THREE from 'three';
 import { buildVillager, buildFox, buildSquirrel } from './characters.js';
-import { mergeStatic, snowRoof, bulbGeometry, lightSpill, firGarland } from './geom.js';
+import { mergeStatic, snowRoof, bulbGeometry, lightSpill, firGarland, snowLump, softSnow, boxGeo } from './geom.js';
 import { createCrib } from './crib.js';
 import { POEMS, poemQuote } from './bookshop.js';
 
@@ -37,7 +37,7 @@ export function createVillage(env) {
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
   const bulb = (c) => { const col = new THREE.Color(c); return new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.6), emissive: col.multiplyScalar(0.75) }); };   // Lambert statt Basic: Licht und Schatten machen die Scheibe zur Kugel
   const lit = (c, k = 1.4) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
-  const box = (g, w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m; };
+  const box = (g, w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(boxGeo(w, h, d, mat), mat); m.position.set(x, y, z); g.add(m); return m; };
   const glow = (g, color, opacity, sx, sy, x, y, z) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(sx, sy, 1); s.position.set(x, y, z); g.add(s); return s; };
   function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
   const signTex = (title, sub, bg) => canvas(512, 150, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = '#d9b56a'; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, h - 10); g.fillStyle = '#ffe9b0'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -115,7 +115,7 @@ export function createVillage(env) {
   }
   function shop(kind, site) {
     const cafe = kind === 'cafe', g = new THREE.Group(); g.position.set(site.x, site.y, site.z); g.rotation.y = site.rot; scene.add(g);
-    const wall = env.planks(cafe ? 0xc86c48 : 0x4a7a8a), wood = lam(0x4a2f1c), snow = lam(0xf6f9ff), stone = lam(0x6a6f80);
+    const wall = env.planks(cafe ? 0xc86c48 : 0x4a7a8a), wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), stone = lam(0x6a6f80);
     box(g, 4.1, 0.2, 3.3, stone, 0, 0.1, 0); boards(box(g, 3.9, 2.5, 3.1, wall, 0, 1.45, 0));
     for (const sx of [-1.95, 1.95]) for (const sz of [-1.55, 1.55]) box(g, 0.16, 2.5, 0.16, wood, sx, 1.45, sz);
     // Satteldach mit Schnee, Giebel vorne
@@ -249,7 +249,7 @@ export function createVillage(env) {
   // ---------- Marktstände ----------
   function stall(S, site) {
     const g = new THREE.Group(); g.position.set(site.x, site.y, site.z); g.rotation.y = site.rot; scene.add(g);
-    const wood = env.planks(0x7a5434), snow = lam(0xffffff), warm = (c) => lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.28) });
+    const wood = env.planks(0x7a5434), snow = softSnow(lam(0xffffff)), warm = (c) => lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.28) });
     boards(box(g, 2.2, 0.95, 0.85, wood, 0, 0.48, 0.15)); box(g, 2.3, 0.08, 0.95, env.planks(0xc9ab7c), 0, 0.98, 0.15);
     for (const sx of [-1, 1]) { box(g, 0.09, 2.6, 0.09, wood, sx * 1.1, 1.3, -0.25); box(g, 0.09, 2.2, 0.09, wood, sx * 1.1, 1.1, 0.6); }
     boards(box(g, 2.2, 1.0, 0.07, wood, 0, 0.5, -0.29)); boards(box(g, 2.12, 1.1, 0.06, env.planks(0xb98a58, { emissive: 0x3a2008 }), 0, 1.55, -0.29));   // Innenrückwand: helle Bretter, leicht vom Lampenlicht erwärmt for (const y of [1.42, 1.78]) box(g, 2.1, 0.05, 0.2, wood, 0, y, -0.18);
@@ -358,11 +358,12 @@ export function createVillage(env) {
       const q = [[x + 2 + j(), y + 2 + j()], [x + w - 2 + j(), y + 2 + j()], [x + w - 2 + j(), y + bh - 2 + j()], [x + 2 + j(), y + bh - 2 + j()]], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const g = c.createRadialGradient(x + w / 2 - bh * 0.15, y + bh * 0.35, 1, x + w / 2, y + bh / 2, Math.max(w, bh) * 0.7); g.addColorStop(0, col(26)); g.addColorStop(0.55, col(4)); g.addColorStop(1, col(-34)); c.fillStyle = g;
       c.beginPath(); c.moveTo(...mid(q[3], q[0])); for (let n = 0; n < 4; n++) c.quadraticCurveTo(...q[n], ...mid(q[n], q[(n + 1) % 4])); c.fill();
-      if (rnd() < 0.3) { c.fillStyle = 'rgba(238,244,255,0.75)'; for (let n = 0, m = 3 + rnd() * 7; n < m; n++) { c.beginPath(); c.arc(x + rnd() * w, y + rnd() * 3, 1.5 + rnd() * 2.5, 0, 6.2832); c.fill(); } }
+      if (rnd() < 0.3) { c.fillStyle = 'rgba(238,244,255,0.6)'; for (let n = 0, m = 3 + rnd() * 7; n < m; n++) { c.beginPath(); c.arc(x + rnd() * w, y + rnd() * 3, 1 + rnd() * 1.6, 0, 6.2832); c.fill(); } }
       x += w;
     }
     for (let i = 0; i < 700; i++) { const a = rnd() * 6.2832, edge = Math.sqrt(rnd()), p = rnd(); if (p > 0.15 + edge * edge * 0.85) continue;
-      const x = s / 2 + Math.cos(a) * edge * s / 2, y = s / 2 + Math.sin(a) * edge * s / 2, R = (0.08 + rnd() * 0.22) * px, g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, 'rgba(245,249,255,0.62)'); g.addColorStop(1, 'rgba(245,249,255,0)'); c.fillStyle = g; c.fillRect(x - R, y - R, R * 2, R * 2); }
+      const x = s / 2 + Math.cos(a) * edge * s / 2, y = s / 2 + Math.sin(a) * edge * s / 2, R = (0.05 + rnd() * 0.13) * px, g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, 'rgba(245,249,255,0.45)'); g.addColorStop(1, 'rgba(245,249,255,0)'); c.fillStyle = g; c.fillRect(x - R, y - R, R * 2, R * 2); }
+    for (let i = 0; i < 2600; i++) { const a = rnd() * 6.2832, q = Math.sqrt(rnd()) * s / 2; c.fillStyle = i % 3 ? 'rgba(250,252,255,0.55)' : 'rgba(30,36,60,0.45)'; c.fillRect(s / 2 + Math.cos(a) * q, s / 2 + Math.sin(a) * q, 2, 2); }   // Körnung
     c.globalCompositeOperation = 'destination-in';
     const m = c.createRadialGradient(s / 2, s / 2, s * 0.4, s / 2, s / 2, s * 0.5); m.addColorStop(0, '#fff'); m.addColorStop(1, '#fff0'); c.fillStyle = m; c.fillRect(0, 0, s, s);
   });
@@ -384,7 +385,7 @@ export function createVillage(env) {
     market = { x: cx, z: cz, arches: [], tables: [] };
     const g = new THREE.Group(); scene.add(g);
     paving(g, cx, cz, 6.6, Math.atan2(-Math.cos(ac), -Math.sin(ac)));   // Reihen längs zum Ringweg
-    const wood = lam(0x4a2f1c), snow = lam(0xf6f9ff), red = lam(0xc6303a), white = lam(0xf4efe6);
+    const wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), red = lam(0xc6303a), white = lam(0xf4efe6);
     const polar = (a, r) => ({ x: Math.cos(a) * r, z: Math.sin(a) * r });
     const tops = [];
     for (const side of [-1, 1]) {   // zwei Eingangsbögen über dem Ringweg, dicht an den Ständen: die Türchen der Nachbarhäuser bleiben frei
@@ -404,10 +405,13 @@ export function createVillage(env) {
     const chain = [tops[0].outer, ...all.filter((p) => Math.hypot(p.x, p.z) >= mr).sort((p, q) => ang(p) - ang(q)).map(roof), tops[1].outer];
     for (let i = 0; i + 1 < chain.length; i++) garland(g, chain[i], chain[i + 1]);
     // zwei Stehtische mit Bechern, links und rechts der Marktmitte
+    const ringT = canvas(128, 128, (c) => { c.fillStyle = '#a87a4a'; c.fillRect(0, 0, 128, 128); for (let k = 8; k < 60; k += 7) { c.strokeStyle = 'rgba(80,48,22,.55)'; c.lineWidth = 2; c.beginPath(); c.arc(68, 60, k, 0, 7); c.stroke(); } c.strokeStyle = 'rgba(238,244,255,.8)'; c.lineWidth = 7; c.beginPath(); c.arc(64, 64, 60, 1.6, 4.9); c.stroke(); });
+    const ringM = new THREE.MeshLambertMaterial({ map: ringT });
     for (const d of [-1.75, 1.75]) {
       const p = SPOTS.on(mr, d), t = new THREE.Group(); t.position.set(p.x, heightAt(p.x, p.z), p.z); g.add(t);
       box(t, 0.1, 1.0, 0.1, wood, 0, 0.5, 0); box(t, 0.55, 0.06, 0.55, wood, 0, 0.03, 0);
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 18), wood); top.position.y = 1.02; t.add(top);
+      const face = new THREE.Mesh(new THREE.CircleGeometry(0.385, 24).rotateX(-Math.PI / 2), ringM); face.position.y = 1.052; t.add(face);
       for (const [dx, dz, c] of [[0.15, 0.08, 0xd43a3f], [-0.13, -0.1, 0x2f6fb3]]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.12, 10), lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.3) })); cup.position.set(dx, 1.11, dz); t.add(cup); }
       const c = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8), lam(0xf3ead6)); c.position.set(0.02, 1.1, 0.16); t.add(c); const fl = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), lit(0xffc860, 2.2)); fl.position.set(0.02, 1.18, 0.16); t.add(fl);
       block(p.x, p.z, 0.42); env.figBlockers.push({ x: p.x, z: p.z, r: 0.7 }); market.tables.push(p);
@@ -712,11 +716,32 @@ export function createVillage(env) {
     const free = (x, z) => !env.circles.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.45) && !env.things.some((t) => t.r < 4 && Math.hypot(t.x - x, t.z - z) < 2.7) && !env.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.4)
       && !env.onPath(x, z, 0.35) && !env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 4.4 || Math.hypot(h.x - x * (1 - 1.2 / Math.hypot(x, z)), h.z - z * (1 - 1.2 / Math.hypot(x, z))) < 4.4) && !(cribWay && Math.hypot(cribWay[0].x - x, cribWay[0].z - z) < 2) && !ways.posts.some((p) => Math.hypot(p.x - x, p.z - z) < 6);
     const wood = lam(0x5a3a22), shape = new THREE.Shape(); shape.moveTo(0.02, -0.11); shape.lineTo(1.06, -0.11); shape.lineTo(1.22, 0); shape.lineTo(1.06, 0.11); shape.lineTo(0.02, 0.11); shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025), plankM = lam(0x7a5030, { emissive: 0x1c1008 });
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025), plankM = lam(0x6b4224, { emissive: 0x1c1008 }), capM = lam(0xf6f9ff);
+    // Vorder- und Rückseite in Pfeilform, damit Maserung und Schrift ohne Stoß bis in die Spitze laufen (hinten: u gespiegelt)
+    const faces = [0, 1].map((back) => { const g = new THREE.ShapeGeometry(shape), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const u = (uv.getX(i) - 0.02) / 1.2; uv.setXY(i, back ? 1 - u : u, (uv.getY(i) + 0.11) / 0.22); } return g; });
+    const faceTex = (w, back) => canvas(576, 106, (c, cw, ch) => {
+      let n = w.length * 7 + back; const r = () => (n = (n * 75 + 74) % 65537) / 65537;
+      const bg = c.createLinearGradient(0, 0, 0, ch); bg.addColorStop(0, '#80522d'); bg.addColorStop(1, '#613b20'); c.fillStyle = bg; c.fillRect(0, 0, cw, ch);
+      for (let i = 0; i < 34; i++) { const y = r() * ch, amp = 1 + r() * 3, ph = r() * 6, len = 90 + r() * 110; c.strokeStyle = i % 3 ? 'rgba(48,26,10,' + (0.12 + r() * 0.2) + ')' : 'rgba(206,152,96,0.2)'; c.lineWidth = 0.8 + r() * 1.8; c.beginPath(); for (let x = -10; x <= cw + 10; x += 12) c.lineTo(x, y + Math.sin(x / len * 6.283 + ph) * amp); c.stroke(); }
+      for (const k of [0.14, 0.86]) { const x = cw * k + r() * 30 - 15, y = ch * (r() < 0.5 ? 0.2 : 0.8); for (let q = 3; q > 0; q--) { c.strokeStyle = 'rgba(44,23,9,' + (0.5 - q * 0.1) + ')'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x, y, q * 5, q * 2.4, 0, 0, 6.283); c.stroke(); } }
+      const X = (x) => { const u = (x - 0.02) / 1.2; return (back ? 1 - u : u) * cw; }, Y = (y) => (0.11 - y) / 0.22 * ch;
+      c.strokeStyle = 'rgba(40,20,8,0.55)'; c.lineWidth = 7; c.beginPath(); for (const [x, y] of [[0.02, -0.11], [1.06, -0.11], [1.22, 0], [1.06, 0.11], [0.02, 0.11]]) c.lineTo(X(x), Y(y)); c.closePath(); c.stroke();
+      c.textAlign = 'center'; c.textBaseline = 'middle'; let px = 58; do { c.font = 'bold ' + px + 'px Georgia, serif'; px -= 2; } while (c.measureText(w).width > 456);
+      c.fillStyle = 'rgba(30,14,4,0.7)'; c.fillText(w, X(0.55) + 2, ch / 2 + 6); c.fillStyle = '#ffeec2'; c.fillText(w, X(0.55), ch / 2 + 3); });
+    // Schnee auf der Oberkante: unebene Decke mit Tropfnasen nach vorn und hinten, an den Enden flach auslaufend
+    const plankSnow = (seed) => {
+      const NX = 48, M = 10, pos = [], idx = [];
+      for (let i = 0; i <= NX; i++) {
+        const t = i / NX, x = 0.04 + t * 1.07, end = Math.min(1, t * 9, (1 - t) * 9) ** 0.5, base = 0.11 - Math.max(0, x - 1.06) * 0.69;
+        const h = end * 0.05 * (0.72 + 0.26 * Math.sin(x * 8 + seed) + 0.16 * Math.sin(x * 21 + seed * 2)), drip = (p) => end * (0.004 + 0.022 * Math.max(0, Math.sin(x * 19 + p)) ** 4);
+        for (let j = 0; j <= M; j++) { const an = j / M * Math.PI, sn = Math.sin(an); pos.push(x, base + sn ** 0.7 * h - drip(j < M / 2 ? seed : seed * 3) * (1 - sn), Math.cos(an) * (0.026 + 0.016 * end)); }
+      }
+      for (let i = 0; i < NX; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+    };
     const plank = (post, w, target) => {
-      const b = new THREE.Group(); b.add(new THREE.Mesh(geo, plankM));
-      const tex = canvas(448, 80, (c, cw, ch) => { c.fillStyle = '#6a4326'; c.fillRect(0, 0, cw, ch); c.fillStyle = '#ffeec2'; c.textAlign = 'center'; c.textBaseline = 'middle'; let px = 54; do { c.font = 'bold ' + px + 'px Georgia, serif'; px -= 2; } while (c.measureText(w).width > cw - 20); c.fillText(w, cw / 2, ch / 2 + 2); });
-      for (const f of [1, -1]) { const m = board(b, tex, 0.98, 0.18, 0.55, 0, f * 0.028); if (f < 0) m.rotation.y = Math.PI; }
+      const b = new THREE.Group(); b.add(new THREE.Mesh(geo, plankM), new THREE.Mesh(plankSnow(w.length), capM));
+      for (const back of [0, 1]) { const m = new THREE.Mesh(faces[back], new THREE.MeshBasicMaterial({ map: faceTex(w, back), side: back ? THREE.BackSide : THREE.FrontSide })); m.position.z = back ? -0.027 : 0.027; b.add(m); }
       b.rotation.y = Math.atan2(-(target.z - post.z), target.x - post.x); post.g.add(b); return b;
     };
     const entry = (post, t) => ({ name: t.name, key: t.key, x: t.x, z: t.z, g: plank(post, t.name, t), on: true });
@@ -728,7 +753,7 @@ export function createVillage(env) {
       if (!spot) continue;
       const g = new THREE.Group(); g.position.set(spot.x, heightAt(spot.x, spot.z), spot.z); scene.add(g);
       const pole = new THREE.Group(); g.add(pole);
-      box(pole, 0.12, 2.2, 0.12, wood, 0, 1.1, 0); box(pole, 0.21, 0.09, 0.21, lam(0xf6f9ff), 0, 2.24, 0);
+      box(pole, 0.12, 2.2, 0.12, wood, 0, 1.1, 0); const top = new THREE.Mesh(snowLump(1), lam(0xf6f9ff)); top.scale.set(0.12, 0.11, 0.12); top.position.y = 2.19; pole.add(top);
       for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), lam(0xf6f9ff)); m.position.set(Math.cos(i * 0.7) * 0.17, 0.02, Math.sin(i * 0.7) * 0.17); m.scale.y = 0.5; pole.add(m); }
       mergeStatic(pole);
       const post = { ...spot, g, mid, boards: [], block: block(spot.x, spot.z, 0.18), thing: null };
