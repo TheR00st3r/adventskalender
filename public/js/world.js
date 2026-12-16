@@ -11,7 +11,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial } from './props.js';
 import { createContacts } from './contact.js';
-import { grain, bumped, setDetail, sparkle } from './detail.js';
+import { grain, bumped, setDetail, sparkle, drifts } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
 import { createIceCarving } from './icecarve.js';
@@ -815,7 +815,7 @@ export function createWorld(canvas, opts) {
     return fx + fz <= 1 ? ha + (hb - ha) * fx + (hc - ha) * fz : hd + (hc - hd) * (1 - fx) + (hb - hd) * (1 - fz);
   };
   meshH.axis = gAxis;
-  const ground = new THREE.Mesh(gg, sparkle(lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }))); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
+  const ground = new THREE.Mesh(gg, drifts(sparkle(lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })))); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
 
   // Berge am Horizont (zwei Reihen, Silhouetten im Dunst)
   const mtn = [];
@@ -4632,6 +4632,19 @@ function takeTool(t) {
   greet.setDay(LK.upTo);
   const callSleigh = () => { nextSleigh = clock.elapsedTime; };
   // getPlayer: in der Backstube zählt die Haustür draußen (gemerkte Position, Karte, Wegweiser) – nie Raumkoordinaten
+  // Tierfährten (Hase, Fuchs) quer über die freien Flächen; nur Abdrücke, eigener Zufall
+  { const rnd = mulberry32(4242), G = meshH, prints = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x232b55, transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 1600), o = new THREE.Object3D(); let n = 0;
+    const open = (x, z) => !onPath(x, z, 0.5) && pondSd(x, z) > 0.8 && Math.hypot(x, z) > 12 && !houseObstacles.some((h) => Math.hypot(h.x - x, h.z - z) < 3.4) && !treeObs.concat(playerBlockers, extraBlockers).some((c) => c.r > 0 && Math.hypot(c.x - x, c.z - z) < c.r + 0.2) && !(skiMask(x, z) > 0.02);
+    for (let t = 0; t < 260 && n < 1560; t++) {
+      let x = (rnd() - 0.5) * 140, z = (rnd() - 0.5) * 140, a = rnd() * 6.283; const hare = rnd() < 0.5, len = 18 + rnd() * 30;
+      if (!open(x, z)) continue;
+      for (let k = 0; k < len && n < 1596; k++) {
+        a += (rnd() - 0.5) * 0.35; const step = hare ? 0.62 : 0.32; x += Math.cos(a) * step; z += Math.sin(a) * step; if (!open(x, z)) break;
+        const put = (side, back, w, l) => { const px = x + Math.cos(a) * back - Math.sin(a) * side, pz = z + Math.sin(a) * back + Math.cos(a) * side; o.position.set(px, G(px, pz) + 0.015, pz); o.rotation.y = -a + Math.PI / 2; o.scale.set(w, 1, l); o.updateMatrix(); prints.setMatrixAt(n++, o.matrix); };
+        if (hare) { put(-0.08, 0.1, 0.045, 0.11); put(0.08, 0.1, 0.045, 0.11); put(0, -0.06, 0.035, 0.045); put(0.02, -0.15, 0.035, 0.045); } else put(k % 2 ? 0.06 : -0.06, 0, 0.04, 0.052);
+      }
+    }
+    prints.count = n; prints.userData.noCast = true; prints.renderOrder = 1; scene.add(prints); }
   return { setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), shadowInfo: () => { const point = fire.light.castShadow, lampLit = lampLights.filter((l) => l.visible && l.intensity > 0).length; let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { point, lampLit, on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
     setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })

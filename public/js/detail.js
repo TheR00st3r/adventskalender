@@ -60,6 +60,27 @@ export function grain(mat, { scale = 30, amount = 0.6 } = {}) {
   mat.needsUpdate = true; return mat;
 }
 
+/** Verwehungen auf großen Schneeflächen: weite hellere und dunklere Zonen und flache, vom Wind gezogene Rippel (nur Shader). Nach sparkle() anwenden (nutzt dessen Weltposition vSw). */
+export function drifts(mat) {
+  const before = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    before.call(mat, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSw;', `varying vec3 vSw;
+float dN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453), c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + 1.0, vec2(127.1, 311.7))) * 43758.5453); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+float dH(vec2 w) { vec2 q = vec2(w.x * 0.86 + w.y * 0.5, -w.x * 0.5 + w.y * 0.86);   // Windrichtung
+  float bend = dN(q * 0.11) * 2.4;
+  return dN(vec2(q.x * 0.16, q.y * 0.55 + bend)) * 0.75 + dN(vec2(q.x * 0.7, q.y * 2.6 + bend * 3.0)) * 0.16; }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.rgb *= (0.84 + 0.22 * dN(vSw.xz * 0.075) + 0.1 * dN(vSw.xz * 0.31 + 7.0)) * (0.8 + 0.34 * smoothstep(0.15, 0.8, dH(vSw.xz)));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ float h = dH(vSw.xz) * 0.32 * (1.0 - smoothstep(30.0, 80.0, length(vViewPosition)));   // Höhe in Metern: Rippel bis knapp 20 cm, in der Ferne flach
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
+  normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`);
+  };
+  mat.customProgramCacheKey = () => 'sparkle-drifts';
+  return mat;
+}
+
 /** Schneeglitzern: einzelne Eiskristalle blitzen je nach Blickwinkel kurz auf (Mondlicht-Glitzer, folgt dem Spieler beim Gehen). Wie das Korn: Uniform U schaltet es ab. Nur für Lambert, ohne eigenes onBeforeCompile. */
 export function sparkle(mat, { scale = 16, density = 0.05, power = 3.0 } = {}) {
   mat.onBeforeCompile = (sh) => {
