@@ -60,6 +60,25 @@ export function grain(mat, { scale = 30, amount = 0.6 } = {}) {
   mat.needsUpdate = true; return mat;
 }
 
+/** Stoff der Dorfbewohner (nur Farbmuster im Objektraum, keine UVs): 'knit' = Maschen für Mütze und Schal, 'folds' = senkrechte Mantelfalten. Uniform U schaltet es ab. */
+export function fabric(mat, kind) {
+  const code = kind === 'knit'
+    ? `float u = atan(vFp.x, vFp.z) * 4.8, v = vFp.y * 34.0, a = abs(fract(u) - 0.5), r = fract(v + a * 1.3);
+  float st = smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.65, 1.0, r)) * (1.0 - smoothstep(0.36, 0.5, a));
+  float k = 1.0 - smoothstep(0.3, 0.7, length(fwidth(vFp)) * 34.0);   // Maschen kleiner als ein Pixel: ausblenden statt flimmern
+  diffuseColor.rgb *= 1.0 + (st - 0.45) * 0.55 * k * uFab;`
+    : `float a = atan(vFp.x, vFp.z), low = 1.0 - smoothstep(0.4, 0.82, vFp.y);
+  diffuseColor.rgb *= 1.0 + (sin(a * 11.0 + sin(vFp.y * 9.0)) * 0.17 * low + sin(a * 23.0 + vFp.y * 31.0) * 0.04) * uFab;`;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFab = U;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = transformed;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp; uniform float uFab;').replace('#include <map_fragment>', `#include <map_fragment>
+{ ${code} }`);
+  };
+  mat.customProgramCacheKey = () => 'fabric-' + kind;
+  mat.needsUpdate = true; return mat;
+}
+
 /** Verwehungen auf großen Schneeflächen: weite hellere und dunklere Zonen und flache, vom Wind gezogene Rippel (nur Shader). Nach sparkle() anwenden (nutzt dessen Weltposition vSw). */
 export function drifts(mat) {
   const before = mat.onBeforeCompile;

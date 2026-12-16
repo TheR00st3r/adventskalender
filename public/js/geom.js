@@ -41,10 +41,85 @@ export function bulbGeometry(r) {
   const g = mergeGeometries([paint(glass, (y) => 0.8 + 0.45 * y), paint(cap, () => 0.05)]); g.userData.shade = true; return g;
 }
 
+/** Schneewehe an einer Wand: x = entlang der Wand (Länge len), z = 0 an der Wand bis width davor, weich auslaufend. */
+export function snowDrift(len, width, h, seed) {
+  const NX = Math.max(8, Math.round(len * 9)), NZ = 7, pos = [], idx = [];
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+    const t = i / NX, k = j / NZ, x = (t - 0.5) * len, end = Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 8));
+    const reach = width * (0.62 + 0.38 * end) * (1 + 0.16 * Math.sin(x * 3.7 + seed) + 0.1 * Math.sin(x * 8.3 + seed * 2.1));
+    const high = h * end * (1 + 0.22 * Math.sin(x * 4.9 + seed * 1.3) + 0.12 * Math.sin(x * 11 + seed));
+    pos.push(x, Math.max(0, high) * (1 - k * k) ** 1.4 - 0.015 * k, k * reach);
+  }
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1; idx.push(a, c, b, b, c, c + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+/** Schneewulst auf der Traufe: eine durchgehende Rolle mit wechselnder Dicke (Stützwerte radii), an den Enden rund. Entlang x. */
+export function snowRoll(len, radii) {
+  const NX = 44, M = 12, pos = [], idx = [];
+  for (let i = 0; i <= NX; i++) {
+    const t = i / NX, f = t * (radii.length - 1), a = Math.min(radii.length - 2, Math.floor(f)), r = (radii[a] + (radii[a + 1] - radii[a]) * (f - a)) * Math.max(0.05, 1 - (2 * t - 1) ** 10) ** 0.5;
+    for (let j = 0; j <= M; j++) { const an = (j / M) * Math.PI * 2; pos.push((t - 0.5) * len, Math.cos(an) * r * 0.36 + r * 0.04, Math.sin(an) * r * 0.66); }
+  }
+  for (let i = 0; i < NX; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
+// Ein Tannenzweig: Länge 1 entlang +x, gezackter Rand, leicht gefaltet und zur Spitze hängend; obenauf ein Schneefleck. Farben je Ecke.
+let frondG = null;
+export function firFrond() {
+  if (frondG) return frondG;
+  const pos = [], col = [], C = (h) => new THREE.Color(h), dark = C(0x0f4a32), mid = C(0x1f7048), tip = C(0x4aa878), snow = C(0xeef4ff), shade = C(0xb9c9e4);
+  const tri = (...v) => { for (const [p, c] of v) { pos.push(...p); col.push(c.r, c.g, c.b); } };
+  const layer = (t0, t1, n, wk, lift, cBase, cEdge) => {
+    const y = (t) => -0.22 * t * t + lift, w = (t) => wk * 0.34 * Math.sin(Math.PI * Math.min(1, 0.18 + t * 0.82)) + 0.012, at = (i) => t0 + (t1 - t0) * i / n;
+    for (let i = 0; i < n; i++) for (const s of [-1, 1]) {
+      const a = at(i), b = at(i + 1), c = a + (b - a) * 0.95;
+      const A = [[a, y(a) + 0.05, 0], cBase], B = [[b, y(b) + 0.05, 0], cBase], I = [[a, y(a), s * w(a) * 0.42], cBase], J = [[b, y(b), s * w(b) * 0.42], cBase], T = [[c + 0.05, y(c) - 0.02, s * w(c)], cEdge];
+      if (s > 0) { tri(A, I, T); tri(A, T, B); tri(B, T, J); } else { tri(A, T, I); tri(A, B, T); tri(B, J, T); }
+    }
+    const e = [[t1 + 0.09, y(t1) - 0.01, 0], cEdge], l = [[t1, y(t1), w(t1) * 0.42], cBase], r = [[t1, y(t1), -w(t1) * 0.42], cBase], m = [[t1, y(t1) + 0.05, 0], cBase];
+    tri(m, l, e); tri(m, e, r);
+  };
+  layer(0, 0.9, 5, 1, 0, dark, tip);
+  layer(0.34, 0.74, 3, 0.56, 0.05, snow, shade);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals();
+  return frondG = g;
+}
+let frondM = null;
+export const frondMaterial = () => frondM ||= new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+
+/** Girlande aus Tannenzweigen von x0 bis x1 (Höhe y, Tiefe z), in bows Bögen um sag durchhängend; ein einziges Mesh. */
+export function firGarland(x0, x1, y, z, bows = 3, sag = 0.15) {
+  const n = Math.round((x1 - x0) / 0.06), parts = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) for (const side of [-1, 1]) {
+    const t = i / n, j = Math.sin(i * 12.9898 + side) * 43758.5453, r = j - Math.floor(j);
+    p.set(x0 + (x1 - x0) * t, y - Math.abs(Math.sin(t * Math.PI * bows)) * sag, z);
+    e.set(side * (0.5 + r * 0.7), side * (0.55 + r * 0.9) - (side < 0 ? 0 : Math.PI * 0.1), -0.25 + r * 0.5, 'YXZ'); s.setScalar(0.21 + r * 0.08);
+    parts.push(firFrond().clone().applyMatrix4(m.compose(p, q.setFromEuler(e), s)));
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(parts), frondMaterial()); for (const g of parts) g.dispose();
+  return mesh;
+}
+
+// Warmer Lichtschein auf dem Schnee vor Fenstern und Buden: oben in der Textur (= an der Wand) hell, nach vorn und zur Seite weich aus.
+let spillTex = null;
+export function lightSpill(w, d, opacity = 0.34, color = 0xffa850) {
+  if (!spillTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    g.scale(1, 2); const gr = g.createRadialGradient(64, 0, 0, 64, 0, 64); gr.addColorStop(0, '#fff'); gr.addColorStop(0.45, '#ffffff8c'); gr.addColorStop(1, '#ffffff00'); g.fillStyle = gr; g.fillRect(0, 0, 128, 64);
+    spillTex = new THREE.CanvasTexture(c); spillTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(0, 0, d / 2), new THREE.MeshBasicMaterial({ map: spillTex, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  m.renderOrder = 4; return m;   // liegt über Pflaster und Wegen; Ursprung an der Lichtquelle, Schein fällt nach +z
+}
+
 /** Berg für den Horizont: unregelmäßige Grate und Rinnen, zerfranste Schneegrenze, Mondseite heller, Dunst am Fuß. Farbe und Licht stecken in den Vertexfarben
  *  (MeshBasic, ohne Nebel). Fuß bei y = 0, Gipfel bei y ≈ h. seed macht jeden Berg anders, ohne den Zufall der Welt zu verbrauchen. */
 export function mountainGeometry(r, h, seed, { rock, snow, haze, light }) {
-  const SEG = 30, ROW = 9; let s = (Math.floor(seed * 1e6) % 2147483646) + 1;
+  const SEG = 46, ROW = 13; let s = (Math.floor(seed * 1e6) % 2147483646) + 1;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3, rnd() * 6.3];
   const ridge = (a) => 0.2 * Math.sin(a * 3 + ph[0]) + 0.13 * Math.sin(a * 5 + ph[1]) + 0.08 * Math.sin(a * 9 + ph[2]);
   const lean = { x: (rnd() - 0.5) * r * 0.3, z: (rnd() - 0.5) * r * 0.3 };   // Gipfel nicht genau über der Mitte
@@ -52,8 +127,8 @@ export function mountainGeometry(r, h, seed, { rock, snow, haze, light }) {
   for (let j = 0; j <= ROW; j++) {
     const t = j / ROW, row = [];
     for (let i = 0; i < SEG; i++) {
-      const a = (i / SEG) * Math.PI * 2, top = j === ROW, rr = top ? 0 : r * Math.pow(1 - t, 1.2) * (1 + ridge(a + t * 0.9) * (1 + t * 0.6) + (rnd() - 0.5) * 0.14);
-      row.push(new THREE.Vector3(Math.cos(a) * rr + lean.x * t, h * t + (j && !top ? (rnd() - 0.5) * h * 0.07 : 0), Math.sin(a) * rr + lean.z * t));
+      const a = (i / SEG) * Math.PI * 2, top = j === ROW, rr = top ? 0 : r * Math.pow(1 - t, 1.2) * (1 + ridge(a + t * 0.9) * (1 + t * 0.6) + 0.07 * Math.sin(a * 17 + ph[3] + t * 5) * (1 - t * 0.5) + (rnd() - 0.5) * 0.1);
+      row.push(new THREE.Vector3(Math.cos(a) * rr + lean.x * t, h * t + (j && !top ? (rnd() - 0.5) * h * 0.05 : 0), Math.sin(a) * rr + lean.z * t));
     }
     rows.push(row);
   }
@@ -62,7 +137,7 @@ export function mountainGeometry(r, h, seed, { rock, snow, haze, light }) {
     n.subVectors(q, p).cross(e.subVectors(o, p)).normalize(); if (!Number.isFinite(n.x) || n.lengthSq() < 0.5) return;
     const y = (p.y + q.y + o.y) / 3 / h, a = Math.atan2((p.z + q.z + o.z) / 3, (p.x + q.x + o.x) / 3);
     const white = y > 0.6 + 0.11 * Math.sin(a * 7 + ph[3]) + 0.07 * Math.sin(a * 13 + ph[0]) + (rnd() - 0.5) * 0.09;
-    const k = 0.86 + 0.3 * Math.max(0, n.dot(L)) + (rnd() - 0.5) * 0.06;
+    const k = 0.82 + 0.4 * Math.max(0, n.dot(L)) + (rnd() - 0.5) * 0.06 + (white ? 0 : 0.07 * Math.sin(y * 38 + a * 3 + ph[1]));   // Gesteinsbänder im Fels
     for (const v of [p, q, o]) { c.copy(white ? S : R).multiplyScalar(k).lerp(H, Math.pow(Math.max(0, 1 - v.y / (h * 0.75)), 1.5) * 0.85); pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
   };
   for (let j = 0; j < ROW; j++) for (let i = 0; i < SEG; i++) { const k = (i + 1) % SEG; face(rows[j][i], rows[j + 1][i], rows[j][k]); face(rows[j][k], rows[j + 1][i], rows[j + 1][k]); }

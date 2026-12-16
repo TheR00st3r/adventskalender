@@ -3,7 +3,7 @@
 // Der Zufallsstrom der Welt (rng) wird nie benutzt, hier gilt ein eigener Zufall: Das übrige Dorf bleibt unverändert.
 import * as THREE from 'three';
 import { buildVillager, buildFox, buildSquirrel } from './characters.js';
-import { mergeStatic, snowRoof, bulbGeometry } from './geom.js';
+import { mergeStatic, snowRoof, bulbGeometry, lightSpill, firGarland } from './geom.js';
 import { createCrib } from './crib.js';
 import { POEMS, poemQuote } from './bookshop.js';
 
@@ -162,7 +162,8 @@ export function createVillage(env) {
     { const k = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.055, 8, 20), lam(0x1f6a40, { emissive: 0x0a2414 })); k.position.set(1.1, 1.1, 1.68); g.add(k); box(g, 0.14, 0.08, 0.05, lam(0xd43a3f, { emissive: 0x3a0c0e }), 1.1, 0.94, 1.73); for (const a of [0.7, 2.3, 4.4]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), lit(0xff5a4a, 1.2)); b.position.set(1.1 + Math.cos(a) * 0.17, 1.1 + Math.sin(a) * 0.17, 1.74); g.add(b); } }
     mergeStatic(g);
     glow(g, 0xffb860, 0.16, 3.0, 1.9, 0, 1.5, -2.0);
-    glows.push(glow(g, 0xffb860, 0.24, 4.2, 2.8, -0.4, 1.4, 2.0)); glow(g, 0xffc070, 0.4, 1.6, 1.6, 1.1, 2.2, 1.8);
+    glows.push(glow(g, 0xffb860, 0.24, 4.2, 2.8, -0.4, 1.4, 2.0));
+    { const front = lightSpill(5.2, 3.8, 0.42); front.position.set(-0.3, 0.07, 1.65); g.add(front); for (const s of [-1, 1]) { const side = lightSpill(2.6, 2.2, 0.3); side.position.set(s * 2.05, 0.07, 0); side.rotation.y = s * Math.PI / 2; g.add(side); } } glow(g, 0xffc070, 0.4, 1.6, 1.6, 1.1, 2.2, 1.8);
     g.updateMatrixWorld(true);
     const at = (x, z) => g.localToWorld(new THREE.Vector3(x, 0, z));
     for (const x of [-0.85, 0.85]) { const p = at(x, 0); block(p.x, p.z, 1.65); env.figBlockers.push({ x: p.x, z: p.z, r: 2.0 }); }
@@ -248,7 +249,7 @@ export function createVillage(env) {
   // ---------- Marktstände ----------
   function stall(S, site) {
     const g = new THREE.Group(); g.position.set(site.x, site.y, site.z); g.rotation.y = site.rot; scene.add(g);
-    const wood = env.planks(0x7a5434), snow = lam(0xffffff), warm = (c) => lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.42) });
+    const wood = env.planks(0x7a5434), snow = lam(0xffffff), warm = (c) => lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.28) });
     boards(box(g, 2.2, 0.95, 0.85, wood, 0, 0.48, 0.15)); box(g, 2.3, 0.08, 0.95, env.planks(0xc9ab7c), 0, 0.98, 0.15);
     for (const sx of [-1, 1]) { box(g, 0.09, 2.4, 0.09, wood, sx * 1.1, 1.2, -0.25); box(g, 0.09, 2.2, 0.09, wood, sx * 1.1, 1.1, 0.6); }
     boards(box(g, 2.2, 1.0, 0.07, wood, 0, 0.5, -0.29)); boards(box(g, 2.12, 1.1, 0.06, env.planks(0xb98a58, { emissive: 0x3a2008 }), 0, 1.55, -0.29));   // Innenrückwand: helle Bretter, leicht vom Lampenlicht erwärmt for (const y of [1.42, 1.78]) box(g, 2.1, 0.05, 0.2, wood, 0, y, -0.18);
@@ -279,17 +280,19 @@ export function createVillage(env) {
       else if (S.id === 'candles') { const h = 0.1 + ((i * 3 + row) % 4) * 0.035, m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, h, 10), warm(c)); m.position.set(x, y + h / 2, -0.17); g.add(m); const fl = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), lit(0xffc860, 2.4)); fl.position.set(x, y + h + 0.03, -0.17); fl.scale.y = 1.7; g.add(fl); }
       else if (k % 2) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.22, 8), warm(0x2f7d4f)); t.position.set(x, y + 0.11, -0.17); g.add(t); }
       else { box(g, 0.14, 0.14, 0.12, warm(c), x, y + 0.07, -0.17); box(g, 0.09, 0.09, 0.09, warm(0xd9a03a), x, y + 0.185, -0.17).rotation.y = 0.7; } }
-    for (let i = 0; i < 17; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 0), warm(i % 2 ? 0x1f5a38 : 0x2a6e44)); m.position.set(-1.04 + i * 0.13, 0.86 - Math.abs(Math.sin(i * 0.393)) * 0.14, 0.6); m.rotation.set(i, i * 2, 0); g.add(m); if (i % 4 === 2) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), warm(0xd43a3f)); b.position.set(m.position.x, m.position.y - 0.02, 0.69); g.add(b); } }
+    g.add(firGarland(-1.1, 1.1, 0.9, 0.62, 3, 0.15));
+    for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), warm(0xd43a3f)); b.position.set(-0.83 + i * 0.55, 0.79, 0.73); g.add(b); }
     // Rückseite: Bretterwand mit Namensschild, Kranz und Tannengirlande (man kommt auch von hinten auf den Markt zu)
     // Rückwand bis zum Boden: keine Kante auf Höhe der unteren Wand (dort flackerten zwei Flächen auf y = 1.0)
     box(g, 2.2, 2.3, 0.04, wood, 0, 1.15, -0.34); for (let i = 0; i < 9; i++) box(g, 0.025, 2.28, 0.02, lam(0x4a2f1c), -1.0 + i * 0.25, 1.15, -0.365);
     const back = board(g, signTex(S.name, '', '#4a2f1c'), 1.35, 0.34, 0, 1.78, -0.385); back.rotation.y = Math.PI;
-    for (let i = 0; i < 19; i++) { const x = -1.08 + i * 0.12, y = 2.2 - Math.abs(Math.sin(i * 0.349)) * 0.15; const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 0), warm(i % 2 ? 0x1f5a38 : 0x2a6e44)); m.position.set(x, y, -0.39); m.rotation.set(i, i * 2, 0); g.add(m); if (i % 3 === 1) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), lit([0xff5a5a, 0xffd35a, 0x6cc0ff][i % 9 < 3 ? 0 : i % 9 < 6 ? 1 : 2], 1.5)); b.position.set(x, y - 0.06, -0.45); g.add(b); } }
+    g.add(firGarland(-1.1, 1.1, 2.2, -0.4, 3, 0.14));
+    for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), lit([0xff5a5a, 0xffd35a, 0x6cc0ff][i % 3], 1.5)); b.position.set(-0.92 + i * 0.37, 2.09, -0.47); g.add(b); }
     const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.075, 8, 20), warm(0x226040)); wreath.position.set(0, 1.12, -0.39); g.add(wreath);
     for (const k of [-1, 1]) box(g, 0.17, 0.09, 0.05, warm(0xc4262e), k * 0.085, 0.88, -0.45).rotation.z = k * 0.5;
     for (let i = 0; i < 5; i++) { const a = 0.6 + i * 1.256, b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), warm(0xd43a3f)); b.position.set(Math.cos(a) * 0.24, 1.12 + Math.sin(a) * 0.24, -0.47); g.add(b); }
     mergeStatic(g);
-    glow(g, 0xffb25a, 0.08, 3.4, 2.4, 0, 1.5, 0.5);
+    glow(g, 0xffb25a, 0.05, 3.4, 2.4, 0, 1.5, 0.5);
     g.updateMatrixWorld(true);
     block(site.x, site.z, 1.3); env.figBlockers.push({ x: site.x, z: site.z, r: 1.7 });
     const front = g.localToWorld(new THREE.Vector3(0, 0, 1.75)), over = g.localToWorld(new THREE.Vector3(0, 1.9, 0.6));
@@ -310,6 +313,10 @@ export function createVillage(env) {
     const p = SPOTS[S.id], rot = Math.atan2(mid.x - p.x, mid.z - p.z), site = { x: p.x, z: p.z, y: heightAt(p.x, p.z), rot }, fx = p.x + Math.sin(rot) * 2, fz = p.z + Math.cos(rot) * 2;
     taken.push({ x: p.x, z: p.z, r: 1.55 }, { x: fx, z: fz, r: 0.9 }); env.clearArea(p.x, p.z, 2.05); env.clearArea(fx, fz, 1.1);
     stalls.push(stall(S, site)); shops.push({ x: site.x, z: site.z, rot: site.rot, k: STAND });
+  }
+  for (const p of [env.stall, SPOTS.cans, ...stalls]) {   // Lichtschein vor jeder Bude, zur Marktmitte hin
+    const a = Math.atan2(mid.x - p.x, mid.z - p.z), s = lightSpill(3.8, 3.0, 0.36); s.rotation.y = a;
+    s.position.set(p.x + Math.sin(a) * 0.55, heightAt(p.x, p.z) + 0.07, p.z + Math.cos(a) * 0.55); scene.add(s);
   }
   shops.push({ x: env.stall.x, z: env.stall.z, rot: Math.atan2(env.stall.fx, env.stall.fz), k: { hx: 1.75, z0: -0.75, z1: 1.35 } });   // Glühweinstand (world.js)
   env.clearArea(env.stall.x, env.stall.z, 2.4);

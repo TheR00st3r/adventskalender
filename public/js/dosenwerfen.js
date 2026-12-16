@@ -3,7 +3,7 @@
 // Eigene kleine Physik (Stützen, Fallen, Abprallen), Rekord in localStorage „dosenwerfen“. Platz ohne den Zufallsstrom der Welt; die Runden nutzen Math.random.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, snowRoof } from './geom.js';
+import { mergeStatic, snowRoof, firGarland } from './geom.js';
 
 const CAN_R = 0.1, CAN_H = 0.23, BALL_R = 0.085, SHELF_Y = 1.1, SHELF_Z = -0.45, GAP = 0.21;
 const HIT = BALL_R + CAN_R, GRAZE = 0.235, SOLID = 0.13;   // Trefferabstände (Meter): voll, gestreift, schwere Dose
@@ -44,7 +44,7 @@ export function createDosenwerfen({ scene, camera, canvas, player, things, playe
   {
     const deco = new THREE.Group(); root.add(deco);
     const lam = (c, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(e) });
-    const wood = lam(0x7a4c24), dark = lam(0x4a2e18), light = lam(0xd9c7a0), snow = lam(0xf6f9ff), red = lam(0xc4262e), white = lam(0xf4efe6), green = lam(0x24603c, 0.25), cloth = lam(0x2c1c3c, 0.55), ball = lam(0xf4f8ff, 0.3);
+    const wood = lam(0x7a4c24), dark = lam(0x4a2e18), light = lam(0xd9c7a0), snow = lam(0xf6f9ff), red = lam(0xc4262e), white = lam(0xf4efe6), cloth = lam(0x2c1c3c, 0.55), ball = lam(0xf4f8ff, 0.3);
     const mesh = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); deco.add(o); return o; };
     const box = (w, h, d, m, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z);
     for (const k of [-1, 1]) {
@@ -59,11 +59,11 @@ export function createDosenwerfen({ scene, camera, canvas, player, things, playe
     box(2.5, 0.07, 0.36, light, 0, SHELF_Y - 0.035, SHELF_Z); for (const k of [-1, 1]) box(0.07, SHELF_Y, 0.07, dark, k * 1.2, SHELF_Y / 2, SHELF_Z);
     for (let i = 0; i < 10; i++) { const m = i % 2 ? white : red; box(0.28, 0.07, 1.55, m, -1.26 + i * 0.28, 2.56, -0.14).rotation.x = 0.12; box(0.27, 0.2, 0.04, m, -1.26 + i * 0.28, 2.37, 0.66); }
     { const sn = snowRoof(snow, 2.9, 1.65); sn.position.set(0, 2.595, -0.14); sn.rotation.x = 0.12; deco.add(sn); }   // auf den Streifen, gleiche Neigung
-    for (let i = 0; i < 20; i++) mesh(new THREE.IcosahedronGeometry(0.075, 0), green, -1.24 + i * 0.13, 0.74 - Math.abs(Math.sin(i * 0.33)) * 0.1, 0.6).rotation.set(i, i * 2, 0);
+    deco.add(firGarland(-1.28, 1.28, 0.76, 0.62, 3, 0.11));
     for (const [x, y] of [[0.78, 0.9], [0.95, 0.9], [1.12, 0.9], [0.86, 1.03], [1.03, 1.03], [0.95, 1.16]]) mesh(new THREE.SphereGeometry(BALL_R, 10, 8), ball, x, y, 0.5);   // Schneebälle am Tresen
     // Rückseite: Bretter, Girlande
     for (let i = 0; i < 11; i++) box(0.025, 2.3, 0.02, dark, -1.15 + i * 0.23, 1.17, -0.868);
-    for (let i = 0; i < 20; i++) mesh(new THREE.IcosahedronGeometry(0.07, 0), green, -1.2 + i * 0.126, 2.25 - Math.abs(Math.sin(i * 0.33)) * 0.14, -0.9).rotation.set(i, i * 2, 0);
+    deco.add(firGarland(-1.22, 1.22, 2.26, -0.93, 3, 0.14));
     mergeStatic(deco);
     const cols = [0xff6a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a], bulbs = [[], [], [], []];
     for (let i = 0; i < 14; i++) bulbs[i % 4].push(new THREE.SphereGeometry(0.045, 8, 6).translate(-1.3 + i * 0.2, 2.24 - Math.abs(Math.sin(i * 0.9)) * 0.04, 0.7));

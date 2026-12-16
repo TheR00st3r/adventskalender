@@ -307,7 +307,7 @@ export function createApreSki(env) {
     table: ['Zicke zacke … ach, ich weiß den Text nicht mehr!', 'Wer schunkelt mit?', 'Schöner kann ein Abend nicht sein.', 'Hast du die Schanze probiert? Wahnsinn!'],
   };
   function fig(name, col, lx, lz, face, kind, lines) {
-    const g = buildVillager(col), P = g.userData.parts, p = toW(lx, lz);
+    const g = buildVillager({ ...col, plain: true }), P = g.userData.parts, p = toW(lx, lz);
     // Modell-Figuren (villager.glb) bestehen aus vielen Einzelteilen: Rumpf zusammenbacken, nur Kopf, Arme, Beine, Schal bleiben beweglich
     for (const k of ['head', 'armL', 'armR', 'legL', 'legR', 'tail']) if (P[k]) P[k].userData.dyn = true;
     g.traverse((o) => { if (o.isMesh && o.geometry.attributes.color) o.userData.dyn = true; });
