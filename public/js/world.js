@@ -1282,13 +1282,13 @@ export function createWorld(canvas, opts) {
     const sg = new THREE.Group(); sg.position.set(stall.x, 0, stall.z); sg.lookAt(spots.mid.x, 0, spots.mid.z); scene.add(sg);
     const wood = planks(0x7a5434);
     sg.add(box(2.6, 0.95, 1.0, wood, 0, 0.48, 0.2)); sg.add(box(2.7, 0.08, 1.1, planks(0xc9ab7c), 0, 0.98, 0.2));
-    for (const sx of [-1, 1]) { sg.add(box(0.1, 2.5, 0.1, wood, sx * 1.3, 1.25, -0.25)); sg.add(box(0.1, 2.3, 0.1, wood, sx * 1.3, 1.15, 0.7)); }
-    sg.add(box(2.6, 2.2, 0.08, planks(0x9a6e46, { emissive: 0x180c02 }), 0, 1.15, -0.28));
-    for (let i = 0; i < 9; i++) { const slat = box(0.3, 0.07, 1.6, lambert(i % 2 ? 0xffffff : 0xd43a3f), -1.2 + i * 0.3, 2.45 - 0.0, 0.25); slat.rotation.x = 0.32; sg.add(slat); }
-    { const sn = snowRoof(lambert(0xffffff), 2.8, 1.7); sn.position.set(0, 2.485, 0.25); sn.rotation.x = 0.32; sg.add(sn); }   // liegt auf den Streifen statt darüber zu schweben
+    for (const sx of [-1, 1]) { sg.add(box(0.1, 2.7, 0.1, wood, sx * 1.3, 1.35, -0.25)); sg.add(box(0.1, 2.3, 0.1, wood, sx * 1.3, 1.15, 0.7)); }
+    sg.add(box(2.6, 2.7, 0.08, planks(0x9a6e46, { emissive: 0x180c02 }), 0, 1.35, -0.28));
+    for (let i = 0; i < 9; i++) { const slat = box(0.3, 0.07, 1.9, lambert(i % 2 ? 0xffffff : 0xd43a3f), -1.2 + i * 0.3, 2.5, 0.1); slat.rotation.x = 0.32; sg.add(slat); }
+    { const sn = snowRoof(lambert(0xffffff), 2.8, 2.0); sn.position.set(0, 2.535, 0.1); sn.rotation.x = 0.32; sg.add(sn); }   // liegt auf den Streifen statt darüber zu schweben
     for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(bulbGeometry(0.046), new THREE.MeshBasicMaterial({ color: hot(BULB_COLORS[i % 5], 1.45) })); b.position.set(-1.3 + i * 0.236, 2.34 - Math.abs(Math.sin(i * 0.9)) * 0.05, 1.04); sg.add(b); }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.38), new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 150; const g = c.getContext('2d'); g.fillStyle = '#5a3a22'; g.fillRect(0, 0, 512, 150); g.strokeStyle = '#d9b56a'; g.lineWidth = 6; g.strokeRect(5, 5, 502, 140); g.fillStyle = '#ffe9b0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 62px Georgia, serif'; g.fillText('Glühwein ☕', 256, 52); g.font = '40px Georgia, serif'; g.fillText('& Plätzchen', 256, 112); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }));
-    sign.position.set(0, 1.99, 1.0); sg.add(sign);   // hängt als flaches Schild an der Dachkante: Tresen und Ware bleiben sichtbar
+    sign.position.set(0, 2.09, 1.0); sg.add(sign);   // hängt als flaches Schild an der Dachkante: Tresen und Ware bleiben sichtbar
     const mug = (x, y, z, color) => { const m = lambert(color, { emissive: new THREE.Color(color).multiplyScalar(0.3) }), c = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.15, 14), m); c.position.set(x, y + 0.075, z); sg.add(c);
       const h = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.014, 8, 14), m); h.position.set(x + 0.085, y + 0.08, z); sg.add(h); };
     for (let i = 0; i < 4; i++) mug(-0.72 + i * 0.22, 1.02, 0.42 - (i % 2) * 0.14, pick([0xd43a3f, 0xffffff, 0x4a8bff]));
@@ -1303,6 +1303,7 @@ export function createWorld(canvas, opts) {
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb25a, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(4.6, 3.0, 1); gl.position.set(0, 1.35, 0.7); sg.add(gl);
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.34, 14), lambert(0x2a2e36)); pot.position.set(-1.05, 1.19, 0.28); sg.add(pot);   // Glühweinkessel (links am Tresen)
     const brew = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.02, 14), lambert(0x6a0f1e)); brew.position.set(-1.05, 1.365, 0.28); sg.add(brew);
+    for (const c of sg.children) if (c.position.z < -0.1) c.position.z -= 0.32;   // Platz fürs Standpersonal (village.js) hinter dem Tresen
     mergeStatic(sg);
     for (const [x, y, z] of [[-1.05, 1.42, 0.28], [-0.72, 1.2, 0.42], [-0.28, 1.2, 0.42]]) for (let i = 0; i < 3; i++) {   // Dampf über Kessel und Bechern
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xfff0dc, transparent: true, opacity: 0, depthWrite: false }));
