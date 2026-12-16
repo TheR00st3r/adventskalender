@@ -173,10 +173,15 @@ export function createCafe({ camera, player, audio, onThing, setPrompt, canStart
       person({ coat: 0xa8782f, hat: 0x1f3f6e, scarf: 0xc4262e, hair: 0x5a3a22 }, 0.3, -0.17, [0, 1], true),
       person({ coat: 0x4a4a5a, hat: 0x7a1c22, scarf: 0x2f6e4a, hair: 0xf2f2f2, beard: true }, 2.13, 0.9, [1, 0], true),
     ];
-    // Zeitung des Lesers
-    { const c = document.createElement('canvas'); c.width = 256; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#efe9da'; g.fillRect(0, 0, 256, 160); g.fillStyle = '#2a2a2a'; g.font = 'bold 22px Georgia, serif'; g.fillText('Dorfzeitung', 12, 28); for (let i = 0; i < 9; i++) g.fillRect(12 + (i % 2) * 124, 44 + ((i / 2) | 0) * 22, 108, 5); g.fillRect(128, 0, 2, 160);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-      const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide })); paper.position.set(0, 0.95, 0.42); paper.rotation.x = -0.25; G[3].g.add(paper); G[3].paper = paper;
+    // Zeitung des Lesers: zwei Blätter Rücken an Rücken. Die Titelseite zeigt zu ihm, außen ist die Rückseite; oben leicht von ihm weg gekippt
+    { const page = (draw) => { const c = document.createElement('canvas'); c.width = 256; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#efe9da'; g.fillRect(0, 0, 256, 160); g.fillStyle = '#2a2a2a'; draw(g);
+        g.fillRect(127, 0, 2, 160); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshLambertMaterial({ map: t })); };
+      const lines = (g, x, y0, n) => { for (let i = 0; i < n; i++) g.fillRect(x, y0 + i * 18, 104, 6); };
+      const front = page((g) => { g.font = 'bold 22px Georgia, serif'; g.fillText('Dorfzeitung', 12, 28); lines(g, 12, 44, 6); lines(g, 140, 30, 7); });
+      const back = page((g) => { g.fillRect(14, 16, 102, 58); g.fillStyle = '#efe9da'; g.fillRect(18, 20, 94, 50); g.fillStyle = '#2a2a2a'; g.font = 'bold 15px Georgia, serif'; g.textAlign = 'center'; g.fillText('Punsch & Plätzchen', 65, 50, 88);
+        lines(g, 14, 90, 4); lines(g, 140, 20, 8); });
+      front.rotation.y = Math.PI;
+      const paper = new THREE.Group(); paper.position.set(0, 0.95, 0.42); paper.rotation.x = 0.25; paper.add(front, back); G[3].g.add(paper);
       for (const a of [G[3].p.armL, G[3].p.armR]) if (a) a.rotation.x = -1.2; }
     figs = G; K.group = G.slice(0, 3); K.reader = G[3]; K.old = G[4];
   }
