@@ -63,7 +63,7 @@ export function reedGeometry() {
 }
 
 let logGeo = null;
-const logGeometry = () => logGeo || (logGeo = new THREE.CylinderGeometry(0.105, 0.115, 0.6, 14, 1).rotateZ(Math.PI / 2));
+export const logGeometry = () => logGeo || (logGeo = new THREE.CylinderGeometry(0.105, 0.115, 0.6, 14, 1).rotateZ(Math.PI / 2));
 
 /** Gestapelter Brennholzstapel (Scheite quer zur x-Achse) mit aufliegender Schneehaube. Ursprung am Boden, Mitte des Stapels. */
 export function logPile(snowMat, rows = [3, 2, 3]) {

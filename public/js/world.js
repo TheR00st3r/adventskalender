@@ -12,7 +12,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox, solidParts, farMesh } from './geom.js';
 import { createSpriteBatches } from './spritebatch.js';
 import { firFrond, frondMaterial, firGarland, snowDrift, snowRoll, snowLump } from './geom.js';
-import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial, woodMats } from './props.js';
+import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial, woodMats, logGeometry } from './props.js';
 import { createContacts } from './contact.js';
 import { grain, bumped, setDetail, sparkle, drifts, figureShader } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -1373,14 +1373,12 @@ export function createWorld(canvas, opts) {
     const spGeo = new THREE.BufferGeometry(); spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
     fire.sparks = { geo: spGeo, life: spLife, pos: spPos, n: SP };
     fg.add(new THREE.Points(spGeo, new THREE.PointsMaterial({ color: hot(0xffa040, 2.0), size: 0.13, map: flakeTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
-    const bark = lambert(0x5d3b24), cut = lambert(0xe6bd84, { emissive: 0x4a3018 }), stick = new THREE.CylinderGeometry(0.095, 0.095, 0.62, 9), face = new THREE.CircleGeometry(0.084, 9);
-    const logPiece = () => { const g = new THREE.Group(); g.add(new THREE.Mesh(stick, bark).rotateZ(Math.PI / 2));
-      for (const k of [-1, 1]) { const f = new THREE.Mesh(face, cut); f.position.x = k * 0.312; f.rotation.y = k * Math.PI / 2; g.add(f); } return g; };
-    // Stapel: drei Lagen (4, 3, 2), Schnittflächen nach außen und zum Feuer, seitlich zwei Pflöcke, obendrauf etwas Schnee
-    const pile = new THREE.Group(); pile.position.set(fire.wood.x - fire.x, 0, fire.wood.z - fire.z); pile.rotation.y = -fire.wood.a; fg.add(pile);
-    [4, 3, 2].forEach((n, row) => { for (let i = 0; i < n; i++) { const l = logPiece(); l.position.set(((i * 5 + row * 3) % 4 - 1.5) * 0.02, 0.095 + row * 0.165, (i - (n - 1) / 2) * 0.195); l.rotation.x = i * 1.3 + row; pile.add(l); } });
-    for (const k of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.52, 7), bark); p.position.set(0, 0.24, k * 0.45); pile.add(p); }
-    for (const [z, s] of [[-0.08, 1], [0.12, 0.7]]) { const sn = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 6), lambert(0xf2f5ff)); sn.scale.set(1.7 * s, 0.32 * s, 1 * s); sn.position.set(0, 0.5, z); pile.add(sn); }
+    // Stapel wie die übrigen Holzstapel im Dorf (props.js: Rinde, Jahresringe, Schneehaube): drei Lagen, seitlich zwei Pflöcke, Schnittflächen zum Feuer
+    const mats = woodMats(), peg = new THREE.CylinderGeometry(0.035, 0.045, 0.62, 7);
+    const logPiece = () => new THREE.Mesh(logGeometry(), mats);
+    const pile = logPile(lambert(0xf2f5ff), [4, 3, 2]); pile.position.set(fire.wood.x - fire.x, 0, fire.wood.z - fire.z); pile.rotation.y = -fire.wood.a; fg.add(pile);
+    pile.children.at(-1).scale.set(0.7, 0.4, 0.6);   // nur eine dünne Haube, die Scheite sollen zu sehen sein
+    for (const k of [-1, 1]) { const p = new THREE.Mesh(peg, mats[0]); p.position.set(0, 0.29, k * 0.52); pile.add(p); }
     mergeStatic(fg);   // Steine, Scheite, Bänke zu wenigen Zeichenaufrufen (Flammen sind additiv und bleiben einzeln)
     fire.log = logPiece(); fire.log.visible = false; scene.add(fire.log);   // das Scheit, das beim Nachlegen ins Feuer fliegt
     blockers.push({ x: fire.x, z: fire.z, r: 1.1 }, { x: fire.wood.x, z: fire.wood.z, r: 0.5 }); keepClear.push({ x: fire.x, z: fire.z, r: 4.5 });
