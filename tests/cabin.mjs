@@ -34,9 +34,10 @@ try {
   const boards = await W(() => window.__advent.world.villageInfo().ways.boards);
   check('Dorfwegweiser zeigt zum Häuschen', boards.includes('Unser Häuschen'), boards.join(', '));
   const walkTo = async (tx, tz, secs) => { for (let n = 0; n < secs * 3; n++) { const q = await W(() => window.__advent.world.getPlayer()); if (Math.hypot(tx - q.x, tz - q.z) < 0.7) return 0; await W(([tx, tz]) => { const w = window.__advent.world, q = w.getPlayer(); w.setPlayer(q.x, q.z, Math.atan2(-(tx - q.x), -(tz - q.z))); }, [tx, tz]); await p.keyboard.down('KeyW'); await sleep(330); await p.keyboard.up('KeyW'); } const q = await W(() => window.__advent.world.getPlayer()); return Math.hypot(tx - q.x, tz - q.z); };
-  const ways = await W(() => window.__advent.world.waysInfo()), home = ways.find((w) => w.style === 'cabin'), rail = ways.find((w) => w.style === 'station');
+  const ways = await W(() => window.__advent.world.waysInfo()), home = ways.find((w) => w.style === 'cabin'), rail = ways.find((w) => w.style === 'station'), trunk = ways.find((w) => w.style === 'stamm');
   check('Geschwungene Wege zum Häuschen und zum Bahnhof', [home, rail].every((w) => { if (!w) return false; const a = w.pts[0], b = w.pts[w.pts.length - 1], dx = b.x - a.x, dz = b.z - a.z; return Math.max(...w.pts.map((q) => Math.abs((q.x - a.x) * dz - (q.z - a.z) * dx) / Math.hypot(dx, dz))) > 0.8; }), ways.map((w) => w.style + ' ' + w.len.toFixed(1) + ' m').join(', '));
   const follow = async (w) => { await W(([x, z]) => { const wd = window.__advent.world; wd.setMode('walk'); wd.setPlayer(x, z, 0); }, [w.pts[0].x, w.pts[0].z]); await sleep(400); let worst = 0; for (let n = 2; n < w.pts.length; n += 2) worst = Math.max(worst, await walkTo(w.pts[n].x, w.pts[n].z, 5)); return worst; };
+  const r0 = await follow(trunk); check('Stammweg bis zur Gabelung frei begehbar', r0 < 0.8, r0.toFixed(2));
   const r1 = await follow(rail); check('Bahnhofsweg frei begehbar', r1 < 0.8, r1.toFixed(2));
   const rest = Math.max(await follow(home), await walkTo(pl.door.x, pl.door.z, 8));
   check('Zu Fuß vom Ringweg bis zur Tür', rest < 0.8, rest.toFixed(2));

@@ -140,9 +140,9 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       }
       const m = at2(0.5); glow(m.x, m.y - 0.1, m.z, 1.1, 0.18); pool(m.x, m.z, 2.4);
     }
-  } else if (!station) {   // Lichterbogen aus Birkenstämmen mit Herz
-    let d = len * 0.27; const span = 1.38;
-    for (let k = 0; k < 24 && !(room(side(d, -span), 0.25) && room(side(d, span), 0.25)); k++) d = len * (0.2 + 0.025 * k);
+  } else if (style === 'cabin' || style === 'ski') {   // Lichterbogen aus Birkenstämmen mit Herz
+    const from = style === 'cabin' ? 0.55 : 0.27; let d = len * from; const span = 1.38;
+    for (let k = 0; k < 24 && !(room(side(d, -span), 0.25) && room(side(d, span), 0.25)); k++) d = len * (from - 0.07 + 0.025 * k);
     const c = side(d, 0), arch = new THREE.Group(); arch.position.set(c.x, c.y, c.z); arch.rotation.y = Math.atan2(c.p.tx, c.p.tz); solid.add(arch);
     const birch = lam(0xd9d4c6);
     for (const k of [-1, 1]) {
@@ -162,7 +162,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     const hg = new THREE.ExtrudeGeometry(hs, { depth: 0.06, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 2 }); hg.translate(0, 0, -0.03);
     const top = 1.8 + span * 0.6; put(box, dark, 0, top - 0.2, 0, 0.014, 0.28, 0.014, arch); put(hg, new THREE.MeshBasicMaterial({ color: hot(0xe8414d, 1.15) }), 0, top - 0.52, 0, 1, 1, 1, arch);
     glow(c.x, c.y + top - 0.5, c.z, 1.3, 0.25, 0xff7a70); pool(c.x, c.z, 3.4);
-  } else {   // Wegschild „Zum Bahnhof“
+  } else if (station) {   // Wegschild „Zum Bahnhof“
     let q = null; for (const [d, o] of [[2.2, -1.75], [2.2, 1.75], [3.2, -1.75], [3.2, 1.75], [4.4, -1.75], [4.4, 1.75]]) { const c = side(d, o); if (room(c, 0.6)) { q = c; break; } }
     if (q) {
       const sg = new THREE.Group(); sg.position.set(q.x, q.y, q.z); sg.rotation.y = Math.atan2(-q.p.tx, -q.p.tz); solid.add(sg);

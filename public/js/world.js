@@ -1014,7 +1014,7 @@ export function createWorld(canvas, opts) {
       colArr[i * 3] = cTmp.r; colArr[i * 3 + 1] = cTmp.g; colArr[i * 3 + 2] = cTmp.b;
     }
     tg.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
-    const c = new THREE.Mesh(tg, lambert(0xffffff, { vertexColors: true })); c.position.y = y; c.scale.set(0.82, 0.96, 0.82); xmas.add(c);   // Kern, die Silhouette machen die Zweige
+    const c = new THREE.Mesh(tg, lambert(0xffffff, { vertexColors: true, emissive: 0x07190f })); c.position.y = y; c.scale.set(0.82, 0.96, 0.82); xmas.add(c);   // Kern, die Silhouette machen die Zweige
   });
   { // Zweige je Etage in vier Reihen, unten lang und flach, oben kurz; Zufall aus dem Index (die Zufallsfolge der Welt bleibt gleich)
     const list = []; let k = 0;
@@ -1026,7 +1026,8 @@ export function createWorld(canvas, opts) {
         list.push({ a, len, x: Math.cos(a) * (out - len), z: Math.sin(a) * (out - len), y: h + len * 0.36, tilt: -0.14 - r2() * 0.22 - v * 0.3, roll: (r2() - 0.5) * 0.45, shade: 0.8 + r2() * 0.35 });
       }
     }));
-    const inst = new THREE.InstancedMesh(firFrond(), frondMaterial(), list.length), o = new THREE.Object3D(), col = new THREE.Color();
+    const needles = frondMaterial().clone(); needles.emissive.set(0x07190f);   // von unten sähe man sonst nur schwarze Flächen
+    const inst = new THREE.InstancedMesh(firFrond(), needles, list.length), o = new THREE.Object3D(), col = new THREE.Color();
     o.rotation.order = 'YZX';
     list.forEach((f, i) => { o.position.set(f.x, f.y, f.z); o.rotation.set(f.roll, -f.a, f.tilt); o.scale.set(f.len, f.len, f.len * 1.05); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); inst.setColorAt(i, col.setScalar(f.shade)); });
     xmas.add(inst);
@@ -1055,7 +1056,7 @@ export function createWorld(canvas, opts) {
   TIERS.forEach(([r, hh, ty], ti) => {
     const n = Math.round(r * 4.2);
     for (let i = 0; i < n; i++) {
-      const a = ((i + rng() * 0.6) / n) * Math.PI * 2, big = rng() < 0.25, rad = big ? 0.25 : 0.17, rr = r * (0.97 + rng() * 0.1);
+      const a = ((i + rng() * 0.6) / n) * Math.PI * 2, big = rng() < 0.25, rad = big ? 0.2 : 0.14, rr = r * (0.91 + rng() * 0.08);
       const p = new THREE.Vector3(Math.cos(a) * rr, ty - hh / 2 - 0.08 - rad, Math.sin(a) * rr);
       ornData.push({ p, s: rad / 0.17, c: hot(pick(ornCols), 0.95) }); capData.push({ p: p.clone().setY(p.y + rad + 0.02) });
     }
@@ -2425,7 +2426,7 @@ export function createWorld(canvas, opts) {
   const touchCapable = (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(any-pointer: fine)').matches));
   const drunk = createDrunk({ canvas, camera, reduced: REDUCED });   // zu viel Glühwein (drunk.js)
   const uiBlocked = () => !document.getElementById('modal').hidden || !document.getElementById('intro').hidden || drunk.out();   // auch: Glühwein-Blackout
-  const playerBlockers = [{ x: 0, z: 0, r: 3.9 }, { x: fire.x, z: fire.z, r: 1.2 }, { x: fire.wood.x, z: fire.wood.z, r: 0.45 }, { x: stall.x, z: stall.z, r: 2.3 }, ...extraBlockers];
+  const playerBlockers = [{ x: 0, z: 0, r: 4.9 }, { x: fire.x, z: fire.z, r: 1.2 }, { x: fire.wood.x, z: fire.wood.z, r: 0.45 }, { x: stall.x, z: stall.z, r: 2.3 }, ...extraBlockers];
   for (const c of rockSpots) if (c.stump ? c.r > 0.44 : c.r > 0.85) playerBlockers.push({ x: c.x, z: c.z, r: c.r + 0.15 });   // nur große Brocken sperren (kleine überfährt/umläuft man)
   Object.values(houses).forEach((h) => { h.updateMatrixWorld(true); h.userData.q = h.quaternion.clone(); h.userData.invQ = h.quaternion.clone().invert(); });
   const _v = new THREE.Vector3();
@@ -4595,12 +4596,23 @@ function takeTool(t) {
     onThing: (id, v) => opts.onThing?.(id, v), quiet: () => indoor.on || !!np?.active,
   });
   features.apreski = apres.place; pickables.push(...apres.pick); colliders = null;
+  let skiWay, skiFree;
   { // gestaltete Wege zum Bahnhof und zum Blockhaus (nach Dorf und Häuschen: Loipe, Häuser und Lampen bleiben frei)
     const loop = village.place.loop || [];
     const free = (x, z, r) => loop.every(([lx, lz]) => Math.hypot(lx - x, lz - z) >= r + 0.9) && houseObstacles.every((h) => Math.hypot(h.x - x, h.z - z) >= r + 2.6) && lampSpots.every((l) => Math.hypot(l.x - x, l.z - z) >= r + 0.6);
-    const add = (style, way) => ways.push(buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free }));
-    const a = trainSite.access; add('station', curveWay({ x: a.bx, z: a.bz }, { x: a.ax, z: a.az }, { s: -1.3, bow: -1.7 }));
-    if (cabin) add('cabin', curveWay(cabin.place.from, cabin.place.door, { s: 2.1 }));
+    const add = (style, way, ok = free) => ways.push(buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free: ok }));
+    // Ein gemeinsamer Stamm vom Ringweg, an der Gabelung zweigen Häuschen, Bahnhof und Skihang ab
+    const a = trainSite.access, fork = { x: 8, z: -37.5 }, trunk = curveWay({ x: 5.2, z: -28.2 }, fork, { s: 0.7 });
+    const back = trunk.at(trunk.len - 1.2);   // die Zweige beginnen ein Stück im Stamm, damit der Belag ohne Naht anschließt
+    skiWay = kotaWay([back, fork, { x: 8.6, z: -46 }, { x: 6, z: -52 }, { x: 2.6, z: -57 }, { x: 0.8, z: -62 }, { x: 6.5, z: -66.8 }, { x: 14, z: -71 }, { x: 22.5, z: -76.5 }, { x: 27, z: -84.5 }]);
+    const branches = [trunk, curveWay(back, { x: a.ax, z: a.az }, { s: -0.6, bow: -1.5 }), cabin && curveWay(back, cabin.place.door, { s: 1.6 }), skiWay];
+    // Schneewälle und Schmuck eines Zweigs liegen nicht quer über den anderen
+    const clear = (me) => { const other = branches.filter((w) => w && w !== me).flatMap((w) => Array.from({ length: Math.ceil(w.len / 0.5) + 1 }, (_, i) => w.at(i * 0.5))); return (x, z, r) => free(x, z, r) && other.every((q) => Math.hypot(q.x - x, q.z - z) >= r + 1.05); };
+    add('stamm', trunk, clear(trunk));
+    add('station', branches[1], clear(branches[1]));
+    if (cabin) add('cabin', branches[2], clear(branches[2]));
+    skiFree = clear(skiWay);
+    for (let i = 0; i < ways.length; i++) { const pts = ways[i].way.pts; for (let j = 1; j < pts.length; j++) pathSegs.push({ ax: pts[j - 1].x, az: pts[j - 1].z, bx: pts[j].x, bz: pts[j].z, hw: 0.95 }); }
     { const d = laden.place.door, a = Math.atan2(d.z, d.x), r = ROADS[2] + ringOff(ROADS[2], a) + 0.9;   // vom äußeren Ringweg zur Ladentür
       add('laden', curveWay({ x: Math.cos(a) * r, z: Math.sin(a) * r }, d, { s: 1.1 }));
       const pts = ways[ways.length - 1].way.pts; for (let i = 1; i < pts.length; i++) pathSegs.push({ ax: pts[i - 1].x, az: pts[i - 1].z, bx: pts[i].x, bz: pts[i].z, hw: 0.95 }); }
@@ -4614,6 +4626,8 @@ function takeTool(t) {
       for (const im of rockInst[c.set]) { im.setMatrixAt(c.i, none); im.instanceMatrix.needsUpdate = true; }
       rockSpots.splice(n, 1); const bi = playerBlockers.findIndex((q) => q.x === c.x && q.z === c.z); if (bi >= 0) playerBlockers.splice(bi, 1); }
     for (const h of hollies) if (!h.gone && onTrack(h)) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }
+    const mk = village.place.market;
+    if (mk) for (const h of hollies) if (!h.gone && Math.hypot(h.x - mk.x, h.z - mk.z) < 7.5) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }
     for (const l of lampSpots) if (l.to) Object.assign(l, l.to);   // ab jetzt zählt, wo die Laterne wirklich steht
     features.ways = ways.map((w) => w.way.pts); colliders = null;
     // Der Rentierschlitten hält erst jetzt im ruhigen Südwesten: am ersten Halt standen sich Schlitten, Wege zu Bahnhof und Häuschen und Loipe im Weg
@@ -4877,12 +4891,12 @@ function takeTool(t) {
       kick.move(far2, { ...PLAETZE.schiebeschlitten.sauna }); colliders = null;
     }
   }
-  { // ---- Weg zum Skigebiet: zweigt vor dem Bahnsteig vom Bahnhofsweg ab, quert westlich vor der Lok das Gleis (Bahnübergang) und führt zum Schild am Hang (ohne rng()) ----
+  { // ---- Weg zum Skigebiet: zweigt an der Gabelung ab, quert westlich vor der Lok das Gleis (Bahnübergang) und führt zum Schild am Hang (ohne rng()) ----
     const loop = village.place.loop || [], G = meshH || heightAt, T = trainSite.path;
-    const way = kotaWay([[14.6, -46.8], [9, -51], [3, -56.5], [0.8, -62], [6.5, -66.8], [14, -71], [22.5, -76.5], [27, -84.5]].map(([x, z]) => ({ x, z })));
+    const way = skiWay;
     const far = (list, x, z, d) => list.every((p) => Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= d);
-    const sq = way.at(1.3), sx = sq.x + sq.nx * 1.4, sz = sq.z + sq.nz * 1.4;   // Platz für den Wegweiser am Abzweig: dort wächst nichts
-    const deco = (x, z, r) => Math.hypot(sx - x, sz - z) >= r + 2 && T.nearest(x, z).d >= r + 1.8 && far(loop, x, z, r + 0.9) && houseObstacles.every((h) => Math.hypot(h.x - x, h.z - z) >= r + 2.6) && far(lampSpots, x, z, r + 0.6) && (!cabin || Math.hypot(cabin.place.x - x, cabin.place.z - z) >= r + 5);
+    const sq = way.at(5), sx = sq.x - sq.nx * 1.4, sz = sq.z + sq.nz * 1.4;   // Platz für den Wegweiser am Abzweig: dort wächst nichts
+    const deco = (x, z, r) => skiFree(x, z, r) && Math.hypot(sx - x, sz - z) >= r + 2 && T.nearest(x, z).d >= r + 1.8 && far(loop, x, z, r + 0.9) && houseObstacles.every((h) => Math.hypot(h.x - x, h.z - z) >= r + 2.6) && far(lampSpots, x, z, r + 0.6) && (!cabin || Math.hypot(cabin.place.x - x, cabin.place.z - z) >= r + 5);
     ways.push(buildWay({ scene, heightAt: G, way, style: 'ski', glowTex, playerBlockers, clearArea, free: deco }));
     for (let i = 1; i < way.pts.length; i++) pathSegs.push({ ax: way.pts[i - 1].x, az: way.pts[i - 1].z, bx: way.pts[i].x, bz: way.pts[i].z, hw: 0.95 });
     const none = new THREE.Matrix4().makeScale(0, 0, 0);
