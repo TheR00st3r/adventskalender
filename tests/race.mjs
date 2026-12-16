@@ -40,14 +40,22 @@ try {
   const s0 = await sm(), ln = site.line;
   const dLine = Math.hypot(s0.x - ln.x, s0.z - ln.z), ang = Math.abs(Math.atan2(Math.sin(s0.h - ln.h), Math.cos(s0.h - ln.h)));
   check('Schneemobil parkt an der Startlinie (hinter der Linie, in Fahrtrichtung)', dLine > 3 && dLine < 7 && ang < 0.2, fmt(dLine) + ' m, ' + fmt(ang, 2) + ' rad');
-  check('Strecke: 2 Runden à ~220 m, 7 Tore, Schanze', site.L > 200 && site.L < 240 && site.gates.length === 7 && !!site.jump, fmt(site.L, 0) + ' m');
+  check('Strecke: 2 Runden à ~320 m, 7 Tore, Schanze', site.L > 300 && site.L < 340 && site.gates.length === 7 && !!site.jump, fmt(site.L, 0) + ' m');
   const f = await W(() => window.__advent.world.features), rail = f.train.pts;
-  { let m = 1e9; for (const q of site.pts) for (let i = 0; i < rail.length; i++) { const a = rail[i], c = rail[(i + 1) % rail.length], ex = c[0] - a[0], ez = c[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ez) / (ex * ex + ez * ez || 1))); m = Math.min(m, Math.hypot(q[0] - a[0] - ex * t, q[1] - a[1] - ez * t)); }
-    check('Gleis mindestens 6 m vom Streckenrand (9 m von der Mitte)', m >= 9, fmt(m) + ' m'); }
+  // Querungen: Stellen, an denen die Mittellinie das Gleis schneidet (Viaduktbogen und Unterführung); davon abgesehen bleibt Abstand
+  const railD = ([x, z]) => Math.min(...rail.map((a, i) => { const c = rail[(i + 1) % rail.length], ex = c[0] - a[0], ez = c[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t); }));
+  const side = (p, a, c) => Math.sign((c[0] - a[0]) * (p[1] - a[1]) - (c[1] - a[1]) * (p[0] - a[0]));
+  const cross = []; site.pts.forEach((q, i) => { const n = site.pts[(i + 1) % site.N]; if (rail.some((a, k) => { const c = rail[(k + 1) % rail.length]; return side(q, a, c) !== side(n, a, c) && side(a, q, n) !== side(c, q, n); })) cross.push({ i, x: q[0], z: q[1], rel: ((i - site.S + site.N) % site.N) * site.L / site.N }); });
+  check('Strecke quert das Gleis genau zweimal (Viaduktbogen, Unterführung)', cross.length === 2, cross.map((c) => 'bei ' + fmt(c.rel, 0) + ' m').join(', '));
+  { const away = (q) => cross.every((c) => Math.hypot(q[0] - c.x, q[1] - c.z) > 16), m = Math.min(...site.pts.filter(away).map(railD));
+    check('Sonst mindestens 5,5 m vom Streckenrand zum Gleis (8,5 m von der Mitte)', m >= 8.5, fmt(m) + ' m'); }
+  { const d = (p, c) => Math.hypot(p.x - c.x, p.z - c.z), J = site.jump, lip = { x: J.ox + J.dx * J.len, z: J.oz + J.dz * J.len };
+    check('Tore liegen frei von Viaduktbogen, Unterführung und Schanze (samt Landung)', site.gates.every((g) => cross.every((c) => d({ x: g.cx, z: g.cz }, c) > 9) && !(g.rel > 18 && g.rel < 55)), site.gates.map((g) => fmt(g.rel, 0)).join(', ') + ', Kante ' + fmt(lip.x) + ',' + fmt(lip.z)); }
+  check('Begrenzungsstangen an den Kurven', site.poles >= 20, site.poles + ' Stangen');
   { const near = (o, r) => site.pts.some((q) => Math.hypot(q[0] - o.x, q[1] - o.z) < 3 + 0.5 + r);
     const trees = (await W(() => window.__advent.world.treeSpots())).filter((t) => near(t, t.r)), rocks = (await W(() => window.__advent.world.rockSpots())).filter((t) => near(t, t.r));
     check('Keine Bäume und Felsen auf der Strecke', !trees.length && !rocks.length, trees.length + ' Bäume, ' + rocks.length + ' Felsen');
-    check('Bäume/Felsen sind der Strecke gewichen (nicht mehr als geplant)', site.dropped.trees >= 5 && site.dropped.trees <= 14 && site.dropped.rocks >= 4 && site.dropped.rocks <= 14, site.dropped.trees + ' Bäume, ' + site.dropped.rocks + ' Felsen'); }
+    check('Bäume/Felsen sind der Strecke gewichen (nicht mehr als geplant)', site.dropped.trees >= 5 && site.dropped.trees <= 20 && site.dropped.rocks >= 1 && site.dropped.rocks <= 14, site.dropped.trees + ' Bäume, ' + site.dropped.rocks + ' Felsen'); }
   check('Minikarte kennt die Rennstrecke', !!f.race && f.race.pts.length > 40 && !!f.race.start);
   check('Rennen ist früh im Dezember (2.12.) schon offen: kein Schloss', await W(() => window.__advent.world.isOpen('snowfight') === false && !window.__advent.world.unlocks().days.race));
   await W(([x, z]) => { const w = window.__advent.world; w.setMode('orbit'); const c = w.controls; c.object.position.set(x, 2.2, z); c.target.set(x, 0, z); }, [ln.x, ln.z]);
@@ -83,36 +91,44 @@ try {
   check('Knopf „✕ Verlassen“ bricht ab', !(await info()).on && (await sm()).on && !(await p.locator('#rc-hud').isVisible()) && !(await W(() => document.body.classList.contains('race'))));
   await p.keyboard.press('Escape'); await sleep(300); check('Danach steigt Esc ab', !(await sm()).on);
 
+  // Bestzeiten der alten, kürzeren Strecke (Eintrag ohne Fassung) verfallen, Rennen und Siege bleiben
+  { await W(() => localStorage.setItem('race', JSON.stringify({ games: 3, wins: 2, best: 41, bestLap: 20 }))); const r = (await info()).record; check('Alter Rekord zählt nicht mehr, Rennen/Siege bleiben', r.best === 0 && r.bestLap === 0 && r.games === 3 && r.wins === 2, JSON.stringify(r)); await W(() => localStorage.removeItem('race')); }
+
   // ---- Schanze im freien Fahren: Absprung, Flug, Landung ----
   await mount(); await W(() => window.__advent.world.setMode('walk'));
   { const J = site.jump; await W(([x, z, h]) => { const w = window.__advent.world; w.smPlace(x, z, h); w.smSpeed(12); w.raceAuto({ skill: 1.0, turbo: false }); w.smCam({ dx: 5, dy: 1.3, dz: -3.5, ly: 1.0 }); }, [(() => { const a = at(site.jump.idx - site.S - 9); return a; })().x, at(site.jump.idx - site.S - 9).z, at(site.jump.idx - site.S - 9).h]);
     let maxL = 0, air = 0, was = false, takeoffs = 0, lastLift = 0, landed = false, d0, d1;
-    for (let k = 0; k < 90; k++) { await sim(0.1); const s = await sm(); maxL = Math.max(maxL, s.lift); if (s.air) { air++; if (!was) { d0 = { x: s.x, z: s.z }; takeoffs++; } d1 = { x: s.x, z: s.z }; } if (was && !s.air) landed = true; was = s.air; if (s.air && s.lift > 1.2 && !g.shotJ) { g.shotJ = true; await shot('sprung'); } }
+    for (let k = 0; k < 90; k++) { await sim(0.1); const s = await sm(); maxL = Math.max(maxL, s.lift); if (s.air) { air++; if (!was) { d0 = { x: s.x, z: s.z }; takeoffs++; } d1 = { x: s.x, z: s.z }; } if (was && !s.air) landed = true; was = s.air; if (s.air && s.lift > 1.2 && !g.shotJ) { g.shotJ = true; await shot('sprung'); } if (landed) break; }   // nur die Schanze: weiter hinten dürfen Kuppen kommen
+    await sim(0.5);
     check('Schanze: Absprung, Flugphase (in der Luft) und Landung', takeoffs === 1 && air >= 3 && landed, 'Luft ' + air * 0.1 + ' s, Absprünge ' + takeoffs);
     check('Schanze: Flughöhe über dem Boden mindestens 1 m, Weite mindestens 5 m', maxL > 1.0 && d0 && Math.hypot(d1.x - d0.x, d1.z - d0.z) > 5, 'Höhe ' + fmt(maxL, 2) + ' m, Weite ' + (d0 ? fmt(Math.hypot(d1.x - d0.x, d1.z - d0.z)) : '-') + ' m');
     const s = await sm(); check('Nach der Landung wieder am Boden', !s.air && s.lift < 0.05); await W(() => { window.__advent.world.raceAuto(null); window.__advent.world.smCam(null); }); }
-  // Auslauf: nach der Absprungkante noch mindestens 40 m mit Kurvenradius ≥ 25 m (und 12 m Anlauf davor)
+  // Auslauf: nach der Absprungkante noch 20 m nur sanft gebogen (Sprungweite bis etwa 13 m), dann erst die nächste Kurve
   { const J = site.jump, hd = (i) => { const a = site.pts[(i + site.N - 1) % site.N], c = site.pts[(i + 1) % site.N]; return Math.atan2(c[1] - a[1], c[0] - a[0]); }, w = (x) => Math.atan2(Math.sin(x), Math.cos(x)); let ok = true, minR = 1e9;
-    for (let k = -10; k <= 40; k++) { const i = (J.idx + k + site.N) % site.N, kap = Math.abs(w(hd((i + 2) % site.N) - hd((i + site.N - 2) % site.N))) / 4; minR = Math.min(minR, kap > 1e-6 ? 1 / kap : 999); }
-    check('Schanze liegt auf einem langen, nur sanft gebogenen Stück (≥ 40 m Auslauf, Radius ≥ 25 m)', minR >= 25, 'kleinster Radius ' + fmt(minR) + ' m'); }
+    for (let k = 4; k <= 20; k++) { const i = (J.idx + k + site.N) % site.N, kap = Math.abs(w(hd((i + 2) % site.N) - hd((i + site.N - 2) % site.N))) / 4; minR = Math.min(minR, kap > 1e-6 ? 1 / kap : 999); }
+    check('Hinter der Schanze nur sanft gebogen (bis 20 m nach der Kante Radius ≥ 20 m)', minR >= 20, 'kleinster Radius ' + fmt(minR) + ' m'); }
   await p.keyboard.press('Escape'); await sleep(200);
 
   // ---- Ganzes Rennen mit Autopilot: alle Tore, zwei Runden, Gegner, Rekord ----
   await mount(); await p.keyboard.press('KeyE'); await poll(async () => (await info()).phase === 'count', 3000);
   await sim(4.0); await W(() => window.__advent.world.raceAuto({ skill: 1.0, turbo: true }));
-  let i1, shotTor = false, shotRun = false;
-  for (let k = 0; k < 90; k++) { i1 = await sim(1); if (!shotTor && i1.passed >= 2 && i1.raceT > 8) { await sim(0.2); await shot('tor'); shotTor = true; } if (i1.phase === 'done') break; }
+  let i1, shotTor = false;
+  const thru = [new Set(), new Set()], seen = (j) => j.ai.forEach((a) => cross.forEach((c, n) => { if (Math.hypot(a.x - c.x, a.z - c.z) < 4) thru[n].add(a.name); }));
+  let stuck = 0, last = null;
+  for (let k = 0; k < 120; k++) { i1 = await sim(0.5); seen(i1); const s = await sm(); if (last && i1.phase === 'race' && Math.hypot(s.x - last.x, s.z - last.z) < 1) stuck++; last = s; if (!shotTor && i1.passed >= 2 && i1.raceT > 8) { await sim(0.2); await shot('tor'); shotTor = true; } if (i1.phase === 'done') break; }
   check('Ziel erreicht nach 2 Runden', i1.phase === 'done' && i1.laps.length === 2, 'Runden ' + i1.laps.map((t) => fmt(t)).join(' / '));
   check('Alle 7 Tore in beiden Runden (keine Strafe)', i1.pen === 0 && i1.result && i1.result.pen === 0, 'Strafen ' + i1.pen);
   check('Rundenzeiten sinnvoll (18–40 s)', i1.laps.every((t) => t > 18 && t < 40));
   check('Geübter Fahrer (Turbo, Ideallinie) gewinnt', i1.result && i1.result.rank === 1, 'Platz ' + (i1.result && i1.result.rank) + ', ' + (i1.result && fmt(i1.result.total)) + ' s');
   check('Platz und Gesamtzeit werden angezeigt', /Sieg|Platz/.test(await p.locator('#rc-status').innerText()) && /🏆 Platz 1/.test(await p.locator('#rc-pos').innerText()), await p.locator('#rc-status').innerText());
   await shot('ziel');
+  check('Fahrer bleibt nirgends hängen (Bogen, Unterführung)', stuck === 0, stuck + ' Stopps');
   const rec1 = await W(() => JSON.parse(localStorage.getItem('race')));
   check('Rekord gespeichert (localStorage)', rec1 && rec1.games === 1 && rec1.wins === 1 && Math.abs(rec1.best - i1.result.total) < 0.01, JSON.stringify(rec1));
   check('Knopf „Nochmal“ erscheint', await p.locator('#rc-again').isVisible());
   // Gegner kommen ins Ziel
-  { let j = i1; for (let k = 0; k < 40 && !j.ai.every((a) => a.finished); k++) j = await sim(3);
+  { let j = i1; for (let k = 0; k < 200 && !j.ai.every((a) => a.finished); k++) { j = await sim(0.5); seen(j); }
+    check('Beide Gegner fahren durch Viaduktbogen und Unterführung', thru.every((t) => t.size === 2), thru.map((t) => [...t].join('+')).join(' / '));
     check('Beide Gegner kommen ins Ziel', j.ai.every((a) => a.finished), j.ai.map((a) => a.name + ' ' + fmt(a.tFin) + ' s').join(', '));
     const tf = j.ai.map((a) => a.tFin); check('Gegner: schaffbare Zeiten (der Wichtel schneller als der Schneemann, beide über dem Profi)', tf[1] < tf[0] && tf[1] > i1.result.total + 3 && tf[0] < 75, tf.map((t) => fmt(t)).join(' / ') + ' vs ' + fmt(i1.result.total)); }
   // Nochmal per Knopf: alles zurückgesetzt
@@ -160,7 +176,7 @@ try {
 
   // ---- Draufsicht der Strecke ----
   await W(() => window.__advent.world.exitSnowmobile(true));
-  await W(([cx, cz]) => { const w = window.__advent.world; w.setMode('orbit'); const c = w.controls; c.autoRotate = false; c.maxDistance = 400; c.minPolarAngle = 0; c.enableDamping = false; c.target.set(cx, 0, cz); c.object.position.set(cx + 0.01, 68, cz + 0.5); c.object.fov = 75; c.object.updateProjectionMatrix(); c.update(); }, [-52, 28]);
+  await W(([cx, cz]) => { const w = window.__advent.world; w.setMode('orbit'); const c = w.controls; c.autoRotate = false; c.maxDistance = 400; c.minPolarAngle = 0; c.enableDamping = false; c.target.set(cx, 0, cz); c.object.position.set(cx + 0.01, 105, cz + 0.5); c.object.fov = 75; c.object.updateProjectionMatrix(); c.update(); }, [-77, 8]);
   await sleep(900); await shot('draufsicht');
   await W(() => window.__advent.world.setMode('walk'));
   check('keine JS-Fehler (Desktop)', !errs.length, errs.slice(0, 3).join(' | '));

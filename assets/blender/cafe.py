@@ -373,7 +373,7 @@ cy(bb, 0.35, MY + 0.3, -2.75, 0.03, 0.2, '#8a5030', r2=0.1, seg=12)
 el(bb, 0.35, MY + 0.39, -2.75, 0.09, 0.02, 0.09, '#5a3018', seg=12, rings=5)
 # Gläser mit Keksen, Zuckerstangen, Kakaodose, Milchkanne
 for i, (x, col) in enumerate(((1.95, '#c8884a'), (2.2, '#e8d0a0'), (2.45, '#c4303a'))):
-    cy(gl, x, MY + 0.12, -2.75, 0.07, 0.22, '#ffffff', m='glass', seg=12, caps=False)
+    cy(bb, x, MY + 0.12, -2.75, 0.07, 0.22, '#ffffff', m='glass', seg=12, caps=False)
     for k in range(6):
         el(bb, x + random.uniform(-0.03, 0.03), MY + 0.03 + k * 0.03, -2.75 + random.uniform(-0.03, 0.03), 0.04, 0.012, 0.04, col, seg=8, rings=4)
     cy(bb, x, MY + 0.24, -2.75, 0.075, 0.025, WOOD_D, seg=12)

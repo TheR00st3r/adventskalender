@@ -17,7 +17,7 @@ import { createIceCarving } from './icecarve.js';
 import { createGlockenspiel } from './glockenspiel.js';
 import { createDosenwerfen } from './dosenwerfen.js';
 import { createSnowfight } from './snowfight.js';
-import { createRace, planRace } from './race.js';
+import { createRace, planRace, HALF } from './race.js';
 import { createBakery } from './bakery.js';
 import { planTrainSite, createTrain } from './train.js';
 import { createNorthPole, ICE_GRIP } from './northpole.js';
@@ -77,10 +77,12 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(new T
 // Das Dorf liegt auf ebenem Grund (r < 46), dahinter steigen sanfte Hügel an. Um den Teich bleibt der Boden eben (das Eis reicht hinten in den Hang).
 // Die Bahnstrecke (train.js) gleicht den Boden entlang des Gleises an (Damm, Einschnitt, Senke unter dem Viadukt): _track(x, z, h) -> neue Höhe
 let _track = null;
+let _cut = null;     // Einschnitte der Rennstrecke unter dem Gleis (race.js cut), wirkt nach der Gleis-Angleichung
+const _fine = [];    // Kästen [x0, x1, z0, z1], in denen ein feines Bodenstück das grobe Gitter ersetzt (Einschnitte)
 const _waves = [];   // Schneewellen (siehe waveAt)
 const _pads = [];    // ebene Bauplätze am Hang (Kota), ganz am Ende gesetzt: { x, z, y, r0, r1 } – bis r0 eben auf y, bis r1 sanft zurück ins Gelände
 export function heightAt(x, z) {
-  const h = naturalHeight(x, z), t = _track ? _track(x, z, h) : h, w = _waves.length ? t + waveAt(x, z) : t;
+  const h = naturalHeight(x, z), t0 = _track ? _track(x, z, h) : h, t = _cut ? _cut(x, z, t0) : t0, w = _waves.length ? t + waveAt(x, z) : t;
   if (!_pads.length) return w;
   let out = w; for (const p of _pads) {
     const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < p.r1) out += (p.y - out) * (1 - smooth(p.r0, p.r1, d));
@@ -798,6 +800,7 @@ export function createWorld(canvas, opts) {
   // Höhe der gezeichneten Bodenfläche (Dreiecke des Gitters) – Auflagen wie das Streckenband sitzen darauf, sonst ragen die Dreiecke durch
   const meshH = (x, z) => {
     for (const p of _pads) if (x >= p.box[0] && x <= p.box[1] && z >= p.box[2] && z <= p.box[3]) return heightAt(x, z);   // dort liegt ein feines Bodenstück (Kota)
+    for (const b of _fine) if (x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]) return heightAt(x, z);   // ebenso in den Einschnitten der Rennstrecke
     const f = (v) => { let i = 0, n = gAxis.length - 2; while (i < n && gAxis[i + 1] <= v) i++; return [i, Math.max(0, Math.min(1, (v - gAxis[i]) / (gAxis[i + 1] - gAxis[i])))]; };
     const [i, fx] = f(x), [j, fz] = f(z), h = (a, b) => heightAt(gAxis[a], gAxis[b]), ha = h(i, j), hb = h(i + 1, j), hc = h(i, j + 1), hd = h(i + 1, j + 1);
     return fx + fz <= 1 ? ha + (hb - ha) * fx + (hc - ha) * fz : hd + (hc - hd) * (1 - fx) + (hb - hd) * (1 - fz);
@@ -1866,6 +1869,24 @@ export function createWorld(canvas, opts) {
   // (der Weg zum Bahnhof entsteht weiter unten mit ways.js; nicht in pathSegs: sonst würden Felsen anders verworfen)
   // Schneemobil-Rennstrecke (race.js): Bäume, Felsen, Stümpfe und Gras weichen dem Streifen, ebenfalls erst nach dem Würfeln (raceSite.free, mit Radius); was nur der Strecke weicht, merkt sich raceSite.dropped (Rodelhang rechnet damit wie bisher)
   const raceSite = planRace();
+  { // Durchfahrt unter dem Viadukt (train.js PASS): Einschnitt durch den Damm, Sohle auf Bodenhöhe des Bogens; senkrechte Wände nur im Mauerwerk, draußen Böschung.
+    // Das grobe Bodengitter (dort 3 m x 12 m) wird nachgezogen; ein feines Bodenstück darüber kommt ganz am Ende (fineGround), wenn alle Höhen feststehen
+    // Dazu die Unterführung an der Brücke (train.js BRIDGE): Mulde unter dem angehobenen Gleis, nahe am Gleis senkrechte Wände (Stützmauern, unten bei fineGround)
+    const P = trainSite.pass, B = trainSite.bridge;
+    const boxes = raceSite.dig([{ x: P.x, z: P.z, hx: P.hx, hz: P.hz, floor: P.floor, flat: [14, 22], ramp: 0.3, wb: (P.open + 0.8) * 0.98,   /* Wand mitten im Pfeiler */ side: 1.1, wallQ: P.half - 0.6 },   // senkrecht nur gut innerhalb des Mauerwerks: die Dreiecke des feinen Bodens stechen nicht aus der Stirnseite
+      { x: B.x, z: B.z, hx: B.hx, hz: B.hz, floor: B.floor, flat: [4.5, 4.5], ramp: 0.25, wb: 4.0, side: 0.55, wallQ: 5.5, walls: 0.6 }]);   // Mauerfläche 0,6 m innerhalb der Grabkante
+    _cut = raceSite.cut; raceSite.digs = boxes;
+    const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals();
+    // Kasten des feinen Stücks: wo der Einschnitt den Boden wirklich senkt, plus eine grobe Zelle Rand (dort stimmen grob und fein überein)
+    const cell = (v) => { let i = 0; while (i < gAxis.length - 2 && gAxis[i + 1] <= v) i++; return i; };
+    for (const b of boxes) {
+      const e = [Infinity, -Infinity, Infinity, -Infinity];
+      for (let x = b.box[0]; x <= b.box[1]; x += 0.5) for (let z = b.box[2]; z <= b.box[3]; z += 0.5) { const h0 = heightAt(x, z); _cut = null; const h1 = heightAt(x, z); _cut = raceSite.cut; if (h1 - h0 > 0.01) { e[0] = Math.min(e[0], x); e[1] = Math.max(e[1], x); e[2] = Math.min(e[2], z); e[3] = Math.max(e[3], z); } }
+      if (e[0] > e[1]) continue;
+      const i0 = Math.max(0, cell(e[0]) - 1), i1 = Math.min(gAxis.length - 2, cell(e[1]) + 1), j0 = Math.max(0, cell(e[2]) - 1), j1 = Math.min(gAxis.length - 2, cell(e[3]) + 1);
+      _fine.push(Object.assign([gAxis[i0], gAxis[i1 + 1], gAxis[j0], gAxis[j1 + 1]], { i0, i1, j0, j1 }));
+    }
+  }
   const featuresFree = (x, z, r = 0) => snowArena.free(x, z) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, r);
   const trainOnly = (x, z) => snowArena.free(x, z) && bakeSite.free(x, z) && !trainSite.free(x, z);
   const raceOnly = (x, z, r) => snowArena.free(x, z) && bakeSite.free(x, z) && trainSite.free(x, z) && !raceSite.free(x, z, r);
@@ -2257,6 +2278,13 @@ export function createWorld(canvas, opts) {
     const k = rinkS.r + (sd < 0 ? -0.35 : 0.35); player.x = n.cx + n.nx * k; player.z = n.cz + n.nz * k;
     if (walkIce.on || sd < 0) { const vn = player.vx * n.nx + player.vz * n.nz; if (vn * sd < 0) { player.vx -= 1.4 * vn * n.nx; player.vz -= 1.4 * vn * n.nz; } }   // auf dem Eis prallt man ab
   }
+  // Weltgrenze r 96: entlang der Rennstrecke reicht die Welt weiter (Korridor, Mittellinie ± 7 m; bis 3 m daneben wird auf den Rand zurückgeschoben, sonst gilt der Kreis)
+  const RACE_KEEP = HALF + 4;
+  function raceKeep(x, z) {
+    const P = raceSite.pts; let b = 0, bd = 1e18; for (let i = 0; i < P.length; i++) { const d = (P[i][0] - x) ** 2 + (P[i][1] - z) ** 2; if (d < bd) { bd = d; b = i; } }
+    const d = Math.sqrt(bd); if (d <= RACE_KEEP) return { x, z }; if (d > RACE_KEEP + 3) return null;
+    const p = P[b], k = RACE_KEEP / d; return { x: p[0] + (x - p[0]) * k, z: p[1] + (z - p[1]) * k };
+  }
   function collidePlayer(sled = false) {   // sled: das Schneemobil (passt durch die Röhre des Tunnelbergs)
     for (let it = 0; it < 2; it++) {
       for (let n = 1; n <= 24; n++) {
@@ -2284,7 +2312,8 @@ export function createWorld(canvas, opts) {
         if (d < c.r && d > 0.001) { player.x = c.x + (ox / d) * c.r; player.z = c.z + (oz / d) * c.r; }
       }
     }
-    const rr = Math.hypot(player.x, player.z); if (rr > 96) { const q = skiSite.keep(player.x, player.z); if (q) { player.x = q.x; player.z = q.z; } else { player.x *= 96 / rr; player.z *= 96 / rr; } }   // am Skihang reicht die Welt weiter
+    const rr = Math.hypot(player.x, player.z); if (rr > 96) { const q = skiSite.keep(player.x, player.z) || raceKeep(player.x, player.z); if (q) { player.x = q.x; player.z = q.z; } else { player.x *= 96 / rr; player.z *= 96 / rr; } }   // am Skihang reicht die Welt weiter
+    { const q = skiSite.summit(player.x, player.z); if (q) { player.x = q.x; player.z = q.z; } }   // Fangnetz um das Gipfelplateau
   }
 
   function beforeDoor(n) {   // steht man vor der Tür dieses Hauses?
@@ -3109,7 +3138,7 @@ export function createWorld(canvas, opts) {
   // abgestellt: Mobil samt Knopf und Hindernis an seine Stelle
   function parkSnowmobile(m, x = m.x, z = m.z, h = m.h) { m.x = x; m.z = z; m.h = h; m.thing.x = m.blk.x = x; m.thing.z = m.blk.z = z; m.blk.r = 1.3; poseSnowmobile(1, m); }
   function poseSnowmobile(dt, m = sm) {
-    const sm = m, H = sm.env?.ground || heightAt;   // env: anderswo (Nordpol, northpole.js) mit eigenem Boden
+    const sm = m, H = sm.env?.ground || smGround;   // env: anderswo (Nordpol, northpole.js) mit eigenem Boden
     const fx = Math.sin(sm.h), fz = Math.cos(sm.h), rx = -Math.cos(sm.h), rz = Math.sin(sm.h);
     const gy = H(sm.x, sm.z), hf = H(sm.x + fx * 1.1, sm.z + fz * 1.1), hb = H(sm.x - fx * 1.1, sm.z - fz * 1.1);
     const hr = H(sm.x + rx * 0.5, sm.z + rz * 0.5), hl = H(sm.x - rx * 0.5, sm.z - rz * 0.5);
@@ -3129,8 +3158,8 @@ export function createWorld(canvas, opts) {
   trk.o.rotation.order = 'YXZ';
   for (const m of [trk.ski, trk.belt]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
   function layTrack(mesh, i, x, z, h) {   // Stück bei (x, z), nach Kurs h ausgerichtet und an die Geländeneigung angelegt
-    const fx = Math.sin(h), fz = Math.cos(h), o = trk.o, sl = (heightAt(x + fx * 0.18, z + fz * 0.18) - heightAt(x - fx * 0.18, z - fz * 0.18)) / 0.36;
-    o.position.set(x, heightAt(x, z) + 0.04, z); o.rotation.set(-Math.PI / 2 - Math.atan(sl), h, 0); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+    const fx = Math.sin(h), fz = Math.cos(h), o = trk.o, sl = (smGround(x + fx * 0.18, z + fz * 0.18) - smGround(x - fx * 0.18, z - fz * 0.18)) / 0.36;
+    o.position.set(x, smGround(x, z) + 0.04, z); o.rotation.set(-Math.PI / 2 - Math.atan(sl), h, 0); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
   }
   function updateTracks() {
     if (sm.env) return;   // Spuren nur im Dorf
@@ -3171,7 +3200,16 @@ export function createWorld(canvas, opts) {
   // ---- Springen über Kuppen und Schneewellen (alle Mobile, nur im Dorf-Umland, nicht im Rennen; die Rennschanze macht race.hop): am Boden folgt das
   // Mobil dem Gelände; fällt der Boden schneller weg, als die Schwerkraft es herunterzieht, hebt es ab – je schneller, desto höher und weiter. Langsam bleibt es unten.
   const CREST = { G: 10.5, vmin: 7, vyMin: 0.9, vyMax: 6.5 };
-  function smBase(m) { const fx = Math.sin(m.h), fz = Math.cos(m.h); return Math.max(heightAt(m.x, m.z), (heightAt(m.x + fx * 1.1, m.z + fz * 1.1) + heightAt(m.x - fx * 1.1, m.z - fz * 1.1)) / 2); }   // wie poseSnowmobile
+  function smGround(x, z) { return heightAt(x, z) + skiSite.rampH(x, z); }   // Schneemobil: samt der Schanze auf der Skipiste
+  function smBase(m) { const fx = Math.sin(m.h), fz = Math.cos(m.h); return Math.max(smGround(m.x, m.z), (smGround(m.x + fx * 1.1, m.z + fz * 1.1) + smGround(m.x - fx * 1.1, m.z - fz * 1.1)) / 2); }   // wie poseSnowmobile
+  // Kante der Skischanze: wer oben darüber hinausfährt, fliegt (die Kante ist zu scharf für die Kuppen-Erkennung unten); ox/oz: Lage vor diesem Schritt
+  function kickHop(m, dt, ox, oz) {
+    const h0 = skiSite.rampH(ox, oz); if (m.env || m.air || h0 < 1 || skiSite.rampH(m.x, m.z) > 0) return null;
+    const K = skiSite.KICK, q = skiSite.LOC(m.x, m.z); if (q.s > K.s0 - K.len + 0.1) return null;   // nur vorn über die Kante, nicht seitlich herunter
+    const v = Math.abs(m.v), b = smBase(m);
+    m.crest = m.air = true; m.vy = v > 5 ? Math.min(2.5, v * 0.17) : 0; m.cy = heightAt(ox, oz) + h0 + m.vy * dt; m.lift = m.cy - b; m.airT = 0; m.maxL = m.lift; m.x0 = m.x; m.z0 = m.z; m.v0 = v; m.vy0 = m.vy; m.y0 = m.maxY = m.cy; m.yG = b;
+    return { take: m.v };
+  }
   function crestHop(m, dt) {
     const b = smBase(m); let ev = null;
     if (m.crest && (!m.air || m.env)) m.crest = false;   // von außen beendet (Rennstart, Versetzen, Absteigen, Tunnel)
@@ -3181,7 +3219,7 @@ export function createWorld(canvas, opts) {
       else m.lift = m.cy - b;
     } else if (!m.env && !race.on && !m.air && m.lift < 0.02 && Math.abs(m.v) > CREST.vmin) {
       // Gelände entlang der Fahrtrichtung: Steigung und Krümmung (über je 1 m); biegt der Boden stärker weg, als die Schwerkraft das Mobil herunterzieht, hebt es ab
-      const v = Math.abs(m.v), sg = Math.sign(m.v), fx = Math.sin(m.h) * sg, fz = Math.cos(m.h) * sg, g0 = heightAt(m.x, m.z), gf = heightAt(m.x + fx, m.z + fz), gb = heightAt(m.x - fx, m.z - fz);
+      const v = Math.abs(m.v), sg = Math.sign(m.v), fx = Math.sin(m.h) * sg, fz = Math.cos(m.h) * sg, g0 = smGround(m.x, m.z), gf = smGround(m.x + fx, m.z + fz), gb = smGround(m.x - fx, m.z - fz);
       const slope = (gf - gb) / 2, bend = gf - 2 * g0 + gb, vy = v * slope;
       if (-bend * v * v > CREST.G && vy > CREST.vyMin) {
         m.crest = m.air = true; m.vy = Math.min(CREST.vyMax, vy); m.cy = b + m.vy * dt; m.lift = m.cy - b; m.airT = 0; m.maxL = m.lift; m.x0 = m.x; m.z0 = m.z; m.v0 = v; m.vy0 = m.vy; m.y0 = m.maxY = m.cy; ev = { take: m.v };
@@ -3210,7 +3248,7 @@ export function createWorld(canvas, opts) {
     sm.steer += (st - sm.steer) * Math.min(1, dt * 6);
     const dh = -sm.steer * 1.45 * Math.min(1, Math.abs(sm.v) / 4) * Math.sign(sm.v) * (sm.air ? 0.3 : 1) * dt;
     sm.h += dh; player.yaw += dh;
-    const fx = Math.sin(sm.h), fz = Math.cos(sm.h);
+    const fx = Math.sin(sm.h), fz = Math.cos(sm.h), ox = sm.x, oz = sm.z;
     sm.x += fx * sm.v * dt; sm.z += fz * sm.v * dt;
     // Zusammenstöße: Mitte und Nase gegen Häuser, Bäume, feste Hindernisse
     let hit = false;
@@ -3218,6 +3256,7 @@ export function createWorld(canvas, opts) {
       player.x = sm.x + fx * off; player.z = sm.z + fz * off; const bx = player.x, bz = player.z; if (sm.env) sm.env.collide(); else collidePlayer(true);
       if (Math.abs(player.x - bx) + Math.abs(player.z - bz) > 1e-4) { sm.x += player.x - bx; sm.z += player.z - bz; hit = true; }
     }
+    if (!sm.env && !sm.air && skiSite.rampH(sm.x, sm.z) - skiSite.rampH(ox, oz) > 0.6) { sm.x = ox; sm.z = oz; sm.v *= -0.2; hit = true; }   // gegen die Stirnseite der Schanze: nicht hinaufspringen
     sm.hitT -= dt;
     if (hit) { if (Math.abs(sm.v) > 3.5 && sm.hitT <= 0) { audio?.splat?.(); if (!sm.env) puff(new THREE.Vector3(sm.x + fx * 1.4, heightAt(sm.x, sm.z) + 0.6, sm.z + fz * 1.4), 12); sm.hitT = 0.6; } sm.v *= Math.exp(-6 * dt); }
     if (Math.abs(sm.v) > 2 && !sm.env) { village.scare(sm.x + fx * 1.2, sm.z + fz * 1.2); herd?.scare(sm.x + fx * 1.2, sm.z + fz * 1.2); }
@@ -3229,6 +3268,7 @@ export function createWorld(canvas, opts) {
       if (ev?.take) audio?.whoosh?.();
       if (ev?.land) { race.noteHop(ev); landed(sm, ev, fx, fz); }
       if (!sm.env && !race.on && starJump?.hop(sm, smBase(sm))?.take) audio?.whoosh?.();
+      if (kickHop(sm, dt, ox, oz)) audio?.whoosh?.();
       const cv = crestHop(sm, dt);   // Kuppen und Schneewellen im Umland
       if (cv?.take) audio?.whoosh?.();
       if (cv?.land) { if (cv.t > 0.12) landed(sm, cv, fx, fz); opts.onThing?.('sm-air', { t: cv.t, dist: cv.dist, max: cv.max }); } }
@@ -4179,6 +4219,8 @@ function takeTool(t) {
     // feste Hindernisse und freizuhaltende Plätze (ohne die Felsen: die dürfen weichen)
     circles: blockers.concat(extraBlockers, playerBlockers.filter((c) => !rockSpots.some((r) => r.x === c.x && r.z === c.z)), keepClear.filter((c) => c.r > 2), stars.map((s) => ({ x: s.x, z: s.z, r: 1.5 }))),
     zonesFree: (x, z, m) => snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m) && (m < 1 || (bakeSite.free(x + m, z) && bakeSite.free(x - m, z) && trainSite.free(x + m, z) && trainSite.free(x - m, z) && trainSite.free(x, z + m) && trainSite.free(x, z - m))), things,
+    // Loipe: geplant wie mit der früheren Strecke; nur wo die neue sie schneidet, rückt sie zur Seite
+    loop: { zonesFree: (x, z) => snowArena.free(x, z, 1) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.clearOld(x, z, 1) && [[1, 0], [-1, 0]].every(([a]) => bakeSite.free(x + a, z) && trainSite.free(x + a, z)) && trainSite.free(x, z + 1) && trainSite.free(x, z - 1), track: raceSite.pts, gap: 3.9 },
   });
   features.village = village.place;
   // Drinnen-Orte (Buchhandlung, Blockhaus): gemeinsame Anbindung an Knopf, Start und Kamera
@@ -4229,7 +4271,7 @@ function takeTool(t) {
   features.ski = ski.place; pickables.push(...ski.pick); colliders = null;
   // ---- Après-Ski-Hütte „Gipfelgaudi“ (apreski.js): auf dem ebenen Platz, den skihang.js oben am Gipfel freihält (plan.HUT) ----
   apres = createApreSki({
-    scene, camera, player, things, playerBlockers, audio, say, heightAt, glowTex, softTex, plan: ski.plan, clearArea,
+    scene, camera, player, things, playerBlockers, audio, say, heightAt, glowTex, softTex, plan: ski.plan, clearArea, equip: ski.equip,
     onThing: (id, v) => opts.onThing?.(id, v), quiet: () => indoor.on || !!np?.active,
   });
   features.apreski = apres.place; pickables.push(...apres.pick); colliders = null;
@@ -4308,7 +4350,7 @@ function takeTool(t) {
   let kota = null;   // Kota (kota.js): erst nach Sternschanze und Schiebeschlitten gebaut (s. u.), damit deren Plätze unverändert bleiben
   { // Orte mit eigenem Haus, durch die niemand schleichen soll
     const spots = [village.place.cafe, village.place.bookshop, cabin?.place, bake.place].filter(Boolean);
-    griesgram = createGriesgram({ scene, camera, player, trees, heightAt, free: (x, z) => featuresFree(x, z), pondSd, houses: houseObstacles.concat(spots), blockers: playerBlockers, audio, puff });
+    griesgram = createGriesgram({ scene, camera, player, trees, heightAt, free: (x, z) => snowArena.free(x, z) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.clear(x, z), pondSd, houses: houseObstacles.concat(spots), blockers: playerBlockers, audio, puff });
     // Verlorenes Geschenk: liegt frei zugänglich, nie unter Zweigen oder in etwas Festem
     const houses_ = houseObstacles.concat(spots), apart = (list, x, z, d) => list.every((o) => !(o.r > 0) || Math.hypot(o.x - x, o.z - z) > o.r + d);
     const clear = (x, z) => Math.hypot(x, z) < 70 && waveAt(x, z) < 0.02 && featuresFree(x, z) && skiMask(x, z) <= 0.02 && !skiSite.inside(x, z) && pondSd(x, z) > 0.8 && houses_.every((h) => Math.hypot(h.x - x, h.z - z) > 3.4)
@@ -4520,6 +4562,43 @@ function takeTool(t) {
       for (let i = 1; i < way.pts.length; i++) pathSegs.push({ ax: way.pts[i - 1].x, az: way.pts[i - 1].z, bx: way.pts[i].x, bz: way.pts[i].z, hw: 0.95 });   // zählt für onPath
       features.ways = ways.map((w) => w.way.pts); colliders = null;
     } else console.warn('Kota: kein freier Platz in der Senke vor dem Viadukt');
+  }
+  // Feines Bodenstück (0,5 m) über den Einschnitten der Rennstrecke: die groben Gitterpunkte darin liegen verdeckt darunter (alle Höhen stehen jetzt fest)
+  // Stützmauern der Unterführung: an beiden Grabkanten, soweit die Wand dort senkrecht ist (nahe am Gleis); oben bündig mit dem ungegrabenen Boden,
+  // die Mauerfläche liegt d.walls innerhalb der Grabkante (so verdeckt sie die Kante des feinen Bodens). Anstoßen: Kreise in der Mauer
+  for (const d of raceSite.digs || []) if (d.walls) {
+    const uncut = (x, z) => { const c = _cut; _cut = null; const h = heightAt(x, z); _cut = c; return h; };
+    const pos = [], col = [], push = (...v) => { for (const p of v) pos.push(p[0], p[1], p[2]); }, quad = (a, b, c, e, k) => { push(a, b, c, a, c, e); for (let i = 0; i < 6; i++) col.push(0.55 * k, 0.57 * k, 0.63 * k); };
+    const emit = (run) => {
+      for (let i = 0; i < run.length - 1; i++) { const A = run[i], C = run[i + 1], k = 0.85 + ((i * 7) % 5) * 0.05;
+        quad([A.ix, A.bot, A.iz], [C.ix, C.bot, C.iz], [C.ix, C.top, C.iz], [A.ix, A.top, A.iz], k);   // Mauerfläche
+        quad([A.ix, A.top, A.iz], [C.ix, C.top, C.iz], [C.ox, C.top, C.oz], [A.ox, A.top, A.oz], 1.25);   // Abdeckung
+        quad([A.ox, A.top, A.oz], [C.ox, C.top, C.oz], [C.ox, C.bot, C.oz], [A.ox, A.bot, A.oz], k); }
+      for (const E of [run[0], run[run.length - 1]]) quad([E.ix, E.bot, E.iz], [E.ox, E.bot, E.oz], [E.ox, E.top, E.oz], [E.ix, E.top, E.iz], 0.9);   // Stirnseiten
+    };
+    for (const sd of [-1, 1]) {
+      let run = []; const flush = () => { if (run.length > 1) emit(run); run = []; };
+      for (let k = 0; k < d.P.length - 1; k++) for (const t of [0, 0.5]) {
+        const a = d.P[k], e = d.P[k + 1], ex = e[0] - a[0], ez = e[1] - a[1], l = Math.hypot(ex, ez) || 1, nx = -ez / l * sd, nz = ex / l * sd, cx = a[0] + ex * t, cz = a[1] + ez * t, F = d.F[k] + (d.F[k + 1] - d.F[k]) * t;
+        const gx = cx + nx * d.wb, gz = cz + nz * d.wb, qr = Math.abs((gx - d.x) * d.hz - (gz - d.z) * d.hx), deep = uncut(gx, gz) - F;
+        if (qr >= d.wallQ || deep < 0.05) { flush(); continue; }
+        const ix = cx + nx * (d.wb - d.walls), iz = cz + nz * (d.wb - d.walls), ox = cx + nx * (d.wb + 0.4), oz = cz + nz * (d.wb + 0.4);
+        run.push({ ix, iz, ox, oz, bot: F - 0.3, top: Math.max(uncut(gx, gz), uncut(ox, oz)) + 0.1 });
+        playerBlockers.push({ x: cx + nx * (d.wb - d.walls + 0.4), z: cz + nz * (d.wb - d.walls + 0.4), r: 1.0 });   // Mobilmitte bleibt 0,6 m vor der Mauer
+      }
+      flush();
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    const wm = new THREE.Mesh(g, lambert(0xffffff, { vertexColors: true, side: THREE.DoubleSide })); wm.name = 'unterfuehrung-mauern'; scene.add(wm); colliders = null;
+  }
+  for (const b of _fine) {
+    const NG = gAxis.length, GP = gg.attributes.position, n = Math.round((b[1] - b[0]) / 0.5), m = Math.round((b[3] - b[2]) / 0.5), pos = [], uv = [], idx = []; let lo = Infinity;
+    for (let q = 0; q <= m; q++) for (let a = 0; a <= n; a++) { const x = b[0] + (b[1] - b[0]) * a / n, z = b[2] + (b[3] - b[2]) * q / m, y = heightAt(x, z); lo = Math.min(lo, y); pos.push(x, y, z); uv.push((x + 220) / 440, 1 - (z + 220) / 440); }
+    for (let j = b.j0 + 1; j <= b.j1; j++) for (let i = b.i0 + 1; i <= b.i1; i++) GP.setY(j * NG + i, lo - 2);
+    GP.needsUpdate = true; gg.computeVertexNormals();
+    for (let q = 0; q < m; q++) for (let a = 0; a < n; a++) { const k = q * (n + 1) + a; idx.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const pm = new THREE.Mesh(g, ground.material); pm.name = 'einschnitt-boden'; scene.add(pm);
   }
   // Die Weide liegt neben der Kota (von ihr aus gemessen, falls sich ihr Platz verschiebt)
   const HERD_AT = kota ? { x: kota.place.x + 4.5, z: kota.place.z + 18.5 } : { x: -60, z: -18 };

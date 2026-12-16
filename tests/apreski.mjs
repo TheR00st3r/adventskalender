@@ -85,7 +85,7 @@ try {
   const sc = await W(() => { const w = window.__advent.world, g = w.apresInfo().game, out = []; if (!g) return null; for (let i = 0; i < 16; i++) { const k = g.b0 + i; if (i === 9) continue; out.push(w.apresAct('clap', { k, err: i === 5 ? 0.12 : i === 7 ? 0.2 : 0.01 })?.txt); if (i === 3) out.push(w.apresAct('clap', { k, err: 0 })?.txt); } return { hits: w.apresInfo().game?.hits, out }; });
   I = await info(); check('Takt-Spiel läuft, Anzeige sichtbar, Knopf heißt „klatschen“', !!I.game && await p.locator('#ap-hud').isVisible() && await poll(async () => /klatschen/.test(await btn()), 15000), J({ g: I.game, b: await btn() }));
   await shot('AP5-taktspiel');
-  check('Takt-Spiel: Wertung 14 Treffer (genau, knapp, daneben, doppelt)', sc && sc.hits === 14 && sc.out.includes('Daneben …') && sc.out.includes('Zu oft!') && sc.out.includes('Gut!'), J(sc));
+  check('Takt-Spiel: Wertung 14 Treffer (genau, knapp, daneben, doppelt)', sc && sc.hits === 14 && sc.out.some((x) => x?.startsWith('Daneben')) && sc.out.includes('Zu oft!') && sc.out.includes('Gut!'), J(sc));
   let endT = ''; await poll(async () => { endT = (await W(() => window.__toasts.filter((s) => / von 16 im Takt/.test(s)).pop())) || ''; return !(await info()).game && endT; }, 40000);
   if (!endT) endT = (await seen(/ von 16 im Takt/)) || J(await W(() => window.__toasts.slice(-6)));
   I = await info(); check('Takt-Spiel: Ergebnis ≥ 12 von 16 (ein Klatscher absichtlich daneben)', I.last && I.last.hits >= 12 && I.last.hits <= 15, J(I.last));
@@ -105,7 +105,7 @@ try {
   const mus = await W(async () => {
     const { createBand, makeSong } = await import('/js/apreski.js'), out = {};
     for (const style of ['polka', 'walzer', 'disco']) {
-      const sr = 22050, off = new OfflineAudioContext(1, sr * 6, sr), band = createBand({ raw: () => ({ ctx: off, out: off.destination }) }); band.ensure(); band.level(1, 0);
+      const sr = 22050, off = new OfflineAudioContext(1, sr * 6, sr), band = createBand({ raw: () => ({ ctx: off, out: off.destination }) }); band.ensure(); band.route(off.destination); band.level(1);
       const song = makeSong(style, 42), bpm = { polka: 128, walzer: 168, disco: 122 }[style], spb = { polka: 4, walzer: 6, disco: 8 }[style], sd = 60 / bpm / 2;
       for (let s = 0; s * sd < 5.5; s++) band.playStep(song, Math.floor(s / spb) % song.bars.length, s % spb, 0.05 + s * sd, sd);
       const d = (await off.startRendering()).getChannelData(0); let pk = 0, e = 0; for (const v of d) { pk = Math.max(pk, Math.abs(v)); e += v * v; }

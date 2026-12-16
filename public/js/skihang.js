@@ -61,9 +61,17 @@ const G = 9.81, MU = 0.045, VMAX = 26;
 const BOOST = { acc: 3.0, vtop: 27, drag: 0.35, vmax: 29 };   // Shift bzw. 💨 halten: kräftiger Stockschub, windschnittiger, höheres Höchsttempo
 const rampH = (x, z) => { const { s, w } = LOC(x, z), a = KICK.s0 - s; if (a < 0 || a >= KICK.len || Math.abs(w - KICK.w) > KICK.half) return 0; return KICK.h * Math.pow(a / KICK.len, KICK.pow) * ss(0, 0.5, KICK.half - Math.abs(w - KICK.w)); };
 
+// Gipfelzaun: oben bleibt man auf dem Plateau (s ≤ back); seitlich rückt die Grenze zwischen s0 und s1 von der Geländegrenze (ZONE) auf lo..hi zusammen. Talwärts (Piste, Lift) ist offen.
+const FENCE = { s0: 126, s1: 142, lo: -21, hi: 23, back: 166 };
+const fenceW = (s) => { const k = ss(FENCE.s0, FENCE.s1, s); return [ZONE.w0 + (FENCE.lo - ZONE.w0) * k, ZONE.w1 + (FENCE.hi - ZONE.w1) * k]; };
+
 export function planSki() {
   return {
-    XC, ZB, HB, W, LOC, wc, HALF, LIFT, STOPS, ZONE, GATES, START, FINISH, KICK, HUT, rampH,
+    XC, ZB, HB, W, LOC, wc, HALF, LIFT, STOPS, ZONE, GATES, START, FINISH, KICK, HUT, rampH, FENCE,
+    // Blickrichtung (hd, wie R.hd: Fahrt ist -sin/-cos) von (ax, az) nach (bx, bz)
+    yawTo: (ax, az, bx, bz) => Math.atan2(-(bx - ax), -(bz - az)),
+    // wer oben über den Zaun will (zu Fuß, auf Ski/Brett, mit dem Schneemobil), wird zurückgesetzt; sonst null
+    summit: (x, z) => { const { s, w } = LOC(x, z); if (s < FENCE.s0 || s > 240 || Math.abs(w) > 60) return null; const [lo, hi] = fenceW(s), cs = Math.min(FENCE.back, s), cw = Math.max(lo, Math.min(hi, w)); return cs === s && cw === w ? null : W(cs, cw); },
     inside: (x, z) => { const { s, w } = LOC(x, z); return w >= ZONE.w0 && w <= ZONE.w1 && s >= ZONE.s0 && s <= ZONE.s1; },
     // Weltgrenze (r 96) gilt hier nicht: drin bleibt alles, wer knapp herausrutscht, wird an den Rand gesetzt, sonst null (= normale Grenze)
     keep: (x, z) => { const { s, w } = LOC(x, z), cw = Math.max(ZONE.w0, Math.min(ZONE.w1, w)), cs = Math.max(ZONE.s0, Math.min(ZONE.s1, s)); return Math.hypot(cw - w, cs - s) < 4 ? W(cs, cw) : null; },
@@ -125,7 +133,7 @@ function gearParts(kind, c1, c2, o = {}) {
     for (const [a, b, c] of bands) parts.push([sweep(prof3('board', a, b, Math.max(2, Math.round((b - a) * 40))), T), c]);
     parts.push([sweep(prof3('board', 0, 1, 40).map((s) => ({ ...s, y: s.y - 0.005, hw: s.hw + 0.003 })), 0.006), dark]);   // Belag und Kante
     for (const z of [-0.24, 0.24]) {   // Bindung: Platte, Highback, zwei Riemen (quer zum Brett, Fersenseite +x)
-      const r = z < 0 ? 0.25 : -0.12, y = 0.036;
+      const r = z < 0 ? -0.25 : 0.12, y = 0.036;   // Fußspitzen leicht nach außen: vorn zur Spitze, hinten zum Heck (Y-Drehung: Spitze zeigt nach -x, Mitte ist 0)
       parts.push([BX(0.24, 0.018, 0.13, 0, y + 0.009, z, 0, r), bind], [BX(0.03, 0.17, 0.15, 0.115, y + 0.1, z, 0, r, -0.18), bind], [BX(0.18, 0.03, 0.035, -0.01, y + 0.08, z - 0.03, 0, r), 0x9aa3b8], [BX(0.12, 0.03, 0.035, -0.06, y + 0.06, z + 0.04, 0, r), 0x9aa3b8]);
       if (o.boots) parts.push([BX(0.27, 0.11, 0.12, 0.0, y + 0.07, z, 0, r), o.boots], [BX(0.12, 0.13, 0.12, 0.05, y + 0.19, z, 0, r), o.boots]);
     }
@@ -143,7 +151,12 @@ function gearParts(kind, c1, c2, o = {}) {
   }
   return parts;
 }
-const gearGeo = (kind, c1, c2, o) => bake(gearParts(kind, c1, c2, o));
+export const gearGeo = (kind, c1, c2, o) => bake(gearParts(kind, c1, c2, o));
+// Leihmaterial: je Ski-Paar bzw. Brett [Belag, Muster, Muster-Art, Bindungsfarbe] – Ständer im Tal und die Hütte oben bauen daraus dieselben Modelle
+export const RENTAL = {
+  ski: [[0xe5484d, 0xffffff, 0, 0x30343f], [0x2f7de0, 0xffc83d, 1, 0xd8dde8], [0x1d1f26, 0x3fbf7f, 2, 0xe5484d]],
+  board: [[0xd96bff, 0x2a2a3a, 1, 0x20232c], [0xff8a3d, 0x1d5a9e, 0, 0xffffff], [0x3fbf7f, 0xffffff, 2, 0x2a3a6e]],
+};
 // Skistock: Griff mit Schlaufe, Rohr, Teller und Spitze; Ursprung unten an der Spitze, Stock steht entlang +y
 const poleParts = (c) => [[CY(0.008, 0.008, 1.12, 0, 0.6, 0, 6), 0xb8c0d0], [CY(0.017, 0.015, 0.15, 0, 1.2, 0, 8), c], [CY(0.045, 0.045, 0.01, 0, 0.1, 0, 10), 0x22252e], [CY(0.003, 0.006, 0.05, 0, 0.025, 0, 5), 0x9aa3b8], [BX(0.006, 0.12, 0.03, 0, 1.18, 0.025), c]];
 
@@ -191,6 +204,23 @@ export function createSki(env) {
     const inst = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true }), spots.length), o = new THREE.Object3D();
     spots.forEach((q, i) => { o.position.set(q.x, heightAt(q.x, q.z) - 0.1, q.z); o.rotation.set(0, q.a, 0); o.scale.setScalar(q.k); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); if (plan.inside(q.x, q.z)) playerBlockers.push({ x: q.x, z: q.z, r: 0.55 * q.k + 0.2 }); });
     grp.add(inst);
+  }
+
+  // ---- Fangnetz am Gipfel: hinter dem Plateau und an den Seiten (die Grenze selbst setzt plan.summit) ----
+  {
+    const line = [], out = 0.45;
+    for (let s = FENCE.s0; s < FENCE.back; s += 2.5) line.push([s, fenceW(s)[0] - out]);
+    for (let w = FENCE.lo - out; w < FENCE.hi + out; w += 2.5) line.push([FENCE.back + out, w]);
+    for (let s = FENCE.back + out; s > FENCE.s0; s -= 2.5) line.push([s, fenceW(s)[1] + out]);
+    line.push([FENCE.s0, fenceW(FENCE.s0)[1] + out]);
+    const parts = [], pts = line.map(([s, w]) => { const p = W(s, w); return new THREE.Vector3(p.x, heightAt(p.x, p.z), p.z); });
+    pts.forEach((a, i) => {
+      parts.push([CY(0.045, 0.055, 1.25, a.x, a.y + 0.5, a.z, 6), 0x6a4a30], [CY(0.06, 0.06, 0.08, a.x, a.y + 1.16, a.z, 6), 0xf4f8ff]);
+      const b = pts[i + 1]; if (!b) return;
+      const d = new THREE.Vector3().subVectors(b, a), len = d.length(), rot = new THREE.Matrix4().lookAt(d, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+      for (const [y, t] of [[1.0, 0.09], [0.72, 0.035], [0.46, 0.035]]) parts.push([new THREE.BoxGeometry(0.03, t, len).applyMatrix4(rot).translate((a.x + b.x) / 2, (a.y + b.y) / 2 + y, (a.z + b.z) / 2), 0xd8343c]);
+    });
+    grp.add(new THREE.Mesh(bake(parts), lam(0xffffff, { vertexColors: true })));
   }
 
   // ---- Sessellift: Stationen, Stützen, Seil, Sessel ----
@@ -286,10 +316,10 @@ export function createSki(env) {
     // Leihski, Bretter und Stöcke: alles zusammen ein Modell mit Vertexfarben (eigener Zeichenaufruf, nicht in mergeStatic, das die Farben glätten würde)
     const rk = [], put3 = (parts, m) => { for (const [geo, c] of parts) rk.push([geo.clone().applyMatrix4(m), c]); };
     const stand = (x, z, len, lean, roll = 0) => new THREE.Matrix4().makeTranslation(x, len, z).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(Math.PI / 2 - lean, 0, roll, 'XYZ')));
-    [[0xe5484d, 0xffffff, 0, 0x30343f], [0x2f7de0, 0xffc83d, 1, 0xd8dde8], [0x1d1f26, 0x3fbf7f, 2, 0xe5484d]].forEach(([c1, c2, look, bind], i) => {   // drei Paar Ski, Belag an Belag
+    RENTAL.ski.forEach(([c1, c2, look, bind], i) => {   // drei Paar Ski, Belag an Belag
       for (const s of [-1, 1]) put3(gearParts('ski', c1, c2, { single: true, look, bind }), stand(-2.25 + i * 0.6 + s * 0.065, 2.37, 0.82, 0.12, s * 0.02));
     });
-    [[0xd96bff, 0x2a2a3a, 1], [0xff8a3d, 0x1d5a9e, 0], [0x3fbf7f, 0xffffff, 2]].forEach(([c1, c2, look], i) => put3(gearParts('board', c1, c2, { look, bind: [0x20232c, 0xffffff, 0x2a3a6e][i] }), stand(0.55 + i * 0.62, 2.42, 0.78, 0.13)));
+    RENTAL.board.forEach(([c1, c2, look, bind], i) => put3(gearParts('board', c1, c2, { look, bind }), stand(0.55 + i * 0.62, 2.42, 0.78, 0.13)));
     { const bx = -3.05, bz = 2.55;   // Stöcke im Holzfass
       rk.push([CY(0.23, 0.2, 0.62, bx, 0.31, bz, 12), 0x8a5a32], [CY(0.235, 0.235, 0.04, bx, 0.12, bz, 12), 0x3a3f4e], [CY(0.235, 0.235, 0.04, bx, 0.5, bz, 12), 0x3a3f4e], [CY(0.2, 0.2, 0.02, bx, 0.6, bz, 12), 0xf4f8ff]);
       [0xe5484d, 0x2f7de0, 0xffc83d, 0x3fbf7f, 0x20232c, 0xd96bff].forEach((c, i) => { const a = i / 6 * 6.283; put3(poleParts(c), new THREE.Matrix4().makeTranslation(bx + Math.cos(a) * 0.09, 0.05, bz + Math.sin(a) * 0.09).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(Math.sin(a) * 0.09, 0, -Math.cos(a) * 0.09)))); });
@@ -420,16 +450,18 @@ export function createSki(env) {
   // Dinge zu Fuß: Ski oder Snowboard ausleihen, Lift (Tal und Berg)
   const tLift = { x: W(-3.5, L.wU).x, z: W(-3.5, L.wU).z, r: 3.2, w: 1.4, label: '🚡 Sessellift fahren', action: () => queueUp('up') };
   const tDown = { x: W(L.sOff, L.wD).x, z: W(L.sOff, L.wD).z, r: 3.2, w: 1.4, label: '🚡 Mit dem Lift ins Tal', action: () => queueUp('down') };
-  const tSki = { x: rack.ski.x, z: rack.ski.z, see: rack.ski, r: 3.4, w: 0.9, label: '⛷️ Ski ausleihen', action: () => equip('ski') };
-  const tBoard = { x: rack.board.x, z: rack.board.z, see: rack.board, r: 3.4, w: 0.9, label: '🏂 Snowboard ausleihen', action: () => equip('board') };
+  const tSki = { x: rack.ski.x, z: rack.ski.z, see: rack.ski, r: 3.4, w: 0.9, label: '⛷️ Ski ausleihen', action: () => equip('ski', tLift) };
+  const tBoard = { x: rack.board.x, z: rack.board.z, see: rack.board, r: 3.4, w: 0.9, label: '🏂 Snowboard ausleihen', action: () => equip('board', tLift) };
   things.push(tLift, tDown, tSki, tBoard);
   const aLift = { label: '🚡 Sessellift fahren', action: () => queueUp('up') }, aDown = { label: '🚡 Mit dem Lift ins Tal', action: () => queueUp('down') };
   const aBack = { label: '↩️ Ausrüstung zurückgeben', action: () => stop() }, aOff = { label: '🛑 Abschnallen', action: () => stop() };
   let prompt = null; const setP = (t) => { if (t !== prompt) { prompt = t; setPrompt(t); } };
 
-  function equip(kind) {
+  // Ausrüstung nehmen: man steht auf den Brettern und schaut zum Punkt look (Lift unten, Piste oben), nicht zum Ständer
+  function equip(kind, look = null) {
     if (R.state === 'off' && !canStart()) return;
     if (R.state === 'off') { onStart?.(); R.x = player.x; R.z = player.z; R.y = gH(R.x, R.z); R.vx = R.vz = R.vy = 0; R.air = false; R.hd = player.yaw; R.steer = 0; R.eye = 1.45; }
+    if (look) { R.hd = plan.yawTo(R.x, R.z, look.x, look.z); player.yaw = R.hd; }
     R.gear = kind; R.state = 'gear'; R.run = null; player.pitch = -0.3; R.lastYaw = player.yaw;
     for (const [k, m] of Object.entries(gearMesh)) m.visible = k === kind;
     audio?.pop?.(); prompt = undefined; paint(); onThing?.('ski-gear', { kind });

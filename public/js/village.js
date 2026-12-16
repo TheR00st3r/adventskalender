@@ -478,7 +478,7 @@ export function createVillage(env) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = i - HALF, z = j - HALF, r = Math.hypot(x, z);
     let c = 1 + Math.abs(r - 44) * 0.09;
-    if (r < 13 || r > 72 || env.pondSd(x, z) < 1.6 || !env.zonesFree(x, z, 1) || env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 3.6)
+    if (r < 13 || r > 72 || env.pondSd(x, z) < 1.6 || !(env.loop ? env.loop.zonesFree(x, z) : env.zonesFree(x, z, 1)) || env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 3.6)
       || env.circles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.7) || taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1)) c = 0;   // 0 = gesperrt
     else {
       if (env.trees.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.9)) c += 14;
@@ -546,8 +546,22 @@ export function createVillage(env) {
     const pts = seg.concat(rot.slice(len + 1)), s = [0]; for (let i = 1; i <= pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1]));
     return { pts, s, len: s.at(-1) };
   }
+  // Wo die Rennstrecke die Loipe schneidet, wird nur dieses Stück abgerückt (auf gap Abstand zur Mittellinie) und nachgeglättet; der Rest bleibt
+  function dodge(l, { track, gap }) {
+    const P = l.pts, n = P.length, moved = new Set();
+    for (let it = 0; it < 12; it++) {
+      for (let i = 0; i < n; i++) {
+        const [x, z] = P[i]; let q = null, d = gap; for (const p of track) { const e = Math.hypot(x - p[0], z - p[1]); if (e < d) { d = e; q = p; } }
+        if (q) { P[i] = [q[0] + (x - q[0]) / (d || 1) * gap, q[1] + (z - q[1]) / (d || 1) * gap]; for (let k = -5; k <= 5; k++) moved.add((i + k + n) % n); }
+      }
+      for (const i of moved) { const a = P[(i - 1 + n) % n], b = P[(i + 1) % n]; P[i] = [(a[0] + 2 * P[i][0] + b[0]) / 4, (a[1] + 2 * P[i][1] + b[1]) / 4]; }
+    }
+    for (let i = 1; i <= n; i++) l.s[i] = l.s[i - 1] + Math.hypot(P[i % n][0] - P[i - 1][0], P[i % n][1] - P[i - 1][1]);
+    l.len = l.s[n];
+  }
   let loop = planLoop();
   if (loop && env.skiBypass) loop = bypass(loop, env.skiBypass);
+  if (loop && env.loop) dodge(loop, env.loop);
   const skiers = [];
   function loopAt(d, out) {
     d = ((d % loop.len) + loop.len) % loop.len; let lo = 0, hi = loop.pts.length;

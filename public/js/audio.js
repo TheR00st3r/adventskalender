@@ -275,6 +275,8 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
         if (v > 0.02 && Math.random() < 0.8) tone(rnd(2400, 5200), { dur: 0.35, gain: 0.05 * v, type: 'triangle' });
       }
     },
+    // Dauerquelle mit Ort (Hüttenmusik): Ausgang des Platzes key bei (x, z), dorthin leitet der Aufrufer seinen Klang; null ohne Hörer (drinnen)
+    feed(key, x, z, range) { if (!ctx || bare || !ear || !Number.isFinite(x + z)) return null; return spot(key, x, z, range).g; },
     // Klang aus der Richtung (x, z) abspielen (ohne play: Quelle nur nachführen); false = zu weit weg
     at(key, x, z, range, play) {
       if (!ctx || bare || !ear || !Number.isFinite(x + z)) { play?.(); return !!ctx; }   // ohne Hörer (drinnen) oder ohne Ort: ungerichtet
