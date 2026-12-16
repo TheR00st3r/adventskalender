@@ -14,7 +14,7 @@ import { createSpriteBatches } from './spritebatch.js';
 import { firFrond, frondMaterial, firGarland, snowDrift, snowRoll, snowLump } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial, woodMats } from './props.js';
 import { createContacts } from './contact.js';
-import { grain, bumped, setDetail, sparkle, drifts } from './detail.js';
+import { grain, bumped, setDetail, sparkle, drifts, figureShader } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
 import { createIceCarving } from './icecarve.js';
@@ -414,7 +414,7 @@ const ROOFS = [0xb5483a, 0x3d6b8f, 0x2f7a5a, 0x8a4f7d, 0xc9822b, 0x9a3b4f];
 const SHUTTERS = [0x2f7a5a, 0xb5483a, 0x3d6b8f, 0x8a4f7d];
 const BULB_COLORS = [0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6];
 const WIN_ON = hot(0xffd27a, 1.05), WIN_OFF = new THREE.Color(0x232c4d);
-const farMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const farMat = figureShader(new THREE.MeshLambertMaterial({ vertexColors: true }));
 const BULB_OFF = new THREE.Color(0x3a4266);
 
 const roofMats = new Map();
@@ -428,7 +428,7 @@ function buildHouse(n) {
   const u = { n, w, d, h, windows: [], bulbs: [], glowSprites: [], smoke: [], state: 'locked', on: false, doorAngle: 0, doorTarget: 0, hover: 0, shake: 0, inner: H };   // inner: unrotierte Gruppe fürs Wackeln (h.rotation ist per lookAt gesetzt, dort nie einzelne Euler-Achsen überschreiben)
 
   // Sockel, Wände, Fachwerk
-  H.add(box(w + 0.12, 0.3, d + 0.12, lambert(0x8a8f9c), 0, 0.15, 0));
+  H.add(box(w + 0.1, 0.3, d + 0.1, lambert(0x8a8f9c), 0, 0.15, 0));   // 1 cm hinter Eckbalken und Türrahmen (in derselben Ebene flackerte es)
   { const wall = box(w, h - 0.3, d, wallMat, 0, 0.3 + (h - 0.3) / 2, 0), uv = wall.geometry.attributes.uv, size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];   // Flächen der BoxGeometry, je 4 Ecken
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size[i >> 2][0] / 1.3, uv.getY(i) * size[i >> 2][1] / 1.3);
     H.add(wall); }
@@ -617,7 +617,7 @@ function buildHouse(n) {
   const farGlass = new THREE.Mesh(mergeGeometries(glass.map((o) => o.geometry.clone().applyMatrix4(o.matrixWorld.clone().premultiply(H.matrixWorld.clone().invert())))), new THREE.MeshBasicMaterial({ color: WIN_OFF, map: windowTex(n) }));
   farGlass.userData.dyn = true; farGlass.visible = false; u.windows.push(farGlass.material);
   mergeStatic(pivot); pivot.userData.dyn = true; mergeStatic(H);
-  u.lod = { near: [...solidParts(H, pivot), ...solidParts(pivot), ...glass, ...(u.cat ? u.cat.children : []), ...(u.vane ? [u.vane.parent] : [])], far: [farBody, farDoor, farGlass] };
+  u.lod = { near: [...solidParts(H, pivot), ...solidParts(pivot), ...glass, ...(u.cat ? u.cat.children : [])], far: [farBody, farDoor, farGlass] };
   H.add(farBody, farGlass); pivot.add(farDoor);
   Object.assign(u, { rh, pivot, doorway, plaque, halo, lantern, groundGlow: ground, chTop });
   g.userData = u;
@@ -4133,7 +4133,7 @@ function takeTool(t) {
     else return;
     applyDpr(); console.info('Qualität reduziert auf Stufe', perf.level);
   }
-  let lodDist = 30;   // ab dieser Entfernung (m) zeigen die Häuschen ihr Fernmodell
+  let lodDist = 45;   // ab dieser Entfernung (m) zeigen die Häuschen ihr Fernmodell
   sprites = createSpriteBatches(scene, camera);
   const _pSph = new THREE.Sphere(), _pFr = new THREE.Frustum(), _pM = new THREE.Matrix4();
   let skip = 0, bulbLast = 0; const modalEl = document.getElementById('modal');

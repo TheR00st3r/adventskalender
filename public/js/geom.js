@@ -192,13 +192,16 @@ export function farMesh(root, parts, material, minR = 0.08) {
   root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), geos = [];
   for (const o of parts) {
     const m = o.material, src = o.geometry; if (!src.boundingSphere) src.computeBoundingSphere();
-    const mx = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); if (src.boundingSphere.radius * mx.getMaxScaleOnAxis() < minR) continue;   // Kleinteile fallen weg
+    const mx = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); if (!m.isMeshBasicMaterial && src.boundingSphere.radius * mx.getMaxScaleOnAxis() < minR) continue;   // Kleinteile fallen weg, leuchtend bunte bleiben (sonst fällt das Umschalten auf)
     const g = new THREE.BufferGeometry(), n = src.attributes.position.count; g.setAttribute('position', src.attributes.position.clone()); g.setAttribute('normal', src.attributes.normal.clone());
     g.setIndex(src.index ? src.index.clone() : [...Array(n).keys()]); g.applyMatrix4(mx);
     const base = m.color.clone(); if (m.map?.image) base.multiply(meanColor(m.map));
     const vc = (m.vertexColors || src.userData.shade) && src.attributes.color, col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { col[i * 3] = base.r * (vc ? vc.getX(i) : 1); col[i * 3 + 1] = base.g * (vc ? vc.getY(i) : 1); col[i * 3 + 2] = base.b * (vc ? vc.getZ(i) : 1); }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); geos.push(g);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    // für figureShader (detail.js): unbeleuchtete Teile bleiben auch fern unbeleuchtet
+    g.setAttribute('aP', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aEm', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSty', new THREE.BufferAttribute(new Float32Array(n * 2).map((_, i) => (i % 2 || !m.isMeshBasicMaterial ? 0 : 4)), 2));
+    geos.push(g);
   }
   const mesh = new THREE.Mesh(mergeGeometries(geos, false), material); mesh.userData.dyn = true; mesh.visible = false; return mesh;
 }
