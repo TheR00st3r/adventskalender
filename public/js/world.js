@@ -285,6 +285,9 @@ const plankTex = () => _planks ||= (() => { const t = canvasTex(256, (g, s) => {
   for (let i = 0; i < 4; i++) { const x = r() * s, y = r() * s, rx = 2 + r() * 2.5; g.fillStyle = 'rgba(60,38,18,.22)'; g.beginPath(); g.ellipse(x, y, rx, rx * 2.2, 0, 0, 6.2832); g.fill(); g.strokeStyle = 'rgba(60,38,18,.12)'; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y, rx * 1.9, rx * 4, 0, 0, 6.2832); g.stroke(); }
 }); t.anisotropy = 4; return t; })();
 
+// Bretter als Material (Farbe + Fugen als Bump), für Häuser-Holz und Marktbuden
+const planks = (color, o = {}) => bumped(new THREE.MeshLambertMaterial({ color, map: plankTex(), ...o }), plankBump(), 2.0);
+
 // Fenster mit Vorhängen und kleinem Motiv dahinter (Pflanze, Kerze, Stern, Tannenbaum)
 const _win = [];
 function windowTex(v) {
@@ -1173,18 +1176,26 @@ export function createWorld(canvas, opts) {
   const stall = { x: spots.wine.x, z: spots.wine.z, fx: (spots.mid.x - spots.wine.x) / sl, fz: (spots.mid.z - spots.wine.z) / sl };
   {
     const sg = new THREE.Group(); sg.position.set(stall.x, 0, stall.z); sg.lookAt(spots.mid.x, 0, spots.mid.z); scene.add(sg);
-    const wood = lambert(0x6a4a2e);
-    sg.add(box(2.6, 0.95, 1.0, wood, 0, 0.48, 0.2)); sg.add(box(2.7, 0.08, 1.1, lambert(0xd9c7a0), 0, 0.98, 0.2));
+    const wood = planks(0x7a5434);
+    sg.add(box(2.6, 0.95, 1.0, wood, 0, 0.48, 0.2)); sg.add(box(2.7, 0.08, 1.1, planks(0xc9ab7c), 0, 0.98, 0.2));
     for (const sx of [-1, 1]) { sg.add(box(0.1, 2.5, 0.1, wood, sx * 1.3, 1.25, -0.25)); sg.add(box(0.1, 2.3, 0.1, wood, sx * 1.3, 1.15, 0.7)); }
-    sg.add(box(2.6, 2.2, 0.08, wood, 0, 1.15, -0.28));
+    sg.add(box(2.6, 2.2, 0.08, planks(0x9a6e46, { emissive: 0x2a1606 }), 0, 1.15, -0.28));
     for (let i = 0; i < 9; i++) { const slat = box(0.3, 0.07, 1.6, lambert(i % 2 ? 0xffffff : 0xd43a3f), -1.2 + i * 0.3, 2.45 - 0.0, 0.25); slat.rotation.x = 0.32; sg.add(slat); }
     { const sn = snowRoof(lambert(0xffffff), 2.8, 1.7); sn.position.set(0, 2.485, 0.25); sn.rotation.x = 0.32; sg.add(sn); }   // liegt auf den Streifen statt darüber zu schweben
     for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: hot(BULB_COLORS[i % 5], 1.45) })); b.position.set(-1.3 + i * 0.236, 2.34 - Math.abs(Math.sin(i * 0.9)) * 0.05, 1.04); sg.add(b); }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.38), new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 150; const g = c.getContext('2d'); g.fillStyle = '#5a3a22'; g.fillRect(0, 0, 512, 150); g.strokeStyle = '#d9b56a'; g.lineWidth = 6; g.strokeRect(5, 5, 502, 140); g.fillStyle = '#ffe9b0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 62px Georgia, serif'; g.fillText('Glühwein ☕', 256, 52); g.font = '40px Georgia, serif'; g.fillText('& Plätzchen', 256, 112); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }));
     sign.position.set(0, 1.99, 1.0); sg.add(sign);   // hängt als flaches Schild an der Dachkante: Tresen und Ware bleiben sichtbar
-    for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.17, 8), lambert(pick([0xd43a3f, 0xffffff, 0x4a8bff]))); c.position.set(-0.8 + i * 0.5, 1.1, 0.35); sg.add(c); }
-    for (let i = 0; i < 5; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), lambert(0xc98a4a)); p.position.set(0.1 + i * 0.16, 1.06, 0.5); p.scale.y = 0.5; sg.add(p); }
-    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb25a, transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(4.6, 3.0, 1); gl.position.set(0, 1.35, 0.7); sg.add(gl);
+    const mug = (x, y, z, color) => { const m = lambert(color, { emissive: new THREE.Color(color).multiplyScalar(0.3) }), c = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.15, 14), m); c.position.set(x, y + 0.075, z); sg.add(c);
+      const h = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.014, 8, 14), m); h.position.set(x + 0.085, y + 0.08, z); sg.add(h); };
+    for (let i = 0; i < 4; i++) mug(-0.72 + i * 0.22, 1.02, 0.42 - (i % 2) * 0.14, pick([0xd43a3f, 0xffffff, 0x4a8bff]));
+    sg.add(box(2.4, 0.05, 0.24, wood, 0, 1.33, -0.14));
+    for (let i = 0; i < 9; i++) mug(-1.0 + i * 0.25, 1.355, -0.14, [0xd43a3f, 0xf3ead6, 0x2f7d4f, 0x2f6fb3][i % 4]);
+    const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, r = i % 2 ? 0.034 : 0.078; star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+    const cookie = new THREE.ExtrudeGeometry(star, { depth: 0.028, bevelEnabled: false }).rotateX(-Math.PI / 2);
+    sg.add(box(0.95, 0.035, 0.42, planks(0x8a6236), 0.68, 1.04, 0.42));
+    for (let i = 0; i < 12; i++) { const p = new THREE.Mesh(cookie, lambert(i % 3 ? 0xd99a52 : 0xffe3b0, { emissive: i % 3 ? 0x4a2c0e : 0x66532e })); p.position.set(0.32 + (i % 6) * 0.145, 1.062, 0.3 + Math.floor(i / 6) * 0.19); p.scale.setScalar(1.15); p.rotation.y = i * 1.3; sg.add(p); }
+    for (let i = 0; i < 17; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 0), lambert(i % 2 ? 0x1f5a38 : 0x2a6e44)); m.position.set(-1.22 + i * 0.152, 0.87 - Math.abs(Math.sin(i * 0.393)) * 0.15, 0.71); m.rotation.set(i, i * 2, 0); sg.add(m); if (i % 4 === 2) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), lambert(0xd43a3f)); b.position.set(m.position.x, m.position.y - 0.02, 0.8); sg.add(b); } }
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb25a, transparent: true, opacity: 0.13, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(4.6, 3.0, 1); gl.position.set(0, 1.35, 0.7); sg.add(gl);
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.34, 14), lambert(0x2a2e36)); pot.position.set(-1.05, 1.19, 0.28); sg.add(pot);   // Glühweinkessel (links am Tresen)
     const brew = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.02, 14), lambert(0x6a0f1e)); brew.position.set(-1.05, 1.365, 0.28); sg.add(brew);
     mergeStatic(sg);
@@ -4171,7 +4182,7 @@ function takeTool(t) {
       rockSpots.splice(n, 1); const bi = playerBlockers.findIndex((q) => q.x === c.x && q.z === c.z); if (bi >= 0) playerBlockers.splice(bi, 1); colliders = null; }
   }
   village = createVillage({
-    scene, camera, player, things, playerBlockers, figBlockers: blockers, colliders: () => colliders, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, heightAt, glowTex, softTex,
+    planks, scene, camera, player, things, playerBlockers, figBlockers: blockers, colliders: () => colliders, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, heightAt, glowTex, softTex,
     onThing: (id, v) => opts.onThing?.(id, v), mode: () => mode, onPath, cobbleTex, fire, enterBookshop: () => books?.enter(), enterCafe: () => cafeIn?.enter(),
     skiBypass: { from: { x: -17.5, z: -40 }, to: { x: 7.6, z: -24 }, avoid: [{ x: 0.6, z: -30, r: 4.8 }] },   // die Loipe läuft nicht quer über den Anfang des Wegs zum Blockhaus
     trod: (x1, z1, x2, z2, w, o) => trodStrip(x1, z1, x2, z2, w, o),

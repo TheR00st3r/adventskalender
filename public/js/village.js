@@ -241,21 +241,31 @@ export function createVillage(env) {
   // ---------- Marktstände ----------
   function stall(S, site) {
     const g = new THREE.Group(); g.position.set(site.x, site.y, site.z); g.rotation.y = site.rot; scene.add(g);
-    const wood = lam(0x6a4a2e), snow = lam(0xffffff), warm = (c) => lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.42) });
-    box(g, 2.2, 0.95, 0.85, wood, 0, 0.48, 0.15); box(g, 2.3, 0.08, 0.95, lam(0xd9c7a0), 0, 0.98, 0.15);
+    const wood = env.planks(0x7a5434), snow = lam(0xffffff), warm = (c) => lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.42) });
+    box(g, 2.2, 0.95, 0.85, wood, 0, 0.48, 0.15); box(g, 2.3, 0.08, 0.95, env.planks(0xc9ab7c), 0, 0.98, 0.15);
     for (const sx of [-1, 1]) { box(g, 0.09, 2.4, 0.09, wood, sx * 1.1, 1.2, -0.25); box(g, 0.09, 2.2, 0.09, wood, sx * 1.1, 1.1, 0.6); }
-    box(g, 2.2, 1.0, 0.07, wood, 0, 0.5, -0.29); box(g, 2.12, 1.1, 0.06, lit(0xd99a55, 0.75), 0, 1.55, -0.29); for (const y of [1.42, 1.78]) box(g, 2.1, 0.05, 0.2, wood, 0, y, -0.18);
+    box(g, 2.2, 1.0, 0.07, wood, 0, 0.5, -0.29); box(g, 2.12, 1.1, 0.06, env.planks(0xb98a58, { emissive: 0x3a2008 }), 0, 1.55, -0.29);   // Innenrückwand: helle Bretter, leicht vom Lampenlicht erwärmt for (const y of [1.42, 1.78]) box(g, 2.1, 0.05, 0.2, wood, 0, y, -0.18);
     for (let i = 0; i < 8; i++) box(g, 0.3, 0.07, 1.4, lam(i % 2 ? 0xffffff : S.awning), -1.05 + i * 0.3, 2.34, 0.2).rotation.x = 0.32;
     { const sn = snowRoof(snow, 2.5, 1.5); sn.position.set(0, 2.375, 0.2); sn.rotation.x = 0.32; g.add(sn); }   // gleiche Lage und Neigung wie die Streifen: der Schnee liegt auf
     for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), lit([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5], 1.8)); b.position.set(-1.1 + i * 0.244, 2.18 - Math.abs(Math.sin(i * 0.9)) * 0.07, 0.86); g.add(b); }
     board(g, signTex(S.name, '', '#4a2f1c'), 1.35, 0.34, 0, 2.0, 0.87);
     if (S.id === 'nuts') { const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.2, 18), warm(0xb0703a)); pan.position.set(-0.55, 1.12, 0.2); g.add(pan);
       for (let i = 0; i < 34; i++) { const a = i * 2.4, r = Math.sqrt(i / 34) * 0.27; const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), warm(i % 3 ? 0x8a4a22 : 0xa8602a)); m.position.set(-0.55 + Math.cos(a) * r, 1.24, 0.2 + Math.sin(a) * r); m.scale.set(1, 0.7, 1.3); g.add(m); }
-      for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 10), warm(i % 2 ? 0xffffff : 0xd43a3f)); c.position.set(0.1 + i * 0.21, 1.15, 0.35); c.rotation.x = Math.PI; g.add(c); } }
+      for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 10), warm(i % 2 ? 0xffffff : 0xd43a3f)); c.position.set(0.1 + i * 0.21, 1.15, 0.35); c.rotation.x = Math.PI; g.add(c);
+        for (let k = 0; k < 7; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.035, 7, 5), warm(k % 2 ? 0x8a4a22 : 0xa8602a)); m.position.set(0.1 + i * 0.21 + Math.cos(k * 2.4) * 0.012 * k, 1.285 + (k < 2 ? 0.03 : 0), 0.35 + Math.sin(k * 2.4) * 0.012 * k); m.scale.set(1, 0.75, 1.35); m.rotation.y = k; g.add(m); } }
+      box(g, 1.08, 0.07, 0.12, wood, 0.52, 1.06, 0.35); }
     else if (S.id === 'candles') { for (let i = 0; i < 11; i++) { const h = 0.16 + (i % 4) * 0.08, x = -0.92 + i * 0.18, z = 0.2 + (i % 2) * 0.2; const c = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, h, 10), warm([0xd43a3f, 0xf3ead6, 0xd9a03a, 0x2f7d4f][i % 4])); c.position.set(x, 1.02 + h / 2, z); g.add(c); const f = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), lit(0xffc860, 2.6)); f.position.set(x, 1.06 + h, z); f.scale.y = 1.7; g.add(f); }
       for (let i = 0; i < 5; i++) { const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), lit(0xffd870, 1.1)); s.position.set(-0.8 + i * 0.4, 1.7 + (i % 2) * 0.14, -0.2); s.scale.z = 0.25; g.add(s); } }
-    else { for (let i = 0; i < 3; i++) { const x = -0.75 + i * 0.25; box(g, 0.22, 0.16, 0.16, warm([0xc4262e, 0x2f6fb3, 0x2f9e66][i]), x, 1.14, 0.35); for (const dx of [-0.07, 0.07]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 10), warm(0x2a1c14)); w.position.set(x + dx, 1.06, 0.35); w.rotation.x = Math.PI / 2; g.add(w); } }
-      for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.24, 10), warm([0xd9a03a, 0xc4262e, 0x2f6fb3, 0x2f9e66][i])); t.position.set(0.2 + i * 0.22, 1.14, 0.25); g.add(t); const k = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), warm(0xf3c9a5)); k.position.set(0.2 + i * 0.22, 1.31, 0.25); g.add(k); } }
+    else {
+      for (let i = 0; i < 3; i++) { const x = -0.9 + i * 0.27; box(g, 0.24, 0.1, 0.16, warm([0xc4262e, 0x2f6fb3, 0x2f9e66][i]), x, 1.11, 0.38); for (const dx of [-0.07, 0.07]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 12), warm(0x2a1c14)); w.position.set(x + dx, 1.065, 0.38); w.rotation.x = Math.PI / 2; g.add(w); }
+        if (!i) { box(g, 0.09, 0.13, 0.15, warm(0x8e2f2f), x - 0.07, 1.22, 0.38); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.025, 0.11, 10), warm(0x2a1c14)); c.position.set(x + 0.06, 1.21, 0.38); g.add(c); }
+        else for (let k = 0; k < 2; k++) box(g, 0.08, 0.08, 0.1, warm(k ? 0xd9a03a : 0xf3ead6), x - 0.05 + k * 0.1, 1.2, 0.38).rotation.y = i + k; }
+      { const hx = 0.45, coat = warm(0xc99a5e), dark = warm(0x4a2a16), red = warm(0xc4262e);   // Schaukelpferd
+        for (const z of [0.29, 0.45]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.022, 6, 20, 1.5), red); r.position.set(hx, 1.38, z); r.rotation.z = -Math.PI / 2 - 0.75; g.add(r); }
+        for (const dx of [-0.11, 0.11]) for (const z of [0.31, 0.43]) box(g, 0.035, 0.18, 0.035, coat, hx + dx, 1.14, z).rotation.z = dx;
+        box(g, 0.32, 0.13, 0.14, coat, hx, 1.27, 0.37); box(g, 0.09, 0.2, 0.1, coat, hx + 0.16, 1.38, 0.37).rotation.z = -0.45; box(g, 0.16, 0.085, 0.09, coat, hx + 0.24, 1.47, 0.37).rotation.z = -0.25;
+        box(g, 0.035, 0.22, 0.04, dark, hx + 0.12, 1.41, 0.37).rotation.z = -0.45; box(g, 0.04, 0.17, 0.05, dark, hx - 0.19, 1.25, 0.37).rotation.z = -0.6; box(g, 0.13, 0.04, 0.16, red, hx - 0.01, 1.35, 0.37); }
+      for (let i = 0; i < 2; i++) { const x = 0.82 + i * 0.16, t = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.2, 14), warm([0x2f6fb3, 0x2f9e66][i])); t.position.set(x, 1.12, 0.22 + i * 0.16); g.add(t); const k = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), warm(0xf3c9a5)); k.position.set(x, 1.255, 0.22 + i * 0.16); g.add(k); } }
     // Auslage auf den beiden Regalbrettern, dazu Tannengrün am Tresen
     for (const [row, y] of [1.445, 1.805].entries()) for (let i = 0; i < 8; i++) { const x = -0.88 + i * 0.25, k = (i + row * 2) % 4, c = [0xc4262e, 0xf3ead6, 0x2f7d4f, 0x2f6fb3][k];
       if (S.id === 'nuts') { const j = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.14, 10), warm(0x9a5628)); j.position.set(x, y + 0.07, -0.17); g.add(j); box(g, 0.15, 0.035, 0.15, warm(c), x, y + 0.155, -0.17); }
@@ -272,7 +282,7 @@ export function createVillage(env) {
     for (const k of [-1, 1]) box(g, 0.17, 0.09, 0.05, warm(0xc4262e), k * 0.085, 0.88, -0.45).rotation.z = k * 0.5;
     for (let i = 0; i < 5; i++) { const a = 0.6 + i * 1.256, b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), warm(0xd43a3f)); b.position.set(Math.cos(a) * 0.24, 1.12 + Math.sin(a) * 0.24, -0.47); g.add(b); }
     mergeStatic(g);
-    glow(g, 0xffb25a, 0.2, 3.4, 2.4, 0, 1.5, 0.5);
+    glow(g, 0xffb25a, 0.08, 3.4, 2.4, 0, 1.5, 0.5);
     g.updateMatrixWorld(true);
     block(site.x, site.z, 1.3); env.figBlockers.push({ x: site.x, z: site.z, r: 1.7 });
     const front = g.localToWorld(new THREE.Vector3(0, 0, 1.75)), over = g.localToWorld(new THREE.Vector3(0, 1.9, 0.6));

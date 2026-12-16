@@ -2,7 +2,7 @@
 // (Vertexfarben statt Einzelmaterialien) – spart sehr viele Zeichenaufrufe.
 // Ausgenommen: Meshes/Gruppen mit userData.dyn, Instanzen, additive Materialien.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function mergeStatic(root) {
   root.updateMatrixWorld(true);
@@ -69,15 +69,20 @@ export function drapeOnGrid(src, axis, height, lift) {
   return g;
 }
 
-/** Schneedecke für ein Schrägdach (Plane/Brettdach): Platte mit rundem Wulst rundum, Eckkugeln und ein paar Haufen.
+/** Schneedecke für ein Schrägdach (Plane/Brettdach): eine durchgehende Decke mit welliger Oberfläche, rund auslaufenden Rändern und leicht unregelmäßigem Saum.
  *  Liegt flach (Unterseite bei y = 0, Mitte im Ursprung); der Aufrufer setzt Position/Neigung auf die Dachfläche. */
 export function snowRoof(mat, w, d) {
-  const g = new THREE.Group(), r = 0.065, hx = w / 2 - 0.03, hz = d / 2 - 0.03;
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(w - 0.06, 0.08, d - 0.06), mat); slab.position.y = 0.04; g.add(slab);
-  const bead = (len, rad, x, z, alongX) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 12), mat); if (alongX) m.rotation.z = Math.PI / 2; else m.rotation.x = Math.PI / 2; m.position.set(x, 0.055, z); g.add(m); };
-  bead(2 * hx, r, 0, hz, true); bead(2 * hx, r * 0.8, 0, -hz, true); bead(2 * hz, r, -hx, 0, false); bead(2 * hz, r, hx, 0, false);
-  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const c = new THREE.Mesh(new THREE.SphereGeometry(sz > 0 ? r : r * 0.8, 12, 8), mat); c.position.set(sx * hx, 0.055, sz * hz); g.add(c); }   // runde Ecken statt offener Stirnflächen
-  for (let i = 0; i < 6; i++) { const h = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), mat); h.scale.set(0.2 + (i % 3) * 0.06, 0.06, 0.17); h.position.set((-0.42 + (i + 0.5) / 6 * 0.84) * (w - 0.5), 0.1, (((i * 5) % 7) / 6 - 0.5) * (d - 0.6)); g.add(h); }
+  const box = new THREE.BoxGeometry(w, 1, d, 40, 4, 24); box.deleteAttribute('uv'); box.deleteAttribute('normal');
+  const geo = mergeVertices(box), P = geo.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), k = P.getY(i) + 0.5, z = P.getZ(i), u = Math.min(1, Math.abs(x) / (w / 2)), v = Math.min(1, Math.abs(z) / (d / 2));
+    const edge = Math.sqrt(Math.max(0, 1 - u ** 10)) * Math.sqrt(Math.max(0, 1 - v ** 8));   // 0 am Rand, 1 in der Fläche
+    const wave = 0.5 + 0.28 * Math.sin(x * 4.3 + z * 1.7) + 0.22 * Math.sin(x * 2.1 - z * 5.2 + 1.3);
+    const hem = 1 + 0.025 * Math.sin(x * 9 + 2) * v ** 6;   // Saum vorn und hinten nicht wie mit dem Lineal gezogen
+    P.setXYZ(i, x, k * (0.07 + edge * (0.04 + 0.075 * wave)), z * hem);
+  }
+  geo.computeVertexNormals();
+  const g = new THREE.Group(); g.add(new THREE.Mesh(geo, mat));
   return g;
 }
 
