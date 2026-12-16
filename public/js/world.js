@@ -2048,7 +2048,7 @@ export function createWorld(canvas, opts) {
       for (let i = 0; i < cnt; i++) {
         const a = ((i + 0.5) / cnt) * 6.283; let x = Math.cos(a) * (r + 1.9), z = Math.sin(a) * (r + 1.9);
         if (houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 3.9) || blockers.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + 1.2) || keepClear.some((c) => c.r > 2 && Math.hypot(c.x - x, c.z - z) < c.r)) continue;   // nicht neben Feuer, Stand, Teich, Iglu
-        const plan = { x, z }, b = r === ROADS[1] && i === 14 ? a - 0.17 : r === ROADS[2] && i === 18 ? a + 0.062 : a;   // zwei Laternen stünden genau vor der Krippe bzw. vor dem Blockhaus: sie rücken zur Seite
+        const plan = { x, z }, b = r === ROADS[1] && i === 14 ? a - 0.17 : r === ROADS[2] && i === 18 ? a + 0.062 : r === ROADS[2] && i === 20 ? a + 0.095 : a;   // drei Laternen stünden genau vor Krippe, Blockhaus bzw. Puppenspiel der Kirche: sie rücken zur Seite
         x = Math.cos(b) * (r + 1.9); z = Math.sin(b) * (r + 1.9);
         const L = buildLamp(); L.position.set(x, 0, z); L.rotation.y = -b + Math.PI / 2 + (i % 2 ? Math.PI : 0); scene.add(L); lamps.push(L); lampSpots.push({ ...plan, ring: plan, to: { x, z } });   // Arm über den Weg; geplant wird noch mit dem alten Platz (sonst rückten Krippe und Loipe mit)
       }
