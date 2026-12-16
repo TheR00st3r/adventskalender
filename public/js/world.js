@@ -2901,13 +2901,14 @@ export function createWorld(canvas, opts) {
   const tags = figures.filter((fg) => !fg.owl).map((fg) => { const el = document.createElement('div'); el.className = 'nametag'; el.textContent = fg.name; bubblesEl.append(el); return { fg, el }; });
   const _tv = new THREE.Vector3();
   function updateTags() {
+    const W = innerWidth, H = innerHeight;   // vor der Schleife: nach einem style-Schreiben gelesen, rechnet der Browser jedes Mal das Layout neu
     for (const t of tags) {
       const g = t.fg.g.position, d = Math.hypot(g.x - camera.position.x, g.z - camera.position.z);
       if (mode !== 'walk' || np.active || d > 7.5) { if (t.shown) { t.el.style.opacity = 0; t.shown = false; } continue; }
       _tv.set(g.x, g.y + (t.fg.deer ? 2.1 : t.fg.snowman ? 2.05 : 1.95), g.z).project(camera);
       if (_tv.z > 1) { if (t.shown) { t.el.style.opacity = 0; t.shown = false; } continue; }
       t.shown = true;
-      t.el.style.left = ((_tv.x * 0.5 + 0.5) * innerWidth) + 'px'; t.el.style.top = ((-_tv.y * 0.5 + 0.5) * innerHeight) + 'px'; t.el.style.opacity = Math.max(0, Math.min(0.9, (7.5 - d) / 2.5));
+      t.el.style.left = ((_tv.x * 0.5 + 0.5) * W) + 'px'; t.el.style.top = ((-_tv.y * 0.5 + 0.5) * H) + 'px'; t.el.style.opacity = Math.max(0, Math.min(0.9, (7.5 - d) / 2.5));
     }
   }
 
@@ -4140,7 +4141,14 @@ function takeTool(t) {
   // Robust: ein Fehler in einem Bild darf die Schleife nicht stilllegen (sonst bleibt nur die Hintergrundfarbe stehen);
   // scheitert die Nachbearbeitung (Bloom/MSAA), wird direkt gezeichnet
   let plain = false, frameErrs = 0;
-  const draw = () => drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  // Durchscheinende beidseitige Flächen zeichnet three.js sonst zweimal (Rück-, dann Vorderseite) und sucht dabei jedes Mal das Grafikprogramm neu.
+  // Ein Durchgang sieht bei leuchtenden und flachen Flächen gleich aus; die Glaskuppel am Nordpol (eigener Shader, normal gemischt) bleibt bei zweien.
+  const swept = new Map();
+  function singlePass(sc) {
+    const now = performance.now(); if (now - (swept.get(sc) ?? -1e9) < 3000) return; swept.set(sc, now);   // Nachzügler (Modelle, Zielbanner ...)
+    sc.traverse((o) => { const m = o.material; if (m && m.transparent && m.side === THREE.DoubleSide && (!m.isShaderMaterial || m.blending === THREE.AdditiveBlending)) m.forceSinglePass = true; });
+  }
+  const draw = () => drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
   function frame() {
     try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); }
     requestAnimationFrame(frame);
