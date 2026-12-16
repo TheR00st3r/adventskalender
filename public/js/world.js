@@ -520,6 +520,25 @@ function tierGeo(r, hh, lobes = 7, segs = 24) {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), rr = Math.hypot(x, z); if (rr < 0.01) continue; const a = Math.atan2(z, x), f = rr / r, w = Math.cos(a * lobes), k = 1 + 0.08 * w * f; p.setXYZ(i, x * k, p.getY(i) - 0.1 * Math.max(0, w) * f * f * r, z * k); }
   g.computeVertexNormals(); tierCache.set(key, g); return g;
 }
+// Schnee auf einer Astetage: unregelmäßige Decke von der Spitze herab, die auf den Zweigspitzen weiter reicht als dazwischen (kein gleichmäßiger Ring).
+// Folgt der Form von tierGeo; variant gibt drei verschiedene Verwehungen (eigene Winkel statt Zufall: die Welt bleibt gleich).
+function tierSnow(r, hh, lobes, variant) {
+  const key = 's' + r.toFixed(2) + hh.toFixed(2) + lobes + variant; let g = tierCache.get(key); if (g) return g;
+  const SEG = 42, ROW = 6, pos = [], idx = [], prof = [[0, hh / 2], [r * 0.22, hh * 0.2], [r * 0.52, -hh * 0.12], [r * 0.82, -hh * 0.38], [r, -hh / 2 + 0.05]];
+  const at = (u) => { const t = Math.min(0.999, u) * 4, i = Math.floor(t), k = t - i; return [prof[i][0] + (prof[i + 1][0] - prof[i][0]) * k, prof[i][1] + (prof[i + 1][1] - prof[i][1]) * k]; };
+  const thick = 0.025 + r * 0.035, ph = variant * 2.1;
+  for (let j = 0; j <= ROW; j++) for (let i = 0; i <= SEG; i++) {
+    const a = (i % SEG) / SEG * Math.PI * 2, w = Math.cos(a * lobes);
+    const reach = Math.min(0.95, 0.43 + 0.3 * Math.max(0, w) + 0.1 * Math.sin(a * 3 + ph) + 0.07 * Math.sin(a * 5 + ph * 2));
+    const edge = j === ROW, u = edge ? reach + 0.035 : reach * j / (ROW - 1), [pr, py] = at(u), fr = pr / r, k = 1 + 0.08 * w * fr;
+    const lift = edge ? 0 : thick * (j === ROW - 1 ? 0.75 : 1) * (1 + 0.35 * Math.sin(a * 7 + j * 2.3 + ph)) + (j ? 0 : thick);
+    const out = pr * k + (j ? 0.012 : 0);
+    pos.push(Math.cos(a) * out, py - 0.1 * Math.max(0, w) * fr * fr * r + lift, Math.sin(a) * out);
+  }
+  for (let j = 0; j < ROW; j++) for (let i = 0; i < SEG; i++) { const p = j * (SEG + 1) + i, q = p + SEG + 1; idx.push(p, p + 1, q, p + 1, q + 1, q); }
+  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); g.computeVertexNormals();
+  tierCache.set(key, g); return g;
+}
 function buildTree(scale = 1) {
   const g = new THREE.Group(), roll = rng();
   const green = pick([0x1f6b4c, 0x1b5e45, 0x246f50, 0x2a7a55]);
@@ -538,8 +557,8 @@ function buildTree(scale = 1) {
     const layers = kind === 'spruce' ? [[1.0, 1.0, 0.8], [0.88, 1.0, 1.4], [0.74, 0.95, 2.0], [0.6, 0.9, 2.55], [0.42, 0.85, 3.05]] : [[1.3, 1.35, 0.95], [1.05, 1.25, 1.65], [0.72, 1.1, 2.3]];
     layers.forEach(([r, hh, y], i) => {
       const c = new THREE.Mesh(tierGeo(r, hh * 1.05, kind === 'spruce' ? 7 : 9), lambert(green)); c.position.set((rng() - 0.5) * 0.06, y, (rng() - 0.5) * 0.06); c.rotation.y = rng() * 6; g.add(c);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.86, 0.05, 4, 18), SNOWM); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1, 0.7); rim.position.y = y - hh * 0.43; if (i < layers.length) g.add(rim);   // Schneelast auf dem Astkranz
-      const s = new THREE.Mesh(new THREE.ConeGeometry(r * 0.6, hh * 0.46, 16), SNOWM); s.position.y = y + hh * 0.28; s.scale.set(1.04, 1, 1.04); g.add(s);
+      const s = new THREE.Mesh(tierSnow(r, hh * 1.05, kind === 'spruce' ? 7 : 9, (i + Math.floor(roll * 97)) % 3), SNOWM); s.position.copy(c.position); s.rotation.y = c.rotation.y; g.add(s);
+      const wide = [0.84, 1, 1.14][Math.floor(roll * 1000) % 3]; c.scale.set(wide, 1, wide); s.scale.copy(c.scale);   // schlank, normal, breit
     });
     g.rotation.z = (rng() - 0.5) * 0.05;
   }
@@ -553,8 +572,8 @@ function buildFir(rnd) {
   const T = [[0.74, 0.5, 0.42], [0.66, 0.48, 0.72], [0.56, 0.45, 1.0], [0.46, 0.42, 1.27], [0.35, 0.4, 1.52], [0.23, 0.36, 1.75]];
   T.forEach(([r, hh, y], i) => {
     const c = new THREE.Mesh(tierGeo(r, hh * 1.1, 9), i % 2 ? dark : green); c.position.set((rnd() - 0.5) * 0.04, y, (rnd() - 0.5) * 0.04); c.rotation.y = rnd() * 6; g.add(c);
-    const s = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, hh * 0.42, 12), SNOWM); s.position.y = y + hh * 0.3; s.rotation.y = rnd() * 6; g.add(s);
-    if (i < 4) { const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.84, 0.035, 4, 18), SNOWM); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1, 0.7); rim.position.y = y - hh * 0.45; g.add(rim); }   // Schneelast auf dem Astkranz
+    rnd();   // hält die Zufallsfolge wie bisher
+    const s = new THREE.Mesh(tierSnow(r, hh * 1.1, 9, i % 3), SNOWM); s.position.copy(c.position); s.rotation.y = c.rotation.y; g.add(s);
   });
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.38, 7), green); tip.position.y = 2.0; g.add(tip);
   mergeStatic(g); g.userData.tiers = T; return g;
