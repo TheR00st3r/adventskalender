@@ -76,7 +76,7 @@ export function createKicksleds({ scene, camera, player, things, block, audio, p
     if (!quiet) { player.x += lx * 1.2; player.z += lz * 1.2; }
     player.pitch = -0.05; player.vx = player.vz = 0;
     if (!quiet) collide?.();
-    it.grp.position.set(it.p.x, heightAt(it.p.x, it.p.z), it.p.z); it.grp.rotation.y = it.h; it.blk.r = 0.5; it.thing.x = it.p.x;   // zurück an seinen Platz
+    it.blk.r = 0.5; move(list.indexOf(it), { x: it.grp.position.x, z: it.grp.position.z, dx: Math.sin(S.h), dz: Math.cos(S.h) });   // er bleibt stehen, wo man abgestiegen ist
     prompt(null); shown = null; if (!quiet) onThing?.('kicksled-end', { dist: Math.round(d), top: +S.top.toFixed(1) });
   }
 

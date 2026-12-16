@@ -116,7 +116,7 @@ export function steamWhistle(ctx, out, { when = 0, v = 1, dur = 1.9, pipes = nul
     src(ctx, wn, ts, ts + secs + 0.02, Math.random() * 0.5).connect(bp).connect(ng).connect(bus);
   }
   // Ventil: breites Dampfzischen vorweg, leise unter dem Ton, beim Schließen kurz stärker und dann ausklingend
-  const hg = ctx.createGain(); hg.gain.setValueAtTime(0.0001, t0); hg.gain.exponentialRampToValueAtTime(0.16, t0 + 0.03); hg.gain.setValueAtTime(0.16, ta + 0.06);
+  const hg = ctx.createGain(); hg.gain.value = 0; hg.gain.setValueAtTime(0.0001, t0); hg.gain.exponentialRampToValueAtTime(0.16, t0 + 0.03); hg.gain.setValueAtTime(0.16, ta + 0.06);
   hg.gain.exponentialRampToValueAtTime(0.07, ta + 0.45); hg.gain.setValueAtTime(0.07, t1); hg.gain.exponentialRampToValueAtTime(0.15, t1 + 0.07); hg.gain.exponentialRampToValueAtTime(0.05, t1 + 0.55); hg.gain.exponentialRampToValueAtTime(0.0001, end - 0.05);
   src(ctx, wn, t0, end, 0.7).connect(biquad(ctx, 'highpass', 1600, 0.6)).connect(biquad(ctx, 'bandpass', 4800, 0.55)).connect(hg).connect(bus);
   return end;
@@ -186,9 +186,11 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
 
   function noise(seconds = 2) {
     if (noiseBuf) return noiseBuf;
-    const len = Math.floor(ctx.sampleRate * seconds), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    const len = Math.floor(ctx.sampleRate * seconds), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0), fade = Math.floor(ctx.sampleRate * 0.25), raw = new Float32Array(len + fade);
     let b0 = 0, b1 = 0, b2 = 0;   // rosa Rauschen
-    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
+    for (let i = 0; i < len + fade; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913; raw[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
+    // Schleifennaht überblenden (sonst knackt es bei jedem Durchlauf, z. B. im Wind)
+    d.set(raw.subarray(0, len)); for (let i = 0; i < fade; i++) { const q = i / fade; d[i] = raw[i] * Math.sqrt(q) + raw[len + i] * Math.sqrt(1 - q); }
     return (noiseBuf = buf);
   }
   function loopNoise() { const s = ctx.createBufferSource(); s.buffer = noise(); s.loop = true; s.start(); return s; }
@@ -226,21 +228,33 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       if (fireVol >= 0.02 && !muted && ctx.state === 'running') fire.schedule(ctx.currentTime + 0.3);
     }, 100);
   }
+  // Gähnen: vier selbst aufgenommene Dateien, beim Hinlegen und Aufwachen zufällig eine (nie zweimal dieselbe hintereinander), erst bei Bedarf geladen
+  const yawns = []; let lastYawn = -1;
+  const loadYawn = (i) => (yawns[i] ||= fetch(`sounds/yawn-${i + 1}.mp3`).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a)).catch(() => (yawns[i] = null)));
   function burst({ freq = 1500, q = 1, dur = 0.08, gain = 0.2, type = 'bandpass', attack = 0.004, when = 0 }) {
     if (!ctx) return;
     const s = ctx.createBufferSource(); s.buffer = noise(); const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-    const g = ctx.createGain(), t = ctx.currentTime + when; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(g).connect(via || master); s.start(t, Math.random() * 1.5, dur + 0.05);
+    const g = ctx.createGain(), t = ctx.currentTime + when; g.gain.value = 0; g.gain.setValueAtTime(0.0001, t);   // value = 0: sonst läuft das erste Sample noch mit Verstärkung 1 durch (hörbarer Knacks)
+    g.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(via || master); s.loop = true; s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05);   // Schleife: lange Klänge liefen sonst über das Pufferende und brachen abrupt ab
   }
   function tone(freq, { dur = 2.5, gain = 0.05, type = 'sine', when = 0, glide = 0 } = {}) {
     if (!ctx) return;
-    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + when; o.type = type; o.frequency.setValueAtTime(freq, t); if (glide) o.frequency.exponentialRampToValueAtTime(freq * glide, t + dur);
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + when; g.gain.value = 0; o.type = type; o.frequency.setValueAtTime(freq, t); if (glide) o.frequency.exponentialRampToValueAtTime(freq * glide, t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(via || master); o.start(t); o.stop(t + dur + 0.05);
   }
   // Im Hintergrund (Tab/Handy gesperrt) den Ton anhalten, danach weiterlaufen lassen
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend?.(); else ctx.resume?.(); });
   return {
     start,
+    yawn(delay = 0) {
+      if (!ctx || muted || bare) return;
+      const t = ctx.currentTime + delay, i = lastYawn < 0 ? Math.floor(Math.random() * 4) : (lastYawn + 1 + Math.floor(Math.random() * 3)) % 4; lastYawn = i;
+      loadYawn(i)?.then((buf) => {
+        if (!buf || muted) return;
+        const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = 0.7; s.connect(g).connect(master); s.start(Math.max(t, ctx.currentTime));
+      });
+    },
     isRunning: () => !!ctx && ctx.state === 'running',
     isMuted: () => muted,
     raw: () => (ctx && master ? { ctx, out: master } : null),   // eigener Klang-Bus (Hüttenmusik, apreski.js) hängt am master: Stumm und Lautstärke gelten mit
@@ -424,7 +438,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
           src.connect(bp).connect(g).connect(env);
         });
         const body = ctx.createBiquadFilter(), bg = ctx.createGain(); body.type = 'lowpass'; body.frequency.value = pitch[0][1] * 2.5; bg.gain.value = 0.5; src.connect(body).connect(bg).connect(env);   // Brustton
-        env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(gain, t + attack); env.gain.setValueAtTime(gain, t + Math.max(attack, dur - release)); env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        env.gain.value = 0; env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(gain, t + attack); env.gain.setValueAtTime(gain, t + Math.max(attack, dur - release)); env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
         am.gain.value = 1 - rough / 2;
         if (rough) { const l = ctx.createOscillator(), d = ctx.createGain(); l.type = 'triangle'; l.frequency.value = rate; d.gain.value = rough / 2; l.connect(d).connect(am.gain); l.start(t); l.stop(t + dur); }   // Knarren der Stimme
         env.connect(am).connect(via || master); o.start(t); o.stop(t + dur + 0.05); ns.start(t, Math.random()); ns.stop(t + dur + 0.05);
@@ -540,7 +554,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       if (!ctx) return null;
       const bus = ctx.createGain(); bus.gain.value = muted ? 0 : 1; bus.connect(master);
       let t = ctx.currentTime + 0.35;
-      const ping = (f, at, gain, dur) => { for (const [mul, k] of [[2, 1], [4.01, 0.22]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * mul; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain * k, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); o.connect(g).connect(bus); o.start(at); o.stop(at + dur + 0.05); } };
+      const ping = (f, at, gain, dur) => { for (const [mul, k] of [[2, 1], [4.01, 0.22]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * mul; g.gain.value = 0; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain * k, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); o.connect(g).connect(bus); o.start(at); o.stop(at + dur + 0.05); } };
       for (const [f, d, low] of notes) { if (f > 0) ping(f, t, 0.05, Math.min(2.2, d + 0.9)); if (low > 0) ping(low / 2, t, 0.025, Math.min(2.2, d + 0.7)); t += d; }
       const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 4200; const ng = ctx.createGain(); ng.gain.value = 0.006; ns.connect(hp).connect(ng).connect(bus); ns.start(); ns.stop(t + 1.2);
       return { stop: () => { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { ns.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };

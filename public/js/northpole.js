@@ -35,6 +35,8 @@ import { createCast } from './npcast.js';
 import { createTrixiFlight, TRIXI_SPOT } from './nptrixi.js';
 import { createStreich } from './npquest.js';
 import { buildRudy, buildThrone, addMoustache } from './npfigures.js';
+import { snowTexture, buildNpGround } from './npground.js';
+import { sparkle as glitter } from './detail.js';
 import { api as server } from './api.js';
 
 const OX = 3000;   // Ursprung des Nordpols (lokal: +z = Süden zum Bahnhof, Platz bei 0/0)
@@ -47,7 +49,7 @@ function rand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647;
 // Strecke: Runde um die Siedlung, der Westteil liegt im Bergrücken (Tunnel). Eckpunkte [x, z, Ausrundung] lokal
 const VERTS = [[-185, 46, 30], [70, 46, 30], [70, -50, 30], [-185, -50, 30]];
 const PORTAL_X = -144, PLUG_X = -148.5;   // Portale an der Ostflanke des Bergrückens
-const PLAT = { x0: -16, x1: 12, z0: 40.2, z1: 44.2, y: 0.35 };   // Bahnsteig (lokal), Gleismitte z = 46
+const PLAT = { x0: -26, x1: 12, z0: 40.2, z1: 44.2, y: 0.35 };   // Bahnsteig (lokal), Gleismitte z = 46
 const SANTA_SPOT = { x: 1.9, z: -1.7 }, SLEIGH = { x: 19, z: -6 }, THRONE = { x: -3.7, z: -19.3, yaw: 0.5, floor: 0.34 };
 const RUDY_LINES = ['*leuchtet extra hell* Heute Nacht fliege ich ganz vorn! 🔴', 'Meine Nase? Die ersetzt jede Taschenlampe.', 'Die anderen haben früher gelacht. Jetzt wollen alle hinter mir fliegen.', 'Ein Möhrchen vor dem Start wäre nicht schlecht …'];
 const BOOK = { x: -2.9, z: -2.6 }, POST = { x: 10.5, z: 17.5, ry: -Math.PI / 2 };   // Goldenes Buch neben dem Pfahl; Postamt am Weg vom Bahnsteig, Schalter nach Westen
@@ -187,12 +189,7 @@ export function createNorthPole(opts) {
         const h = d > 0 ? ss(d, 0, 70) * (2.2 + 1.8 * Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017) + 1.2 * Math.sin(x * 0.07 + z * 0.05)) : 0; P.setY(i, h - 0.02);
         const k = 0.9 + 0.06 * Math.sin(x * 0.13 + z * 0.11) + 0.04 * rnd(); col.push(0.86 * k, 0.9 * k, 1.0 * k); }
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-      put(new THREE.Mesh(g, lam(0xffffff, { vertexColors: true })), 0, 0, 0); }
-    // Platz und Wege: festgetretener Schnee
-    { const m = new THREE.MeshLambertMaterial({ color: 0xc9d4ec, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(13.5, 40).rotateX(-Math.PI / 2), m); put(disc, 0, 0.01, 0);
-      put(new THREE.Mesh(new THREE.PlaneGeometry(4.2, 27).rotateX(-Math.PI / 2), m), 0, 0.01, 26.5);
-      put(new THREE.Mesh(new THREE.PlaneGeometry(4.6, 7).rotateX(-Math.PI / 2), m), 0, 0.01, -16); }
+      put(new THREE.Mesh(g, glitter(lam(0xffffff, { vertexColors: true, map: snowTexture(1300 / 9) }), { scale: 12, density: 0.035 })), 0, 0, 0); }
     // Berge am Horizont
     { const mtn = new THREE.Group(); scene.add(mtn);
       for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2 + (rnd() - 0.5) * 0.2, R = 430 + rnd() * 80, h = 45 + rnd() * 60, r = 40 + rnd() * 35;
@@ -221,6 +218,9 @@ export function createNorthPole(opts) {
     // Rentiere an der Krippe
     for (const [x, z, ry] of [[24.2, -14.6, Math.PI + 0.1], [26.6, -17.6, 0.3]]) { const d = buildReindeer(false); put(d, x, 0, z, ry); deer.push({ g: d, x, z, ph: Math.random() * 6, eat: true, P: d.userData.parts }); CIRC.push([x, z, 0.75]); }
     buildSleigh(); buildCharacters(); buildBelt(); buildFun();
+    // wartende Fahrgäste auf dem Bahnsteig: eine auf der Bank, einer steht (Kollision: BOXES bzw. CIRC)
+    { const sitter = buildVillager({ coat: 0xc2587a, hat: 0x3fbf7f, scarf: 0xffc83d, hair: 0x6a4a30 }); const P = sitter.userData.parts; if (P.legL) { P.legL.rotation.x = -1.45; P.legR.rotation.x = -1.45; } put(sitter, -7.4, PLAT.y + 0.16, 41.12);
+      put(buildVillager({ coat: 0x2f9e66, hat: 0xe5484d, scarf: 0xffffff, beard: true }), -18, PLAT.y, 41.2, -0.4); }
     { const DOM = hasModel('npdome') ? instance('npdome') : null;
       land = createLand({ scene, OX, model: !!DOM, glow, glowTex, CIRC, OBOX, smokeAt, track: { len: NL, at: (s, p) => path.at(s, p) },
         part: (n) => { const o = DOM?.getObjectByName(n); if (!o) return null; const c = o.clone(true); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); return fixMats(c); } });
@@ -239,6 +239,7 @@ export function createNorthPole(opts) {
     husky = createHuskyRun({ scene, OX, player, camera, audio, say, onThing, glow, rig: arctic.rig, collide: (q) => collide(q), touch });
     race = createIceRace({ scene, OX, player, camera, audio, say, onThing, glow, racers: arctic.racers, touch });
     CIRC.push([ICE.x + Math.cos(4.24) * 7.15, ICE.z + Math.sin(4.24) * 7.15, 0.2]);   // Schild zum Wettrutschen
+    buildNpGround({ scene, OX, CIRC });   // Platz, Wege und Randschmuck: erst jetzt, die Hindernisse stehen alle fest
     // Schneefall
     { const n = touch ? 500 : 900, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = OX + (Math.random() - 0.5) * 70; p[i * 3 + 1] = Math.random() * 24; p[i * 3 + 2] = (Math.random() - 0.5) * 70; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
@@ -248,8 +249,8 @@ export function createNorthPole(opts) {
     // Kollision: Werkstatt (Rückwand mit Maschine, Einrichtung, Geschenkestapel), Bahnhof; die Kuppelwand prüft domeWall()
     BOXES.push([-10, 10, -38.6, -31.95], [-12.2, -9.9, -34.6, -31.95], [9.9, 12.2, -34.6, -31.95],
       [-8.4, 8.4, -29.95, -28.85], [-10.4, -8.4, -30.2, -28.2], [8.3, 10.4, -30.5, -28.3], [-9.5, -6.9, -26.75, -25.65], [-9.5, -6.9, -23.75, -22.65], [6.9, 9.5, -26.75, -25.65], [6.9, 9.5, -23.75, -22.65],
-      [-15.8, -11.0, 36.0, 40.0], [-7.95, -6.05, 40.8, 41.35], [3.55, 5.45, 40.8, 41.35], [9.8, 11.2, 40.7, 41.9]);
-    CIRC.push([0, 0, 0.75], [-17, -2, 3.0], [-6.4, -21.4, 0.95], [11.2, 42.6, 0.45], [-10.6, -29.4, 0.75], [10.8, -28.2, 0.75], [11.3, -24.4, 0.75], [-11.4, -25, 0.75]);
+      [-19.6, -11.1, 34.6, 40.0], [-20.95, -19.05, 40.8, 41.35], [-7.95, -6.05, 40.8, 41.35], [3.55, 5.45, 40.8, 41.35], [9.8, 11.2, 40.7, 41.9]);
+    CIRC.push([0, 0, 0.75], [-17, -2, 3.0], [-6.4, -21.4, 0.95], [11.2, 42.6, 0.45], [-18, 41.2, 0.3], [-23, 40.6, 0.22], [-10.6, -29.4, 0.75], [10.8, -28.2, 0.75], [11.3, -24.4, 0.75], [-11.4, -25, 0.75]);
     for (const x of [-10, -4, 2, 8]) CIRC.push([x, 40.7, 0.22]);
     for (const x of [-13, -1, 10]) CIRC.push([x, 40.6, 0.22]);
   }
@@ -455,7 +456,10 @@ export function createNorthPole(opts) {
   function jump() { if (!active || train.on || activity() || cer || cardOpen || fade || W_.jy > 0) return false; W_.vy = 5.4; W_.jy = 0.001; return true; }
   let prompt = null, greeted = false, santaHello = false;
   function setP(a) { if (a === prompt) return; prompt = a; setPrompt(a); }
+  // Häuschen am Bahnsteig: begehbar (Warteraum wie im Dorf, waitingroom.js). Tür in Nordpol-Koordinaten
+  const HUT = { x: -14.6, z: 39.8 };
   const acts = {
+    hut: { label: '🚉 In den Warteraum gehen', action: () => { setP(null); W_.vx = W_.vz = 0; opts.hall?.enter(); } },
     talk: { label: '🎅 Mit dem Weihnachtsmann sprechen', action: () => startCeremony() },
     chat: { label: '🎅 Mit dem Weihnachtsmann plaudern', action: () => { say(santaFig(), pick(SANTA_CHAT)); santa.wave = 1.5; } },
     next: { label: '▶ Weiter', action: () => nextLine() },
@@ -493,6 +497,7 @@ export function createNorthPole(opts) {
   function nearDoor() { const r = train.ride(); if (!(r.state === 'waiting' || r.state === 'arrived') || r.stop !== 'nordpol') return -1; let best = -1, bd = 1.9; train.boardSpots().forEach((p, i) => { const d = Math.hypot(p.x - player.x, (p.z - 1.0) - player.z); if (d < bd) { bd = d; best = i; } }); return best; }
   function boardHome() { const i = nearDoor(); if (i >= 0) { setP(null); train.board(i); } }
   function chooseAct() {   // in Reichweite und angeschaut; was man am genauesten ansieht, gewinnt
+    if (opts.hall?.on) return null;
     const q = lp(), d = (x, z) => Math.hypot(q.x - x, q.z - z);
     const door = nearDoor(), car = door >= 0 ? train.boardSpots()[door] : null, elf = nearElf(), rd = nearDeer(), pk = SM?.parked();
     if (rd) rd.g.getWorldPosition(_dp);
@@ -503,6 +508,7 @@ export function createNorthPole(opts) {
       [santa && santa.state === 'wait' && d(santa.x, santa.z) < 3.2 && (hasBell() && V.cer ? acts.chat : acts.talk), santa?.x, santa?.z, 1.0],
       [car && acts.board, car && car.x - OX, car?.z, 1.2],
       [d(0, 0) < 1.9 && acts.pole, 0, 0, 0.5],
+      [opts.hall && d(HUT.x, HUT.z + 0.5) < 1.5 && acts.hut, HUT.x, HUT.z, 0.9],
       [flightOffer(), SLEIGH.x, SLEIGH.z, 3.0],
       [d(SLIDE_SPOT.x, SLIDE_SPOT.z) < 2.3 && acts.slide, SLIDE_SPOT.tx, SLIDE_SPOT.tz, 1.5],
       ...(cast ? cast.targets() : []),

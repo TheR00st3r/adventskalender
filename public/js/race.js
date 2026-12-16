@@ -11,12 +11,9 @@ import { buildVillager, buildSnowman } from './characters.js';
 export const LAPS = 2, PENALTY = 3, HALF = 3;
 const RAMP = { len: 5, w: 3.8, h: 1.0 }, G_AIR = 9, EDGE = 0.5;
 // Kontrollpunkte der Strecke (Weltkoordinaten x, z; geschlossen, Reihenfolge = Fahrtrichtung); 321 m, engster Radius knapp 9 m (fast überall mit Vollgas fahrbar)
-const CP = [[-40, 58.5], [-35.8, 57.7], [-32.2, 55.3], [-29.8, 51.7], [-29, 47.5], [-29.8, 43.3], [-32.2, 39.7], [-35.8, 37.3], [-40, 36.5], [-43.5, 35.9], [-46.7, 34.2], [-52.5, 29], [-59.5, 23.5], [-67, 20.5], [-72.3, 15.8], [-73.8, 4],
-  [-74, -4], [-74.9, -8.4], [-77.5, -12], [-81.2, -14.3], [-84, -14.8], [-91.4, -17.8], [-98, -21], [-102.5, -27.5], [-104.5, -36], [-105.3, -40.8], [-107.4, -44.1], [-110.7, -46.2], [-114.5, -47], [-118.3, -46.2], [-121.6, -44.1], [-123.7, -40.8],
-  [-124.5, -37], [-123.5, -27], [-118, -17], [-112, -8.5], [-107.5, 3], [-106, 13], [-103.5, 21], [-101.7, 26.1], [-100.8, 30.7], [-98.2, 34.6], [-94.3, 37.2], [-89.7, 38.1], [-85.1, 37.2], [-77.6, 34.1], [-70.5, 35.5], [-65, 40.5],
-  [-59.5, 46], [-55, 51.5], [-49.5, 56.5]];   // Variante B „Große Runde“ (docs/planung-schneemobil-westschleife): durch einen Viaduktbogen (Gleis s 203) und unter einer Gleisbrücke (s 254) hindurch
-const START = [-50, 31.3], LIP = [-72.5, 15.8];
-const GATES = [[-61.9, 22.5, 1], [-102.9, -29, -1], [-123, -41.8, 1], [-116.7, -15, -1], [-103.2, 21.7, 1], [-58.6, 47.1, -1], [-29.1, 45.8, 1]];   // x, z, Seite (±1 = links/rechts der Mittellinie); frei von Schanze samt Landung, Viaduktbogen und Unterführung
+const CP = [[-40, 58.5], [-35.8, 57.7], [-32.2, 55.3], [-29.8, 51.7], [-29, 47.5], [-29.8, 43.3], [-32.2, 39.7], [-35.8, 37.3], [-40, 36.5], [-43.5, 35.9], [-48, 35.9], [-52.5, 34.2], [-56, 31], [-58.8, 26.5], [-62, 19.8], [-65.3, 12.2], [-68.6, 4.5], [-71.8, -2.6], [-74.9, -8.4], [-77.5, -12], [-81.2, -14.3], [-84, -14.8], [-91.4, -17.8], [-98, -21], [-102.5, -27.5], [-104.5, -36], [-105.3, -40.8], [-107.4, -44.1], [-110.7, -46.2], [-114.5, -47], [-118.3, -46.2], [-121.6, -44.1], [-123.7, -40.8], [-124.5, -37], [-123.5, -27], [-118, -17], [-112, -8.5], [-107.5, 3], [-106, 13], [-103.5, 21], [-101.7, 26.1], [-100.8, 30.7], [-98.2, 34.6], [-94.3, 37.2], [-89.7, 38.1], [-85.1, 37.2], [-77.6, 34.1], [-70.5, 35.5], [-65, 40.5], [-59.5, 46], [-55, 51.5], [-49.5, 56.5]];   // Variante B „Große Runde“ (docs/planung-schneemobil-westschleife): durch einen Viaduktbogen (Gleis s 203) und unter einer Gleisbrücke (s 254) hindurch
+const START = [-47.3, 35.9], LIP = [-65, 13.4];
+const GATES = [[-57.8, 28.8, 1], [-102.9, -29, -1], [-123, -41.8, 1], [-116.7, -15, -1], [-103.2, 21.7, 1], [-58.6, 47.1, -1], [-29.1, 45.8, 1]];   // x, z, Seite (±1 = links/rechts der Mittellinie); frei von Schanze samt Landung, Viaduktbogen und Unterführung
 // Die frühere, kürzere Strecke: ihr Streifen bleibt für das Würfeln und Platzieren der Dorfobjekte weiterhin frei (free), damit Kirche, Laternen, Bäume, Schneewellen … an ihren Plätzen bleiben
 const OLD_CP = [[-74, 0], [-74, 8], [-72, 18], [-70, 26], [-66, 34], [-60, 41], [-53, 47], [-45, 53], [-36, 58], [-28, 56], [-26, 50], [-32, 45], [-40, 42], [-46, 37], [-49, 30], [-48, 22], [-52, 16],
   [-57, 12.6], [-62, 12.25], [-65.3, 10.9], [-66.6, 7.75], [-65.3, 4.6], [-62, 3.25], [-55, 3], [-48, 3], [-44.6, 1.6], [-43.25, -1.75], [-44.6, -5.1], [-48, -6.5], [-55, -6.5], [-62, -6.5], [-69, -5], [-73, -3]];
@@ -91,6 +88,25 @@ export function planRace() {
   const oa = old[(oi + old.length - 1) % old.length], ob = old[(oi + 1) % old.length], ol = Math.hypot(ob[0] - oa[0], ob[1] - oa[1]), onx = -(ob[1] - oa[1]) / ol * 3.9, onz = (ob[0] - oa[0]) / ol * 3.9;
   const clearOld = strip(old, [{ x: old[oi][0] + onx, z: old[oi][1] + onz }, { x: old[oi][0] - onx, z: old[oi][1] - onz }]);
   const free = (x, z, r = 0) => clear(x, z, r) && clearOld(x, z, r);   // fürs Platzieren: Bäume/Felsen/Gras/Bauten weichen beiden Streifen
+  // Fahrbahn glätten: unter dem Band liegt der Boden quer eben und längs auf dem gemittelten Profil (±8 m), seitlich weich ins Gelände; sonst zeichnen sich auf den Hügeln
+  // die harten Kanten des groben Bodengitters ab. An den Gleisquerungen (crossings) bleibt alles, wie es ist – dort regelt cut() das Gelände. grade() liefert die Funktion (x, z, h).
+  const grade = (heightOf, crossings) => {
+    const raw = pts.map((p) => heightOf(p[0], p[1])), k = Math.round(8 / ds);
+    const prof = raw.map((_, i) => { let sum = 0, w = 0; for (let j = -k; j <= k; j++) { const q = k + 1 - Math.abs(j); sum += raw[I(i + j)] * q; w += q; } return sum / w; });
+    const core = HALF + 1.5, reach = core + 4.5;
+    const box = [Math.min(...pts.map((p) => p[0])) - reach, Math.max(...pts.map((p) => p[0])) + reach, Math.min(...pts.map((p) => p[1])) - reach, Math.max(...pts.map((p) => p[1])) + reach];
+    return (x, z, h) => {
+      if (x < box[0] || x > box[1] || z < box[2] || z > box[3]) return h;
+      let b = -1, bd = reach * reach;
+      for (let i = 0; i < N; i++) { const d = (pts[i][0] - x) ** 2 + (pts[i][1] - z) ** 2; if (d < bd) { bd = d; b = i; } }
+      if (b < 0) return h;
+      let lat = Math.sqrt(bd), y = prof[b];
+      for (const i of [I(b - 1), b]) { const a = pts[i], e = pts[I(i + 1)], ex = e[0] - a[0], ez = e[1] - a[1], t = ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez);
+        if (t >= 0 && t <= 1) { const d = Math.hypot(a[0] + ex * t - x, a[1] + ez * t - z); if (d <= lat) { lat = d; y = prof[i] + (prof[I(i + 1)] - prof[i]) * t; } } }
+      const off = crossings.reduce((m, c) => Math.min(m, Math.hypot(x - c.x, z - c.z)), 1e9);
+      return h + (y - h) * (1 - smooth01((lat - core) / (reach - core))) * smooth01((off - 10) / 10);
+    };
+  };
   // Einschnitte, wo die Strecke unter dem Gleis durchführt: world.js gibt die Querungen nach der Gleis-Angleichung an (dig), heightAt fragt danach cut(x, z, h) ab.
   // Je Querung c = { x, z: Kreuzungspunkt; hx, hz: Gleisrichtung; floor: Sohle; flat: Länge der ebenen Sohle längs der Strecke vor/hinter dem Kreuzungspunkt [vor, hinter]; ramp: Steigung der Rampen davor/dahinter;
   // wb: halbe Sohlenbreite; side: Böschung; wallQ: näher als das am Gleis (im Mauerwerk) senkrechte Wände }. Gegraben wird nur, nie aufgefüllt.
@@ -121,7 +137,7 @@ export function planRace() {
     }
     return h;
   };
-  return { pts, N, ds, L, hd, R, S, I, smH, nrm, near, vprof, T, gates, line, slots, jump, poles, cps, arch, free, clear, clearOld, dig, cut, dropped: { trees: [], rocks: [] }, start: { x: sp[0], z: sp[1] } };
+  return { pts, N, ds, L, hd, R, S, I, smH, nrm, near, vprof, T, gates, line, slots, jump, poles, cps, arch, free, clear, clearOld, grade, dig, cut, dropped: { trees: [], rocks: [] }, start: { x: sp[0], z: sp[1] } };
 }
 
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
@@ -159,7 +175,7 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
     }
     for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) { const a = i * (K + 1) + k, b = a + 1, c = a + K + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    const m = new THREE.Mesh(drape(g, 0.04), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, emissive: 0x2a3860, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    const m = new THREE.Mesh(drape(g, 0.04), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.BackSide, emissive: 0x2a3860, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     m.frustumCulled = false; grp.add(m);
   }
 

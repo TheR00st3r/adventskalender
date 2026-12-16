@@ -202,7 +202,7 @@ export function createSki(env) {
       spots.push({ x: p.x, z: p.z, k: 0.75 + rnd() * 0.75, a: rnd() * 6.28 });
     }
     const inst = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true }), spots.length), o = new THREE.Object3D();
-    spots.forEach((q, i) => { o.position.set(q.x, heightAt(q.x, q.z) - 0.1, q.z); o.rotation.set(0, q.a, 0); o.scale.setScalar(q.k); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); if (plan.inside(q.x, q.z)) playerBlockers.push({ x: q.x, z: q.z, r: 0.55 * q.k + 0.2 }); });
+    spots.forEach((q, i) => { o.position.set(q.x, meshH(q.x, q.z) - 0.12, q.z); o.rotation.set(0, q.a, 0); o.scale.setScalar(q.k); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); if (plan.inside(q.x, q.z)) playerBlockers.push({ x: q.x, z: q.z, r: 0.55 * q.k + 0.2 }); });
     grp.add(inst);
   }
 
@@ -213,7 +213,7 @@ export function createSki(env) {
     for (let w = FENCE.lo - out; w < FENCE.hi + out; w += 2.5) line.push([FENCE.back + out, w]);
     for (let s = FENCE.back + out; s > FENCE.s0; s -= 2.5) line.push([s, fenceW(s)[1] + out]);
     line.push([FENCE.s0, fenceW(FENCE.s0)[1] + out]);
-    const parts = [], pts = line.map(([s, w]) => { const p = W(s, w); return new THREE.Vector3(p.x, heightAt(p.x, p.z), p.z); });
+    const parts = [], pts = line.map(([s, w]) => { const p = W(s, w); return new THREE.Vector3(p.x, meshH(p.x, p.z), p.z); });   // auf dem gezeichneten Boden (grobes Raster), nicht auf der analytischen Höhe
     pts.forEach((a, i) => {
       parts.push([CY(0.045, 0.055, 1.25, a.x, a.y + 0.5, a.z, 6), 0x6a4a30], [CY(0.06, 0.06, 0.08, a.x, a.y + 1.16, a.z, 6), 0xf4f8ff]);
       const b = pts[i + 1]; if (!b) return;

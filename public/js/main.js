@@ -312,6 +312,8 @@ function onThing(id, v) {
   else if (id === 'cafe-sip') ui.toast(v.text, 2800);
   else if (id === 'cafe-enter') ui.toast(v.first ? '☕ Willkommen im Café Zimtstern! Am Tresen bei Frau Zimt bestellen, dann am Fensterplatz genießen. Ein Platz am Ofen ist auch noch frei.' : v.drink ? '☕ Schön warm hier! Am Fensterplatz wartet noch dein ' + v.drink + '.' : '☕ Die Türglocke bimmelt. Es duftet nach Zimt!', v.first ? 7000 : 3000);
   else if (id === 'cafe-hint') ui.toast(v, 4500);
+  else if (id === 'station-enter') ui.toast(v?.id === 'np-station' ? '🎅 Bahnhof Nordpol: warm und gemütlich. Frag den Wichtel am Schalter, wärm dich am Ofen oder warte auf der Bank.' : '🚉 Willkommen im Warteraum! Am Schalter fragen, am Ofen aufwärmen oder auf der Bank auf den Zug warten.', 6000);
+  else if (id === 'station-hint') ui.toast(v, 4500);
   else if (id === 'cafe-in-sit') ui.toast('🪑 Ein Platz am Fenster. ' + (v.drink ? (TOUCH ? 'Knopf = trinken · wischen = umschauen · Joystick = aufstehen.' : 'E = trinken · Maus = umschauen · loslaufen oder Esc = aufstehen.') : 'Noch nichts bestellt? Am Tresen hilft Frau Zimt. ' + (TOUCH ? 'Joystick = aufstehen.' : 'Loslaufen oder Esc = aufstehen.')), 5000);
   else if (id === 'cafe-music') ui.toast('🎶 Die Spieluhr spielt „' + v + '“ – das Karussell dreht sich.', 4000);
   else if (id === 'fire-sit') ui.toast('🪵 Ein warmer Platz am Feuer. ' + (TOUCH ? 'Knopf = Hände wärmen · wischen = umschauen · Joystick = aufstehen.' : 'E = Hände wärmen · Maus = umschauen · loslaufen oder Esc = aufstehen.'), 5500);
@@ -343,6 +345,7 @@ function onThing(id, v) {
   else if (id === 'unlocked') { ui.chime(); news = '✨ Neu im Dorf: ' + v.keys.map((k) => UNLOCK[k].emoji + ' ' + UNLOCK[k].name).join(' · ') + '!'; ui.toast(news, 7000); }
   else if (id === 'locked-end') { $('act-flip').hidden = true; ui.toast('⏪ Das gibt es erst wieder ab dem ' + longDate(v.day) + ' – schau dann wieder vorbei!', 5000); }
   // PolarXpress
+  else if (id === 'train-wake') { ui.chime(); ui.toast(v.stop === 'nordpol' ? '☀️ Aufwachen! Du bist am Nordpol. 🎅' : '☀️ Aufwachen! Du bist wieder am Dorfbahnhof.', 5000); }
   else if (id === 'train-coming') ui.toast('🚂 Tuuut! Der PolarXpress fährt in den Bahnhof ein …', 3500);
   else if (id === 'train-arrive') ui.toast('🚂 Der PolarXpress ist da! Über die Treppe auf den Bahnsteig, dann an der offenen Tür ' + (TOUCH ? 'den Knopf drücken' : 'E drücken') + ' = einsteigen.' + (v.holes ? ' (Fahrkarte: ' + v.holes + ' von ' + v.word.length + ' Buchstaben)' : ''), 6500);
   else if (id === 'train-board') ui.toast(TOUCH ? '🎫 Willkommen an Bord! Joystick = durch die Wagen gehen, wischen = umschauen. Am Platz 🪑 hinsetzen, im Kakaowagen ☕ bestellen, 📣 pfeifen.' : '🎫 Willkommen an Bord! W A S D = gehen, Maus = umschauen, E = hinsetzen/bestellen, B = Becher abstellen/nehmen, Q = Pfeife, L = mitsingen, K = Fahrkarte, Esc = aussteigen.', v.first ? 9000 : 5000);

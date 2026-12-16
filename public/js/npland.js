@@ -183,7 +183,7 @@ export function createLand(env) {
     const spots = [];
     const free = (x, z) => {
       if (x > -47 && x < 50 && z > -46 && z < 46) return false;            // Siedlung (dort stehen nur die einzeln gesetzten Tannen)
-      if (x < -137 || (x > -26 && x < 20 && z > 36 && z < 60)) return false;   // Bergrücken, Bahnhof
+      if (x < -137 || (x > -30 && x < 20 && z > 36 && z < 60)) return false;   // Bergrücken, Bahnhof
       if (x > 40 && x < 100 && z > -18 && z < 6) return false;              // Abflugschneise
       if (Math.hypot(x - HILL.x, z - HILL.z) < 19) return false;
       if (rail.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 40)) return false;

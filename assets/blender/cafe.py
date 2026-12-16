@@ -377,9 +377,14 @@ for i, (x, col) in enumerate(((1.95, '#c8884a'), (2.2, '#e8d0a0'), (2.45, '#c430
     for k in range(6):
         el(bb, x + random.uniform(-0.03, 0.03), MY + 0.03 + k * 0.03, -2.75 + random.uniform(-0.03, 0.03), 0.04, 0.012, 0.04, col, seg=8, rings=4)
     cy(bb, x, MY + 0.24, -2.75, 0.075, 0.025, WOOD_D, seg=12)
+# Strohhalme: im Glas (unten eng beieinander, oben leicht gefächert)
 for k in range(5):
-    x = 2.75 + k * 0.025
-    tu(bb, [(x, MY, -2.72), (x, MY + 0.22, -2.72), (x + 0.02, MY + 0.26, -2.72), (x + 0.05, MY + 0.24, -2.72)], 0.008, '#e8303a' if k % 2 else '#fbfbf6', seg=4)
+    x, d = 2.8 + (k - 2) * 0.012, (k - 2) * 0.014
+    z = -2.75 + (0.018 if k % 2 else -0.018)
+    tu(bb, [(x, MY + 0.015, z), (x + d, MY + 0.23, z), (x + d + 0.015, MY + 0.265, z), (x + d + 0.042, MY + 0.25, z)], 0.008, '#e8303a' if k % 2 else '#fbfbf6', seg=4)
+cy(bb, 2.8, MY + 0.085, -2.75, 0.062, 0.17, '#ffffff', r2=0.072, m='glass', seg=14, caps=False)
+cy(bb, 2.8, MY + 0.008, -2.75, 0.064, 0.016, '#b8d0dc', seg=14)
+tu(bb, [(2.8 + math.cos(i * math.pi / 8) * 0.072, MY + 0.17, -2.75 + math.sin(i * math.pi / 8) * 0.072) for i in range(17)], 0.005, '#d8ecf4', seg=4)
 cy(bb, 3.1, MY + 0.09, -2.75, 0.06, 0.18, '#c8ccd4', r2=0.05, seg=12)
 bx(bb, -0.55, MY + 0.11, -2.75, 0.16, 0.22, 0.12, '#2f5f8e', ch=0.01)
 bx(bb, -0.55, MY + 0.12, -2.688, 0.1, 0.08, 0.004, GOLD)

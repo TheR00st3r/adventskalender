@@ -109,13 +109,163 @@ def fairy_line(b, pts, n, r=0.045):
     b.tube([tuple(p) for p in P], 0.012, '#1d2a1d', seg=3, caps=False)
 
 
+def station_house(b, st, D, H):
+    """Bahnhofsgebäude am Westende, hinter dem Bahnsteig: Steinsockel auf Bahnsteighöhe, Fachwerkfarben, Rundbogentür mit Kranz,
+    Sprossenfenster mit Läden und Blumenkästen, Quergiebel mit Uhr, Dachreiter mit Stern, Schornsteine, Lichterketten."""
+    hx0, hx1, hy0, hy1, E, F = -19.4, -11.3, D + 0.35, D + 5.0, 3.5, 5.5
+    xd, ym, half = -14.6, (hy0 + hy1) / 2, (hy1 - hy0) / 2      # xd: Tür (dort geht man in den Warteraum, northpole.js HUT)
+    STONE = ['#8d93a6', '#7f8598', '#9aa0b2']
+    WALL, WAIN, SHUT = [GREEN_W, '#2a6446', '#347a54'], [REDW, REDW_D, '#b23038'], '#9c222a'
+    # Sockel aus Steinen, oben bündig mit dem Bahnsteig
+    span_box(b, hx0 - 0.15, hx1 + 0.15, D + 0.2, hy1 + 0.15, 0, H - 0.02, '#6f7488', noise=0.05)
+    x = hx0 - 0.15
+    while x < hx1 + 0.1:
+        w = min(random.uniform(0.4, 0.75), hx1 + 0.15 - x)
+        span_box(b, x + 0.015, x + w - 0.015, D + 0.17, D + 0.24, 0.02, H - 0.04, random.choice(STONE), ch=0.03, noise=0.08)
+        x += w
+    # Wände: unten rote Vertäfelung, darüber grüne Bretter
+    for z0, z1, cols in ((H, H + 0.85, WAIN), (H + 0.85, E, WALL)):
+        boards_x(b, hx0, hx1, z0, z1, hy0, 0.14, cols, w=0.27)
+        boards_x(b, hx0, hx1, z0, z1, hy1 - 0.14, 0.14, cols)
+        boards_y(b, hy0, hy1, z0, z1, hx0, 0.14, cols)
+        boards_y(b, hy0, hy1, z0, z1, hx1, 0.14, cols)
+    # helle Gesimse und Eckpfosten
+    for z0, z1 in ((H + 0.82, H + 0.92), (E - 0.14, E)):
+        span_box(b, hx0 - 0.05, hx1 + 0.05, hy0 - 0.05, hy0, z0, z1, CREAM_W)
+        span_box(b, hx0 - 0.05, hx1 + 0.05, hy1, hy1 + 0.05, z0, z1, CREAM_W)
+        for x in (hx0, hx1):
+            span_box(b, x - 0.05, x + 0.05, hy0, hy1, z0, z1, CREAM_W)
+    for x in (hx0, hx1):
+        for y in (hy0, hy1):
+            span_box(b, x - 0.1, x + 0.1, y - 0.1, y + 0.1, H, E, CREAM_W, ch=0.02)
+
+    def window(cx, y, face, w=1.15, zc=H + 1.75, h=1.25):
+        """Sprossenfenster; face -1 = zum Bahnsteig, +1 = Rückseite."""
+        def lay(x0, x1, d0, d1, z0, z1, col, m='paint', **kw):   # d = Abstand vor der Wandfläche
+            span_box(b, x0, x1, y + face * d0, y + face * d1, z0, z1, col, m, **kw)
+        z0, z1 = zc - h / 2, zc + h / 2
+        lay(cx - w / 2 - 0.09, cx + w / 2 + 0.09, 0.0, 0.03, z0 - 0.09, z1 + 0.09, CREAM_W)
+        lay(cx - w / 2, cx + w / 2, 0.03, 0.05, z0, z1, '#ffcf7a', 'window')
+        lay(cx - 0.025, cx + 0.025, 0.05, 0.07, z0, z1, CREAM_W)
+        for z in (z0 + h * 0.36, z0 + h * 0.68):
+            lay(cx - w / 2, cx + w / 2, 0.05, 0.07, z - 0.022, z + 0.022, CREAM_W)
+        for s_ in (-1, 1):   # Fensterläden mit Herz aus Leisten
+            x = cx + s_ * (w / 2 + 0.34)
+            lay(x - 0.22, x + 0.22, 0.02, 0.07, z0 - 0.04, z1 + 0.04, SHUT, ch=0.015)
+            for z in (z0 + 0.16, z1 - 0.16):
+                lay(x - 0.22, x + 0.22, 0.07, 0.085, z - 0.035, z + 0.035, REDW_D)
+            b.ell((x - 0.04, y + face * 0.08, zc + 0.03), (0.055, 0.02, 0.055), CREAM_W, seg=6, rings=4)
+            b.ell((x + 0.04, y + face * 0.08, zc + 0.03), (0.055, 0.02, 0.055), CREAM_W, seg=6, rings=4)
+            b.cyl((x, y + face * 0.08, zc - 0.045), 0.005, 0.11, CREAM_W, seg=4, r2=0.085, caps=False)
+        # Blumenkasten mit Tannengrün, roten Beeren und Schnee
+        lay(cx - w / 2 - 0.1, cx + w / 2 + 0.1, 0.0, 0.24, z0 - 0.3, z0 - 0.1, '#5a3420', ch=0.02)
+        for i in range(7):
+            x = cx - w / 2 + w * i / 6
+            b.ell((x, y + face * 0.14, z0 - 0.08), (0.12, 0.11, 0.09), random.choice(['#1f5c3a', '#2a7048']), seg=6, rings=4)
+            if i % 2:
+                b.ell((x + 0.04, y + face * 0.22, z0 - 0.05), (0.035, 0.035, 0.035), '#e0323c', seg=6, rings=4)
+        lay(cx - w / 2 - 0.1, cx + w / 2 + 0.1, 0.02, 0.2, z0 - 0.04, z0 - 0.01, SNOWB)
+
+    for cx in (-17.6, -12.55):
+        window(cx, hy0, -1, w=0.95)
+    for cx in (-17.4, -13.3):
+        window(cx, hy1, 1)
+
+    # Rundbogentür (doppelflügelig) mit Rahmen, Bogenfenster, Griffen und Kranz
+    def arch(y, r, zs, col, m='paint', d=0.02):
+        pts = [(math.cos(math.pi * i / 14) * r, math.sin(math.pi * i / 14) * r) for i in range(15)]
+        vs = [(xd + px_, y, zs + pz) for px_, pz in pts] + [(xd + px_, y + d, zs + pz) for px_, pz in pts]
+        n = len(pts)
+        fs = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, i + n, i + 1 + n, i + 1) for i in range(n - 1)] + [(0, n - 1, 2 * n - 1, n)]
+        b.add(vs, fs, col, m)
+    zs = H + 2.05
+    span_box(b, xd - 0.86, xd + 0.86, hy0 - 0.04, hy0, H, zs, CREAM_W)
+    arch(hy0 - 0.04, 0.86, zs, CREAM_W, d=0.04)
+    for s_ in (-1, 1):
+        x0, x1 = sorted((xd + s_ * 0.012, xd + s_ * 0.72))
+        span_box(b, x0, x1, hy0 - 0.09, hy0 - 0.04, H, zs, '#8e2a26', noise=0.04, ch=0.012)
+        for z0, z1 in ((H + 0.16, H + 0.86), (H + 1.02, H + 1.9)):
+            span_box(b, x0 + 0.1, x1 - 0.1, hy0 - 0.11, hy0 - 0.09, z0, z1, '#a8362e', ch=0.012)
+        b.ell((xd + s_ * 0.12, hy0 - 0.14, H + 0.96), (0.045, 0.045, 0.045), GOLD, seg=8, rings=5)
+    arch(hy0 - 0.075, 0.72, zs, '#ffcf7a', 'window', d=0.035)
+    for a in (45, 90, 135):
+        b.box((xd + math.cos(math.radians(a)) * 0.36, hy0 - 0.085, zs + math.sin(math.radians(a)) * 0.36), (0.72, 0.02, 0.035), CREAM_W, rot=R(-a, 'Y'))
+    span_box(b, xd - 0.76, xd + 0.76, hy0 - 0.11, hy0 - 0.04, zs - 0.03, zs + 0.03, CREAM_W)
+    ring = [(xd + math.cos(i * math.pi / 8) * 0.27, hy0 - 0.13, H + 1.62 + math.sin(i * math.pi / 8) * 0.27) for i in range(17)]
+    b.tube(ring, 0.075, '#1f5c3a', seg=6, caps=False)
+    for i in range(0, 16, 3):
+        b.ell((ring[i][0], hy0 - 0.21, ring[i][2]), (0.035, 0.035, 0.035), '#e0323c', seg=6, rings=4)
+    for s_ in (-1, 1):
+        b.box((xd + s_ * 0.09, hy0 - 0.22, H + 1.35), (0.17, 0.04, 0.09), '#d8242e', rot=R(s_ * 25, 'Y'))
+    # Laternen neben der Tür, Schild BAHNHOF darüber
+    for s_ in (-1, 1):
+        x = xd + s_ * 1.12
+        span_box(b, x - 0.03, x + 0.03, hy0 - 0.2, hy0, H + 1.82, H + 1.87, IRON)
+        lantern(b, x, hy0 - 0.2, H + 1.42, 1.1)
+    sy = hy0 - 0.56   # das Schild hängt vor der Dachkante, sonst verdeckt sie es
+    span_box(b, xd - 1.3, xd + 1.3, sy, sy + 0.08, E - 0.57, E - 0.05, GOLD, ch=0.03)
+    span_box(b, xd - 1.23, xd + 1.23, sy - 0.02, sy + 0.04, E - 0.51, E - 0.11, '#1d2a5a', ch=0.02)
+    text(b, 'BAHNHOF', 0.32, (xd, sy - 0.025, E - 0.31), col='#ffd25a', face='-y', maxw=2.2, bold=0.014)
+
+    # Seitengiebel und Dach
+    for gx0, gx1 in ((hx0 - 0.02, hx0 + 0.14), (hx1 - 0.14, hx1 + 0.02)):
+        gb = B(); gable(gb, gx0, gx1, half, E, F, GREEN_W)
+        b.add(gb.v, gb.f, GREEN_W, M=T(0, ym, 0))
+    for x, f in ((hx0 - 0.04, -1), (hx1 + 0.04, 1)):   # Rundfenster im Giebel
+        b.cyl((x, ym, E + 0.75), 0.42, 0.04, CREAM_W, seg=16, rot=R(90, 'Y'))
+        b.cyl((x + f * 0.025, ym, E + 0.75), 0.33, 0.02, '#ffcf7a', m='window', seg=16, rot=R(90, 'Y'))
+        span_box(b, x + f * 0.03, x + f * 0.05, ym - 0.025, ym + 0.025, E + 0.42, E + 1.08, CREAM_W)
+        span_box(b, x + f * 0.03, x + f * 0.05, ym - 0.33, ym + 0.33, E + 0.725, E + 0.775, CREAM_W)
+    roof(b, hx0, hx1, half, E, F, over=0.45, icicles=18, yc=ym)
+    # Quergiebel über der Tür mit Bahnhofsuhr (eigenes Objekt: längs Y gedreht)
+    gb = B()
+    gable(gb, 0.0, 0.14, 1.45, E, E + 1.35, REDW)
+    roof(gb, 0.3, 1.5, 1.45, E, E + 1.35, over=0.3, th=0.16, snow=0.2)
+    o = gb.obj('np_station_gable', parent=st)
+    o.location = (xd, hy0 - 0.04, 0.02); o.rotation_euler = (0, 0, math.pi / 2)
+    cz, cy = E + 0.58, hy0 - 0.08
+    b.cyl((xd, cy, cz), 0.46, 0.07, GOLD, seg=24, rot=R(90, 'X'))
+    b.cyl((xd, cy - 0.04, cz), 0.39, 0.02, '#d9d2c0', seg=24, rot=R(90, 'X'))
+    for i in range(12):
+        a = math.radians(i * 30)
+        b.box((xd + math.sin(a) * 0.32, cy - 0.055, cz + math.cos(a) * 0.32), (0.025, 0.01, 0.08 if i % 3 == 0 else 0.045), IRON, rot=R(i * 30, 'Y'))
+    for a, ln, w in ((-60, 0.2, 0.045), (60, 0.3, 0.03)):   # zehn nach zehn
+        b.box((xd + math.sin(math.radians(a)) * ln / 2, cy - 0.065, cz + math.cos(math.radians(a)) * ln / 2), (w, 0.01, ln), IRON, rot=R(a, 'Y'))
+    # Dachreiter mit Stern
+    tx, tz = (hx0 + hx1) / 2 - 0.4, F
+    span_box(b, tx - 0.5, tx + 0.5, ym - 0.5, ym + 0.5, tz - 0.1, tz + 0.95, REDW, ch=0.03)
+    for dy in (-0.51, 0.51):
+        span_box(b, tx - 0.22, tx + 0.22, ym + dy - 0.015, ym + dy + 0.015, tz + 0.35, tz + 0.75, '#ffcf7a', 'window')
+    span_box(b, tx - 0.62, tx + 0.62, ym - 0.62, ym + 0.62, tz + 0.93, tz + 1.05, CREAM_W)
+    b.cyl((tx, ym, tz + 1.55), 0.86, 1.0, '#2a6446', seg=4, r2=0.02, smooth=False, rot=R(45, 'Z'))
+    b.cyl((tx, ym, tz + 2.15), 0.025, 0.3, GOLD, seg=6)
+    pts = star(0.26, 0.11)
+    n = len(pts)
+    vs = [(tx + px_, ym - 0.03, tz + 2.5 + pz) for px_, pz in pts] + [(tx + px_, ym + 0.03, tz + 2.5 + pz) for px_, pz in pts]
+    b.add(vs, [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)], '#ffd25a', 'shine')
+    # Schornsteine
+    for x, y in ((hx0 + 1.0, ym + 1.0), (hx1 - 1.0, ym + 1.0)):
+        span_box(b, x - 0.24, x + 0.24, y - 0.24, y + 0.24, E + 0.6, F + 0.45, '#8a4636', noise=0.1)
+        span_box(b, x - 0.3, x + 0.3, y - 0.3, y + 0.3, F + 0.45, F + 0.57, SNOWB, ch=0.04)
+    # Lichterkette unter der Traufe, Tannen in Kübeln neben dem Eingang
+    ey = hy0 - 0.56
+    fairy_line(b, [(hx0 - 0.3, ey, E - 0.02), (-17.8, ey, E - 0.3), (-16.3, ey, E - 0.05)], 14)
+    fairy_line(b, [(-12.9, ey, E - 0.05), (-12.0, ey, E - 0.3), (hx1 + 0.3, ey, E - 0.02)], 12)
+    for x in (hx0 + 0.45, hx1 - 0.45):
+        y = D + 0.05
+        b.cyl((x, y, H + 0.18), 0.19, 0.36, '#7a3a2a', seg=8, r2=0.26)
+        for k, (r, h, z) in enumerate(((0.36, 0.55, 0.62), (0.29, 0.5, 0.94), (0.2, 0.42, 1.25))):
+            b.cyl((x, y, H + z), r, h, '#1f5c3a', seg=8, r2=0.02, smooth=False)
+            b.cyl((x, y, H + z + h * 0.3), r * 0.42, h * 0.3, SNOWB, seg=8, r2=0.02, smooth=False)
+
+
 # =====================================================================================================================
 #  Bahnhof Nordpol: Bahnsteig, Dach, Schild, Häuschen
 # =====================================================================================================================
 def station():
     st = root('np_station')
     b = B()
-    X0, X1, D, H = -16, 12, 4.0, 0.35
+    X0, X1, D, H = -26, 12, 4.0, 0.35
     # Bahnsteig: Bohlen, Kante mit weißer Linie, verschneite Ränder
     span_box(b, X0, X1, 0.0, D, 0, H - 0.06, '#7d828f', noise=0.03)
     n = int((X1 - X0) / 0.34)
@@ -148,23 +298,9 @@ def station():
         b.cyl((x, 0.55, H + 3.0), 0.02, 0.32, IRON, seg=4)
     text(b, 'NORDPOL', 0.62, (-1, 0.48, H + 2.45), col='#ffd25a', face='-y', maxw=4.6, bold=0.02)
     text(b, 'NORDPOL', 0.62, (-1, 0.62, H + 2.45), col='#ffd25a', face='+y', maxw=4.6, bold=0.02)
-    # Häuschen am Westende (hinter dem Bahnsteig): Fahrkarten- und Postschalter
-    hx0, hx1, hy0, hy1 = -15.6, -11.2, D + 0.4, D + 4.0
-    boards_x(b, hx0, hx1, 0, 2.7, hy0, 0.12, [GREEN_W, '#2a6446', '#347a54'])
-    boards_x(b, hx0, hx1, 0, 2.7, hy1 - 0.12, 0.12, [GREEN_W, '#2a6446'])
-    boards_y(b, hy0, hy1, 0, 2.7, hx0, 0.12, [GREEN_W, '#2a6446'])
-    boards_y(b, hy0, hy1, 0, 2.7, hx1, 0.12, [GREEN_W, '#2a6446'])
-    b.box(((hx0 + hx1) / 2 + 0.6, hy0 - 0.02, 1.45), (1.3, 0.05, 0.9), '#ffcf7a', m='window')
-    b.box(((hx0 + hx1) / 2 + 0.6, hy0 - 0.05, 1.45), (1.45, 0.04, 0.08), CREAM_W)
-    b.box(((hx0 + hx1) / 2 - 1.2, hy0 - 0.02, 1.0), (0.85, 0.05, 1.95), '#5a3420')
-    b.box(((hx0 + hx1) / 2 - 1.2, hy0 - 0.04, 1.0), (0.95, 0.04, 2.05), CREAM_W)
-    for gx0, gx1 in ((hx0 - 0.02, hx0 + 0.12), (hx1 - 0.12, hx1 + 0.02)):
-        gb = B(); gable(gb, gx0, gx1, (hy1 - hy0) / 2, 2.7, 3.9, GREEN_W)
-        b.add(gb.v, gb.f, GREEN_W, M=T(0, (hy0 + hy1) / 2, 0))
-    roof(b, hx0, hx1, (hy1 - hy0) / 2, 2.7, 3.9, over=0.4, icicles=8, yc=(hy0 + hy1) / 2)
-    b.cyl((hx0 + 0.9, (hy0 + hy1) / 2 + 0.8, 3.9), 0.22, 1.4, '#7a3a2a', seg=6, smooth=False)
+    station_house(b, st, D, H)
     # Bänke, Gepäck, Geschenke
-    for x in (-7.0, 4.5):
+    for x in (-20.0, -7.0, 4.5):
         span_box(b, x - 0.9, x + 0.9, D - 1.1, D - 0.7, H + 0.42, H + 0.48, '#8a5a32')
         span_box(b, x - 0.9, x + 0.9, D - 0.72, D - 0.66, H + 0.48, H + 0.95, '#8a5a32')
         for dx in (-0.8, 0.8):
@@ -177,7 +313,7 @@ def station():
     o = b.obj('np_station_body', parent=st)
     # Laternen am Bahnsteig
     lb = B()
-    for i, x in enumerate((-13.0, -1.0, 10.0)):
+    for i, x in enumerate((-13.0, -1.0, 10.0, -23.0)):
         lb.cyl((x, D - 0.4, H + 1.2), 0.06, 2.4, IRON, seg=8)
         lb.box((x, D - 0.4, H + 2.42), (0.5, 0.06, 0.06), IRON)
         lantern(lb, x, D - 0.4, H + 2.45, 1.2)
@@ -346,12 +482,18 @@ def pole():
     b.cyl((0, 0, 0.55), 0.42, 0.5, '#6d7280', seg=12)
     b.cyl((0, 0, 0.84), 0.48, 0.1, GOLD, seg=14)
 
-    def stripe(p):
-        a = math.atan2(p.y, p.x) / (2 * math.pi)
-        return C(RED) if ((a + p.z * 0.45) % 1.0) < 0.5 else C('#f6f4ee')
-    # Pfahl als Drehkörper mit vielen Ringen, Farbe als Spirale
-    prof = [(0.17, 0.85 + 4.4 * i / 40) for i in range(41)]
-    b.lathe(prof, stripe, seg=20, smooth=True)
+    # Pfahl mit Spirale: je Farbband eigene, verdrehte Flächen, damit die Farbkanten scharf sind
+    N, M, R0 = 32, 80, 0.17
+    for k in range(N):
+        vs, fs = [], []
+        for i in range(M + 1):
+            z = 0.85 + 4.4 * i / M
+            for j in (0, 1):
+                a = 2 * math.pi * ((k + j) / N - z * 0.45)
+                vs.append((R0 * math.cos(a), R0 * math.sin(a), z))
+        for i in range(M):
+            fs.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
+        b.add(vs, fs, RED if k < N // 2 else '#f6f4ee', smooth=True)
     b.cyl((0, 0, 5.28), 0.2, 0.08, GOLD, seg=14)
     b.ell((0, 0, 5.62), (0.34, 0.34, 0.34), '#ffd25a', m='shine', seg=16, rings=10)
     empty('pole_top', (0, 0, 5.62), pl)

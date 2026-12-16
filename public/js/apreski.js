@@ -69,7 +69,7 @@ export function createBand(audio) {
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return true;
   }
-  const env = (g, t, a, peak, dur, rel = 0.06) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + Math.max(a, dur - rel)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); };
+  const env = (g, t, a, peak, dur, rel = 0.06) => { g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + Math.max(a, dur - rel)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); };
   function osc(type, f, t, dur, peak, a = 0.01, { det = 0, lp = 0, vib = 0, dest = bus } = {}) {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; o.detune.value = det;
     let n = o; if (lp) { const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; n.connect(fl); n = fl; }
@@ -345,8 +345,8 @@ export function createApreSki(env) {
   const dancers = DANCE.map(([n, coat, hat], i) => { const a = i / DANCE.length * Math.PI * 2, f = fig(n, { coat, hat, scarf: 0xffffff, hair: [0x6a4a30, 0x3a2a20, 0xc9a45a][i % 3] }, FLOOR.x + Math.cos(a) * 1.3, FLOOR.z + Math.sin(a) * 1.0, 0, 'dance', LINES.dance); f.a = a; return f; });
   const guests = [
     fig('Gitti', { coat: 0x7a4ad8, hat: 0xffffff, scarf: 0xe5484d }, BAR.x - 0.4, BAR.z + 0.75, Math.PI, 'bar', LINES.bar),
-    fig('Franzl', { coat: 0x5a3a22, hat: 0x2f6b3a, scarf: 0xd9364a, beard: true }, TABLES[1].x - 0.6, TABLES[1].z + 0.1, faceTo(-0.6, 0.1, 0, 0), 'table', LINES.table),
-    fig('Leni', { coat: 0xff6a9a, hat: 0xffffff, scarf: 0x3fbf7f, hair: 0x6a4a30 }, TABLES[0].x + 0.55, TABLES[0].z - 0.35, faceTo(0.55, -0.35, 0, 0), 'table', LINES.table),
+    fig('Franzl', { coat: 0x5a3a22, hat: 0x2f6b3a, scarf: 0xd9364a, beard: true }, TABLES[1].x - 1.02, TABLES[1].z + 0.15, faceTo(-1.02, 0.15, 0, 0), 'table', LINES.table),
+    fig('Leni', { coat: 0xff6a9a, hat: 0xffffff, scarf: 0x3fbf7f, hair: 0x6a4a30 }, TABLES[0].x + 0.86, TABLES[0].z - 0.55, faceTo(0.86, -0.55, 0, 0), 'table', LINES.table),
   ];
   for (const f of guests) if (f.kind === 'bar') f.face = Math.PI;
 
