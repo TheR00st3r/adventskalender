@@ -3351,6 +3351,16 @@ export function createWorld(canvas, opts) {
     model.add(box(0.92, 0.05, 0.24, blue, 0, 0.9, -1.2)); for (const s of [-1, 1]) { model.add(box(0.05, 0.4, 0.07, chrome, s * 0.27, 0.68, -1.18)); model.add(box(0.04, 0.14, 0.28, chrome, s * 0.46, 0.93, -1.2)); }
     for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.5, 10), chrome); p.rotation.x = Math.PI / 2; p.position.set(s * 0.36, 0.46, -1.25); model.add(p); model.add(box(0.025, 0.03, 1.5, glowM, s * 0.475, 0.28, -0.4)); }
   }
+  // Scheinwerferlicht: Schimmer vor der Linse (einseitige Fläche, von hinten unsichtbar) und beim Fahren ein nach vorn auslaufender Lichtkegel
+  function headlight() {
+    const add = (opacity, more) => new THREE.MeshBasicMaterial({ color: 0xfff1c0, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, ...more });
+    const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.26), add(0.35, { map: glowTex() })); lens.position.set(0, 0.603, 1.41);
+    const len = 3.4, geo = new THREE.CylinderGeometry(0.62, 0.08, len, 20, 6, true), P = geo.attributes.position, col = new Float32Array(P.count * 3);
+    for (let i = 0; i < P.count; i++) col.fill((0.5 - P.getY(i) / len) ** 2, i * 3, i * 3 + 3);   // hell an der Linse, am Ende weg
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.rotateX(Math.PI / 2).translate(0, 0, len / 2);
+    const cone = new THREE.Mesh(geo, add(0.16, { vertexColors: true })); cone.position.set(0, 0.6, 1.4); cone.rotation.x = 0.1; cone.visible = false;
+    return { lens, cone, set: (on) => { cone.visible = on; lens.material.opacity = on ? 0.7 : 0.35; } };
+  }
   function addSnowmobile(x, z, h, blueOne = false) {
     const sm = { blue: blueOne, on: false, x, z, h, v: 0, steer: 0, pitch: 0, roll: 0, lift: 0, vy: 0, air: false, pitchA: 0, _al: -1, g: null, model: null, bar: null, thing: null, blk: null, spray: 0, hitT: 0, pool: null, beam: null, home: { x, z, h } };
     const g = new THREE.Group(); scene.add(g); sm.g = g;
@@ -3359,9 +3369,8 @@ export function createWorld(canvas, opts) {
     g.add(sm.model);
     if (blueOne) tuneBlue(sm.model);
     sm.model.traverse((o) => { if (o.isMesh && o.material?.name === 'glass') { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.28; o.material.depthWrite = false; } });   // Windschild durchsichtig
-    const beamM = new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff1c0, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
     if (blueOne) { const u = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x2f9bff, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); u.scale.set(2.4, 0.9, 1); u.position.set(0, 0.22, -0.3); g.add(u); }
-    sm.beam = new THREE.Sprite(beamM); sm.beam.scale.set(0.7, 0.7, 1); sm.beam.position.set(0, 0.5, 1.45); g.add(sm.beam);
+    sm.beam = headlight(); g.add(sm.beam.lens, sm.beam.cone);
     sm.pool = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 8), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xfff1c0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     sm.pool.rotation.x = -Math.PI / 2; sm.pool.position.set(0, 0.12, 5.2); g.add(sm.pool);
     sm.blk = { x: sm.x, z: sm.z, r: 1.3 }; playerBlockers.push(sm.blk);
@@ -3418,12 +3427,12 @@ export function createWorld(canvas, opts) {
     sm = m; race.ride(m); trk.lx = m.x; trk.lz = m.z;
     curl.stop(true); snow.stop(true); indoor.exit(true); stopSkate(true); stopFishing(); sm.on = true; sm.v = 0; sm.steer = 0; sm.thing.x = sm.thing.z = 1e5; sm.blk.r = 0;
     wtween = null; player.vx = player.vz = 0; player.jy = player.vy = 0; player.lay = 0; player.yaw = sm.h + Math.PI; player.pitch = -0.12;
-    sm.pool.material.opacity = 0.32; audio?.engine?.(0); opts.onThing?.('snowmobile-start');
+    sm.pool.material.opacity = 0.32; sm.beam.set(true); audio?.engine?.(0); opts.onThing?.('snowmobile-start');
   }
   function exitSnowmobile(quiet = false) {
     if (!sm.on || (!quiet && np?.sledFade)) return; race?.stop(true);   // in der Überblendung durch den Tunnel bleibt man sitzen
     { const o = !sm.env && train?.tube.out(sm.x, sm.z); if (o) { sm.x = o.x; sm.z = o.z; sm.h = o.h; } }   // nie in der Röhre abstellen: neben das Portal
-    sm.on = false; sm.v = 0; sm.steer = 0; sm.lift = sm.vy = 0; sm.air = sm.crest = false; sm.dip = 0; poseSnowmobile(1); audio?.engine?.(null); sm.pool.material.opacity = 0;
+    sm.on = false; sm.v = 0; sm.steer = 0; sm.lift = sm.vy = 0; sm.air = sm.crest = false; sm.dip = 0; poseSnowmobile(1); audio?.engine?.(null); sm.pool.material.opacity = 0; sm.beam.set(false);
     const lx = Math.cos(sm.h), lz = -Math.sin(sm.h);   // links absteigen
     const fx = Math.sin(sm.h), fz = Math.cos(sm.h), free = (x, z) => !rockSpots.concat(treeObs, playerBlockers).some((c) => c !== sm.blk && Math.hypot(c.x - x, c.z - z) < c.r + 0.5);
     let ex = sm.x + lx * 1.5, ez = sm.z + lz * 1.5;
