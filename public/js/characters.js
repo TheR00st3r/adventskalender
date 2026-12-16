@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from './geom.js';
 import { hasModel, instance } from './models.js';
+import { fabric, grain } from './detail.js';
 
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 const bas = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
@@ -36,14 +37,16 @@ function attachLantern(arm) {
   arm.add(ln);
 }
 const tints = new Map();
-const tint = (src, hex) => { const k = src.name + hex; let m = tints.get(k); if (!m) { m = src.clone(); m.color.setHex(hex); tints.set(k, m); } return m; };
+const CLOTH = { coat: 'folds', hat: 'knit', scarf: 'knit' };
+const tint = (src, hex) => { const k = src.name + hex; let m = tints.get(k); if (!m) { m = src.clone(); m.color.setHex(hex); if (CLOTH[src.name]) fabric(m, CLOTH[src.name]); tints.set(k, m); } return m; };
+let fur = null;   // Fellbesatz (Mützenrand, Bommel, Manschetten, Bart): gemeinsames Material mit grobem Korn
 
 // in Blender modelliert (assets/blender/villager.py): weich verschmolzene Körperteile, Gelenkknoten für die Animation
 function modelVillager(colors) {
   const g = new THREE.Group(), m = instance('villager'); g.add(m); g.updateMatrixWorld(true);
   const N = (n) => m.getObjectByName(n);
   const col = { coat: colors.coat, hat: colors.hat, scarf: colors.scarf, hair: colors.hair || 0x6a4a30 };
-  m.traverse((o) => { if (o.isMesh && col[o.material.name] !== undefined) o.material = tint(o.material, col[o.material.name]); });
+  m.traverse((o) => { if (!o.isMesh) return; const name = o.material.name; if (col[name] !== undefined) o.material = tint(o.material, col[name]); else if (name === 'trim' && !colors.plain) o.material = fur ||= grain(o.material.clone(), { scale: 34, amount: 1.6 }); });
   const head = N('head'); for (const n of ['face', 'shine', 'hat', 'hatTrim', 'hair', 'beard']) head.attach(N(n));
   N('beard').visible = !!colors.beard;
   const parts = { head, tail: N('tail') };

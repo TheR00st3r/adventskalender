@@ -7,7 +7,7 @@
 // Lokale Koordinaten der Hütte: Ursprung = Mitte des Platzes, rotation.y = yaw, lokal +z = Vorderseite (Terrasse), lokal x = quer.
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt.
 import * as THREE from 'three';
-import { mergeStatic, snowRoof } from './geom.js';
+import { mergeStatic, snowRoof, softSnow, snowBox } from './geom.js';
 import { buildVillager } from './characters.js';
 import { gearGeo, RENTAL } from './skihang.js';
 
@@ -143,7 +143,7 @@ export function createApreSki(env) {
   const plankTex = cvs(256, 256, (g, w, h) => { g.fillStyle = '#9a6a3e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? 'rgba(80,45,20,.25)' : 'rgba(255,220,170,.08)'; g.fillRect(0, i * 32, w, 32); g.fillStyle = 'rgba(40,20,8,.55)'; g.fillRect(0, i * 32, w, 2); for (let k = 0; k < 4; k++) { g.fillStyle = 'rgba(60,30,10,.25)'; g.fillRect(Math.random() * w, i * 32 + 6 + Math.random() * 20, 30 + Math.random() * 60, 1.2); } } });
   plankTex.wrapS = plankTex.wrapT = THREE.RepeatWrapping; plankTex.repeat.set(3, 3);
   const st = new THREE.Group(); site.add(st);
-  const logM = lam(0x7a4c2a), logM2 = lam(0x6a4024), darkM = lam(0x3e2716), roofM = lam(0x4a3426), snowM = lam(0xf4f8ff), stoneM = lam(0x8a8a92), redM = lam(0xb3242c), whiteM = lam(0xf3ead8);
+  const logM = lam(0x7a4c2a), logM2 = lam(0x6a4024), darkM = lam(0x3e2716), roofM = lam(0x4a3426), snowM = softSnow(lam(0xf4f8ff)), stoneM = lam(0x8a8a92), redM = lam(0xb3242c), whiteM = lam(0xf3ead8);
   const HX = 4.6, HZ0 = -6.0, HZ1 = -1.6, HH = 2.7, hzc = (HZ0 + HZ1) / 2, hd = HZ1 - HZ0;
   // Blockwände aus liegenden Stämmen, an den Ecken überstehend
   for (let i = 0; i < 10; i++) {
@@ -159,7 +159,7 @@ export function createApreSki(env) {
     const sn = snowRoof(snowM, 2 * HX + 1.3, len - 0.1); sn.position.copy(r.position); sn.position.y += 0.1 * Math.cos(pitch); sn.position.z -= side * 0.1 * Math.sin(pitch) * -1; sn.rotation.x = side * pitch; st.add(sn);
   }
   // Kamin mit Rauch (Rauch weiter unten)
-  add(st, new THREE.BoxGeometry(0.7, 1.6, 0.7), stoneM, 2.6, HH + rise + 0.2, hzc - 0.9); add(st, new THREE.BoxGeometry(0.85, 0.12, 0.85), snowM, 2.6, HH + rise + 1.05, hzc - 0.9);
+  add(st, new THREE.BoxGeometry(0.7, 1.6, 0.7), stoneM, 2.6, HH + rise + 0.2, hzc - 0.9); add(st, snowBox(0.85, 0.12, 0.85), snowM, 2.6, HH + rise + 1.05, hzc - 0.9);
   // Vorderseite: Tür, Fenster (warm erleuchtet) mit Läden und Blumenkästen, Schild
   const winM = bas(0xffc870), shutM = lam(0x2f6b3a);
   add(st, new THREE.BoxGeometry(1.1, 2.0, 0.12), darkM, -0.4, 1.0, HZ1 + 0.12); add(st, new THREE.BoxGeometry(0.9, 0.5, 0.05), winM, -0.4, 1.55, HZ1 + 0.2);
@@ -175,7 +175,7 @@ export function createApreSki(env) {
   // Terrasse: Dielen, Rand, Geländer an den Seiten
   const deckM = lam(0xffffff, { map: plankTex });
   add(st, new THREE.BoxGeometry(2 * HUT.halfW - 0.4, 0.9, HUT.halfD - HZ1 - 0.3), deckM, 0, DECK - 0.45, (HZ1 + HUT.halfD - 0.3) / 2);
-  for (const s of [-1, 1]) { const x = s * (HUT.halfW - 0.25); for (let z = HZ1 + 0.4; z < HUT.halfD - 0.4; z += 1.3) add(st, new THREE.BoxGeometry(0.1, 0.9, 0.1), darkM, x, DECK + 0.45, z); add(st, new THREE.BoxGeometry(0.12, 0.1, HUT.halfD - HZ1 - 0.7), logM, x, DECK + 0.92, (HZ1 + HUT.halfD - 0.3) / 2); add(st, new THREE.BoxGeometry(0.16, 0.08, HUT.halfD - HZ1 - 0.6), snowM, x, DECK + 1.0, (HZ1 + HUT.halfD - 0.3) / 2); }
+  for (const s of [-1, 1]) { const x = s * (HUT.halfW - 0.25); for (let z = HZ1 + 0.4; z < HUT.halfD - 0.4; z += 1.3) add(st, new THREE.BoxGeometry(0.1, 0.9, 0.1), darkM, x, DECK + 0.45, z); add(st, new THREE.BoxGeometry(0.12, 0.1, HUT.halfD - HZ1 - 0.7), logM, x, DECK + 0.92, (HZ1 + HUT.halfD - 0.3) / 2); add(st, snowBox(0.16, 0.08, HUT.halfD - HZ1 - 0.6), snowM, x, DECK + 1.0, (HZ1 + HUT.halfD - 0.3) / 2); }
 
   // ---------------- Schirmbar (links) ----------------
   const BAR = { x: -4.4, z: 1.7 };
@@ -320,7 +320,7 @@ export function createApreSki(env) {
     table: ['Zicke zacke … ach, ich weiß den Text nicht mehr!', 'Wer schunkelt mit?', 'Schöner kann ein Abend nicht sein.', 'Hast du die Schanze probiert? Wahnsinn!'],
   };
   function fig(name, col, lx, lz, face, kind, lines) {
-    const g = buildVillager(col), P = g.userData.parts, p = toW(lx, lz);
+    const g = buildVillager({ ...col, plain: true }), P = g.userData.parts, p = toW(lx, lz);
     // Modell-Figuren (villager.glb) bestehen aus vielen Einzelteilen: Rumpf zusammenbacken, nur Kopf, Arme, Beine, Schal bleiben beweglich
     for (const k of ['head', 'armL', 'armR', 'legL', 'legR', 'tail']) if (P[k]) P[k].userData.dyn = true;
     g.traverse((o) => { if (o.isMesh && o.geometry.attributes.color) o.userData.dyn = true; });

@@ -92,6 +92,12 @@ function todayDoor() {
   return (open.filter((d) => !d.opened).pop() || open[open.length - 1]).n;
 }
 
+// Zeile im Intro: welches Türchen heute dran ist
+function introToday() {
+  const t = todayDoor(), d = t && state.doors.find((x) => x.n === t), [, mo, day] = state.today.split('-').map(Number);
+  return d && !d.opened && mo === 12 ? `📅 ${day}. Dezember · Türchen ${t} wartet auf dich` : '';
+}
+
 // Datum-abhängige Dinge: Adventskranz-Kerzen (echte Advents-Sonntage) und Countdown bis Heiligabend
 function adventInfo() {
   const [y, mo, d] = state.today.split('-').map(Number), today = Date.UTC(y, mo - 1, d), year = state.year;
@@ -99,11 +105,11 @@ function adventInfo() {
   const fourth = Date.UTC(year, 11, 24 - (dow === 0 ? 0 : dow)), sundays = [0, 1, 2, 3].map((i) => fourth - (3 - i) * 7 * 86400000);
   return { candles: sundays.filter((t) => t <= today).length, days: Math.round((xmas.getTime() - today) / 86400000) };
 }
-function paintStars(v) { const el = document.getElementById('stars'); el.hidden = v.found === 0; el.textContent = '⭐ ' + v.found + ' / ' + v.total + ' gefunden'; }
+function paintStars(v) { const el = document.getElementById('stars'); el.hidden = v.found === 0; el.textContent = '★'.repeat(v.found) + '☆'.repeat(Math.max(0, v.total - v.found)); el.title = v.found + ' von ' + v.total + ' goldenen Sternen gefunden'; el.setAttribute('role', 'img'); el.setAttribute('aria-label', el.title); }
 // ---------- Sammelheft (album.js): Sticker für alles Erlebte; Knopf oben links, Taste J ----------
 let album = null, stickerTimer = 0;
 const stickerQueue = [];
-function paintAlbum() { const el = $('album-chip'); el.hidden = !album; if (!album || stickerTimer) return; el.classList.remove('neu'); el.title = 'Sammelheft (J)'; el.querySelector('i').textContent = '📔'; el.querySelector('span').textContent = album.count() + '/' + album.total; }
+function paintAlbum() { const el = $('album-chip'); el.hidden = !album; if (!album || stickerTimer) return; el.classList.remove('neu'); el.title = 'Sammelheft (J)'; el.querySelector('i').textContent = '📔'; el.querySelector('span').textContent = album.count() + '/' + album.total; el.style.setProperty('--p', (album.count() / album.total * 100).toFixed(0) + '%'); }
 function showAlbum() {
   $('modal-icon').textContent = '📔'; $('modal-day').textContent = 'Sammelheft'; $('modal-title').textContent = 'Winter-Erinnerungen';
   $('modal-body').innerHTML = album.html(); $('modal-body').scrollTop = 0; $('modal').hidden = false;
@@ -425,7 +431,7 @@ async function boot() {
         const b2 = $('interact2'); b2.hidden = !(TOUCH && o?.alt); if (o?.alt) b2.textContent = o.alt;   // zweite Aktion (am Rennstart: Absteigen)
         if (!o) { b.hidden = true; return; }
         const label = o.kind === 'door' ? '🚪 Türchen ' + o.n + ' öffnen' : o.label;
-        b.textContent = TOUCH ? label : label + '  [E]'; b.hidden = false;
+        b.textContent = label; if (!TOUCH) b.appendChild(document.createElement('kbd')).textContent = 'E'; b.hidden = false;
       },
       onThing: (id, v) => onThing(id, v),
       onModeChange: (m) => {
@@ -539,6 +545,9 @@ async function boot() {
       + '<h3 style="margin-top:14px">Geheimnisse</h3><ul style="margin:6px 0 0 18px;padding:0">'
       + '<li>Manches im Dorf glitzert – und manches nur am Himmel.</li><li>Nicht alle Bewohner tragen Mützen.</li><li>Der Weihnachtsmann fliegt öfter vorbei. Vielleicht hat er etwas dabei?</li>'
       + '<li>Es gibt sieben goldene Sterne.</li><li>Auf dem Platz steht einiges, was man benutzen kann.</li><li>Ein alter Computer-Zaubertrick bringt Stimmung (Pfeiltasten und zwei Buchstaben).</li></ul></div>';
+    const nav = document.createElement('nav'); nav.className = 'help-nav'; nav.setAttribute('aria-label', 'Abschnitte');
+    for (const h of $('modal-body').querySelectorAll('h3')) { const b = nav.appendChild(document.createElement('button')); b.textContent = h.textContent; b.onclick = () => h.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    $('modal-body').prepend(nav);
     $('modal').hidden = false;
     $('gfx').addEventListener('change', (e) => world.setGraphics(e.target.value));
     $('vol').addEventListener('input', (e) => { const v = e.target.value / 100; audio.start(); audio.setVolume(v); ui.setMusicVolume(v); });
@@ -548,13 +557,14 @@ async function boot() {
   const showCalendar = () => {
     $('modal-icon').textContent = '📅'; $('modal-day').textContent = 'Übersicht'; $('modal-title').textContent = 'Alle Türchen';
     const now = todayDoor(), openCount = state.doors.filter((d) => d.opened).length;
-    const cells = state.doors.map((d) => {
-      const cls = d.opened ? 'done' : d.unlocked ? 'todo' : 'locked', sub = d.opened ? '✓ offen' : d.unlocked ? 'bereit' : '🔒';
+    const cells = state.doors.map((d, i) => {
+      const cls = d.opened ? 'done' : d.unlocked ? 'todo' : 'locked', sub = d.opened ? '✓ offen' : !d.unlocked ? '🔒 ' + d.n + '.12.' : d.n === now ? '★ heute' : 'bereit';
       const lab = 'Türchen ' + d.n + ', ' + (d.opened ? 'schon geöffnet' : d.unlocked ? 'bereit zum Öffnen' : 'noch verschlossen');
-      return '<button class="cal-cell ' + cls + (d.n === now && !d.opened ? ' now' : '') + '" data-n="' + d.n + '" aria-label="' + lab + '">' + d.n + '<small>' + sub + '</small></button>';
+      return '<button class="cal-cell ' + cls + (d.n === now && !d.opened ? ' now' : '') + '" data-n="' + d.n + '" style="--d:' + i * 15 + 'ms" aria-label="' + lab + '">' + d.n + '<small>' + sub + '</small></button>';
     }).join('');
-    $('modal-body').innerHTML = '<div class="mg-intro">Tippe auf ein Türchen, dann gehst du zum Haus.</div><div class="cal-count">🎁 ' + openCount + ' von 24 Türchen geöffnet</div><div class="cal-grid">' + cells + '</div>';
+    $('modal-body').innerHTML = '<div class="mg-intro">Tippe auf ein Türchen, dann gehst du zum Haus.</div><div class="cal-count">🎁 ' + openCount + ' von 24 Türchen geöffnet</div><div class="al-bar cal-bar"><i style="width:' + (openCount / 24 * 100).toFixed(1) + '%"></i></div><div class="cal-grid">' + cells + '</div>';
     $('modal').hidden = false;
+    $('modal-body').querySelector('.cal-cell.now')?.scrollIntoView({ block: 'nearest' });
     $('modal-body').querySelectorAll('.cal-cell').forEach((b) => b.addEventListener('click', () => {
       const n = Number(b.dataset.n), d = state.doors.find((x) => x.n === n); $('modal').hidden = true;
       if (d.unlocked) world.focusDoor(n, 1.2); else { world.shakeDoor(n); ui.toast(lockedMessage(n)); }
@@ -567,7 +577,7 @@ async function boot() {
   { const de = document.documentElement, req = de.requestFullscreen || de.webkitRequestFullscreen, exit = document.exitFullscreen || document.webkitExitFullscreen;
     const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
     const goFull = () => { try { const r = req?.call(de, { navigationUI: 'hide' }); r?.catch?.(() => {}); } catch { /* egal */ } };
-    const paint = () => { $('btn-full').textContent = isFs() ? '🗗' : '⛶'; $('btn-full').title = isFs() ? 'Vollbild beenden' : 'Vollbild'; };
+    const paint = () => { $('btn-full').innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (isFs() ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5') + '"/></svg>'; $('btn-full').title = isFs() ? 'Vollbild beenden' : 'Vollbild'; };
     $('btn-full').addEventListener('click', () => {
       if (!req) { ui.toast('📱 iPhone: unten auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen – dann startet der Kalender im Vollbild.', 7000); return; }
       if (isFs()) exit?.call(document); else goFull();
@@ -625,12 +635,15 @@ async function boot() {
       g.restore();
       { const m = world.greetMark?.(); if (m) { let [px, pz] = P(m.x, m.z); const d = Math.hypot(px - C, pz - C), max = C - 16; if (d > max) { px = C + (px - C) / d * max; pz = C + (pz - C) / d * max; }
         const k = 13 + Math.sin(Date.now() / 220) * 2; g.fillStyle = m.who === 'grantel' ? '#2e7d4f' : m.who === 'balbo' ? '#2f6fb3' : '#c2587a'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(px, pz, k, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '15px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('✉', px, pz + 1); } }
+      { const t = todayDoor(), d = t && state.doors.find((x) => x.n === t); if (d && !d.opened) { const h = world.houseInfo(t); let [px, pz] = P(h.x, h.z); const r = Math.hypot(px - C, pz - C), max = C - 20, far = r > max;   // außerhalb: am Rand als Wegweiser
+        if (far) { px = C + (px - C) / r * max; pz = C + (pz - C) / r * max; g.fillStyle = '#ffd25a'; g.beginPath(); g.arc(px, pz, 13, 0, 7); g.fill(); g.fillStyle = '#3a2400'; g.font = 'bold 20px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(t), px, pz + 1); }
+        g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(px, pz, 17 + Math.sin(Date.now() / 260) * 2.5, 0, 7); g.stroke(); } }
       g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 3; g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 10, C + 10); g.lineTo(C, C + 5); g.lineTo(C - 10, C + 10); g.closePath(); g.stroke(); g.fill();
     };
     setInterval(draw, 130);
-    const toggle = () => { on = !on; mm.hidden = !on; try { localStorage.setItem('minimap', on ? 'on' : 'off'); } catch { /* egal */ } };
-    try { if (localStorage.getItem('minimap') === 'off') { on = false; mm.hidden = true; } } catch { /* egal */ }
-    mm.addEventListener('click', toggle);
+    const toggle = () => { on = !on; mm.hidden = !on; $('map-chip').hidden = on; try { localStorage.setItem('minimap', on ? 'on' : 'off'); } catch { /* egal */ } };
+    try { if (localStorage.getItem('minimap') === 'off') { on = false; mm.hidden = true; $('map-chip').hidden = false; } } catch { /* egal */ }
+    mm.addEventListener('click', toggle); $('map-chip').addEventListener('click', toggle);
     addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.target.closest?.('input, textarea') && $('modal').hidden) toggle(); });
     const old = $('btn-mode').onclick; $('btn-mode').addEventListener('click', () => { mm.hidden = !on || world.getMode() !== 'walk'; setTimeout(() => { mm.hidden = !on || world.getMode() !== 'walk'; }, 50); }); }
   const sb = $('btn-sound'); const paintSound = () => { sb.textContent = audio.isMuted() ? '🔇' : '🔊'; sb.title = audio.isMuted() ? 'Ton an' : 'Ton aus'; }; paintSound();
@@ -651,7 +664,7 @@ async function boot() {
     h.innerHTML = TOUCH
       ? '🚶 Links den Daumen auflegen und ziehen = laufen · rechter Steuerknüppel oder wischen = umschauen · Boden antippen = dorthin gehen · vor eine Tür stellen und hinschauen = Türchen öffnen'
       : '🚶 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus ziehen = umschauen (Klick ins Leere fängt die Maus, <kbd>Esc</kbd> gibt sie frei) · vor eine Tür stellen, hinschauen und <kbd>E</kbd> oder Klick = Türchen öffnen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>P</kbd> Foto';
-    h.classList.add('show'); setTimeout(() => h.classList.remove('show'), 11000);
+    h.classList.add('show'); h.title = 'Zum Schließen antippen'; h.onclick = () => h.classList.remove('show'); setTimeout(() => h.classList.remove('show'), 11000);
   };
 
   const startMusic = ui.setupMusic(state.config.music);
@@ -671,7 +684,7 @@ async function boot() {
     if (!t && fresh) ui.toast('Die Türchen öffnen sich ab dem 1. Dezember. ❄️', 5000);
     const missed = state.doors.filter((d) => d.unlocked && !d.opened).length;   // verpasste Tage freundlich erwähnen
     if (fresh && missed > 1) setTimeout(() => ui.toast(`🎁 ${missed} Türchen warten noch auf dich – du kannst sie alle nachholen!`, 6000), 4200);
-  });
+  }, introToday());
 }
 
 boot().catch((e) => {

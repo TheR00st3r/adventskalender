@@ -16,7 +16,22 @@ import { buildPath } from './trainpath.js';
 import { mergeStatic } from './geom.js';
 import { SONGS, songLines } from './songs.js';
 import { buildVillager } from './characters.js';
+import { tierGeo, tierSnow } from './geom.js';
 import { longDate } from './unlocks.js';   // Fahrplan: Tage aus der Freischaltung (config.json → freischaltung.train / .nordpol)
+
+// Mauerwerk nur per Shader (keine UVs nötig): versetzte Quader mit Fugen. Helle Stellen (Schnee) bleiben unberührt.
+function masonry(src) {
+  const m = src.clone();
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSt = transformed;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSt;').replace('#include <color_fragment>', `#include <color_fragment>
+{ vec2 u = vec2((vSt.x + vSt.z) * 1.7, vSt.y * 3.3); u.x += mod(floor(u.y), 2.0) * 0.5; vec2 c = floor(u), f = fract(u);
+  float tone = 0.72 + 0.56 * fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453), joint = step(0.05, f.x) * step(0.09, f.y);
+  float k = mix(1.0, tone * mix(0.62, 1.0, joint), 1.0 - smoothstep(0.25, 0.7, max(fwidth(u.x), fwidth(u.y))));
+  diffuseColor.rgb *= mix(k, 1.0, smoothstep(0.45, 0.6, diffuseColor.g)); }`);
+  };
+  m.customProgramCacheKey = () => 'masonry'; return m;
+}
 
 const deg = Math.PI / 180;
 const ss = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -188,9 +203,10 @@ export function createTrain(opts) {
       }
       // Die Rennstrecke bleibt frei, samt Platz für die Kronen (erst nach dem Würfeln: der übrige Wald steht wie bisher)
       if (opts.trackFree) for (let i = firs.length - 1; i >= 0; i--) if (!opts.trackFree(firs[i].x, firs[i].z, 0.31 * firs[i].h)) firs.splice(i, 1);
-      const fg = (() => { const parts = []; const cone = (r, h, y, c) => { const g = new THREE.ConeGeometry(r, h, 8).translate(0, y, 0); const cc = new THREE.Color(c), arr = []; for (let i = 0; i < g.attributes.position.count; i++) { const k = g.attributes.position.getY(i) > y + h * 0.2 ? 1 : 0; const cl = cc.clone().lerp(new THREE.Color(0xf2f6ff), k * 0.55); arr.push(cl.r, cl.g, cl.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3)); return g.toNonIndexed(); };
+      const fg = (() => { const parts = []; const tint = (g, c) => { const n = g.toNonIndexed(), col = new THREE.Color(c), arr = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < arr.length; i += 3) col.toArray(arr, i); n.deleteAttribute('uv'); n.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return n; };
+        const cone = (r, h, y, c, v) => [tint(tierGeo(r, h, 6, 12).clone().translate(0, y, 0), c), tint(tierSnow(r, h, 6, v, 12, 3).clone().translate(0, y, 0), 0xe4ecfb)];
         parts.push(new THREE.CylinderGeometry(0.06, 0.09, 0.4, 5).translate(0, 0.2, 0).toNonIndexed()); parts.at(-1).setAttribute('color', new THREE.Float32BufferAttribute(new Array(parts.at(-1).attributes.position.count * 3).fill(0.3), 3));
-        parts.push(cone(0.42, 0.55, 0.55, 0x1d4f36), cone(0.33, 0.48, 0.85, 0x22583c), cone(0.22, 0.42, 1.12, 0x266040));
+        parts.push(...cone(0.42, 0.55, 0.55, 0x1d4f36, 0), ...cone(0.33, 0.48, 0.85, 0x22583c, 1), ...cone(0.22, 0.42, 1.12, 0x266040, 2));
         const pos = [], col = []; for (const p of parts) { pos.push(...p.attributes.position.array); col.push(...p.attributes.color.array); }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; })();
       const im = new THREE.InstancedMesh(fg, lam(0xffffff, { vertexColors: true }), firs.length), o = new THREE.Object3D();
@@ -254,7 +270,7 @@ export function createTrain(opts) {
     if (T) {
       const src = part('viaduct'); src.updateMatrixWorld(true); const meshes = []; src.traverse((o) => { if (o.isMesh) meshes.push(o); });
       for (const me of meshes) {
-        const im = new THREE.InstancedMesh(me.geometry, me.material, ARCHES.length), o = new THREE.Object3D();
+        const im = new THREE.InstancedMesh(me.geometry, masonry(me.material), ARCHES.length), o = new THREE.Object3D();
         ARCHES.forEach((s, i) => { path.at(s, _p); o.position.set(_p.x, railY(s), _p.z); o.rotation.set(0, Math.atan2(_p.hx, _p.hz), 0); o.updateMatrix(); im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(o.matrix, me.matrixWorld)); });
         im.computeBoundingSphere(); root.add(im);
       }

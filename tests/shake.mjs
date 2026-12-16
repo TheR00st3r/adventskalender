@@ -1,4 +1,4 @@
-// Türen wackeln (gesperrtes Haus, E): alle 24 Häuser werden geschüttelt, danach müssen alle aufrecht und unverändert orientiert sein
+// Verschlossene Türen (E): Klopfen und rotes Türschild, die Häuser selbst bleiben ruhig und unverändert
 //   node tests/shake.mjs
 // Wartezeiten laufen über die Spieluhr (simTime): im Software-Rendering schafft der Browser nur wenige Bilder/s.
 import { GL } from './gl.mjs';
@@ -27,11 +27,11 @@ try {
   const s0 = await houseUp();
   check('Alle 24 Türen wackeln', s0.every((h) => h.shake > 0), s0.filter((h) => !(h.shake > 0)).length + ' ohne Wackeln');
 
-  // Wackeln sichtbar (Kippwinkel der Wackelgruppe) und danach vorbei
+  // Kein Kippen der Häuser; das Blinken des Schilds ist danach vorbei
   let maxTilt = 0;
   const done = await poll(async () => { const s = await houseUp(); maxTilt = Math.max(maxTilt, ...s.map((h) => h.tilt)); return (await simT()) - t0 >= 0.8 && s.every((h) => !(h.shake > 0)); }, 600000);
   check('Wackeln ist vorbei (Spielzeit)', done);
-  check('Wackeln kippt die Häuser sichtbar', maxTilt > 0.01, 'größter Kippwinkel ' + maxTilt.toFixed(3) + ' rad');
+  check('Häuser bleiben beim Klopfen ruhig', maxTilt < 0.001, 'größter Kippwinkel ' + maxTilt.toFixed(3) + ' rad');
 
   // Danach: aufrecht und Orientierung wie vorher
   await sleep(300);

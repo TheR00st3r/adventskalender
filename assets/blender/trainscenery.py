@@ -26,13 +26,30 @@ def star(r, ri):
 
 
 def fir(b, x, y, z, h, snow=True, seg=8):
+    """Tanne wie im Dorf: gezackte Astetagen, darauf eine unregelmäßige Schneedecke, die auf den Zweigspitzen weiter herabreicht (kein Ring)."""
     b.cyl((x, y, z + h * 0.08), h * 0.05, h * 0.18, '#5a3a22', seg=5)
+    n = seg * 2
     for k in range(3):
-        r = h * (0.3 - 0.065 * k)
-        zz = z + h * (0.3 + 0.22 * k)
-        b.cyl((x, y, zz), r, h * 0.32, '#1d4f36', seg=seg, r2=h * 0.012, smooth=False, caps=True)
+        r = h * (0.32 - 0.068 * k)
+        top = z + h * (0.46 + 0.22 * k)
+        drop = h * 0.32
+        turn = k * 1.9 + x * 3.1 + y * 1.7     # jede Etage und jeder Baum anders verdreht, ohne Zufall zu verbrauchen
+        def ring(reach):    # Punkte in Anteilen reach[i] der Kante, von der Spitze aus gemessen
+            out = []
+            for i in range(n):
+                a = turn + 2 * math.pi * i / n
+                tip = 1.0 if i % 2 == 0 else 0.74    # Zweigspitze / dazwischen
+                f = reach[i]
+                out.append((x + math.cos(a) * r * tip * f, y + math.sin(a) * r * tip * f, top - drop * f * (1.12 if i % 2 == 0 else 0.9)))
+            return out
+        edge = ring([1.0] * n)
+        under = (x, y, top - drop * 0.72)
+        b.add([(x, y, top)] + edge + [under], [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)] + [[n + 1, 1 + (i + 1) % n, 1 + i] for i in range(n)], '#1d4f36', 'paint', False)
         if snow:
-            b.cyl((x, y, zz + h * 0.075), r * 0.6, h * 0.17, SNOW, seg=seg, r2=h * 0.01, smooth=False, caps=False)
+            reach = [(0.74 if i % 2 == 0 else 0.42) + 0.1 * math.sin(i * 2.3 + turn) for i in range(n)]
+            lift = h * 0.014
+            cap = [(px, py, pz + lift) for px, py, pz in ring(reach)]
+            b.add([(x, y, top + lift * 1.6)] + cap, [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)], SNOW, 'paint', False)
 
 
 # =====================================================================================================================
@@ -95,6 +112,31 @@ def station():
     span_box(b, HX0 - 0.06, HX1 + 0.06, 3.38, HY1 + 0.06, 0.0, PH, STONE)
     span_box(b, HX0, HX1, HY0, HY1, PH, HZ1, WALL)
     bricks(b, (HX0, HY0, PH), (1, 0, 0), HX1 - HX0, PH, 1.75, bw=0.3, bh=0.15, holes=[(2.5, 3.6, 0, 3.4)])
+    # Seiten und Rückwand: Ziegelsockel wie vorne, darüber ringsum senkrechte Bretter mit Fugen (Zufallsfolge bleibt, damit sich sonst nichts ändert)
+    state = random.getstate()
+    faces = (((HX0, HY0), (1, 0, 0), HX1 - HX0), ((HX1, HY0), (0, 1, 0), HY1 - HY0), ((HX1, HY1), (-1, 0, 0), HX1 - HX0), ((HX0, HY1), (0, -1, 0), HY1 - HY0))
+    for i, (org, u, w) in enumerate(faces):
+        if i: bricks(b, (*org, PH), u, w, PH, 1.75, bw=0.3, bh=0.15)
+        u_ = Vector(u); out = u_.cross(Vector((0, 0, 1)))
+        n = int(round(w / 0.2))
+        for k in range(n):
+            p = lambda q, z, lift: tuple(Vector((org[0], org[1], 0)) + u_ * q + out * lift + Vector((0, 0, z)))
+            q0, q1, za, zb = w * k / n, w * (k + 1) / n, 1.82, HZ1 - 0.11
+            b.quad(p(q0 + 0.012, za, 0.006), p(q1, za, 0.006), p(q1, zb, 0.006), p(q0 + 0.012, zb, 0.006), ['#b4553c', '#a44a34', '#c0644a', '#ad503a'][(k * 7 + i) % 4])
+            b.quad(p(q0, za, 0.004), p(q0 + 0.012, za, 0.004), p(q0 + 0.012, zb, 0.004), p(q0, zb, 0.004), '#5e2a20')
+    # Sockel: Bruchsteinquader auf den sichtbaren Seiten (vorher eine glatte Fläche)
+    BX0, BX1, BY0, BY1 = HX0 - 0.06, HX1 + 0.06, 3.38, HY1 + 0.06
+    for org, u, w in (((BX1, BY0), (0, 1, 0), BY1 - BY0), ((BX1, BY1), (-1, 0, 0), BX1 - BX0), ((BX0, BY1), (0, -1, 0), BY1 - BY0)):
+        u_ = Vector(u); out = u_.cross(Vector((0, 0, 1)))
+        for r in range(4):
+            s = -0.25 * (r % 2)
+            while s < w:
+                sw = random.uniform(0.42, 0.68); q0, q1 = max(0.0, s), min(w, s + sw); s += sw
+                if q1 - q0 < 0.08: continue
+                p = lambda q, z: tuple(Vector((org[0], org[1], 0)) + u_ * q + out * 0.012 + Vector((0, 0, z)))
+                za, zb = 0.02 + r * PH / 4, (r + 1) * PH / 4 - 0.02
+                b.quad(p(q0 + 0.02, za), p(q1 - 0.02, za), p(q1 - 0.02, zb), p(q0 + 0.02, zb), random.choice([STONE_L, STONE_D, '#9298a6', '#747a88']))
+    random.setstate(state)
     for x in (HX0, HX1):
         for y in (HY0, HY1):
             b.box((x, y, (PH + HZ1) / 2), (0.16, 0.16, HZ1 - PH), WOOD_D, ch=0.025)

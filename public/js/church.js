@@ -7,7 +7,8 @@
 // Kein Innenraum. Der Zufallsstrom `rng` der Welt wird nie benutzt; Bäume und Felsen auf dem Bauplatz werden weggeräumt (env.clearArea).
 // Ortskoordinaten: Ursprung Mitte Grundriss, +z = Turmseite zum Dorf, Turm vorn (z 1.7..4.3), Schiff dahinter, Apsis hinten.
 import * as THREE from 'three';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, snowLump, softSnow, boxGeo } from './geom.js';
+import { bumped } from './detail.js';
 
 const SHOW = 25, COOL = 60;   // Dauer des Stücks und Pause danach (Sekunden)
 const FACE = 4.3;   // Turmfront (Ortskoordinate z)
@@ -71,22 +72,31 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
   const lit = (c, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
   const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
-  const box = (parent, w, h, d, mat, x, y, z) => add(parent, new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+  const box = (parent, w, h, d, mat, x, y, z) => add(parent, boxGeo(w, h, d, mat), mat, x, y, z);
   const glow = (parent, color, opacity, sx, sy, x, y, z) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(sx, sy, 1); s.position.set(x, y, z); parent.add(s); return s; };
   function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 
   const g = new THREE.Group(); g.position.set(CX, CY, CZ); g.rotation.y = ROT; scene.add(g);
-  const wall = lam(0xe9e1cf), stone = lam(0x7a7f8e), dark = lam(0x5b606e), roof = lam(0x6b3a2e), wood = lam(0x4a2f1c), snow = lam(0xf6f9ff), gold = lam(0xd9a640, { emissive: 0x3a2a08 });
+  // Mauerwerk: Quader mit hellen Fugen (Farbe und Bump aus einer Leinwand); die UVs zählen in Metern, damit die Steine auf jeder Fläche gleich groß sind
+  const TILE = 1.6;   // eine Texturkachel = 1,6 m: 5 Lagen
+  const masonry = canvasTex(256, 256, (c, w) => { c.fillStyle = '#f4efe2'; c.fillRect(0, 0, w, w); let sd = 11; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647), rows = 5, h = w / rows;
+    for (let y = 0; y < rows; y++) { const off = r() * 60; for (let x = -off, first = true; x < w; first = false) { const bw = first ? 70 + off * 0.3 : 56 + r() * 42, t = 168 + r() * 56 | 0; for (const dx of [0, w]) { c.fillStyle = `rgb(${t},${t - 6},${t - 20})`; c.beginPath(); c.roundRect(x + dx + 2, y * h + 2, bw - 4, h - 4, 6); c.fill(); } x += bw; } }
+    for (let i = 0; i < 900; i++) { c.fillStyle = r() < 0.5 ? 'rgba(90,80,60,.14)' : 'rgba(255,252,240,.18)'; c.fillRect(r() * w, r() * w, 1 + r() * 3, 1 + r() * 2); } });
+  masonry.wrapS = masonry.wrapT = THREE.RepeatWrapping;
+  const inMetres = (geo) => { const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (Math.abs(n.getX(i)) > 0.6 ? p.getZ(i) : p.getX(i)) / TILE, p.getY(i) / TILE); return geo; };
+  const stoneBox = (w, h, d, x, y, z) => add(g, inMetres(new THREE.BoxGeometry(w, h, d).translate(x, y, z)), wall, 0, 0, 0);
+  const wall = bumped(lam(0xf1e7d2, { map: masonry, emissive: 0x17110a }), masonry, 2.2), stone = lam(0x7a7f8e), dark = lam(0x5b606e), roof = lam(0x6b3a2e), wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), gold = lam(0xd9a640, { emissive: 0x3a2a08 });
   const ice = lam(0xdcefff, { emissive: 0x24425c });
 
   // ---------- Sockel (reicht in den Hang hinein), Kirchenschiff, Apsis ----------
   box(g, 5.0, 1.6, 6.0, stone, 0, -0.55, -0.9); box(g, 3.0, 1.6, 3.0, stone, 0, -0.55, 3.0);
   const NZ0 = -3.5, NZ1 = 1.7, NL = NZ1 - NZ0, NM = (NZ0 + NZ1) / 2, HW = 2.3, WH = 4.2, RH = 2.3;   // Schiff: Länge, Mitte, halbe Breite, Wandhöhe, Dachhöhe
-  box(g, HW * 2, WH, NL, wall, 0, WH / 2 + 0.25, NM);
-  { add(g, new THREE.CylinderGeometry(1.55, 1.55, WH + 1.0, 14, 1, false, Math.PI / 2, Math.PI), wall, 0, (WH + 1.0) / 2 - 1.35, NZ0);   // halbrund nach hinten (-z), reicht mit in den Sockel
+  stoneBox(HW * 2, WH, NL, 0, WH / 2 + 0.25, NM);
+  { const apse = new THREE.CylinderGeometry(1.55, 1.55, WH + 1.0, 14, 1, false, Math.PI / 2, Math.PI), au = apse.attributes.uv; for (let i = 0; i < au.count; i++) au.setXY(i, au.getX(i) * Math.PI * 1.55 / TILE, au.getY(i) * (WH + 1.0) / TILE);
+    add(g, apse, wall, 0, (WH + 1.0) / 2 - 1.35, NZ0);   // halbrund nach hinten (-z), reicht mit in den Sockel
     add(g, new THREE.SphereGeometry(1.62, 14, 6, Math.PI, Math.PI, 0, Math.PI / 2), snow, 0, WH - 0.35, NZ0).scale.y = 0.55; }
   // Satteldach mit Schnee
-  { const sh = new THREE.Shape(); sh.moveTo(-HW, 0); sh.lineTo(HW, 0); sh.lineTo(0, RH); sh.closePath(); add(g, new THREE.ExtrudeGeometry(sh, { depth: NL, bevelEnabled: false }), wall, 0, WH + 0.25, NZ0);
+  { const sh = new THREE.Shape(); sh.moveTo(-HW, 0); sh.lineTo(HW, 0); sh.lineTo(0, RH); sh.closePath(); add(g, inMetres(new THREE.ExtrudeGeometry(sh, { depth: NL, bevelEnabled: false }).translate(0, WH + 0.25, NZ0)), wall, 0, 0, 0);
     const ang = Math.atan2(RH, HW), len = Math.hypot(HW, RH) + 0.45;
     for (const s of [-1, 1]) { const nx = s * Math.sin(ang), ny = Math.cos(ang), mx = s * HW / 2, my = WH + 0.25 + RH / 2;   // Dachfläche: Mitte der Schräge, nach außen versetzt
       box(g, len, 0.16, NL + 0.5, roof, mx + nx * 0.09, my + ny * 0.09, NM).rotation.z = -s * ang; box(g, len - 0.1, 0.16, NL + 0.4, snow, mx + nx * 0.24, my + ny * 0.24, NM).rotation.z = -s * ang; }
@@ -96,16 +106,19 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   const winTex = canvasTex(64, 128, (c, w, h) => { c.fillStyle = '#3a2a18'; c.fillRect(0, 0, w, h); c.beginPath(); c.moveTo(6, h - 4); c.lineTo(6, 40); c.quadraticCurveTo(6, 6, w / 2, 4); c.quadraticCurveTo(w - 6, 6, w - 6, 40); c.lineTo(w - 6, h - 4); c.closePath();
     const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#ffd27a'); gr.addColorStop(1, '#e88a3a'); c.fillStyle = gr; c.fill(); c.strokeStyle = '#3a2a18'; c.lineWidth = 4; c.beginPath(); c.moveTo(w / 2, 4); c.lineTo(w / 2, h); c.moveTo(6, 70); c.lineTo(w - 6, 70); c.stroke(); });
   const winMat = new THREE.MeshBasicMaterial({ map: winTex });
-  for (const s of [-1, 1]) for (const z of [-2.4, -0.6, 1.0]) { const m = add(g, new THREE.PlaneGeometry(0.7, 1.6), winMat, s * (HW + 0.01), 2.5, z); m.rotation.y = s * Math.PI / 2; box(g, 0.18, 0.08, 0.85, snow, s * (HW + 0.08), 1.66, z); }
-  for (const s of [-1, 1]) for (const z of [-3.3, -1.5, 0.2]) box(g, 0.35, 3.4, 0.4, stone, s * (HW + 0.15), 1.9, z);
+  for (const s of [-1, 1]) for (const z of [-2.4, -0.6, 1.0]) { const m = add(g, new THREE.PlaneGeometry(0.7, 1.6), winMat, s * (HW + 0.01), 2.5, z); m.rotation.y = s * Math.PI / 2; box(g, 0.18, 0.08, 0.85, snow, s * (HW + 0.08), 1.66, z);
+    add(g, new THREE.TorusGeometry(0.34, 0.06, 6, 14, Math.PI), stone, s * (HW + 0.03), 2.92, z).rotation.y = s * Math.PI / 2;
+    for (const k of [-0.37, 0.37]) box(g, 0.1, 1.24, 0.09, stone, s * (HW + 0.03), 2.3, z + k);
+    box(g, 0.14, 0.08, 0.92, stone, s * (HW + 0.07), 1.62, z); glow(g, 0xffb860, 0.16, 1.5, 1.9, s * (HW + 0.3), 2.4, z); }
+  for (const s of [-1, 1]) for (const z of [-3.3, -1.5, 0.2]) { box(g, 0.35, 3.4, 0.4, stone, s * (HW + 0.15), 1.9, z); box(g, 0.44, 0.1, 0.46, stone, s * (HW + 0.17), 3.6, z); box(g, 0.4, 0.1, 0.44, snow, s * (HW + 0.18), 3.69, z).rotation.z = -s * 0.25; }
 
   // ---------- Turm: Schaft, Gesims, offene Glockenstube, Spitzhelm mit Stern ----------
   const TZ = 3.0, TH = 1.3, TB = 9.0;   // Turmmitte z, halbe Breite, Höhe des Schafts
-  box(g, TH * 2, TB, TH * 2, wall, 0, TB / 2 + 0.25, TZ);
+  stoneBox(TH * 2, TB, TH * 2, 0, TB / 2 + 0.25, TZ);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.22, TB, 0.22, stone, sx * TH, TB / 2 + 0.25, TZ + sz * TH);   // Eckquader
   box(g, TH * 2 + 0.3, 0.25, TH * 2 + 0.3, stone, 0, TB + 0.3, TZ); box(g, TH * 2 + 0.34, 0.08, TH * 2 + 0.34, snow, 0, TB + 0.46, TZ);
   const BY0 = TB + 0.42, BY1 = BY0 + 2.2;   // Glockenstube
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.48, BY1 - BY0, 0.48, wall, sx * (TH - 0.24), (BY0 + BY1) / 2, TZ + sz * (TH - 0.24));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) stoneBox(0.48, BY1 - BY0, 0.48, sx * (TH - 0.24), (BY0 + BY1) / 2, TZ + sz * (TH - 0.24));
   box(g, TH * 2 - 0.4, 0.06, TH * 2 - 0.4, dark, 0, BY0 + 0.05, TZ);   // Boden der Glockenstube
   for (const sz of [-1, 1]) box(g, TH * 2 - 0.9, 0.08, 0.12, wood, 0, BY0 + 0.55, TZ + sz * (TH - 0.24));   // Brüstung
   for (const sx of [-1, 1]) box(g, 0.12, 0.08, TH * 2 - 0.9, wood, sx * (TH - 0.24), BY0 + 0.55, TZ);
@@ -119,12 +132,29 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     box(g, 0.06, 0.5, 0.06, gold, 0, SY + SH + 0.15, TZ);
     const s = add(g, new THREE.ExtrudeGeometry(st, { depth: 0.08, bevelEnabled: false }), lit(0xffd75a, 1.15), 0, SY + SH + 0.62, TZ - 0.04); s.userData.dyn = true; }
   const starGlow = glow(g, 0xffd070, 0.55, 2.0, 2.0, 0, SY + SH + 0.62, TZ + 0.1);
+  // Schmale Turmfenster an den Seiten und eine Uhr vorn und seitlich
+  for (const s of [-1, 1]) for (const y of [3.0, 6.0]) { const m = add(g, new THREE.PlaneGeometry(0.5, 1.15), winMat, s * (TH + 0.012), y, TZ); m.rotation.y = s * Math.PI / 2;
+    add(g, new THREE.TorusGeometry(0.25, 0.055, 6, 12, Math.PI), stone, s * (TH + 0.03), y + 0.36, TZ).rotation.y = s * Math.PI / 2;
+    for (const k of [-0.29, 0.29]) box(g, 0.09, 0.95, 0.09, stone, s * (TH + 0.03), y - 0.1, TZ + k);
+    box(g, 0.16, 0.08, 0.76, stone, s * (TH + 0.07), y - 0.62, TZ); box(g, 0.18, 0.06, 0.7, snow, s * (TH + 0.08), y - 0.55, TZ); }
+  const clockTex = canvasTex(128, 128, (c) => { c.fillStyle = '#2b2418'; c.beginPath(); c.arc(64, 64, 63, 0, 7); c.fill(); c.fillStyle = '#fbf1d6'; c.beginPath(); c.arc(64, 64, 54, 0, 7); c.fill(); c.strokeStyle = '#2b2418'; c.lineCap = 'round';
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; c.lineWidth = i % 3 ? 3 : 6; c.beginPath(); c.moveTo(64 + Math.cos(a) * 40, 64 + Math.sin(a) * 40); c.lineTo(64 + Math.cos(a) * 49, 64 + Math.sin(a) * 49); c.stroke(); }
+    c.lineWidth = 6; c.beginPath(); c.moveTo(64, 64); c.lineTo(64, 22); c.stroke(); c.lineWidth = 8; c.beginPath(); c.moveTo(64, 64); c.lineTo(38, 49); c.stroke(); });
+  const clockMat = new THREE.MeshBasicMaterial({ map: clockTex, color: 0xd8d0c0 });
+  for (const [x, z, ry] of [[0, FACE + 0.02, 0], [TH + 0.015, TZ, Math.PI / 2], [-TH - 0.015, TZ, -Math.PI / 2]]) { const m = add(g, new THREE.CircleGeometry(0.48, 28), clockMat, x, 8.45, z); m.rotation.y = ry; add(g, new THREE.TorusGeometry(0.51, 0.055, 6, 28), gold, x, 8.45, z).rotation.y = ry; }
   // Rosette über der Figurennische
-  const roseTex = canvasTex(256, 256, (c, w) => { const m = w / 2; c.fillStyle = '#3a2a18'; c.beginPath(); c.arc(m, m, m - 2, 0, 7); c.fill();
-    const cols = ['#d8433a', '#3a6fd8', '#f2c24a', '#3fae6a', '#9a52c8', '#f08a3a'];
-    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; c.fillStyle = cols[i % cols.length]; c.beginPath(); c.ellipse(m + Math.cos(a) * 70, m + Math.sin(a) * 70, 40, 20, a, 0, 7); c.fill(); }
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.26; c.fillStyle = cols[(i + 2) % cols.length]; c.beginPath(); c.arc(m + Math.cos(a) * 30, m + Math.sin(a) * 30, 15, 0, 7); c.fill(); }
-    c.fillStyle = '#ffe9a0'; c.beginPath(); c.arc(m, m, 16, 0, 7); c.fill(); c.strokeStyle = '#3a2a18'; c.lineWidth = 6; c.beginPath(); c.arc(m, m, m - 8, 0, 7); c.stroke(); });
+  const roseTex = canvasTex(512, 512, (c, w) => {
+    const m = w / 2, TAU = Math.PI * 2; let sd = 61; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const at = (a, r) => [m + Math.cos(a) * r, m + Math.sin(a) * r];
+    const glass = (col, x, y, r) => { const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, '#fff6d8'); gr.addColorStop(0.3, col); gr.addColorStop(1, col); c.fillStyle = gr; c.fill(); c.lineWidth = 7; c.strokeStyle = '#1b130c'; c.stroke(); };
+    c.fillStyle = '#5a5148'; c.beginPath(); c.arc(m, m, m, 0, TAU); c.fill();   // Steingrund des Maßwerks
+    for (let i = 0; i < 24; i++) { const a0 = (i / 24) * TAU, a1 = a0 + TAU / 24; c.beginPath(); c.arc(m, m, m - 14, a0, a1); c.arc(m, m, m - 50, a1, a0, true); c.closePath(); glass(['#b5302c', '#2c55b8', '#c99426', '#2c8a54'][i % 4], ...at((a0 + a1) / 2, m - 32), 60); }
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, h = TAU / 26; c.beginPath(); c.moveTo(...at(a, 62)); c.quadraticCurveTo(...at(a - h * 1.5, 140), ...at(a, m - 62)); c.quadraticCurveTo(...at(a + h * 1.5, 140), ...at(a, 62)); glass(i % 2 ? '#2f62c9' : '#c2342f', ...at(a, 135), 80);
+      c.beginPath(); c.arc(...at(a + TAU / 24, m - 84), 21, 0, TAU); glass(i % 2 ? '#e0a93a' : '#7c46ad', ...at(a + TAU / 24, m - 84), 34); }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.26; c.beginPath(); c.arc(...at(a, 44), 25, 0, TAU); glass(['#2c8a54', '#e0a93a', '#2c55b8'][i % 3], ...at(a, 44), 36); }
+    c.beginPath(); c.arc(m, m, 25, 0, TAU); glass('#ffd86a', m, m, 30);
+    c.strokeStyle = '#1b130c'; c.lineWidth = 3; for (let i = 0; i < 90; i++) { const [x, y] = at(rnd() * TAU, 70 + rnd() * 170), a = rnd() * TAU; c.globalAlpha = 0.3; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 18, y + Math.sin(a) * 18); c.stroke(); } c.globalAlpha = 1;   // feine Bleistege
+  });
   add(g, new THREE.CircleGeometry(0.72, 32), new THREE.MeshBasicMaterial({ map: roseTex }), 0, 7.0, FACE + 0.015);
   add(g, new THREE.TorusGeometry(0.76, 0.07, 6, 32), stone, 0, 7.0, FACE + 0.03);
   box(g, 1.7, 0.1, 0.2, snow, 0, 6.2, FACE + 0.08);
@@ -139,7 +169,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     for (const s of [-1, 1]) { box(g, 0.05, 0.3, 0.05, wood, s * 1.0, 1.95, FACE + 0.15); box(g, 0.16, 0.24, 0.16, lit(0xffc66a, 1.3), s * 1.0, 1.72, FACE + 0.22); glow(g, 0xffb860, 0.4, 0.9, 0.9, s * 1.0, 1.72, FACE + 0.35); } }
   // Schneewehen am Sockel
   for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.max(Math.abs(c) / 2.55, Math.abs(s) / 3.7), x = c * k, z = s * k - 0.9; if (z > 3.0 && Math.abs(x) < 1.4) continue;
-    const m = add(g, new THREE.IcosahedronGeometry(0.3 + (i % 3) * 0.08, 1), snow, x, 0.22, z); m.scale.set(1, 0.5, 1); }
+    const r = 0.34 + (i % 3) * 0.08, m = add(g, snowLump(i), snow, x, 0.04, z); m.scale.set(r, r * 0.85, r); m.rotation.y = i * 2.4; }
 
   // ---------- Figurenspiel vorn am Turm: Nische mit Rundbogen, zwei Türflügel, Balkon mit Geländer ----------
   // Umriss der Öffnung (Ortskoordinaten relativ zu Mitte/Boden der Nische): Rechteck bis zum Kämpfer, darüber Halbkreis

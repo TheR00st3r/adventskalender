@@ -4,7 +4,9 @@
 // (u = vom Dorf weg, v = quer, positiv = rechts). Alles wird einmal erzeugt und danach nur ein-/ausgeblendet; der Zufallsstrom `rng` der Welt wird hier nie benutzt (nur Math.random).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeStatic } from './geom.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeStatic, softSnow, boxGeo } from './geom.js';
+import { grain } from './detail.js';
 import { buildVillager } from './characters.js';
 
 const ROUND = 60, HEARTS = 3, INVULN = 1.8, COOLDOWN = 0.4, G_KID = 4, G_BALL = 12, V_BALL = 15;
@@ -34,17 +36,23 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
   const walls = [];
   {
     const g = new THREE.Group(); arena.add(g);
-    const snowA = lam(0xf4f8ff, { emissive: 0x2c3a60 }), snowB = lam(0xdbe6fc, { emissive: 0x222e52 }), top = lam(0xffffff, { emissive: 0x3a466c });
+    const firn = (c, e) => grain(lam(c, { emissive: e }), { scale: 16, amount: 1.3 });   // körniger Schnee statt glatter Fläche
+    // Gestampfter Schnee: Form verbeulen (nach Position, damit die Kanten dicht bleiben) und weich schattieren
+    const lumpy = (geo, amp, seed) => { geo.deleteAttribute('uv'); geo.deleteAttribute('normal'); const g2 = mergeVertices(geo, 1e-4), p = g2.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + amp * (Math.sin(x * 13 + seed) * Math.sin(y * 17 + seed * 2.3) + 0.8 * Math.sin(z * 11 + x * 7 + seed * 3.7)); p.setXYZ(i, x * k, y * k, z * k); }
+      g2.computeVertexNormals(); return g2; };
+    const block = (d, h, w, seed) => lumpy(new RoundedBoxGeometry(d, h, w, 3, Math.min(h, w) * 0.42), 0.07, seed);
+    const snowA = firn(0xf8fbff, 0x2c3a60), snowB = firn(0xeaf1ff, 0x283458), top = lam(0xffffff, { emissive: 0x3a466c });
     const add = (geom, m, x, y, z, sx = 1, sy = 1, sz = 1, ry = 0) => { const o = new THREE.Mesh(geom, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.y = ry; g.add(o); return o; };
-    const ball = new THREE.SphereGeometry(1, 14, 10);
+    const ball = lumpy(new THREE.SphereGeometry(1, 18, 12), 0.09, 4.2);
     const build = (u, v, w, h, mine) => {
       const rows = mine ? 4 : 3, bh = h / rows, n = Math.max(3, Math.round(w / 0.45)), bw = w / n;
       for (let r = 0; r < rows; r++) {
         const shift = r % 2 ? bw / 2 : 0, cnt = r % 2 ? n - 1 : n;
-        for (let i = 0; i < cnt; i++) add(new RoundedBoxGeometry(THICK, bh * 1.04, bw * 0.98, 2, 0.07), (i + r) % 3 ? snowA : snowB, u, r * bh + bh / 2, v - w / 2 + shift + bw * (i + 0.5), 1, 1, 1, (Math.random() - 0.5) * 0.08);
-        if (shift) for (const s of [-1, 1]) add(new RoundedBoxGeometry(THICK * 0.94, bh, bw / 2, 2, 0.06), snowB, u, r * bh + bh / 2, v + s * (w / 2 - bw / 4));
+        for (let i = 0; i < cnt; i++) add(block(THICK * (0.92 + Math.random() * 0.16), bh * 1.1, bw * 1.02, Math.random() * 9), (i + r) % 3 ? snowA : snowB, u + (Math.random() - 0.5) * 0.04, r * bh + bh / 2, v - w / 2 + shift + bw * (i + 0.5), 1, 1, 1, (Math.random() - 0.5) * 0.14);
+        if (shift) for (const s of [-1, 1]) add(block(THICK * 0.94, bh * 1.08, bw / 2, Math.random() * 9), snowB, u, r * bh + bh / 2, v + s * (w / 2 - bw / 4));
       }
-      for (let i = 0; i < n; i++) add(ball, top, u, h - 0.02, v - w / 2 + bw * (i + 0.5), THICK * 0.52, 0.09, bw * 0.55);   // Schneehaube
+      for (let i = 0; i < n; i++) add(ball, top, u, h - 0.02, v - w / 2 + bw * (i + 0.5), THICK * 0.56, 0.07 + Math.random() * 0.06, bw * 0.62, Math.random() * 6);   // Schneehaube
       for (const s of [-1, 1]) add(ball, snowA, u, 0.02, v + s * (w / 2 + 0.05), 0.42, 0.26, 0.34);                            // Wehen an den Enden
       add(ball, snowA, u - THICK / 2, 0.01, v, 0.28, 0.16, w * 0.55);
       walls.push({ u, v, w, h, mine });
@@ -66,8 +74,8 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
   const SIGN = wx(-7.4, -3.4);
   {
     const s = new THREE.Group(); s.position.set(-7.4, 0, -3.4); s.rotation.y = -Math.PI / 2; arena.add(s);   // Vorderseite zum Dorf
-    const wood = lam(0x8a5a2a), dark = lam(0x5e3b1c), snow = lam(0xf6f9ff);
-    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); s.add(o); return o; };
+    const wood = lam(0x8a5a2a), dark = lam(0x5e3b1c), snow = softSnow(lam(0xf6f9ff));
+    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(boxGeo(w, h, d, m), m); o.position.set(x, y, z); s.add(o); return o; };
     for (const k of [-1, 1]) box(0.1, 1.7, 0.1, dark, k * 0.78, 0.85, 0);
     box(1.8, 0.72, 0.07, wood, 0, 1.38, 0); box(1.88, 0.08, 0.16, snow, 0, 1.78, 0);
     box(0.62, 0.36, 0.46, wood, 1.25, 0.18, 0.1); box(0.66, 0.05, 0.5, dark, 1.25, 0.37, 0.1);

@@ -4,7 +4,7 @@
 // Hüttenkoordinaten: Ursprung Bodenmitte, Tür +z. Alles prozedural; die Kollision sind Kreise in playerBlockers: ein Ring für die Wand (mit Lücke an der Tür),
 // dazu Feuer, Bänke und die Gastgeberin. Der Boden drinnen folgt dem Gelände (Reisig und Felle), gelaufen wird auf heightAt. Kein localStorage.
 import * as THREE from 'three';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, snowLump, softSnow, snowBox } from './geom.js';
 import { buildVillager } from './characters.js';
 
 const N8 = 8, HALF = Math.PI / N8;                // Achteck: Seite k hat ihre Mitte bei Winkel k·45° (Seite 0 = Tür, +z)
@@ -76,15 +76,17 @@ function roofTex() {
   let s = 97; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   g.fillStyle = '#4a3a2e'; g.fillRect(0, 0, 256, 256);
   for (let row = 0; row < 16; row++) for (let x = (row % 2) * -9 - rnd() * 6; x < 256; x += 15 + rnd() * 6) {
-    const v = rnd() * 26; g.fillStyle = `rgb(${92 + v},${72 + v * 0.8},${56 + v * 0.6})`; g.fillRect(x + 1, row * 16 + 1, 14, 15);
-    g.fillStyle = 'rgba(30,20,14,.55)'; g.fillRect(x + 1, row * 16 + 13, 14, 3);
+    const v = rnd() * 70, y = row * 16; g.fillStyle = `rgb(${84 + v},${62 + v * 0.8},${48 + v * 0.55})`; g.beginPath(); g.moveTo(x + 1, y); g.lineTo(x + 14, y); g.lineTo(x + 14, y + 9); g.quadraticCurveTo(x + 7.5, y + 19, x + 1, y + 9); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(24,15,10,.75)'; g.lineWidth = 1.6; g.stroke();
+    g.fillStyle = 'rgba(255,230,200,.16)'; g.fillRect(x + 4, y + 2, 2, 9);   // Maserung
   }
   // Schnee: geschlossene Decke mit welligem unteren Rand (weich auslaufend), unten nur eine dünne Kante an der Traufe
   const edge = (x) => 168 + 16 * Math.sin(x * 0.05 + 0.6) + 7 * Math.sin(x * 0.17 + 2);
   const sn = g.createLinearGradient(0, 120, 0, 190); sn.addColorStop(0, '#eef3ff'); sn.addColorStop(1, '#dfe7fa');
   g.fillStyle = sn; g.beginPath(); g.moveTo(0, 0); g.lineTo(256, 0); for (let x = 256; x >= 0; x -= 4) g.lineTo(x, edge(x)); g.closePath(); g.fill();
   g.fillStyle = 'rgba(238,243,255,.55)'; g.beginPath(); g.moveTo(0, 0); for (let x = 0; x <= 256; x += 4) g.lineTo(x, edge(x) + 6 + 4 * Math.sin(x * 0.3)); g.lineTo(256, 0); g.closePath(); g.fill();
-  g.fillStyle = '#e8eefc'; g.fillRect(0, 244, 256, 12);   // Schneekante an der Traufe
+  for (let i = 0; i < 150; i++) { const x = rnd() * 256, k = rnd() * rnd(); g.fillStyle = `rgba(236,242,255,${0.5 + rnd() * 0.45})`; g.beginPath(); g.ellipse(x, edge(x) + 6 + k * 62, 2 + rnd() * 7 * (1 - k), 1.2 + rnd() * 3, 0, 0, 7); g.fill(); }   // liegengebliebene Flocken, nach unten dünner
+  for (let x = 0; x < 256; x += 3) { g.fillStyle = '#e8eefc'; g.fillRect(x, 244 - rnd() * 5, 3, 17); }   // Schneekante an der Traufe, gezackt
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 // Bretter für die Tür und den Giebel
@@ -118,7 +120,7 @@ export function createKota({ scene, site, things, playerBlockers, figBlockers, p
     return { a, n, t, p: (s, r, y = 0) => new THREE.Vector3(n.x * r + t.x * s, y, n.z * r + t.z * s) }; };
   const halfAt = (r) => r * Math.tan(HALF);   // halbe Seitenlänge auf Abstand r
 
-  const logM = lam(0x7a5233, { emissive: 0x1a0c04 }), logEndM = lam(0xc49a6a, { emissive: 0x1a0c04 }), darkM = lam(0x4a3020), stoneM = lam(0x6f7486), snowM = lam(0xf2f6ff);
+  const logM = lam(0x7a5233, { emissive: 0x1a0c04 }), logEndM = lam(0xc49a6a, { emissive: 0x1a0c04 }), darkM = lam(0x4a3020), stoneM = lam(0x6f7486), snowM = softSnow(lam(0xf2f6ff));
   const plank = plankTex(), plankM = lam(0xffffff, { map: plank, emissive: 0x120804 }), ironM = lam(0x26262b), poleM = lam(0x6b4a2e);
   const glassM = new THREE.MeshBasicMaterial({ color: hot(0xffb565, 1.45), side: THREE.DoubleSide });
 
@@ -146,7 +148,7 @@ export function createKota({ scene, site, things, playerBlockers, figBlockers, p
     const S = side(k), c = S.p(0, AP, 1.07), g = new THREE.Group(); g.position.copy(c); g.rotation.y = S.a; shell.add(g);
     put(g, new THREE.PlaneGeometry(0.6, 0.5), glassM);
     for (const [x, y, w, h] of [[0, 0.27, 0.72, 0.07], [0, -0.27, 0.76, 0.08], [-0.33, 0, 0.07, 0.6], [0.33, 0, 0.07, 0.6], [0, 0, 0.035, 0.5], [0, 0, 0.6, 0.035]]) put(g, new THREE.BoxGeometry(w, h, LOG_R * 2 + 0.04), darkM, x, y, 0);
-    put(g, new THREE.BoxGeometry(0.8, 0.05, 0.3), snowM, 0, -0.3, 0.12);   // Schnee auf dem Fensterbrett
+    put(g, snowBox(0.8, 0.05, 0.3), snowM, 0, -0.3, 0.12);   // Schnee auf dem Fensterbrett
   }
   // Tür: Pfosten, Sturz, Giebelbrett darüber; Türblatt aus Brettern weit nach außen geöffnet
   {
@@ -211,7 +213,7 @@ export function createKota({ scene, site, things, playerBlockers, figBlockers, p
   // Schneewall um den Fuß der Wände (an der Tür offen)
   for (let k = 1; k < N8; k++) {
     const S = side(k), hw = halfAt(AP + 0.3);
-    for (let i = 0; i < 5; i++) { const s = -hw + hw * 2 * (i + 0.5) / 5, q = S.p(s, AP + 0.5), b = put(shell, new THREE.SphereGeometry(0.32 + ((i + k) % 3) * 0.06, 9, 6), snowM, q.x, gy(q.x, q.z) - 0.02, q.z); b.scale.set(1.5, 0.45, 0.9); b.rotation.y = S.a; }
+    for (let i = 0; i < 5; i++) { const s = -hw + hw * 2 * (i + 0.5) / 5, q = S.p(s, AP + 0.5), b = put(shell, snowLump(i + k), snowM, q.x, gy(q.x, q.z) - 0.05, q.z), r = 0.32 + ((i + k) % 3) * 0.06; b.scale.set(r * 1.4, r * 0.55, r * 0.85); b.rotation.y = S.a; }
   }
 
   // ---- Innen: Reisigboden, Felle, Feuerstelle mit Dreibein und Kessel, Bänke mit Rentierfellen, Holzstapel ----

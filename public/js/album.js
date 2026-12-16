@@ -122,7 +122,7 @@ export function createAlbum({ isOpen, days, onNew }) {
     let out = '<div class="al-sum"><b>' + n + ' von ' + STICKERS.length + '</b> Stickern gesammelt<div class="al-bar"><i style="width:' + (n / STICKERS.length * 100).toFixed(1) + '%"></i></div></div>';
     for (const [key, title] of GROUPS) {
       const page = STICKERS.filter((s) => s.group === key), have = page.filter((s) => got[s.id]).length;
-      out += '<h3 class="al-h">' + title + ' <small>' + have + '/' + page.length + (have === page.length ? ' ✔' : '') + '</small></h3>';
+      out += '<h3 class="al-h">' + title + ' <small>' + have + '/' + page.length + (have === page.length ? ' ✔' : '') + '</small><i class="al-mini" style="--p:' + (have / page.length * 100).toFixed(0) + '%"></i></h3>';
       if (key === 'nordpol' && !have && !isOpen('nordpol')) { out += '<p class="al-closed">🔒 Diese Seite öffnet sich ' + (days('nordpol') ? 'ab dem ' + shortDate(days('nordpol')) : 'später') + ' – lass dich überraschen!</p>'; continue; }
       out += '<div class="al-grid">' + page.map((s, i) => {
         if (got[s.id]) return '<div class="al-st got" style="--r:' + ((i * 37) % 7 - 3) + 'deg"><span>' + s.emoji + '</span><b>' + s.title + '</b><small>' + day(got[s.id]) + '</small></div>';

@@ -76,7 +76,7 @@ try {
   await a.screenshot({ path: path.join(out, 'adm-progress-handy.png'), fullPage: true });
 
   await api('POST', '/api/admin/reset', {}, TOKEN); await boot();
-  check('Nach Reset ist auch der lokale Stand weg', await p.evaluate(() => { const m = window.__advent.world.getProgress(); return !m.stars.length && m.snowman === 0; }) && !Object.keys((await get()).stars).length);
+  check('Nach Reset ist auch der lokale Stand weg', await p.evaluate(() => { const m = window.__advent.world.getProgress(); return !m.stars.includes(0) && !m.stars.includes(4) && m.snowman === 0; }) && !(await get()).stars[0]);   // der Stern am Startplatz darf sofort neu gefunden werden
   check('Keine Skriptfehler', !errs.length, errs.join(' | '));
 } finally { await b?.close(); srv.kill(); }
 process.exit(fails ? 1 : 0);

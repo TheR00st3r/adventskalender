@@ -1,8 +1,8 @@
 // Gestaltete Wege vom Dorf zum Blockhaus und zum Bahnhof: geschwungen statt schnurgerade, mit eigenem Belag, Schneewällen,
 // Laternen mit Lichtkegel und etwas Schmuck je Ziel. Eigener Zufall (fester Startwert): das übrige Dorf verschiebt sich nicht.
 import * as THREE from 'three';
+import { mergeStatic, tierGeo, tierSnow } from './geom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic } from './geom.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -89,10 +89,18 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; root.add(band);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
   }
   if (!station) {   // Trittscheiben aus Baumstämmen, leicht versetzt wie Schritte
-    const disc = new THREE.CylinderGeometry(1, 1.06, 1, 11), bark = lam(0x7a5234), face = lam(0xd0a273), ring = lam(0xb4855a);
+    const disc = new THREE.CylinderGeometry(1, 1.06, 1, 11), top = new THREE.CircleGeometry(0.8, 22).rotateX(-Math.PI / 2), bark = lam(0x4d3524);
+    const face = lam(0xffffff, { map: canvas(128, 128, (g) => {
+      let s = 41; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+      g.fillStyle = '#8c6b47'; g.fillRect(0, 0, 128, 128);
+      for (let k = 58; k > 4; k -= 13) { g.fillStyle = '#62462c'; g.beginPath(); g.arc(66, 62, k, 0, 6.2832); g.fill(); g.fillStyle = '#9a7750'; g.beginPath(); g.arc(66, 62, k - 5, 0, 6.2832); g.fill(); }
+      for (let k = 6; k < 62; k += 4 + r() * 4) { g.strokeStyle = `rgba(70,45,24,${0.3 + r() * 0.35})`; g.lineWidth = 0.8 + r() * 1.6; g.beginPath(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * 6.2832, q = k + Math.sin(a * 3 + k) * 1.3; g.lineTo(66 + Math.cos(a) * q, 62 + Math.sin(a) * q); } g.stroke(); }
+      g.strokeStyle = 'rgba(45,28,14,.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(66, 62); g.lineTo(88, 54); g.lineTo(118, 50); g.stroke();   // Trockenriss
+      for (let i = 0; i < 24; i++) { const a = 2.1 + (r() - 0.5) * 2.4, q = 46 + r() * 20, x = 64 + Math.cos(a) * q, y = 64 + Math.sin(a) * q, R = 6 + r() * 14, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, 'rgba(232,240,255,.85)'); gr.addColorStop(1, 'rgba(232,240,255,0)'); g.fillStyle = gr; g.fillRect(x - R, y - R, R * 2, R * 2); }   // Schnee von einer Seite hereingeweht
+    }) });
     for (let d = 1.1, k = 0; d < len - 0.5; d += 0.66, k++) {
       const q = side(d, (k % 2 ? 0.17 : -0.17) + (rnd() - 0.5) * 0.1), r = 0.2 + rnd() * 0.075, turn = rnd() * 6;
-      put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r).rotation.y = turn; put(disc, face, q.x, q.y + 0.052, q.z, r * 0.82, 0.056, r * 0.82).rotation.y = turn; put(disc, ring, q.x, q.y + 0.055, q.z, r * 0.42, 0.054, r * 0.42); put(disc, face, q.x, q.y + 0.058, q.z, r * 0.3, 0.052, r * 0.3);
+      put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r).rotation.y = turn; put(top, face, q.x, q.y + 0.077, q.z, r, 1, r).rotation.y = turn;
       if (rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snow, q.x + Math.cos(a) * r * 0.72, q.y + 0.07, q.z + Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34).rotation.y = -a + Math.PI / 2; }
     }
   } else {   // Bordsteine
@@ -238,13 +246,13 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     }
   }
   // kleine Tannen und Stechpalmen, locker abwechselnd
-  const cone = new THREE.ConeGeometry(1, 1, 11), leaf = lam(0x24553a);
+  const leaf = lam(0x24553a);
   for (let d = 2.6, k = 0; d < len - 3.4; d += 1.5 + rnd() * 0.9, k++) {
     const q = side(d, (k % 2 ? -1 : 1) * (width(d) / 2 + 0.95 + rnd() * 0.7)); if (!room(q, 0.45)) continue;
     if (rnd() < 0.55) {
       const s = 0.75 + rnd() * 0.55;
       put(new THREE.CylinderGeometry(0.06, 0.08, 0.22, 7), wood, q.x, q.y + 0.1, q.z);
-      for (const [r, h, y] of [[0.4, 0.5, 0.38], [0.31, 0.45, 0.64], [0.21, 0.4, 0.89]]) { put(cone, green, q.x, q.y + y * s, q.z, r * s, h * s, r * s); put(cone, snow, q.x, q.y + (y + h * 0.27) * s, q.z, r * s * 0.55, h * s * 0.48, r * s * 0.55); }
+      [[0.4, 0.5, 0.38], [0.31, 0.45, 0.64], [0.21, 0.4, 0.89]].forEach(([r, h, y], i) => { put(tierGeo(r, h, 8), green, q.x, q.y + y * s, q.z, s, s, s).rotation.y = k + i * 2.1; put(tierSnow(r, h, 8, (k + i) % 3), snow, q.x, q.y + y * s, q.z, s, s, s).rotation.y = k + i * 2.1; });
     } else {
       for (const [dx, dy, dz, r] of [[0, 0.17, 0, 0.27], [0.2, 0.12, 0.08, 0.18], [-0.18, 0.12, -0.06, 0.2]]) put(ball, leaf, q.x + dx, q.y + dy, q.z + dz, r, r * 0.85, r);
       for (let i = 0; i < 9; i++) { const a = rnd() * 6.283, h = rnd(); put(ball, red, q.x + Math.cos(a) * 0.27 * (1 - h * 0.5), q.y + 0.14 + h * 0.22, q.z + Math.sin(a) * 0.27 * (1 - h * 0.5), 0.036, 0.036, 0.036); }

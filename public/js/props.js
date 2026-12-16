@@ -8,7 +8,7 @@ const tex = (s, fn) => { const c = document.createElement('canvas'); c.width = c
 const rand = (seed) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;   // eigener Zufall: die Weltgenerierung bleibt unberührt
 
 let logMats = null;
-function woodMats() {
+export function woodMats() {
   if (logMats) return logMats;
   const r = rand(77);
   const barkT = tex(128, (g, s) => {   // Rinde: längs verlaufende Furchen und helle Grate
@@ -26,6 +26,42 @@ function woodMats() {
   logMats = [bumped(new THREE.MeshLambertMaterial({ map: barkT }), barkT, 1.4), new THREE.MeshLambertMaterial({ map: endT }), new THREE.MeshLambertMaterial({ map: endT })];
   return logMats;
 }
+// Trockenes Wintergras und Schilf: flache, gebogene Halme mit Raureif. Alle Normalen zeigen nach oben, damit sie im Mondlicht so hell sind wie der Schnee
+// darunter (dünne Kegel wurden seitlich beleuchtet fast schwarz und wirkten wie Stöckchen). Vorder- und Rückseite sind eigene Dreiecke.
+function sprig(build) {
+  const pos = [], col = [];
+  const tri = (a, b, c) => { for (const [p, k] of [a, b, c, a, c, b]) { pos.push(...p); col.push(k.r, k.g, k.b); } };
+  const C = (h) => new THREE.Color(h);
+  // Halm von (x0, y0) zur Spitze (dx, h) seitwärts gebogen in Richtung a; base/tip = Farben
+  const blade = (a, x0, z0, y0, dx, h, w, base, tip) => {
+    const c = Math.cos(a), s = Math.sin(a), at = (t, side) => [x0 + c * dx * t * t - s * side * w * (1 - t), y0 + h * (t - 0.15 * t * t) / 0.85, z0 + s * dx * t * t + c * side * w * (1 - t)];
+    const B = C(base), T = C(tip), M = B.clone().lerp(T, 0.45), l0 = [at(0, -1), B], r0 = [at(0, 1), B], l1 = [at(0.55, -1), M], r1 = [at(0.55, 1), M], top = [at(1, 0), T];
+    tri(l0, r0, r1); tri(l0, r1, l1); tri(l1, r1, top);
+  };
+  build({ blade, tri, C });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  return g;
+}
+export const sprigMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+/** Grasbüschel, 0,34 hoch, Mitte im Ursprung (Fuß bei y = -0,17) mit kleinem Schneehäufchen. */
+export function grassTuft() {
+  return sprig(({ blade, tri, C }) => {
+    for (let i = 0; i < 6; i++) { const a = i * 2.4; blade(a, Math.cos(a) * 0.018, Math.sin(a) * 0.018, -0.17, 0.05 + (i % 3) * 0.035, 0.2 + ((i * 5) % 6) * 0.03, 0.007, 0xa8976a, i % 2 ? 0xf0ecdc : 0xd9cda6); }
+    const snow = C(0xf6f9ff), top = [[0, -0.115, 0], snow];
+    for (let i = 0; i < 6; i++) { const p = (k) => [[Math.cos(k * 1.047) * 0.085, -0.165, Math.sin(k * 1.047) * 0.085], snow]; tri(p(i + 1), p(i), top); }
+  });
+}
+/** Schilfhalm mit Rohrkolben, 1 hoch, Mitte im Ursprung (über die Höhe skalieren). */
+export function reedGeometry() {
+  return sprig(({ blade, tri, C }) => {
+    for (const a of [0, 1.57]) blade(a, 0, 0, -0.5, 0.015, 0.99, 0.011, 0x9a8657, 0xd8c99c);
+    blade(2.6, 0.01, 0, -0.5, 0.2, 0.62, 0.018, 0x94845a, 0xe4ddc4); blade(5.4, -0.01, 0.01, -0.5, 0.14, 0.45, 0.016, 0x94845a, 0xd9cda6);
+    const brown = C(0x8a5530), snow = C(0xf2f5fc), ring = (y, r, k) => [[Math.cos(k * 1.047) * r, y, Math.sin(k * 1.047) * r], y > 0.39 ? snow : brown];
+    for (let k = 0; k < 6; k++) for (const [y0, r0, y1, r1] of [[0.24, 0.006, 0.26, 0.024], [0.26, 0.024, 0.39, 0.024], [0.39, 0.024, 0.425, 0.004]]) { tri(ring(y0, r0, k), ring(y1, r1, k + 1), ring(y0, r0, k + 1)); tri(ring(y0, r0, k), ring(y1, r1, k), ring(y1, r1, k + 1)); }
+  });
+}
+
 let logGeo = null;
 const logGeometry = () => logGeo || (logGeo = new THREE.CylinderGeometry(0.105, 0.115, 0.6, 14, 1).rotateZ(Math.PI / 2));
 
@@ -52,7 +88,21 @@ let bushG = null, bushS = null;
 export function bushGeometry() {
   if (bushG) return bushG;
   const parts = LUMPS.map(([x, y, z, rad], i) => { const g = noisy(new THREE.IcosahedronGeometry(rad, 2), 0.1, i + 3); g.translate(x, y, z); g.deleteAttribute('uv'); return g; });
-  const m = mergeGeometries(parts, false); bushG = mergeVertices(m, 1e-3); bushG.computeVertexNormals(); return bushG;   // verschweißt: weiche Schattierung statt Facetten
+  const m = mergeGeometries(parts, false), core = mergeVertices(m, 1e-3); core.computeVertexNormals();   // verschweißt: weiche Schattierung statt Facetten
+  // Spitze Blätter rundherum: sie brechen den runden Umriss auf; Normalen wie die Kugel darunter, damit sie nicht schwarz wirken
+  const r = rand(57), pos = [], nrm = [], col = [], n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (const [x, y, z, rad] of LUMPS) for (let i = 0; i < 130; i++) {
+    n.set(r() * 2 - 1, r() * 1.6 - 0.5, r() * 2 - 1); if (n.lengthSq() > 1 || n.lengthSq() < 0.05) continue; n.normalize();
+    c.set(x, y, z).addScaledVector(n, rad * (0.96 + r() * 0.12));
+    a.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(n).normalize(); b.crossVectors(n, a); a.addScaledVector(n, 0.45).normalize();   // Blatt steht schräg ab
+    const l = 0.09 + r() * 0.07, w = l * 0.38, p = [c.clone().addScaledVector(a, -l * 0.5), c.clone().addScaledVector(b, w), c.clone().addScaledVector(a, l), c.clone().addScaledVector(b, -w)];
+    const s = 0.65 + r() * r() * 1.5;   // Blätter verschieden hell: so liest sich auch die Fläche als Laub
+    for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { pos.push(p[k].x, p[k].y, p[k].z); nrm.push(n.x, n.y + 0.25, n.z); const t = s * (k === 2 ? 1.35 : 1); col.push(t, t, t * 0.9); }
+  }
+  const leaves = new THREE.BufferGeometry(); leaves.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); leaves.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  leaves.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const inner = core.toNonIndexed(); inner.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(inner.attributes.position.count * 3).fill(0.6), 3));   // Kern dunkler: Tiefe zwischen den Blättern
+  return bushG = mergeGeometries([inner, leaves], false);
 }
 export function bushSnowGeometry() {
   if (bushS) return bushS;
@@ -75,6 +125,7 @@ const smooth = (geo) => { const g = mergeVertices(geo.deleteAttribute('uv') || g
 export function campfire(snowMat) {
   const g = new THREE.Group(), r = rand(11), mats = woodMats(), rm = rockMat();
   // Aufgetauter Boden: dunkle, feuchte Erde und Asche, weich auslaufend in den Schnee (Feuer schmilzt ein Stück rundherum)
+  const rms = [rm, ...[0x8d8a92, 0xa9a39c].map((c) => { const m = rm.clone(); m.color.set(c); return m; })];
   const melt = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 5.0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, map: tex(128, (g, s) => {
     const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
     gr.addColorStop(0, 'rgba(26,22,20,1)'); gr.addColorStop(0.5, 'rgba(34,28,25,1)'); gr.addColorStop(0.68, 'rgba(50,44,41,0.88)'); gr.addColorStop(0.86, 'rgba(84,80,86,0.4)'); gr.addColorStop(1, 'rgba(120,120,130,0)');
@@ -98,12 +149,17 @@ export function campfire(snowMat) {
   const N = 16;
   for (let i = 0; i < N; i++) {   // Steinkranz: viele mittelgroße, flache, abgerundete Steine – kein Schnee, das Feuer taut ihn weg
     const a = (i / N) * 6.283 + (r() - 0.5) * 0.12, k = 0.14 + r() * 0.07;
-    const s = new THREE.Mesh(smooth(noisy(new THREE.IcosahedronGeometry(1, 3), 0.07, 20 + i)), rm);
+    const s = new THREE.Mesh(smooth(noisy(new THREE.IcosahedronGeometry(1, 3), 0.11, 20 + i)), rms[(i * 2) % 3]);
     s.scale.set(k * (1.25 + r() * 0.35), k * (0.5 + r() * 0.15), k * (0.95 + r() * 0.2)); s.rotation.set((r() - 0.5) * 0.25, -a + (r() - 0.5) * 0.5, (r() - 0.5) * 0.25);
     s.position.set(Math.cos(a) * 0.88, k * 0.3, Math.sin(a) * 0.88); g.add(s);
   }
-  for (let i = 0; i < 6; i++) { const a = ((i + 0.3) / 6) * 6.283, k = 0.11 + r() * 0.04; const s = new THREE.Mesh(smooth(noisy(new THREE.IcosahedronGeometry(1, 2), 0.08, 70 + i)), rm); s.scale.set(k * 1.2, k * 0.55, k); s.rotation.set(0, -a + (r() - 0.5) * 0.6, 0); s.position.set(Math.cos(a) * 0.8, 0.2, Math.sin(a) * 0.8); g.add(s); }
-  const burnt = mats.map((m) => { const c = m.clone(); c.color.set(0x6b625c); return c; });
+  for (let i = 0; i < 6; i++) { const a = ((i + 0.3) / 6) * 6.283, k = 0.11 + r() * 0.04; const s = new THREE.Mesh(smooth(noisy(new THREE.IcosahedronGeometry(1, 2), 0.12, 70 + i)), rms[(i + 1) % 3]); s.scale.set(k * 1.2, k * 0.55, k); s.rotation.set(0, -a + (r() - 0.5) * 0.6, 0); s.position.set(Math.cos(a) * 0.8, 0.2, Math.sin(a) * 0.8); g.add(s); }
+  const burnt = mats.map((m) => { const c = m.clone(); c.color.set(0x55504c); return c; });
+  { let sd = 5; const k = () => ((sd = (sd * 16807) % 2147483647) / 2147483647), cracks = tex(128, (g, s) => {   // Glutrisse: unten am Feuer dicht, zickzack quer durch die Kohle
+      g.fillStyle = '#000'; g.fillRect(0, 0, s, s); g.lineCap = 'round';
+      for (let i = 0; i < 42; i++) { let x = k() * s, y = k() * s; g.strokeStyle = k() < 0.3 ? '#ffb040' : '#d8420c'; g.lineWidth = 1 + k() * 2.5; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 4; j++) { x += (k() - 0.5) * 14; y += 3 + k() * 7; g.lineTo(x, y); } g.stroke(); }
+    });
+    cracks.repeat.set(2, 1); burnt[0].emissiveMap = cracks; burnt[0].emissive.set(0xffffff); }
   for (let i = 0; i < 6; i++) {   // verkohlte Scheite im Tipi
     const a = (i / 6) * 6.283 + 0.4, pv = new THREE.Group(); pv.position.set(Math.cos(a) * 0.5, 0.06, Math.sin(a) * 0.5); pv.rotation.y = -(a + Math.PI);
     const l = new THREE.Mesh(logGeometry(), burnt); l.scale.set(1.5 + r() * 0.3, 0.8, 0.8); const t = 0.95 + r() * 0.2; l.rotation.z = t; l.position.set(Math.cos(t) * 0.45, Math.sin(t) * 0.45, 0); pv.add(l); g.add(pv);
