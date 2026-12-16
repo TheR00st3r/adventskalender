@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound } from './geom.js';
-import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath } from './props.js';
+import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial } from './props.js';
 import { createContacts } from './contact.js';
 import { grain, bumped, setDetail, sparkle } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -1117,11 +1117,11 @@ export function createWorld(canvas, opts) {
       { const sh = new THREE.Group(); place(sh, sGap + C.gap + 0.55, 0.32); sh.rotateY(0.4);   // Schneeschieber an die Bande gelehnt
         const stick = box(0.04, 1.15, 0.04, postM, 0, 0.6, 0.1); stick.rotation.x = -0.3; sh.add(stick); const blade = box(0.55, 0.28, 0.04, lambert(0xc4262e), 0, 0.16, 0.27); blade.rotation.x = -0.3; sh.add(blade); }
       scene.add(bd); mergeStatic(bd); }
-    const reedMat = lambert(0x8a7a55);
+    const reedMat = sprigMaterial(), reedGeo = reedGeometry();
     for (let i = 0; i < 36; i++) {   // nur am Teich (die Eisstockbahn ist geräumt und hat eine Bande)
       const f = rng(), q = pondAt(0.2 + rng() * 0.6, f), a = Math.atan2(q.nz, q.nx);
       if (Math.abs(Math.atan2(Math.sin(a - benchA), Math.cos(a - benchA))) < 0.45 || Math.hypot(q.x - curling.stand.x, q.z - curling.stand.z) < 3.2) continue;   // vor der Bank (Einstieg aufs Eis) und am Eisstock-Stand bleibt das Ufer frei
-      for (let k = 0; k < 3; k++) { const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 0.9 + rng() * 0.5, 4), reedMat); reed.position.set(q.x + (rng() - 0.5) * 0.3, 0.5, q.z + (rng() - 0.5) * 0.3); reed.rotation.z = (rng() - 0.5) * 0.3; scene.add(reed); }
+      for (let k = 0; k < 3; k++) { const reed = new THREE.Mesh(reedGeo, reedMat); reed.scale.y = 0.9 + rng() * 0.5; reed.userData.noCast = true; reed.position.set(q.x + (rng() - 0.5) * 0.3, 0.5, q.z + (rng() - 0.5) * 0.3); reed.rotation.z = (rng() - 0.5) * 0.3; scene.add(reed); }
     }
     blockers.push(...pondDisks(0.5)); keepClear.push(...pondDisks(3.2));
     // Holzbank am Ufer, darauf ein Paar Schlittschuhe: E = anziehen und los
@@ -1899,7 +1899,7 @@ export function createWorld(canvas, opts) {
   // Unterholz: Grasbüschel, Baumstümpfe mit Schneehaube, Stechpalmen (alles instanziert)
   const hollies = [];   // Stechpalmen merken: gestaltete Wege räumen sie später aus dem Weg
   {
-    const GN = 1500, grass = new THREE.InstancedMesh(new THREE.ConeGeometry(0.03, 0.34, 4), lambert(0xcbbf90), GN), o = new THREE.Object3D(); let k = 0;
+    const GN = 1500, grass = new THREE.InstancedMesh(grassTuft(), sprigMaterial(), GN), o = new THREE.Object3D(); let k = 0;
     let kk = 0;   // k zählt wie bisher (gleiche Würfe), kk = wirklich gezeichnete Büschel (nicht im Gleis)
     for (let t = 0; t < 900 && k < GN - 3; t++) {
       const a = rng() * 6.283, r = 9 + rng() * 70, x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -1907,7 +1907,7 @@ export function createWorld(canvas, opts) {
       const keep = trainSite.grass(x, z) && raceSite.free(x, z, 0.1);
       for (let j = 0; j < 3; j++) { o.position.set(x + (rng() - 0.5) * 0.25, heightAt(x, z) + 0.15, z + (rng() - 0.5) * 0.25); o.rotation.set((rng() - 0.5) * 1.1, rng() * 6, (rng() - 0.5) * 1.1); o.scale.setScalar(0.7 + rng() * 0.8); o.updateMatrix(); k++; if (keep) grass.setMatrixAt(kk++, o.matrix); }
     }
-    grass.count = kk; scene.add(grass);
+    grass.count = kk; grass.userData.noCast = true; scene.add(grass);
     const SN = 16, stump = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.36, 0.45, 8), lambert(0x6a4a2e), SN), cap = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.34, 0.32, 0.1, 8), lambert(0xffffff), SN); let q = 0, qa = 0;   // qa: Versuchszähler wie bisher (hält den rng-Verlauf), q: wirklich gesetzte Stümpfe
     for (let t = 0; t < 200 && qa < SN; t++) {
       const a = rng() * 6.283, r = 12 + rng() * 60, x = Math.cos(a) * r, z = Math.sin(a) * r;

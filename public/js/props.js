@@ -26,6 +26,42 @@ function woodMats() {
   logMats = [bumped(new THREE.MeshLambertMaterial({ map: barkT }), barkT, 1.4), new THREE.MeshLambertMaterial({ map: endT }), new THREE.MeshLambertMaterial({ map: endT })];
   return logMats;
 }
+// Trockenes Wintergras und Schilf: flache, gebogene Halme mit Raureif. Alle Normalen zeigen nach oben, damit sie im Mondlicht so hell sind wie der Schnee
+// darunter (dünne Kegel wurden seitlich beleuchtet fast schwarz und wirkten wie Stöckchen). Vorder- und Rückseite sind eigene Dreiecke.
+function sprig(build) {
+  const pos = [], col = [];
+  const tri = (a, b, c) => { for (const [p, k] of [a, b, c, a, c, b]) { pos.push(...p); col.push(k.r, k.g, k.b); } };
+  const C = (h) => new THREE.Color(h);
+  // Halm von (x0, y0) zur Spitze (dx, h) seitwärts gebogen in Richtung a; base/tip = Farben
+  const blade = (a, x0, z0, y0, dx, h, w, base, tip) => {
+    const c = Math.cos(a), s = Math.sin(a), at = (t, side) => [x0 + c * dx * t * t - s * side * w * (1 - t), y0 + h * (t - 0.15 * t * t) / 0.85, z0 + s * dx * t * t + c * side * w * (1 - t)];
+    const B = C(base), T = C(tip), M = B.clone().lerp(T, 0.45), l0 = [at(0, -1), B], r0 = [at(0, 1), B], l1 = [at(0.55, -1), M], r1 = [at(0.55, 1), M], top = [at(1, 0), T];
+    tri(l0, r0, r1); tri(l0, r1, l1); tri(l1, r1, top);
+  };
+  build({ blade, tri, C });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  return g;
+}
+export const sprigMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+/** Grasbüschel, 0,34 hoch, Mitte im Ursprung (Fuß bei y = -0,17) mit kleinem Schneehäufchen. */
+export function grassTuft() {
+  return sprig(({ blade, tri, C }) => {
+    for (let i = 0; i < 6; i++) { const a = i * 2.4; blade(a, Math.cos(a) * 0.018, Math.sin(a) * 0.018, -0.17, 0.05 + (i % 3) * 0.035, 0.2 + ((i * 5) % 6) * 0.03, 0.007, 0xa8976a, i % 2 ? 0xf0ecdc : 0xd9cda6); }
+    const snow = C(0xf6f9ff), top = [[0, -0.115, 0], snow];
+    for (let i = 0; i < 6; i++) { const p = (k) => [[Math.cos(k * 1.047) * 0.085, -0.165, Math.sin(k * 1.047) * 0.085], snow]; tri(p(i + 1), p(i), top); }
+  });
+}
+/** Schilfhalm mit Rohrkolben, 1 hoch, Mitte im Ursprung (über die Höhe skalieren). */
+export function reedGeometry() {
+  return sprig(({ blade, tri, C }) => {
+    for (const a of [0, 1.57]) blade(a, 0, 0, -0.5, 0.015, 0.99, 0.011, 0x9a8657, 0xd8c99c);
+    blade(2.6, 0.01, 0, -0.5, 0.2, 0.62, 0.018, 0x94845a, 0xe4ddc4); blade(5.4, -0.01, 0.01, -0.5, 0.14, 0.45, 0.016, 0x94845a, 0xd9cda6);
+    const brown = C(0x8a5530), snow = C(0xf2f5fc), ring = (y, r, k) => [[Math.cos(k * 1.047) * r, y, Math.sin(k * 1.047) * r], y > 0.39 ? snow : brown];
+    for (let k = 0; k < 6; k++) for (const [y0, r0, y1, r1] of [[0.24, 0.006, 0.26, 0.024], [0.26, 0.024, 0.39, 0.024], [0.39, 0.024, 0.425, 0.004]]) { tri(ring(y0, r0, k), ring(y1, r1, k + 1), ring(y0, r0, k + 1)); tri(ring(y0, r0, k), ring(y1, r1, k), ring(y1, r1, k + 1)); }
+  });
+}
+
 let logGeo = null;
 const logGeometry = () => logGeo || (logGeo = new THREE.CylinderGeometry(0.105, 0.115, 0.6, 14, 1).rotateZ(Math.PI / 2));
 
