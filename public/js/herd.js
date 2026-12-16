@@ -19,7 +19,7 @@ const LINES = ['*schnaubt wohlig*', '*stupst dich mit der weichen Nase an*', '*k
 
 // Vorlage in Bauteile zerlegen: je Mesh die Geometrie im Raum ihres Gelenks (Rumpf: Tierraum; Kopf, Beine: Drehpunkt)
 function template() {
-  const t = buildReindeer(false), scale = t.scale.x, P = t.userData.parts; t.scale.setScalar(1); t.position.set(0, 0, 0); t.updateMatrixWorld(true);
+  const t = buildReindeer(false, true), scale = t.scale.x, P = t.userData.parts; t.scale.setScalar(1); t.position.set(0, 0, 0); t.updateMatrixWorld(true);
   const pivot = (o) => o.getWorldPosition(new THREE.Vector3()), head = pivot(P.head), legs = P.legs.map(pivot), parts = [];
   t.traverse((o) => {
     if (!o.isMesh) return;

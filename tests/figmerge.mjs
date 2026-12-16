@@ -1,0 +1,22 @@
+// Figuren zusammenfassen (figmerge.js): ein Mesh je Gelenk, Farben und Oberflächenart je Vertex, Sonderfälle bleiben
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+globalThis.location = { search: '' };
+const { compactFigure } = await import('../public/js/figmerge.js');
+const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
+const box = (parent, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat); parent.add(m); return m; };
+const fig = new THREE.Group(), arm = box(fig, lam(0xff0000));
+box(arm, new THREE.MeshBasicMaterial({ color: 0x0000ff })).position.x = 2;
+box(fig, lam(0x00ff00)); box(fig, lam(0x00ff00));
+const hidden = box(fig, lam(0xffffff)); hidden.visible = false;
+const glass = box(fig, new THREE.MeshLambertMaterial({ transparent: true }));
+compactFigure(fig, [arm]);
+const meshes = []; fig.traverse((o) => o.isMesh && meshes.push(o));
+assert.equal(meshes.length, 4, 'Arm, Rumpf, Ausgeblendetes, Glas');
+assert.ok(meshes.includes(arm) && meshes.includes(hidden) && meshes.includes(glass));
+const g = arm.geometry; assert.equal(g.attributes.position.count, 48);
+assert.deepEqual([...g.attributes.color.array.slice(0, 3)], [1, 0, 0]); assert.deepEqual([...g.attributes.color.array.slice(-3)], [0, 0, 1]);
+assert.equal(g.attributes.aSty.getX(47), 4, 'unbeleuchtet');
+g.computeBoundingBox(); assert.equal(g.boundingBox.max.x, 2.5);
+assert.equal(arm.material.clone().customProgramCacheKey(), 'figure', 'Kopie behält den Shader');
+console.log('ok figmerge');

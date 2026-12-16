@@ -9,11 +9,12 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox } from './geom.js';
+import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox, solidParts, farMesh } from './geom.js';
+import { createSpriteBatches } from './spritebatch.js';
 import { firFrond, frondMaterial, firGarland, snowDrift, snowRoll, snowLump } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial, woodMats } from './props.js';
 import { createContacts } from './contact.js';
-import { grain, bumped, setDetail, sparkle, drifts } from './detail.js';
+import { grain, bumped, setDetail, sparkle, drifts, figureShader } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
 import { createIceCarving } from './icecarve.js';
@@ -438,6 +439,7 @@ const ROOFS = [0xb5483a, 0x3d6b8f, 0x2f7a5a, 0x8a4f7d, 0xc9822b, 0x9a3b4f];
 const SHUTTERS = [0x2f7a5a, 0xb5483a, 0x3d6b8f, 0x8a4f7d];
 const BULB_COLORS = [0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6];
 const WIN_ON = hot(0xffd27a, 1.05), WIN_OFF = new THREE.Color(0x232c4d);
+const farMat = figureShader(new THREE.MeshLambertMaterial({ vertexColors: true }));
 const BULB_OFF = new THREE.Color(0x3a4266);
 
 const roofMats = new Map();
@@ -451,7 +453,7 @@ function buildHouse(n) {
   const u = { n, w, d, h, windows: [], bulbs: [], glowSprites: [], smoke: [], state: 'locked', on: false, doorAngle: 0, doorTarget: 0, hover: 0, shake: 0, inner: H };   // inner: unrotierte Gruppe fürs Wackeln (h.rotation ist per lookAt gesetzt, dort nie einzelne Euler-Achsen überschreiben)
 
   // Sockel, Wände, Fachwerk
-  H.add(box(w + 0.12, 0.3, d + 0.12, lambert(0x8a8f9c), 0, 0.15, 0));
+  H.add(box(w + 0.1, 0.3, d + 0.1, lambert(0x8a8f9c), 0, 0.15, 0));   // 1 cm hinter Eckbalken und Türrahmen (in derselben Ebene flackerte es)
   { const wall = box(w, h - 0.3, d, wallMat, 0, 0.3 + (h - 0.3) / 2, 0), uv = wall.geometry.attributes.uv, size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];   // Flächen der BoxGeometry, je 4 Ecken
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size[i >> 2][0] / 1.3, uv.getY(i) * size[i >> 2][1] / 1.3);
     H.add(wall); }
@@ -633,7 +635,15 @@ function buildHouse(n) {
   ];
   decos[n % 6](); decos[(n * 5 + 2) % 6]();
 
+  // Fernmodell (LoD): Körper, Tür und Fenster als je ein Mesh; die Nah-Teile werden ab LOD_DIST ausgeblendet. Glas, Schild, Lämpchen und Lichtscheine bleiben.
+  H.updateMatrixWorld(true);
+  const farBody = farMesh(H, solidParts(H, pivot), farMat), farDoor = farMesh(pivot, solidParts(pivot), farMat);
+  const glass = []; H.traverse((o) => { if (o.isMesh && u.windows.includes(o.material)) glass.push(o); });
+  const farGlass = new THREE.Mesh(mergeGeometries(glass.map((o) => o.geometry.clone().applyMatrix4(o.matrixWorld.clone().premultiply(H.matrixWorld.clone().invert())))), new THREE.MeshBasicMaterial({ color: WIN_OFF, map: windowTex(n) }));
+  farGlass.userData.dyn = true; farGlass.visible = false; u.windows.push(farGlass.material);
   mergeStatic(pivot); pivot.userData.dyn = true; mergeStatic(H);
+  u.lod = { near: [...solidParts(H, pivot), ...solidParts(pivot), ...glass, ...(u.cat ? u.cat.children : [])], far: [farBody, farDoor, farGlass] };
+  H.add(farBody, farGlass); pivot.add(farDoor);
   Object.assign(u, { rh, pivot, doorway, plaque, halo, lantern, groundGlow: ground, chTop });
   g.userData = u;
   g.traverse((o) => { o.userData.doorN = n; });
@@ -767,6 +777,7 @@ export function createWorld(canvas, opts) {
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   { const an = Math.min(4, renderer.capabilities.getMaxAnisotropy()); for (const t of [cobbleTex(), trodTex(), plankTex()]) t.anisotropy = an; }   // Pflaster und Wege wirken im flachen Blickwinkel (Augenhöhe!) sonst verwaschen
   const scene = new THREE.Scene();
+  let sprites = null;   // Lichtscheine/Rauch gebündelt (spritebatch.js), sobald die Kamera steht
   scene.fog = new THREE.Fog(HORIZON, 42, 115);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.25, 800);
   // Hochformat (Handy): vertikales Sichtfeld vergrößern, damit seitlich genug zu sehen ist (sonst füllt schon der Weihnachtsbaum alles)
@@ -2927,13 +2938,14 @@ export function createWorld(canvas, opts) {
   const tags = figures.filter((fg) => !fg.owl).map((fg) => { const el = document.createElement('div'); el.className = 'nametag'; el.textContent = fg.name; bubblesEl.append(el); return { fg, el }; });
   const _tv = new THREE.Vector3();
   function updateTags() {
+    const W = innerWidth, H = innerHeight;   // vor der Schleife: nach einem style-Schreiben gelesen, rechnet der Browser jedes Mal das Layout neu
     for (const t of tags) {
       const g = t.fg.g.position, d = Math.hypot(g.x - camera.position.x, g.z - camera.position.z);
       if (mode !== 'walk' || np.active || d > 7.5) { if (t.shown) { t.el.style.opacity = 0; t.shown = false; } continue; }
       _tv.set(g.x, g.y + (t.fg.deer ? 2.1 : t.fg.snowman ? 2.05 : 1.95), g.z).project(camera);
       if (_tv.z > 1) { if (t.shown) { t.el.style.opacity = 0; t.shown = false; } continue; }
       t.shown = true;
-      t.el.style.left = ((_tv.x * 0.5 + 0.5) * innerWidth) + 'px'; t.el.style.top = ((-_tv.y * 0.5 + 0.5) * innerHeight) + 'px'; t.el.style.opacity = Math.max(0, Math.min(0.9, (7.5 - d) / 2.5));
+      t.el.style.left = ((_tv.x * 0.5 + 0.5) * W) + 'px'; t.el.style.top = ((-_tv.y * 0.5 + 0.5) * H) + 'px'; t.el.style.opacity = Math.max(0, Math.min(0.9, (7.5 - d) / 2.5));
     }
   }
 
@@ -3998,12 +4010,13 @@ function takeTool(t) {
   const renderPass = new RenderPass(scene, camera); composer.addPass(renderPass);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.65, 0.55, 1.0);
   // Umgebungsverdeckung (nur auf „Hoch“): weiche Schatten in Ecken, unter Dächern, an Füßen. Zeichnet die Szene ein zweites Mal, gerechnet in halber Auflösung.
-  const gtao = new GTAOPass(scene, camera, 2, 2); gtao.enabled = false; gtao.blendIntensity = 0.9;
+  const gtao = new GTAOPass(scene, camera, 2, 2, { depthTexture: new THREE.DepthTexture(1, 1) }); gtao.enabled = false; gtao.blendIntensity = 0.9;
   gtao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 12 });
   { const size = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => size(Math.ceil(w / 2), Math.ceil(h / 2)); }
-  gtao._overrideVisibility = function () {   // Leuchtflächen, Lichtflecken, Spuren und Scheiben werfen keine Verdeckung
-    this.scene.traverse((o) => { if (o.visible && (o.userData.noAO || o.isPoints || o.isLine || o.isSprite || (o.isMesh && !Array.isArray(o.material) && (o.material.transparent || o.material.blending === THREE.AdditiveBlending)))) { o.visible = false; this._visibilityCache.push(o); } });
-  };
+  // Die Tiefe liefert der Hauptdurchlauf selbst (kein zweites Zeichnen der Szene), die Normalen rechnet die Grafikkarte daraus zurück.
+  // Der Composer tauscht seine beiden Puffer je Bild: deshalb die passende Tiefe erst beim Rechnen einsetzen.
+  { const run = gtao.render.bind(gtao); gtao.render = (r, write, read, ...rest) => { gtao.gtaoMaterial.uniforms.tDepth.value = gtao.pdMaterial.uniforms.tDepth.value = read.depthTexture; run(r, write, read, ...rest); }; }
+  const setAO = (on) => { gtao.enabled = on; for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (!!rt.depthTexture !== on) { rt.dispose(); rt.depthTexture = on ? new THREE.DepthTexture(rt.width, rt.height) : null; } };
   composer.addPass(gtao);
   composer.addPass(bloom);
   { // Farbabstimmung: kühle Schatten, warme Lichter, etwas mehr Kontrast und Sättigung
@@ -4121,12 +4134,22 @@ function takeTool(t) {
     });
   }
   function setShadows(on) { if (on === shadowsOn) return; shadowsOn = on; contacts.mesh.material.opacity = on ? 0.6 : 1;   // mit echten Schatten nur noch als leichte Erdung
-    moonLight.castShadow = on; lampLights.forEach((l) => { l.visible = on; }); if (on) { shadowSweep(); shSweep = performance.now(); } }
+    moonLight.castShadow = on; moonLight.shadow.needsUpdate = true; lampLights.forEach((l) => { l.visible = on; }); if (on) { shadowSweep(); shSweep = performance.now(); } }
   // Laternenlicht: nur vier echte Lichter, die zu den nächsten Laternen wandern. Die Stärke läuft zur fünftnächsten hin auf null aus, so springt beim Wechsel nichts.
   const lampLights = [0, 1, 2, 3].map(() => { const l = new THREE.SpotLight(0xffb55a, 0, 10, 1.3, 0.85, 1.1); l.visible = false; scene.add(l, l.target); return l; });
   // Schatten von Feuer (sechs zusätzliche Durchläufe) und Laterne (einer) nur auf „Hoch“: Lagerfeuer und die nächste Laterne
   for (const [l, near] of [[fire.light, 0.5], [lampLights[0], 0.45]]) { const sh = l.shadow; sh.mapSize.set(512, 512); sh.camera.near = near; sh.camera.far = 12; sh.bias = -0.004; sh.normalBias = 0.05; }
-  function setPointShadows(on) { fire.light.castShadow = lampLights[0].castShadow = on; }
+  function setPointShadows(on) { for (const l of [fire.light, lampLights[0]]) { l.castShadow = on; l.shadow.needsUpdate = true; } }
+  // Schatten nicht in jedem Bild neu zeichnen: Mond jedes zweite, Feuer und Laterne jedes vierte (versetzt, damit kein Bild alles trägt).
+  // Rückt das Mondfenster weiter oder wandert das Laternenlicht zur nächsten Laterne, sofort.
+  for (const l of [moonLight, fire.light, lampLights[0]]) l.shadow.autoUpdate = false;
+  let shFrame = 0, shX = NaN, shZ = NaN; const shLamp = new THREE.Vector3();
+  function paceShadows() {
+    shFrame++; const m = moonLight.target.position, lp = lampLights[0].position;
+    if (m.x !== shX || m.z !== shZ || !(shFrame & 1)) { moonLight.shadow.needsUpdate = true; shX = m.x; shZ = m.z; }
+    if (shFrame % 4 === 1) fire.light.shadow.needsUpdate = true;
+    if (shFrame % 4 === 3 || !shLamp.equals(lp)) { lampLights[0].shadow.needsUpdate = true; shLamp.copy(lp); }
+  }
   let lampAt = null;
   function updateLampLights(t) {
     lampAt ||= lamps.map((L) => { L.updateMatrixWorld(true); return { p: new THREE.Vector3(0.62, 1.74, 0).applyMatrix4(L.matrixWorld), L, d: 0 }; });
@@ -4148,7 +4171,7 @@ function takeTool(t) {
     const lowUrl = /[?&]low\b/.test(location.search), forced = /[?&]shadows\b/.test(location.search);
     setDetail(mode !== 'niedrig' && !lowUrl); setMsaa(mode === 'niedrig' ? Math.min(msaa0, 2) : msaa0);
     setShadows(mode === 'hoch' || (mode === 'auto' && (forced || (!isTouch && !navigator.webdriver && perf.level === 0))));
-    setPointShadows(mode === 'hoch'); gtao.enabled = mode === 'hoch';
+    setPointShadows(mode === 'hoch'); setAO(mode === 'hoch');
     if (mode === 'auto') perf.bad = 0;
     return gfx;
   }
@@ -4160,12 +4183,21 @@ function takeTool(t) {
     else return;
     applyDpr(); console.info('Qualität reduziert auf Stufe', perf.level);
   }
+  let lodDist = 45;   // ab dieser Entfernung (m) zeigen die Häuschen ihr Fernmodell
+  sprites = createSpriteBatches(scene, camera);
   const _pSph = new THREE.Sphere(), _pFr = new THREE.Frustum(), _pM = new THREE.Matrix4();
   let skip = 0, bulbLast = 0; const modalEl = document.getElementById('modal');
   // Robust: ein Fehler in einem Bild darf die Schleife nicht stilllegen (sonst bleibt nur die Hintergrundfarbe stehen);
   // scheitert die Nachbearbeitung (Bloom/MSAA), wird direkt gezeichnet
   let plain = false, frameErrs = 0;
-  const draw = () => !noDraw && drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; if (sc !== scene) camera.updateMatrixWorld(); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  // Durchscheinende beidseitige Flächen zeichnet three.js sonst zweimal (Rück-, dann Vorderseite) und sucht dabei jedes Mal das Grafikprogramm neu.
+  // Ein Durchgang sieht bei leuchtenden und flachen Flächen gleich aus; die Glaskuppel am Nordpol (eigener Shader, normal gemischt) bleibt bei zweien.
+  const swept = new Map();
+  function singlePass(sc) {
+    const now = performance.now(); if (now - (swept.get(sc) ?? -1e9) < 3000) return; swept.set(sc, now);   // Nachzügler (Modelle, Zielbanner ...)
+    sc.traverse((o) => { const m = o.material; if (m && m.transparent && m.side === THREE.DoubleSide && (!m.isShaderMaterial || m.blending === THREE.AdditiveBlending)) m.forceSinglePass = true; });
+  }
+  const draw = () => !noDraw && drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
   // Nur für Tests (window.__warp = n): je Bild n Zeitschritte rechnen und nur den letzten zeichnen. Der Test stellt dazu performance.now() auf eine Uhr mit Vorlauf (window.__skew).
   let noDraw = false;
   function frame() {
@@ -4179,7 +4211,7 @@ function takeTool(t) {
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
     simT += dt;   // Spielzeit (dt begrenzt) – für Tests
-    if (shadowsOn) { updateShadow(now); updateLampLights(now / 1000); }
+    if (shadowsOn) { updateShadow(now); updateLampLights(now / 1000); paceShadows(); }
     if (contactAt && now > contactAt) {   // erst merken, 1,5 s später prüfen, wer stillsteht, dann bauen; einmal später nochmal (Nachzügler)
       if (!contactPhase) { contacts.collect(); contactPhase = 1; contactAt = now + 1500; } else { contacts.build(); contactPhase = 0; contactAt = contactRuns++ < 1 ? now + 12000 : 0; }
     }
@@ -4300,10 +4332,13 @@ function takeTool(t) {
       }
     }
 
+    const lodZoom = Math.tan(camera.fov * Math.PI / 360) / Math.tan(25 * Math.PI / 180);   // beim Heranzoomen zählt die scheinbare Größe
     const bulbTick = t - bulbLast > 0.08; if (bulbTick) bulbLast = t;   // Lichterketten nur ~12x pro Sekunde neu färben (spart Buffer-Uploads)
     for (let n = 1; n <= 24; n++) {
       const h = houses[n], u = h.userData;
       u.doorAngle += (u.doorTarget - u.doorAngle) * Math.min(1, dt * 4); u.pivot.rotation.y = u.doorAngle;
+      { const far = camera.position.distanceTo(h.position) * lodZoom > lodDist + (u.far ? -2 : 2);   // 4 m Spielraum gegen Hin-und-Her
+        if (far !== !!u.far) { u.far = far; for (const o of u.lod.near) o.visible = !far; for (const o of u.lod.far) o.visible = far; } }
       // Türschild: pulsierendes Leuchten, wenn das Türchen offen werden darf
       const pulse = 0.5 + Math.sin(t * 3 + n) * 0.5;
       if (u.state !== 'locked') { u.halo.material.opacity = u.state === 'available' ? 0.45 + pulse * 0.45 : 0.18; if (u.haloState !== u.state) { u.haloState = u.state; u.halo.material.color.set(u.state === 'opened' ? 0x6dffb0 : 0xffd25a); } }
@@ -4867,6 +4902,8 @@ function takeTool(t) {
     carveInfo: () => carve.info(), carveStart: () => carve.start(), carveStop: () => carve.stop(), carveChoose: (id) => carve.choose(id), carveHit: () => carve.hit(),
     curlingInfo: () => curl.info(), curlingStart: () => curl.start(), curlingStop: () => curl.stop(), curlingThrow: (p, a) => curl.throwNow(p, a), curlingPlace: (t, i, s, q) => curl.place(t, i, s, q), curlingSpeed: (k) => curl.setSpeed(k),
     simTime: () => simT, skyInfo: () => { const pr = shootHead.visible ? shootHead.position.clone().project(camera) : null; return { catalog: CONSTELLATIONS.map((c) => c[0]), constellations: [...sky.names], stars: sky.stars, lines: sky.lines, polaris: sky.polaris, minY: sky.minY, centers: sky.centers, alpha: sky.alpha, north: sky.north.toArray(), shooting: shoot.t >= 0, shots: shoot.n, head: shootHead.visible ? shootHead.position.toArray() : null, headOnScreen: !!pr && Math.abs(pr.x) < 1 && Math.abs(pr.y) < 1 && pr.z < 1, headOpacity: shootHead.material.opacity }; }, forceShootingStar: () => { if (shoot.t < 0) launchShoot(); }, rideSkipTo: (m) => { ride.s = m; }, startRide, hopOffRide, petInfo: () => ({ count: ride.petN, nodding: ride.pet.some((p) => p.nod), heads: ride.pet.map((p) => p.head.rotation.x), pos: ride.pet.map((p) => p.head.getWorldPosition(new THREE.Vector3()).toArray()), things: ride.pet.map((p) => ({ x: p.thing.x, z: p.thing.z, label: p.thing.label })) }), rideInfo: () => ({ on: ride.on, active: ride.active, s: ride.s, len: ride.len, v: ride.v, x: ride.g.position.x, z: ride.g.position.z, h: ride.h }),
+    spriteBatch: (v) => sprites.set(v), spriteBatches: () => sprites.info(),
+    setLod: (d) => { lodDist = d; }, farHouses: () => Object.values(houses).filter((h) => h.userData.far).length,
     skiInfo: () => ski.info(), skiEquip: (k) => ski.equip(k), skiStop: () => ski.stop(), skiQueue: (d) => ski.queueUp(d), skiAt: (s, w, hd, v) => ski.at(s, w, hd, v), skiForce: (o) => ski.force(o), skiAuto: (o) => ski.setAuto(o), skiPlan: () => ({ ...ski.plan, place: ski.place }), skiGround: (s, w) => ski.groundAt(s, w), skiCable: (s) => ski.cable(s), skiShow: (v) => ski.show(v), skiMeshes: () => ski.stats(),
     apresInfo: () => apres?.info(), apresAct: (k, ...a) => apres?.[k]?.(...a), apresShow: (v) => apres?.show(v), apresMeshes: () => apres?.stats(), apresPlace: () => apres?.place,
     skiSim: (sec, step = 1 / 60) => { for (let t = 0; t < sec; t += step) { updateWalk(step); ski.update(step, false); } return ski.info(); },

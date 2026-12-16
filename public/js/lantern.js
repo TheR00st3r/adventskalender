@@ -67,7 +67,7 @@ export function createLantern(env) {
   folkMat.customProgramCacheKey = () => 'laternenvolk';
   const PARTS = ['body', 'head', 'armL', 'armR', 'legL', 'legR'], parts = {};
   {
-    const g = buildVillager({ coat: 0x112233, hat: 0x223344, scarf: 0x334455, hair: 0x445566, beard: hasModel('villager') }); g.updateMatrixWorld(true);
+    const g = buildVillager({ coat: 0x112233, hat: 0x223344, scarf: 0x334455, hair: 0x445566, beard: hasModel('villager'), raw: true }); g.updateMatrixWorld(true);
     const P = g.userData.parts, geos = Object.fromEntries(PARTS.map((k) => [k, []])), v = new THREE.Color();
     g.traverseVisible((o) => {
       if (!o.isMesh) return;

@@ -67,10 +67,13 @@ const logGeometry = () => logGeo || (logGeo = new THREE.CylinderGeometry(0.105, 
 
 /** Gestapelter Brennholzstapel (Scheite quer zur x-Achse) mit aufliegender Schneehaube. Ursprung am Boden, Mitte des Stapels. */
 export function logPile(snowMat, rows = [3, 2, 3]) {
-  const g = new THREE.Group(), r = rand(5), mats = woodMats();
+  const g = new THREE.Group(), r = rand(5), mats = woodMats(), parts = [[], [], []];
   rows.forEach((n, ri) => { for (let c = 0; c < n; c++) {
-    const m = new THREE.Mesh(logGeometry(), mats); m.position.set((r() - 0.5) * 0.05, 0.115 + ri * 0.19, (c - (n - 1) / 2) * 0.23); m.rotation.set((r() - 0.5) * 0.06, (r() - 0.5) * 0.08, 0); m.scale.x = 0.9 + r() * 0.2; g.add(m);
+    const m = new THREE.Object3D(); m.position.set((r() - 0.5) * 0.05, 0.115 + ri * 0.19, (c - (n - 1) / 2) * 0.23); m.rotation.set((r() - 0.5) * 0.06, (r() - 0.5) * 0.08, 0); m.scale.x = 0.9 + r() * 0.2; m.updateMatrix();
+    const log = logGeometry().clone().applyMatrix4(m.matrix);
+    log.groups.forEach((gr) => { const part = log.clone(); part.setIndex([...log.index.array.slice(gr.start, gr.start + gr.count)]); part.clearGroups(); parts[gr.materialIndex].push(part); });
   } });
+  parts.forEach((list, i) => g.add(new THREE.Mesh(mergeGeometries(list), mats[i])));   // ein Mesh je Material statt je Scheit drei Zeichenaufrufe
   const top = 0.115 + (rows.length - 1) * 0.19 + 0.11, w = Math.max(...rows) * 0.23 + 0.04;
   const sn = snowMound(snowMat, 0.64, w, 0.13); sn.position.y = top - 0.02; g.add(sn);   // Schnee liegt als weiche Haube auf der obersten Scheitreihe
   return g;

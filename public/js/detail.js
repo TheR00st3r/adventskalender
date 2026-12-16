@@ -17,6 +17,7 @@ const copy0 = THREE.Material.prototype.copy;
 THREE.Material.prototype.copy = function (src) {
   copy0.call(this, src);
   if (src.userData.grain && this.userData.grain) grain(this, this.userData.grain);
+  if (src.userData.figure) figureShader(this);
   if (src.bumpMap) bumps.add(this);
   return this;
 };
@@ -61,14 +62,14 @@ export function grain(mat, { scale = 30, amount = 0.6 } = {}) {
 }
 
 /** Stoff der Dorfbewohner (nur Farbmuster im Objektraum, keine UVs): 'knit' = Maschen für Mütze und Schal, 'folds' = senkrechte Mantelfalten. Uniform U schaltet es ab. */
-export function fabric(mat, kind) {
-  const code = kind === 'knit'
-    ? `float u = atan(vFp.x, vFp.z) * 4.8, v = vFp.y * 34.0, a = abs(fract(u) - 0.5), r = fract(v + a * 1.3);
+const KNIT = `float u = atan(vFp.x, vFp.z) * 4.8, v = vFp.y * 34.0, a = abs(fract(u) - 0.5), r = fract(v + a * 1.3);
   float st = smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.65, 1.0, r)) * (1.0 - smoothstep(0.36, 0.5, a));
   float k = 1.0 - smoothstep(0.3, 0.7, length(fwidth(vFp)) * 34.0);   // Maschen kleiner als ein Pixel: ausblenden statt flimmern
-  diffuseColor.rgb *= 1.0 + (st - 0.45) * 0.55 * k * uFab;`
-    : `float a = atan(vFp.x, vFp.z), low = 1.0 - smoothstep(0.4, 0.82, vFp.y);
+  diffuseColor.rgb *= 1.0 + (st - 0.45) * 0.55 * k * uFab;`;
+const FOLDS = `float a = atan(vFp.x, vFp.z), low = 1.0 - smoothstep(0.4, 0.82, vFp.y);
   diffuseColor.rgb *= 1.0 + (sin(a * 11.0 + sin(vFp.y * 9.0)) * 0.17 * low + sin(a * 23.0 + vFp.y * 31.0) * 0.04) * uFab;`;
+export function fabric(mat, kind) {
+  const code = kind === 'knit' ? KNIT : FOLDS;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uFab = U;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = transformed;');
@@ -76,6 +77,27 @@ export function fabric(mat, kind) {
 { ${code} }`);
   };
   mat.customProgramCacheKey = () => 'fabric-' + kind;
+  mat.needsUpdate = true; return mat;
+}
+
+/** Sammelmaterial der zusammengefassten Figurenteile (figmerge.js). aSty.x: 1 Strick, 2 Falten, 4 unbeleuchtet, negativ Korn (Körnung), aSty.y Kornstärke. */
+export function figureShader(mat) {
+  mat.userData.figure = true;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uGrain = U; sh.uniforms.uFab = U;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aP, aEm; attribute vec2 aSty; varying vec3 vGp, vFp, vEm; varying vec2 vSty;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = aP; vEm = aEm; vSty = aSty; vGp = aP * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));');
+    const noise = NOISE.replace('uniform float uGrain; uniform float uGrainAmt; uniform float uGrainScale;', 'uniform float uGrain; varying vec2 vSty;');
+    const apply = APPLY.replace('if (uGrain > 0.5) {', 'if (uGrain > 0.5 && vSty.x < -0.5) {').replace('vGp * uGrainScale', 'vGp * -vSty.x').replace('uGrainAmt * gKind', 'vSty.y * gKind');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp, vEm; uniform float uFab;\n' + noise)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+if (vSty.x > 0.5 && vSty.x < 1.5) { ${KNIT} } else if (vSty.x > 1.5 && vSty.x < 2.5) { ${FOLDS} }`)
+      .replace('#include <normal_fragment_maps>', apply.replace('  #if defined( USE_COLOR_ALPHA )\n    gKind = vColor.a;\n  #endif\n', ''))
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += vEm;
+if (vSty.x > 3.5) { totalEmissiveRadiance = diffuseColor.rgb; diffuseColor.rgb = vec3(0.0); }`);
+  };
+  mat.customProgramCacheKey = () => 'figure';
   mat.needsUpdate = true; return mat;
 }
 
