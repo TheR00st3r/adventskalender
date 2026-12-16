@@ -491,6 +491,11 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       burst({ freq: 1400, q: 0.5, dur: 0.6, gain: 0.07, attack: 0.08, when: 0.05 });
     },
     pop() { tone(880, { dur: 0.25, gain: 0.04 }); },
+    flare() {   // Holz nachgelegt: dumpfes Auffauchen und ein Schwung Knacken
+      if (!ctx || muted) return;
+      burst({ freq: 520, q: 0.5, dur: 1.5, gain: 0.16, attack: 0.3, type: 'lowpass' });
+      for (let i = 0; i < 12; i++) burst({ freq: 1600 + Math.random() * 2600, q: 3, dur: 0.02 + Math.random() * 0.03, gain: 0.05 + Math.random() * 0.07, when: 0.05 + Math.random() * 1.3 });
+    },
     rock(v = 1) {   // Grantelbarts E-Gitarre: ein schräger Dreier-Riff aus Quinten, rau und kurz
       if (!ctx || muted || v < 0.03) return;
       for (const [f, w, d] of [[82.4, 0, 0.22], [82.4, 0.28, 0.16], [98, 0.56, 0.22], [110, 0.9, 0.2], [103.8, 1.18, 0.55]]) for (const [m, g] of [[1, 0.05], [1.498, 0.035], [2.01, 0.025]]) tone(f * m, { dur: d, gain: g * v, type: m > 2 ? 'square' : 'sawtooth', when: w });

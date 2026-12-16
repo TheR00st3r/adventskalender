@@ -119,9 +119,17 @@ for s in (-1, 1):
     bp.append(cylinder('grip', (s * 0.43, -0.11, 0.995), 0.032, 0.12, grip_m, rot=(0, math.radians(90), math.radians(s * 12)), verts=10))
 bar = join(bp, 'bar'); pivot_to(bar, (0, -0.2, 0.76))
 
-# Scheinwerfer: flach in die Haubenfront eingelassen
+# Scheinwerfer: Gehäuse sitzt auf der Nase und läuft nach hinten in die Haube aus, vorn Chromring um eine flache, nur nach vorn zeigende Linse
+def oval(y, w, h, zc, n=20):                                        # abgerundetes Rechteck (Superellipse) quer zur Fahrtrichtung
+    se = lambda c: math.copysign(abs(c) ** 0.6, c)
+    return [(w * se(math.cos(2 * math.pi * k / n)), y, zc + h * se(math.sin(2 * math.pi * k / n))) for k in range(n)]
+lamp_m = material('lamp', BLACK, 0.4)
+hous = loft('lamphouse', [oval(*s) for s in ((-1.06, 0.035, 0.012, 0.615), (-1.16, 0.095, 0.042, 0.625), (-1.28, 0.128, 0.064, 0.608), (-1.375, 0.13, 0.066, 0.603))], lamp_m, closed=True)
+shade_angle(hous, 40)
+ring = oval(-1.38, 0.117, 0.056, 0.603)
+tube('bezel', ring + ring[:2], 0.012, material('chrome', srgb('#c9d2e0'), 0.3), taper=False, res=3)
 light_m = material('shine', srgb('#fff4cc'), 0.2)
-hl = ellipsoid('light', (0, -1.38, 0.55), (0.1, 0.05, 0.03), light_m, seg=16, rings=10, rot=(math.radians(-38), 0, 0))
+loft('light', [oval(-1.376, 0.108, 0.05, 0.603), oval(-1.384, 0.108, 0.05, 0.603)], light_m, closed=True)
 
 export('snowmobile')
 if os.environ.get('PREVIEW'):

@@ -1,4 +1,4 @@
-// Norwegische Schiebeschlitten (Spark): niedriger Holzschlitten mit rot/blauen Kufen, Rentierfell-Sitz und gebogenem Schiebegriff.
+// Norwegische Schiebeschlitten (Spark): niedriger Holzschlitten mit roten Kufen, Rentierfell-Sitz und gebogenem Schiebegriff.
 // Aufsteigen über das Ding, mehrmals vorwärts (W / ↑ / Joystick) zum Anschieben, dann gleitet er (am Hang von selbst) und wird mit links/rechts gelenkt.
 // Wird er langsam oder mit E / "Absteigen" verlassen, steht der Schlitten wieder an seinem Platz. Nichts wird gespeichert.
 // Eigene Fahrphysik (klein, ohne Rodelbahn-Code): die Rodelbahn in world.js läuft fest die Bahn hinunter, hier gibt es freie Lenkung.
@@ -8,15 +8,18 @@ import { mergeStatic } from './geom.js';
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
 const RUNS = [[0, 0.05, -0.95], [0, 0.05, 0.55], [0, 0.1, 0.85], [0, 0.26, 1.04], [0, 0.4, 1.0]];
 
+// Rohr entlang der Punkte, an beiden Enden mit einer Halbkugel geschlossen (TubeGeometry allein ist offen)
 function tube(pts, r, mat, x) {
-  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([a, b, c]) => new THREE.Vector3(a + x, b, c))), 14, r, 6), mat);
-  return m;
+  const curve = new THREE.CatmullRomCurve3(pts.map(([a, b, c]) => new THREE.Vector3(a + x, b, c)));
+  const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, r, 6), mat));
+  for (const t of [0, 1]) { const cap = new THREE.Mesh(new THREE.SphereGeometry(r, 6, 4), mat); cap.position.copy(curve.getPoint(t)); g.add(cap); }
+  return g;
 }
 
-// Ein Schlitten (Vorwärts = +z): zwei Kufen (links rot, rechts blau), Sitz mit Fell, Schiebegriff nach hinten geschwungen
+// Ein Schlitten (Vorwärts = +z): zwei rote Kufen, Sitz mit Fell, Schiebegriff nach hinten geschwungen
 export function buildKicksled() {
-  const g = new THREE.Group(), wood = lam(0x9a6a38), fur = lam(0xe9dfcb), red = lam(0xc4262e), blue = lam(0x2f5fb8), dark = lam(0x6a4326);
-  g.add(tube(RUNS, 0.032, red, -0.2)); g.add(tube(RUNS, 0.032, blue, 0.2));
+  const g = new THREE.Group(), wood = lam(0x9a6a38), fur = lam(0xe9dfcb), red = lam(0xc4262e), dark = lam(0x6a4326);
+  for (const x of [-0.2, 0.2]) g.add(tube(RUNS, 0.032, red, x));
   for (const z of [-0.2, 0.2, 0.6]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.05), wood); b.position.set(0, 0.09, z); g.add(b); }   // Querstege auf den Kufen
   for (const x of [-0.2, 0.2]) for (const z of [0.05, 0.5]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.04), wood); p.position.set(x, 0.22, z); g.add(p); }   // Pfosten unter dem Sitz
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.05, 0.62), wood); seat.position.set(0, 0.37, 0.28); g.add(seat);
