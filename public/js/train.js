@@ -1,5 +1,5 @@
 // PolarXpress: Dampfzug auf einer geschlossenen Runde um das ganze Dorf. Bahnhof am Dorfrand (Nordwesten der Karte, um 297°), Rodelhang (außen herum),
-// Viadukt über eine Senke, Wolfswald, Blick über den Teich, Tunnel durch den Eisberg und zurück. Kommt man zum Bahnhof, fährt der Zug ein (Pfiff, Dampf,
+// Viadukt über eine Senke, Wolfswald, Blick über den Teich, Tunnel durch den Ausläufer des Skigebirges und zurück. Kommt man zum Bahnhof, fährt der Zug ein (Pfiff, Dampf,
 // Spitzenlicht), der Schaffner ruft „Alle einsteigen!“. Drinnen: Fensterplatz, durch beide Wagen gehen, im Kakaowagen heiße Schokolade holen, mitsingen,
 // Pfeife ziehen. Nach jeder ganzen Runde knipst der Schaffner ein Loch in die Fahrkarte – die Löcher ergeben ein Wort (Fortschritt im localStorage).
 //
@@ -41,7 +41,7 @@ function rand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647;
 
 // ---------- Strecke ----------
 // Eckpunkte [Winkel °, Radius m, Ausrundung m] in Fahrtrichtung. Die Gerade zwischen den ersten beiden Ecken trägt den Bahnhof; zwischen 236° und 180° liegt die
-// Viadukt-Gerade, zwischen 72° und 18° die Tunnel-Gerade. Außen um den Rodelhang (249°, Start bei r 84) herum, hinter dem Teich (hinteres Ufer r 70,5) vorbei.
+// Viadukt-Gerade, zwischen 18° und 342,8° liegt der Tunnel im Bogen (R 50). Außen um den Rodelhang (249°, Start bei r 84) herum, hinter dem Teich (hinteres Ufer r 70,5) vorbei.
 const VERTS = [[342.8, 73.6, 45], [275.2, 59.5, 35], [264.9, 90.35, 30], [236.3, 101, 40], [180, 90, 35], [150, 86, 60], [125, 86, 60], [100, 86, 60], [72, 88, 45], [18, 90, 50]];
 const S_ST = 35;            // Bahnhofsmitte (Laufweg s)
 const SV = 179, VN = 5;     // Viadukt: Mitte der Senke (legt Gleisprofil, Senke und Kota-Platz fest), Anzahl der Bögen über der Senke
@@ -51,7 +51,7 @@ const ARCHES = [...Array(VN + 2)].map((_, i) => SV + (i - (VN - 1) / 2) * 8), PA
 const VA0 = ARCHES[0] - 4, VA1 = ARCHES[ARCHES.length - 1] + 4, VM = (VA0 + VA1) / 2, VH = (VA1 - VA0) / 2;   // Viadukt von … bis (Laufweg s), Mitte, halbe Länge
 // Brücke über die Unterführung der Rennstrecke (race.js): Gleis um lift angehoben (eben ±flat, dann über fade zurück), darunter eine Mulde (world.js), Deck half lang je Seite
 const BRIDGE = { s: 254, lift: 1.0, flat: 8, fade: 24, dig: 2.5, half: 4.6 };
-const ST = 411, TL = 30;    // Tunnel: Mitte, Länge (vorn und hinten das Portal-Modell, dazwischen ein Stück aus Code)
+const ST = 470.5, TL = 30;    // Tunnel: Mitte, Länge (vorn und hinten das Portal-Modell, dazwischen ein Stück aus Code)
 const WOLF = [228, 305];    // Wolfswald
 const STOP = S_ST + 16.2;   // Lok beim Halt: Personenwagen am Bahnsteig, der Kakaowagen mit der Tür wie bisher
 const RAIL = 0.2;           // Schienenoberkante über dem Gleisbett
@@ -66,15 +66,15 @@ export const SIGHTS = [
   { s: 145, id: 'viaduct', text: '🌉 Gleich geht es über das Viadukt – schaut mal hinunter in die Senke!', slow: [150, 210, 2.9] },
   { s: 222, id: 'wolves', text: '🐺 Psst … der Wolfswald. Hört ihr sie heulen? Keine Sorge, die singen nur.', slow: [226, 306, 3.1] },
   { s: 322, id: 'pond', text: '⛸️ Links unten der große Teich zum Schlittschuhlaufen, gleich daneben die Eisstockbahn mit ihrer Bande.', textFor: pondText },
-  { s: 376, id: 'tunnel', text: '⛰️ Achtung, gleich wird es dunkel – wir fahren durch den Eisberg-Tunnel!', slow: [388, 436, 3.6] },
-  { s: 470, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir wieder am Bahnhof.', need: 'bakery', alt: '🏡 Links liegt das Dorf. Gleich sind wir wieder am Bahnhof.' },
+  { s: 435, id: 'tunnel', text: '⛰️ Achtung, gleich wird es dunkel – wir fahren durch den Berg!', slow: [447, 496, 3.6] },
+  { s: 492, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir wieder am Bahnhof.', need: 'bakery', alt: '🏡 Links liegt das Dorf. Gleich sind wir wieder am Bahnhof.' },
 ];
 // Ansagen nennen nur, was schon freigeschaltet ist (sonst eine neutrale Fassung)
 function pondText(open) { const sk = open('skate'), cu = open('curling'); return sk && cu ? null : sk ? '⛸️ Links unten der große Teich – ganz Schlittschuhbahn.' : cu ? '🥌 Links unten der zugefrorene Teich, daneben die Eisstockbahn.' : '❄️ Links unten der zugefrorene Teich.'; }
 export function sightText(g, open) { if (g.need && !open(g.need)) return g.alt; return (g.textFor && g.textFor(open)) || g.text; }
 
 // ---------- Planung (früh im Weltaufbau, nur Mathematik) ----------
-export function planTrainSite({ natural }) {
+export function planTrainSite({ natural, spur = (x, z, h) => h }) {
   const path = buildPath(VERTS.map(([a, r, R]) => ({ x: Math.cos(a * deg) * r, z: Math.sin(a * deg) * r, R })));
   const L = path.len, N = Math.ceil(L), dS = L / N, wrapD = (d) => d - L * Math.round(d / L);
   // Höhenprofil des Gleisbetts G(s): gleitender Mittelwert des Geländes, am Bahnhof eben (0), über Viadukt und Tunnel waagerecht
@@ -92,7 +92,11 @@ export function planTrainSite({ natural }) {
   // Lagen: Bahnhof (lokal: +X = Fahrtrichtung, +Z = Gleisseite), Viadukt- und Tunnelmitte
   const frame = (s, off = 0) => { const p = path.at(s); const f = { x: p.hx, z: p.hz }, Z = { x: -p.hz, z: p.hx }, O = { x: p.x - off * Z.x, z: p.z - off * Z.z };
     return { s, O, f, Z, rot: Math.atan2(-p.hz, p.hx), yaw: Math.atan2(p.hx, p.hz), local: (x, z) => { const dx = x - O.x, dz = z - O.z; return { x: dx * f.x + dz * f.z, z: dx * Z.x + dz * Z.z }; }, world: (lx, lz) => ({ x: O.x + lx * f.x + lz * Z.x, z: O.z + lx * f.z + lz * Z.z }) }; };
-  const station = frame(S_ST, 1.8), via = frame(SV), tun = frame(ST);
+  const station = frame(S_ST, 1.8), via = frame(SV);
+  // Tunnel: liegt im Bogen, deshalb laufen seine Koordinaten am Gleis entlang (x = Weg ab Tunnelmitte, z = seitlich); world() liefert auch den Kurs dort
+  const tun = { ...frame(ST),
+    local: (x, z) => { const n = path.nearest(x, z); return { x: wrapD(n.s - ST), z: -n.q }; },
+    world: (lx, lz) => { const p = path.at(ST + lx); return { x: p.x - p.hz * lz, z: p.z + p.hx * lz, yaw: Math.atan2(p.hx, p.hz) }; } };
   const boxD = (q, x0, x1, z0, z1) => Math.hypot(Math.max(x0 - q.x, 0, q.x - x1), Math.max(z0 - q.z, 0, q.z - z1));   // Abstand zu einem Rechteck (0 = drin)
   // Zugang: Trampelpfad vom äußeren Ringweg zum Treppenfuß am Westende des Bahnsteigs
   const foot = station.world(7.9, -1.35), fr = Math.hypot(foot.x, foot.z), acc = { ax: foot.x, az: foot.z, bx: foot.x / fr * 29.2, bz: foot.z / fr * 29.2, hw: 0.8 };
@@ -102,11 +106,12 @@ export function planTrainSite({ natural }) {
   for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) {
     const x = X0 + i, z = Z0 + j, n = path.nearest(x, z); let k = 1 - ss(n.d, 3.5, 11), bed = Gat(n.s);
     const sq = station.local(x, z), sd = boxD(sq, -29, 9.5, -8, 3); if (sd < 7) { const w = 1 - ss(sd, 0, 7); k = Math.max(k, w); bed = bed * (1 - w); }   // Bahnhof: eben auf Dorfhöhe
-    const tq = tun.local(x, z), td = boxD(tq, -16.5, 16.5, -8.5, 8.5); if (td < 7) { const w = 1 - ss(td, 0, 7); k = Math.max(k, w); bed = bed * (1 - w) + Gat(ST) * w; }   // Tunnelberg steht auf ebenem Grund
+    const tw = 1 - ss(Math.abs(wrapD(n.s - ST)), TL / 2 - 4, TL / 2 + 3); if (tw > 0) k += (1 - ss(n.d, 4.5, 8) - k) * tw;   // im Tunnel steigt der Berg erst unter dem Felsmantel an, dann aber steil (kein Boden in der Röhre)
     const vq = via.local(x, z); const dv = 5.0 * (1 - ss(Math.abs(vq.x), 13, 23)) * (1 - ss(Math.abs(vq.z), 12, 40));
     const id = j * NG + i; K[id] = k; BED[id] = bed; DV[id] = dv;
   }
   const ground = (x, z, h) => {
+    h = spur(x, z, h);   // Ausläufer zuerst, der Bahndamm schneidet ihn dann ein
     const fx = x - X0, fz = z - Z0; if (fx < 0 || fz < 0 || fx >= NG - 1 || fz >= NG - 1) return h;
     const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, a = j * NG + i, b = a + 1, c = a + NG, d = c + 1;
     const w0 = (1 - tx) * (1 - tz), w1 = tx * (1 - tz), w2 = (1 - tx) * tz, w3 = tx * tz, k = K[a] * w0 + K[b] * w1 + K[c] * w2 + K[d] * w3;
@@ -498,7 +503,7 @@ export function createTrain(opts) {
   const hoot = (v) => { if (camera.position.distanceTo(vehicles[0].g.position) < 400) audio?.from?.('lok', vehicles[0].g, () => audio.whistle(v)); };
   function startArrival() {
     if (!trainBuilt || U.locked) return;   // noch nicht freigeschaltet: es kommt kein Zug
-    clearMugs(); R.state = 'arriving'; R.sL = STOP - 115; R.v = 9; R.whistled = 0; R.braked = false; trainG.visible = true; placeTrain(R.sL); doors(false); crewOnBoard(); hoot(0.5); R.whistled = 1;
+    clearMugs(); R.state = 'arriving'; R.sL = STOP - 121; R.v = 9; R.whistled = 0; R.braked = false; trainG.visible = true; placeTrain(R.sL); doors(false); crewOnBoard(); hoot(0.5); R.whistled = 1;
     onThing?.('train-coming');
   }
   function crewOnBoard() { const c = crew.cond; if (!c) return; cars[0].m.add(c); c.position.set(0.62, 0.8, 3.85); c.rotation.y = Math.PI - 0.5; }   // neben der Stirntür (der Weg zur Bühne bleibt frei)
@@ -949,8 +954,8 @@ export function createTrain(opts) {
     // end(dir) = Stelle kurz vor dem Portal in Richtung dir (+1 = Fahrtrichtung des Zugs), Kurs hinaus; out(x, z) = Stellplatz neben dem nächsten Portal, falls (x, z) in der Röhre liegt
     tube: { len: TL, local: (x, z) => TUN.local(x, z), dir: (h) => (Math.sin(h) * TUN.f.x + Math.cos(h) * TUN.f.z >= 0 ? 1 : -1),
       deep: (x, z) => { const q = TUN.local(x, z); return Math.abs(q.x) < TL / 2 - 2 && Math.abs(q.z) < 2.0; },
-      end: (dir) => { const w = TUN.world(dir * (TL / 2 - 0.6), 0); return { x: w.x, z: w.z, h: TUN.yaw + (dir > 0 ? 0 : Math.PI) }; },
-      out: (x, z) => { const q = TUN.local(x, z); if (!inBore(q)) return null; const sg = q.x < 0 ? -1 : 1, w = TUN.world(sg * (TL / 2 + 3.5), -3.4); return { x: w.x, z: w.z, h: TUN.yaw + (sg > 0 ? 0 : Math.PI) }; } },
+      end: (dir) => { const w = TUN.world(dir * (TL / 2 - 0.6), 0); return { x: w.x, z: w.z, h: w.yaw + (dir > 0 ? 0 : Math.PI) }; },
+      out: (x, z) => { const q = TUN.local(x, z); if (!inBore(q)) return null; const sg = q.x < 0 ? -1 : 1, w = TUN.world(sg * (TL / 2 + 3.5), -3.4); return { x: w.x, z: w.z, h: w.yaw + (sg > 0 ? 0 : Math.PI) }; } },
     addRoute: (r) => { routes[r.id] = { available: () => true, speed() { return this.cruise || 5; }, sights: [], track: baseTrack, ...r }; paint(true); return routes[r.id]; },   // weiteres Ziel (z. B. Nordpol, Aufgabe 9)
     chooseRoute: (id) => { if (routes[id]) { R.next = id; paint(true); } },
     // für Routen zu einem anderen Ziel: umsteigen auf eine andere Route/Strecke (Tempo bleibt), an fremdem Halt halten, im Dorf ankommen, Szene wechseln

@@ -1,6 +1,16 @@
 // Feste Plätze im Dorf und im Umland. Früher wurden sie beim Laden gesucht (bester freier Fleck); dabei verschob jede kleine Änderung (neue Rennstrecke,
 // längerer Bahnsteig) der Reihe nach Loipe, Krippe, Wegweiser und Glockenspiel. Wer hier etwas dazustellt, wählt selbst einen freien Platz; die Tests
 // (village, glockenspiel, smjump …) melden Überschneidungen. Koordinaten in Metern (x nach Osten, z nach Süden), Dorfmitte 0 / 0.
+// Begehbare Welt: Kreis um die Dorfmitte plus weitere Gebiete als Vielecke [x, z]. Wer außerhalb etwas Neues baut, erweitert diese Liste.
+// (Die Rennstrecke hat zusätzlich ihren eigenen Korridor, world.js raceKeep.)
+export const WELT = {
+  radius: 96,
+  gebiete: [
+    // Skikessel und Ausläufer: Rand auf den Innenflanken der Kämme, man kommt nicht dahinter
+    [[-2, -72], [-8, -112], [-38, -134], [-38, -236], [-22, -262], [3, -282], [56, -282], [80, -262], [142, -234], [142, -130], [112, -106], [90, -92], [91, -68], [92, -32], [90, -8], [60, -40], [30, -72]],
+  ],
+};
+
 export const PLAETZE = {
   // Lebende Krippe (crib.js): Stall bei x / z (Abstand r und Winkel a zur Mitte), fx / fz = Platz davor, rot = Drehung
   krippe: { x: 15.2364, z: -15.1691, r: 21.5, a: 5.5, fx: 12.1183, fz: -12.0647, rot: -0.7876 },
