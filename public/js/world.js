@@ -41,6 +41,7 @@ import { createDeerFly } from './deerfly.js';
 import { createCabin } from './cabin.js';
 import { createBookshop } from './bookshop.js';
 import { createCafe } from './cafe.js';
+import { createWeihnachtsladen } from './weihnachtsladen.js';
 import { createWaitingRoom } from './waitingroom.js';
 import { createChurch } from './church.js';
 import { createKicksleds } from './schlitten.js';
@@ -2447,6 +2448,7 @@ export function createWorld(canvas, opts) {
   let church = null;    // Dorfkirche mit Puppenspiel im Turm (church.js), nach den gestalteten Wegen
   let books = null;     // Buchhandlung von innen (bookshop.js), gleich nach dem Dorf
   let cafeIn = null;    // Café Zimtstern von innen (cafe.js), ebenso
+  let laden = null;     // Weihnachtsladen (weihnachtsladen.js): Haus und drei Ebenen innen
   let hall = null;      // Warteraum im Dorfbahnhof (waitingroom.js), ebenso
   let npHall = null;    // Warteraum am Bahnhof Nordpol (dasselbe Modul)
   let ski = null;       // Skihang mit Sessellift (skihang.js), nach dem Blockhaus
@@ -2461,8 +2463,8 @@ export function createWorld(canvas, opts) {
   let fly = null;       // Rentierflug nach einer Tasse vom Glühweinstand (deerfly.js)
   // „Drinnen“: Backstube, Blockhaus oder Buchhandlung – jede hat eine eigene Szene, eigene Kollision und eigene Knöpfe
   const indoor = {
-    get on() { return !!(bake?.on || cabin?.on || books?.on || cafeIn?.on || hall?.on || npHall?.on); }, get inside() { return !!(bake?.inside || cabin?.inside || books?.inside || cafeIn?.inside || hall?.inside || npHall?.inside); }, cur: () => (npHall?.on ? npHall : hall?.on ? hall : cabin?.on ? cabin : books?.on ? books : cafeIn?.on ? cafeIn : bake), get interior() { return indoor.cur().interior; },
-    walk: (...a) => indoor.cur().walk(...a), escape: () => indoor.cur().escape(), tap: (x, y) => indoor.cur().tap(x, y), outsidePose: () => indoor.cur().outsidePose(), exit: (q) => { bake?.exit(q); cabin?.exit(q); books?.exit(q); cafeIn?.exit(q); hall?.exit(q); npHall?.exit(q); },
+    get on() { return !!(bake?.on || cabin?.on || books?.on || cafeIn?.on || laden?.on || hall?.on || npHall?.on); }, get inside() { return !!(bake?.inside || cabin?.inside || books?.inside || cafeIn?.inside || laden?.inside || hall?.inside || npHall?.inside); }, cur: () => (npHall?.on ? npHall : hall?.on ? hall : cabin?.on ? cabin : books?.on ? books : cafeIn?.on ? cafeIn : laden?.on ? laden : bake), get interior() { return indoor.cur().interior; },
+    walk: (...a) => indoor.cur().walk(...a), escape: () => indoor.cur().escape(), tap: (x, y) => indoor.cur().tap(x, y), outsidePose: () => indoor.cur().outsidePose(), exit: (q) => { bake?.exit(q); cabin?.exit(q); books?.exit(q); cafeIn?.exit(q); laden?.exit(q); hall?.exit(q); npHall?.exit(q); },
   };
   let np = null;     // Nordpol (northpole.js): Ziel des Zugs ab Heiligabend, eigene Szene
   // Blick ins Iglu: man gleitet hinein (niedrige Augenhöhe), Umschauen geht, Loslaufen führt wieder hinaus
@@ -4265,7 +4267,7 @@ function takeTool(t) {
       weather.next += dt; weather.until += dt; nextSleigh += dt; shoot.next += dt;
       if (mode === 'orbit') controls.update(); else updateWalk(dt);
       const room = indoor.cur(); room.update(dt, uiBlocked() || mode !== 'walk');
-      audio?.update({ gust: 0, fireDist: room === cabin || room === books || room === cafeIn || room === hall || room === npHall ? room.fireDist() : Math.hypot(camera.position.x + 0.9, camera.position.z + 2.2) * 3, sleighDist: null, indoor: true });
+      audio?.update({ gust: 0, fireDist: room === cabin || room === books || room === cafeIn || room === laden || room === hall || room === npHall ? room.fireDist() : Math.hypot(camera.position.x + 0.9, camera.position.z + 2.2) * 3, sleighDist: null, indoor: true });
       try { draw(); } catch (e) { console.error('Nachbearbeitung fehlgeschlagen, zeichne ohne:', e); plain = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; draw(); }
       return;
     }
@@ -4284,7 +4286,7 @@ function takeTool(t) {
     updateRide(dt); updatePet(dt); updateFishing(dt); train.update(dt, uiBlocked() || mode !== 'walk'); np.update(dt, uiBlocked() || mode !== 'walk');   // Zug vor der Kamera bewegen (sonst hinkt der Blick aus dem Wagen ein Bild hinterher)
     if (mode === 'orbit') controls.update(); else updateWalk(dt);
     updateGrove(dt);
-    snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); church?.update(dt); books?.update(dt, uiBlocked() || mode !== 'walk'); hall?.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); cafeIn?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk'); apres?.update(dt, uiBlocked() || mode !== 'walk');
+    snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); laden?.update(dt, uiBlocked() || mode !== 'walk'); church?.update(dt); books?.update(dt, uiBlocked() || mode !== 'walk'); hall?.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); cafeIn?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk'); apres?.update(dt, uiBlocked() || mode !== 'walk');
     for (const f of figures) updateFigure(f, dt);
     updateBubbles(now);
     auroraMat.uniforms.t.value = t;
@@ -4529,6 +4531,8 @@ function takeTool(t) {
     compile: (sc) => renderer.compileAsync(sc, camera),
   };
   if (village.place.cafe) cafeIn = createCafe({ camera, player, audio, glowTex, softTex, site: village.place.cafe, door: village.cafeDoor, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks });
+  laden = createWeihnachtsladen({ scene, camera, player, things, playerBlockers, figBlockers: blockers, audio, glowTex, softTex, planks, heightAt, clearArea, site: PLAETZE.weihnachtsladen, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks });
+  features.laden = laden.place; village.addWay({ name: 'Weihnachtsladen', x: laden.place.x, z: laden.place.z }); village.setWays((k) => !shut(k)); colliders = null;
   hall = createWaitingRoom({ camera, player, audio, things, onDeck: () => train.onDeck(), glowTex, site: train.feature.station, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks });
   // Bahnhof Nordpol: Tür des Häuschens (northpole.js, HUT); davor auf dem Bahnsteig kommt man wieder heraus
   npHall = createWaitingRoom({ camera, player, audio, things, onDeck: () => {}, glowTex, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks,
@@ -4924,7 +4928,7 @@ function takeTool(t) {
     trainInfo: () => train.info(), trainAct: (k, v) => train.act(k, v), trainSpeed: (k) => { train.speed = Math.max(1, Math.round(k)); }, trainEnvelope: (h) => train.envelope(h), trainScreen: (x, y, z) => train.screen(x, y, z), trainPos: () => train.pos(), trainEnsure: () => train.ensure(), trainBoard: () => train.boardInfo(),
     decorInfo: () => ({ lamps: lampSpots, hollies: hollies.map((h) => ({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +h.r.toFixed(2), gone: !!h.gone })), owl: owlFig.g.position.clone(), rocks: rockSpots.map((c) => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), r: +c.r.toFixed(2), stump: !!c.stump })) }), waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinAt: (x, z, yaw, pitch) => cabin.at(x, z, yaw, pitch), cabinPlace: () => cabin?.place,
     npHallInfo: () => npHall?.info() || null, npHallExit: (q) => npHall.exit(q), hallInfo: () => hall?.info() || null, hallEnter: () => hall.enter(), hallExit: (q) => hall.exit(q), hallAt: (x, z, yaw, pitch) => hall.at(x, z, yaw, pitch),
-    cafeInfo: () => cafeIn?.info() || null, cafeEnter: () => cafeIn.enter(), cafeExit: (q) => cafeIn.exit(q), cafeAct: (k) => cafeIn.act(k), cafeAt: (x, z, yaw, pitch) => cafeIn.at(x, z, yaw, pitch), cafePlace: () => cafeIn?.place, cafeReset: () => cafeIn?.reset(),
+    cafeInfo: () => cafeIn?.info() || null, cafeEnter: () => cafeIn.enter(), cafeExit: (q) => cafeIn.exit(q), cafeAct: (k) => cafeIn.act(k), ladenInfo: () => laden.info(), ladenEnter: () => laden.enter(), ladenExit: (q) => laden.exit(q), ladenAct: (k) => laden.act(k), ladenAt: (x, z, yaw, pitch) => laden.at(x, z, yaw, pitch), ladenGoto: (x, z) => laden.goto(x, z), cafeAt: (x, z, yaw, pitch) => cafeIn.at(x, z, yaw, pitch), cafePlace: () => cafeIn?.place, cafeReset: () => cafeIn?.reset(),
     booksInfo: () => books?.info() || null, booksEnter: () => books.enter(), booksExit: (q) => books.exit(q), booksAct: (k) => books.act(k), booksAt: (x, z, yaw, pitch) => books.at(x, z, yaw, pitch), booksPlace: () => books?.place,
     bakeryInfo: () => bake.info(), bakeryEnter: () => bake.enter(), bakeryExit: (q) => bake.exit(q), bakeryAct: (k, v) => bake.act(k, v), bakeryAt: (x, z, yaw) => bake.at(x, z, yaw), bakeryScreen: (w, i) => bake.screen(w, i), bakerySpeed: (k) => { bake.speed = Math.max(1, Math.round(k)); }, bakeryReset: () => bake.reset(),
     snowfightInfo: () => snow.info(), snowfightStart: () => snow.start(), snowfightStop: () => snow.stop(), snowfightAI: (v) => snow.setAI(v), snowfightForce: (i, s, lob) => snow.force(i, s, lob), snowfightEnemyThrow: (i) => snow.enemyThrow(i), snowfightSpeed: (k) => snow.setSpeed(k), snowfightStep: (dt) => snow.step(dt), snowfightGod: (v) => snow.setGod(v), snowfightLeft: (s) => snow.setLeft(s), snowfightAt: (u, v) => snow.at(u, v),
