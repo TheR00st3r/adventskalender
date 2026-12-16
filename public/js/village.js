@@ -596,7 +596,7 @@ export function createVillage(env) {
     board(s, signTex('★ Zur Krippe', '', '#1d2f63'), 0.86, 0.3, -0.1, 1.38, 0.037);
     block(sx, sz, 0.16, 'krippe');
   }
-  // Dorfwegweiser: drei kleine Pfosten jenseits des inneren Ringwegs, jeder mit höchstens drei Schildern zu den Orten in seiner Richtung
+  // Dorfwegweiser: drei kleine Pfosten jenseits des inneren Ringwegs, jeder mit Schildern (höchstens vier) zu den Orten in seiner Richtung
   // (nur zu denen, die schon offen sind; ein Pfosten ohne offenes Ziel bleibt weg)
   const ways = { x: 0, z: 0, posts: [], boards: [], thing: null, isOpen: () => true };
   {

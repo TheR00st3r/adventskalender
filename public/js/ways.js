@@ -117,7 +117,30 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   }
 
   // ---------- Tore und Schilder am Anfang ----------
-  if (!station) {   // Lichterbogen aus Birkenstämmen mit Herz
+  if (style === 'laden') {   // Lichtergirlande im Zickzack über den Weg, abwechselnd links und rechts an Pfosten aufgehängt
+    const H = 2.55, start = 0.7, end = len - 1.1, n = Math.max(3, Math.round((end - start) / 1.6) + 1), posts = [];
+    for (let i = 0; i < n; i++) {
+      const d = start + (end - start) * i / (n - 1), k = i % 2 ? -1 : 1;
+      let q = null; for (const [dd, o] of [[0, 0.3], [0, 0.55], [0.35, 0.3], [-0.35, 0.3], [0, 0.12]]) { const c = side(d + dd, k * (width(d + dd) / 2 + o)); if (room(c, 0.16)) { q = c; break; } }
+      if (!q) continue;
+      const { x, y, z } = q;
+      put(new THREE.CylinderGeometry(0.05, 0.075, H, 8), wood, x, y + H / 2, z);
+      put(new THREE.TorusGeometry(0.062, 0.018, 6, 12), red, x, y + H - 0.22, z).rotation.x = Math.PI / 2;
+      put(ball, gold, x, y + H + 0.05, z, 0.07, 0.07, 0.07); put(ball, snow, x, y + H + 0.11, z, 0.07, 0.035, 0.07);
+      put(ball, snow, x, y, z, 0.26, 0.12, 0.26); claim(q, 0.22, 0.13); posts.push({ x, y: y + H - 0.05, z });
+    }
+    const up = new THREE.Vector3(0, 1, 0), wire = new THREE.CylinderGeometry(1, 1, 1, 5);
+    for (let i = 0; i + 1 < posts.length; i++) {
+      const a = posts[i], b = posts[i + 1], N = 14, at2 = (t) => new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.26, a.z + (b.z - a.z) * t);
+      for (let j = 0; j < N; j++) {
+        const p0 = at2(j / N), p1 = at2((j + 1) / N), dir = p1.clone().sub(p0), l = dir.length(), m = p0.clone().add(p1).multiplyScalar(0.5);
+        put(wire, dark, m.x, m.y, m.z, 0.011, l, 0.011).quaternion.setFromUnitVectors(up, dir.normalize());
+        put(ball, green, p0.x, p0.y, p0.z, 0.05, 0.042, 0.05);
+        if (j) { put(box, dark, p0.x, p0.y - 0.045, p0.z, 0.028, 0.035, 0.028); put(ball, bulbs[(j + i) % 4], p0.x, p0.y - 0.095, p0.z, 0.036, 0.05, 0.036); }
+      }
+      const m = at2(0.5); glow(m.x, m.y - 0.1, m.z, 1.1, 0.18); pool(m.x, m.z, 2.4);
+    }
+  } else if (!station) {   // Lichterbogen aus Birkenstämmen mit Herz
     let d = len * 0.27; const span = 1.38;
     for (let k = 0; k < 24 && !(room(side(d, -span), 0.25) && room(side(d, span), 0.25)); k++) d = len * (0.2 + 0.025 * k);
     const c = side(d, 0), arch = new THREE.Group(); arch.position.set(c.x, c.y, c.z); arch.rotation.y = Math.atan2(c.p.tx, c.p.tz); solid.add(arch);
