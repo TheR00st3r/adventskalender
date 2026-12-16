@@ -4,6 +4,14 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
+/** Lichterketten-Birne: leicht länglich, oben heller, mit dunkler Fassung. Die Helligkeit steckt in den Vertexfarben (userData.shade: mergeStatic rechnet sie mit ein),
+ *  damit die Birne aus der Nähe nicht wie eine flache Scheibe aussieht. Einzeln gezeichnete Materialien brauchen vertexColors. */
+export function bulbGeometry(r) {
+  const glass = new THREE.SphereGeometry(r, 12, 10).scale(1, 1.3, 1), cap = new THREE.CylinderGeometry(r * 0.5, r * 0.6, r * 0.8, 8).translate(0, r * 1.45, 0);
+  const paint = (g, k) => { const P = g.attributes.position, c = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) c.fill(k(P.getY(i) / (r * 1.3)), i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+  const g = mergeGeometries([paint(glass, (y) => 0.8 + 0.45 * y), paint(cap, () => 0.05)]); g.userData.shade = true; return g;
+}
+
 export function mergeStatic(root) {
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert(), groups = new Map(), gone = [];
@@ -14,7 +22,7 @@ export function mergeStatic(root) {
     if (!o.geometry.attributes.normal || !o.geometry.attributes.position) return;
     const key = [m.isMeshBasicMaterial ? 'b' : 'l', m.map ? m.map.uuid : '-', m.bumpMap ? m.bumpMap.uuid + m.userData.bump : '-', m.userData.grain ? JSON.stringify(m.userData.grain) : '-', m.transparent ? m.opacity : 1, m.side, m.depthWrite, m.emissive ? m.emissive.getHex() + ':' + m.emissiveIntensity : '', m.fog, m.flatShading].join('|');   // Materialien mit anderem Leuchten/Nebel nicht in einen Topf werfen
     const geo = o.geometry.clone(); geo.applyMatrix4(inv.clone().multiply(o.matrixWorld));
-    const n = geo.attributes.position.count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) { col[i * 3] = m.color.r; col[i * 3 + 1] = m.color.g; col[i * 3 + 2] = m.color.b; }
+    const n = geo.attributes.position.count, col = new Float32Array(n * 3); const sh = o.geometry.userData.shade ? geo.attributes.color : null; for (let i = 0; i < n; i++) { const k = sh ? sh.getX(i) : 1; col[i * 3] = m.color.r * k; col[i * 3 + 1] = m.color.g * k; col[i * 3 + 2] = m.color.b * k; }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (!m.map) geo.deleteAttribute('uv');
     for (const nm of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(nm)) geo.deleteAttribute(nm);
     let gr = groups.get(key); if (!gr) groups.set(key, (gr = { mat: m, geos: [] })); gr.geos.push(geo); gone.push(o);

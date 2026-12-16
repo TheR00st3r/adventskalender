@@ -3,7 +3,7 @@
 // Der Zufallsstrom der Welt (rng) wird nie benutzt, hier gilt ein eigener Zufall: Das übrige Dorf bleibt unverändert.
 import * as THREE from 'three';
 import { buildVillager, buildFox, buildSquirrel } from './characters.js';
-import { mergeStatic, snowRoof } from './geom.js';
+import { mergeStatic, snowRoof, bulbGeometry } from './geom.js';
 import { createCrib } from './crib.js';
 import { POEMS, poemQuote } from './bookshop.js';
 
@@ -139,7 +139,7 @@ export function createVillage(env) {
       box(g, 0.8, 0.35, 0.5, wood, -1.35, 0.18, 2.05); for (let i = 0; i < 5; i++) box(g, 0.11, 0.3, 0.34, lam([0x8e2f2f, 0x2f5f8e, 0x2f6e4c, 0x7a4a8e, 0xa8782f][i]), -1.62 + i * 0.135, 0.48, 2.05).rotation.z = (i - 2) * 0.06;
       box(g, 1.1, 0.09, 0.35, wood, -0.1, 0.45, 1.9); for (const x of [-0.55, 0.35]) box(g, 0.08, 0.42, 0.3, wood, x, 0.21, 1.9);
     }
-    for (let i = 0; i < 13; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), bulb([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5])); b.position.set(-1.8 + i * 0.3, 2.3 - Math.abs(Math.sin(i * 1.05)) * 0.07, 2.12); g.add(b); }
+    for (let i = 0; i < 13; i++) { const b = new THREE.Mesh(bulbGeometry(0.043), bulb([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5])); b.position.set(-1.8 + i * 0.3, 2.3 - Math.abs(Math.sin(i * 1.05)) * 0.07, 2.12); g.add(b); }
     // Rückseite: zwei Fenster mit Läden, Holzstapel (Café) bzw. Kisten (Buchhandlung)
     const back = windowTex(cafe ? 'cups' : 'books');
     for (const x of [-0.95, 0.95]) { const w = board(g, back, 0.85, 0.75, x, 1.55, -1.575); w.rotation.y = Math.PI; box(g, 1.0, 0.09, 0.18, snow, x, 1.12, -1.62); for (const s of [-1, 1]) box(g, 0.17, 0.8, 0.07, lam(cafe ? 0x2f6e4c : 0xa8442f), x + s * 0.54, 1.55, -1.6); }
@@ -247,7 +247,7 @@ export function createVillage(env) {
     box(g, 2.2, 1.0, 0.07, wood, 0, 0.5, -0.29); box(g, 2.12, 1.1, 0.06, env.planks(0xb98a58, { emissive: 0x3a2008 }), 0, 1.55, -0.29);   // Innenrückwand: helle Bretter, leicht vom Lampenlicht erwärmt for (const y of [1.42, 1.78]) box(g, 2.1, 0.05, 0.2, wood, 0, y, -0.18);
     for (let i = 0; i < 8; i++) box(g, 0.3, 0.07, 1.4, lam(i % 2 ? 0xffffff : S.awning), -1.05 + i * 0.3, 2.34, 0.2).rotation.x = 0.32;
     { const sn = snowRoof(snow, 2.5, 1.5); sn.position.set(0, 2.375, 0.2); sn.rotation.x = 0.32; g.add(sn); }   // gleiche Lage und Neigung wie die Streifen: der Schnee liegt auf
-    for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), lit([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5], 1.8)); b.position.set(-1.1 + i * 0.244, 2.18 - Math.abs(Math.sin(i * 0.9)) * 0.07, 0.86); g.add(b); }
+    for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(bulbGeometry(0.043), lit([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5], 1.6)); b.position.set(-1.1 + i * 0.244, 2.18 - Math.abs(Math.sin(i * 0.9)) * 0.07, 0.86); g.add(b); }
     board(g, signTex(S.name, '', '#4a2f1c'), 1.35, 0.34, 0, 2.0, 0.87);
     if (S.id === 'nuts') { const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.2, 18), warm(0xb0703a)); pan.position.set(-0.55, 1.12, 0.2); g.add(pan);
       for (let i = 0; i < 34; i++) { const a = i * 2.4, r = Math.sqrt(i / 34) * 0.27; const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), warm(i % 3 ? 0x8a4a22 : 0xa8602a)); m.position.set(-0.55 + Math.cos(a) * r, 1.24, 0.2 + Math.sin(a) * r); m.scale.set(1, 0.7, 1.3); g.add(m); }
@@ -331,7 +331,7 @@ export function createVillage(env) {
     const n = Math.max(3, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 0.42)), pts = [];
     for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * sag, a.z + (b.z - a.z) * t)); }
     g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, 0.012, 4), lam(0x20242c)));
-    for (let i = 1; i < n; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), bulb(BULBS[i % 5])); m.position.copy(pts[i]); m.position.y -= 0.05; g.add(m); }
+    for (let i = 1; i < n; i++) { const m = new THREE.Mesh(bulbGeometry(0.047), bulb(BULBS[i % 5])); m.position.copy(pts[i]); m.position.y -= 0.05; g.add(m); }
   }
   let market = null;
   if (stalls.length) {
@@ -350,7 +350,7 @@ export function createVillage(env) {
       const tex = signTex('Weihnachtsmarkt', '', '#6e2a1c');
       for (const f of [1, -1]) { const b = board(arch, tex, 2.3, 0.67, 0, 2.7, f * 0.09); if (f < 0) b.rotation.y = Math.PI; }
       box(arch, 2.42, 0.78, 0.14, wood, 0, 2.7, 0);
-      for (let i = 0; i < 15; i++) for (const f of [1, -1]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), bulb(BULBS[i % 5])); m.position.set(-1.54 + i * 0.22, 2.24 - Math.abs(Math.sin(i * 0.9)) * 0.04, f * 0.08); arch.add(m); }
+      for (let i = 0; i < 15; i++) for (const f of [1, -1]) { const m = new THREE.Mesh(bulbGeometry(0.038), bulb(BULBS[i % 5])); m.position.set(-1.54 + i * 0.22, 2.24 - Math.abs(Math.sin(i * 0.9)) * 0.04, f * 0.08); arch.add(m); }
       tops.push({ a, outer: { x: outer.x, y: 3.15, z: outer.z } });
       market.arches.push({ x: mid.x, z: mid.z, posts: [inner, outer] });
     }

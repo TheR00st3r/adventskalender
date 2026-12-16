@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, snowRoof, snowMound } from './geom.js';
+import { mergeStatic, snowRoof, snowMound, bulbGeometry } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial } from './props.js';
 import { createContacts } from './contact.js';
 import { grain, bumped, setDetail, sparkle } from './detail.js';
@@ -287,6 +287,15 @@ const plankTex = () => _planks ||= (() => { const t = canvasTex(256, (g, s) => {
 
 // Bretter als Material (Farbe + Fugen als Bump), für Häuser-Holz und Marktbuden
 const planks = (color, o = {}) => bumped(new THREE.MeshLambertMaterial({ color, map: plankTex(), ...o }), plankBump(), 2.0);
+
+// Schneeflocken nah an der Kamera: Größe deckeln (Anteil der Bildhöhe) und sanft ausblenden
+function nearFlakes(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vNear;').replace('#include <logdepthbuf_vertex>', '#include <logdepthbuf_vertex>\ngl_PointSize = min(gl_PointSize, scale * 0.022); vNear = smoothstep(0.8, 3.5, -mvPosition.z);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNear;').replace('#include <map_particle_fragment>', '#include <map_particle_fragment>\ndiffuseColor.a *= vNear;');
+  };
+  mat.customProgramCacheKey = () => 'flake';
+}
 
 // Fenster mit Vorhängen und kleinem Motiv dahinter (Pflanze, Kerze, Stern, Tannenbaum)
 const _win = [];
@@ -1182,7 +1191,7 @@ export function createWorld(canvas, opts) {
     sg.add(box(2.6, 2.2, 0.08, planks(0x9a6e46, { emissive: 0x2a1606 }), 0, 1.15, -0.28));
     for (let i = 0; i < 9; i++) { const slat = box(0.3, 0.07, 1.6, lambert(i % 2 ? 0xffffff : 0xd43a3f), -1.2 + i * 0.3, 2.45 - 0.0, 0.25); slat.rotation.x = 0.32; sg.add(slat); }
     { const sn = snowRoof(lambert(0xffffff), 2.8, 1.7); sn.position.set(0, 2.485, 0.25); sn.rotation.x = 0.32; sg.add(sn); }   // liegt auf den Streifen statt darüber zu schweben
-    for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: hot(BULB_COLORS[i % 5], 1.45) })); b.position.set(-1.3 + i * 0.236, 2.34 - Math.abs(Math.sin(i * 0.9)) * 0.05, 1.04); sg.add(b); }
+    for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(bulbGeometry(0.046), new THREE.MeshBasicMaterial({ color: hot(BULB_COLORS[i % 5], 1.45) })); b.position.set(-1.3 + i * 0.236, 2.34 - Math.abs(Math.sin(i * 0.9)) * 0.05, 1.04); sg.add(b); }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.38), new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 150; const g = c.getContext('2d'); g.fillStyle = '#5a3a22'; g.fillRect(0, 0, 512, 150); g.strokeStyle = '#d9b56a'; g.lineWidth = 6; g.strokeRect(5, 5, 502, 140); g.fillStyle = '#ffe9b0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 62px Georgia, serif'; g.fillText('Glühwein ☕', 256, 52); g.font = '40px Georgia, serif'; g.fillText('& Plätzchen', 256, 112); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }));
     sign.position.set(0, 1.99, 1.0); sg.add(sign);   // hängt als flaches Schild an der Dachkante: Tresen und Ware bleiben sichtbar
     const mug = (x, y, z, color) => { const m = lambert(color, { emissive: new THREE.Color(color).multiplyScalar(0.3) }), c = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.15, 14), m); c.position.set(x, y + 0.075, z); sg.add(c);
@@ -1835,7 +1844,7 @@ export function createWorld(canvas, opts) {
   {
     const pairs = [], P = lampSpots.map((l) => ({ ...l, ...l.to, r: Math.hypot(l.x, l.z) }));
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const p = P[i].ring || P[i], q = P[j].ring || P[j], d = Math.hypot(p.x - q.x, p.z - q.z); if   /* Paare nach dem Rundplatz: auch die versetzte Laterne behält ihre Ketten */ (d > 3.5 && d < 11.2 && Math.abs(P[i].r - P[j].r) < 0.9) pairs.push([P[i], P[j]]); }
-    const B = 10, bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }), pairs.length * B), o = new THREE.Object3D(), wire = [];
+    const B = 10, bulbs = new THREE.InstancedMesh(bulbGeometry(0.046), new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }), pairs.length * B), o = new THREE.Object3D(), wire = [];
     let k = 0;
     pairs.forEach(([a, b]) => {
       let prev = null;
@@ -1951,7 +1960,7 @@ export function createWorld(canvas, opts) {
   }
 
   // Bäume (manche mit Lichterketten)
-  const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.055, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), 700);
+  const bulbInst = new THREE.InstancedMesh(bulbGeometry(0.048), new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }), 700);
   let bi = 0; const tmp = new THREE.Object3D();
   let placed = 0, tries = 0;
   while (placed < 190 && tries++ < 4000) {
@@ -1976,12 +1985,12 @@ export function createWorld(canvas, opts) {
   for (let i = 0; i < SNOW; i++) { sPos[i * 3] = (rng() - 0.5) * SX; sPos[i * 3 + 1] = rng() * SY; sPos[i * 3 + 2] = (rng() - 0.5) * SX; sSpeed[i] = 0.5 + rng() * 1.1; }
   const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
   const snowPts = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.2, map: flakeTex(), transparent: true, opacity: 0.95, depthWrite: false }));
-  snowPts.frustumCulled = false; scene.add(snowPts);
+  snowPts.frustumCulled = false; scene.add(snowPts); nearFlakes(snowPts.material);
 
   const FSN = 260, FX = 26, FY = 12, fPos = new Float32Array(FSN * 3), fSpd = new Float32Array(FSN);
   for (let i = 0; i < FSN; i++) { fPos[i * 3] = (rng() - 0.5) * FX; fPos[i * 3 + 1] = rng() * FY; fPos[i * 3 + 2] = (rng() - 0.5) * FX; fSpd[i] = 0.35 + rng() * 0.6; }
   const fGeo = new THREE.BufferGeometry(); fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
-  const fSnow = new THREE.Points(fGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.36, map: flakeTex(), transparent: true, opacity: 0.45, depthWrite: false })); fSnow.frustumCulled = false; scene.add(fSnow);
+  const fSnow = new THREE.Points(fGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.36, map: flakeTex(), transparent: true, opacity: 0.45, depthWrite: false })); fSnow.frustumCulled = false; scene.add(fSnow); nearFlakes(fSnow.material);
 
   // Figuren
   const coats = [0xc23b3b, 0x2f6fb3, 0x2f9e66, 0x8a4f9e, 0xd98b2b, 0xc2587a, 0x3a9aa6];
