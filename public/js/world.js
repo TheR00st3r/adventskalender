@@ -974,7 +974,7 @@ export function createWorld(canvas, opts) {
   // Länglich: vorne ein Halbkreis um (x0, z0), nach hinten (radial weg vom Dorf) um PL gestreckt; dort wird der Hang flach gemacht (heightAt).
   // Erst wird der beste Platz gesucht (wie früher mit 9 m Radius: Ufer endet vor Häusern und Wegen), dann wird der Teich dort so groß wie möglich:
   // bis 11,5 m Radius, vorderes Ufer 2,6 m hinter dem Ringweg (der Teich rückt dafür nach hinten), Häuser 3,6 m vom Ufer, hinteres Ufer bei r ≤ 72 (dahinter Bahndamm und Bahnstrecke), mindestens 18 m Streckung.
-  const pondFx = {}, PL0 = 22.5;
+  const pondFx = {}, PL0 = 22.5, iceU = { uMoon: { value: new THREE.Vector3(0, 1, 0) }, uLamp: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, -100, 0)) } };   // Mond und Laternen für die Spiegelung im Eis
   const pondSpot = (() => {
     let best = { score: -1e9 };
     for (let r = 14; r <= 46; r += 0.5) {
@@ -1058,6 +1058,12 @@ export function createWorld(canvas, opts) {
     bg.strokeStyle = 'rgba(255,255,255,.55)'; bg.lineCap = 'round';
     for (let i = 0; i < 16; i++) { let x = S / 2 + (rng() - 0.5) * 300, y = S / 2 + (rng() - 0.5) * 150, a = rng() * 6.283; bg.lineWidth = 1 + rng() * 1.6; bg.beginPath(); bg.moveTo(x, y); for (let k = 0; k < 9; k++) { a += (rng() - 0.5) * 0.9; x += Math.cos(a) * 18; y += Math.sin(a) * 24; bg.lineTo(x, y); } bg.stroke(); }
     for (let i = 0; i < 60; i++) { bg.fillStyle = 'rgba(255,255,255,' + (0.08 + rng() * 0.12) + ')'; bg.beginPath(); bg.arc(rng() * S, rng() * S, 4 + rng() * 22, 0, 7); bg.fill(); }
+    { let es = 977; const er = () => { es = (es * 16807) % 2147483647; return es / 2147483647; };   // eigener Zufall: verändert den Zufallsstrom der Welt nicht
+      const soft = (x, y, r, rgb, a) => { const gr = bg.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`); bg.fillStyle = gr; bg.fillRect(x - r, y - r, r * 2, r * 2); };
+      for (let i = 0; i < 70; i++) soft(er() * S, er() * S, 14 + er() * 46, er() < 0.6 ? '40,90,150' : '215,240,255', 0.16 + er() * 0.14);   // dunkle und helle Zonen: man sieht „ins“ Eis
+      for (let i = 0; i < 420; i++) { const x = er() * S, y = er() * S, r = 8 + er() * 60, a = er() * 6.283; bg.strokeStyle = `rgba(245,252,255,${0.08 + er() * 0.2})`; bg.lineWidth = 0.5 + er() * 0.7; bg.beginPath(); bg.arc(x, y, r, a, a + 0.25 + er() * 1.1); bg.stroke(); }   // alte Kufenspuren
+      for (let i = 0; i < 7; i++) { let x = er() * S, y = er() * S, a = er() * 6.283; bg.strokeStyle = 'rgba(255,255,255,.45)'; bg.lineWidth = 0.8; bg.beginPath(); bg.moveTo(x, y); for (let k = 0; k < 14; k++) { a += (er() - 0.5) * 1.6; x += Math.cos(a) * 7; y += Math.sin(a) * 9; bg.lineTo(x, y); if (er() < 0.2) { bg.lineTo(x + (er() - 0.5) * 22, y + (er() - 0.5) * 26); bg.moveTo(x, y); } } bg.stroke(); }   // Risse
+      for (let i = 0; i < 260; i++) { const u = er() * 6.283; soft(S / 2 + Math.cos(u) * S * (0.47 + er() * 0.05), S / 2 + Math.sin(u) * S * (0.45 + er() * 0.07), 5 + er() * 20, '245,249,255', 0.5); } }   // hereingewehter Schnee am Ufer
     const trail = mk(), tctx = trail.getContext('2d'), disp = mk(), dctx = disp.getContext('2d');
     const tex = new THREE.CanvasTexture(disp); tex.colorSpace = THREE.SRGBColorSpace; dctx.drawImage(base, 0, 0);
     Object.assign(pondFx, { S, base, trail, tctx, disp, dctx, tex, acc: 0, last: [] });
@@ -1066,7 +1072,25 @@ export function createWorld(canvas, opts) {
       for (let i = 0; i < NP; i++) { const q = stadiumAt(skateArea, 0, i / NP), [u, v] = pondUV(q.x, q.z); pos.push(q.x - skateArea.x, 0, q.z - skateArea.z); nrm.push(0, 1, 0); uv.push(u, 1 - v); idx.push(0, 1 + (i + 1) % NP, 1 + i); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
     })();
-    const iceMat = (map) => new THREE.MeshPhongMaterial({ map, color: 0xffffff, specular: 0xbfe6ff, shininess: 160, transparent: true, opacity: 0.97, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const iceMat = (map) => {
+      const m = new THREE.MeshPhongMaterial({ map, color: 0xffffff, specular: 0xbfe6ff, shininess: 160, transparent: true, opacity: 0.97, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      m.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, iceU);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIce;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvIce = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vIce; uniform vec3 uMoon; uniform vec3 uLamp[8];').replace('#include <opaque_fragment>', `{
+          vec3 V = normalize(vIce - cameraPosition), R = vec3(V.x, -V.y, V.z);
+          R = normalize(R + vec3(sin(vIce.z * 2.3 + sin(vIce.x * 1.7)), 0.0, sin(vIce.x * 2.9 + sin(vIce.z * 1.3))) * 0.012);   // leicht welliges Eis
+          float up = max(R.y, 0.0), F = 0.06 + 0.8 * pow(1.0 - up, 4.0), az = atan(R.x, R.z);
+          vec3 sky = mix(vec3(0.075, 0.085, 0.2), vec3(0.008, 0.016, 0.07), sqrt(up));
+          sky += vec3(0.03, 0.22, 0.15) * smoothstep(0.04, 0.16, up) * (1.0 - smoothstep(0.25, 0.6, up)) * pow(0.5 + 0.5 * sin(az * 9.0 + 2.0 * sin(az * 4.0)), 2.0);
+          outgoingLight = mix(outgoingLight, sky, F);
+          outgoingLight += vec3(0.7, 0.8, 1.0) * (pow(max(dot(R, uMoon), 0.0), 900.0) * 1.6 + pow(max(dot(R, uMoon), 0.0), 40.0) * 0.12);
+          for (int i = 0; i < 8; i++) { vec3 d = R - normalize(uLamp[i] - vIce); d.y *= 0.22; outgoingLight += vec3(1.0, 0.62, 0.25) * exp(-dot(d, d) * 2600.0) * 0.75; }
+        }
+        #include <opaque_fragment>`);
+      };
+      return m;
+    };
     const ice = new THREE.Mesh(iceG, iceMat(tex)); ice.position.set(skateArea.x, 0.08, skateArea.z); scene.add(ice);
     const rimG = (p, off, w) => {   // Uferstreifen mit weichen Rändern (wie softRing, aber entlang der Stadionform)
       const pos = [], uv = [], idx = [];
@@ -4202,6 +4226,7 @@ function takeTool(t) {
     zonesFree: (x, z, m) => snowArena.free(x, z, m) && bakeSite.free(x, z) && trainSite.free(x, z) && raceSite.free(x, z, m) && (m < 1 || (bakeSite.free(x + m, z) && bakeSite.free(x - m, z) && trainSite.free(x + m, z) && trainSite.free(x - m, z) && trainSite.free(x, z + m) && trainSite.free(x, z - m))), things,
   });
   features.village = village.place;
+  { iceU.uMoon.value.copy(MOON_DIR); const near = lampSpots.slice().sort((a, b) => Math.hypot(a.x - skateArea.x, a.z - skateArea.z) - Math.hypot(b.x - skateArea.x, b.z - skateArea.z)); near.slice(0, 8).forEach((l, i) => iceU.uLamp.value[i].set(l.x, 2.6, l.z)); }
   // Drinnen-Orte (Buchhandlung, Blockhaus): gemeinsame Anbindung an Knopf, Start und Kamera
   const roomHooks = {
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
