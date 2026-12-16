@@ -471,38 +471,41 @@ export function createSki(env) {
       if (!free(ms, mw, -0.5)) masts.push([ms, mw, side]);
     }
     const pools = [], beams = [];
-    const steel = lam(0x2b3247), house = lam(0x454e68), snow = lam(0xf4f8ff), glas = bas(0xfff2c4), up = new THREE.Vector3(0, 1, 0);
+    const steel = lam(0x6a738f, { emissive: 0x141824 }), house = lam(0x8a93a8, { emissive: 0x20242f }), snow = lam(0xf4f8ff), glas = bas(0xfff6d8), up = new THREE.Vector3(0, 1, 0);
     const add = (geo, mat, x, y, z, q) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); if (q) o.quaternion.copy(q); mg.add(o); return o; };
     for (const [s, w, side] of masts) {
       const p = W(s, w), y = H(s, w), ax = -Math.sign(side), top = y + 7.8;   // ax: Richtung zur Piste
       add(CY(0.26, 0.3, 0.5, 0, 0, 0, 8), steel, p.x, y + 0.15, p.z); add(CY(0.1, 0.27, 0.14, 0, 0, 0, 8), snow, p.x, y + 0.47, p.z);
       add(CY(0.07, 0.13, 7.8, 0, 0, 0, 8), steel, p.x, y + 3.9, p.z);
       add(BX(0.1, 0.1, 1.5, 0, 0, 0), steel, p.x, top, p.z); add(BX(0.16, 0.07, 1.56, 0, 0, 0), snow, p.x, top + 0.08, p.z);
-      // zwei Strahler, schräg nach unten auf die Piste gerichtet
-      const dir = new THREE.Vector3(ax * 0.8, -0.6, 0), q = new THREE.Quaternion().setFromUnitVectors(up, dir);
-      for (const dz of [-0.48, 0.48]) {
-        const c = new THREE.Vector3(p.x + ax * 0.2, top + 0.1, p.z + dz), at = (d) => c.clone().addScaledVector(dir, d);
-        add(CY(0.27, 0.13, 0.42, 0, 0, 0, 10), house, c.x, c.y, c.z, q);
-        const l = at(0.215); add(CY(0.23, 0.23, 0.02, 0, 0, 0, 10), glas, l.x, l.y, l.z, q);
-        const n = at(-0.02); add(BX(0.3, 0.05, 0.34, 0, 0, 0), snow, n.x + ax * 0.12, n.y + 0.22, n.z, q);
-        glow.push(l.x + dir.x * 0.1, l.y + dir.y * 0.1, l.z);
+      // zwei eckige Strahler auf dem Querträger, schräg nach unten auf die Piste gerichtet: Gehäuse, leuchtende Scheibe, Blende mit Schnee
+      const dir = new THREE.Vector3(ax * 0.8, -0.6, 0), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(ax, 0, 0), dir);   // lokal x*ax = Abstrahlrichtung
+      for (const dz of [-0.46, 0.46]) {
+        const c = new THREE.Vector3(p.x + ax * 0.16, top + 0.2, p.z + dz), at = (x, y) => new THREE.Vector3(ax * x, y, 0).applyQuaternion(q).add(c);
+        add(BX(0.24, 0.42, 0.62, 0, 0, 0), house, c.x, c.y, c.z, q);
+        const l = at(0.125, 0); add(BX(0.02, 0.32, 0.52, 0, 0, 0), glas, l.x, l.y, l.z, q);
+        const v = at(0.16, 0.23); add(BX(0.2, 0.04, 0.66, 0, 0, 0), steel, v.x, v.y, v.z, q);
+        const n = at(0.03, 0.255); add(BX(0.34, 0.05, 0.64, 0, 0, 0), snow, n.x, n.y, n.z, q);
+        const g = at(0.24, 0); glow.push(g.x, g.y, g.z);
       }
       // Lichtfleck auf dem Schnee (auf die Bodenfläche gelegt) und ein zarter Kegel dorthin
       const cx = p.x + ax * 7, pool = new THREE.PlaneGeometry(13, 14).rotateX(-Math.PI / 2).translate(cx, 0, p.z);
       pools.push(drapeOnGrid(pool, meshH.axis, meshH, 0.07));
       const from = new THREE.Vector3(p.x + ax * 0.45, top - 0.1, p.z), way = new THREE.Vector3(cx, meshH(cx, p.z), p.z).sub(from), len = way.length();
-      const beam = new THREE.CylinderGeometry(0.35, 2.8, len, 16, 1, true).translate(0, -len / 2, 0);
+      const beam = new THREE.CylinderGeometry(0.35, 3.2, len, 24, 1, true).translate(0, -len / 2, 0);
       beam.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, way.normalize().negate())).translate(from.x, from.y, from.z); beams.push(beam);
       playerBlockers.push({ x: p.x, z: p.z, r: 0.3 });
     }
     mergeStatic(mg);
     const fade = (geos, map, color, opacity) => { const m = new THREE.Mesh(mergeGeometries(geos), bas(color, { map, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); m.renderOrder = 2; grp.add(m); };
     const rund = cvs(128, 128, (c) => { const g = c.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, '#fff'); g.addColorStop(0.55, '#777'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
-    const lang = cvs(4, 128, (c) => { const g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, '#fff'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 4, 128); });
-    fade(pools, rund, 0xffd99a, 0.26);
-    fade(beams, lang, 0xffe6b8, 0.07);
+        fade(pools, rund, 0xffd99a, 0.26);
+    const kegel = new THREE.Mesh(mergeGeometries(beams), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying float f, h; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); f = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))) * smoothstep(2.0, 12.0, -p.z); h = uv.y; gl_Position = projectionMatrix * p; }',
+      fragmentShader: 'varying float f, h; void main() { gl_FragColor = vec4(1.0, 0.9, 0.72, 0.17 * f * f * h * (0.35 + 0.65 * h)); }' }));   // weiche Ränder, nach unten und direkt vor den Augen ausgeblendet
+    kegel.renderOrder = 2; grp.add(kegel);
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glow, 3));
-    grp.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: glowTex(), color: 0xfff0c8, size: 2.2, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })));
+    grp.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: glowTex(), color: 0xfff0c8, size: 1.3, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending })));
   }
 
   // ---- Schild am Zugang (zeigt zum Dorf) ----

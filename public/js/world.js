@@ -4841,6 +4841,41 @@ function takeTool(t) {
       kick.move(far2, { ...PLAETZE.schiebeschlitten.sauna }); colliders = null;
     }
   }
+  { // ---- Weg zum Skigebiet: zweigt vor dem Bahnsteig vom Bahnhofsweg ab, quert westlich vor der Lok das Gleis (Bahnübergang) und führt zum Schild am Hang (ohne rng()) ----
+    const loop = village.place.loop || [], G = meshH || heightAt, T = trainSite.path;
+    const way = kotaWay([[14.6, -46.8], [9, -51], [3, -56.5], [0.8, -62], [6.5, -66.8], [14, -71], [22.5, -76.5], [27, -84.5]].map(([x, z]) => ({ x, z })));
+    const far = (list, x, z, d) => list.every((p) => Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= d);
+    const sq = way.at(1.3), sx = sq.x + sq.nx * 1.4, sz = sq.z + sq.nz * 1.4;   // Platz für den Wegweiser am Abzweig: dort wächst nichts
+    const deco = (x, z, r) => Math.hypot(sx - x, sz - z) >= r + 2 && T.nearest(x, z).d >= r + 1.8 && far(loop, x, z, r + 0.9) && houseObstacles.every((h) => Math.hypot(h.x - x, h.z - z) >= r + 2.6) && far(lampSpots, x, z, r + 0.6) && (!cabin || Math.hypot(cabin.place.x - x, cabin.place.z - z) >= r + 5);
+    ways.push(buildWay({ scene, heightAt: G, way, style: 'ski', glowTex, playerBlockers, clearArea, free: deco }));
+    for (let i = 1; i < way.pts.length; i++) pathSegs.push({ ax: way.pts[i - 1].x, az: way.pts[i - 1].z, bx: way.pts[i].x, bz: way.pts[i].z, hw: 0.95 });
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const h of hollies) if (!h.gone && onPath(h.x, h.z, h.r + 0.2)) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }
+    // Bahnübergang: Bohlen bündig mit den Schienen, beidseits ein Andreaskreuz
+    let cs = 0, best = 1e9; for (let d = 0; d <= way.len; d += 0.25) { const q = way.at(d), n = T.nearest(q.x, q.z); if (n.d < best) { best = n.d; cs = n.s; } }
+    const p = T.at(cs), y = trainSite.Gat(cs), over = new THREE.Group(); over.position.set(p.x, y, p.z); over.rotation.y = Math.atan2(p.hx, p.hz); scene.add(over);   // lokal: z längs des Gleises, x quer
+    const wood = lambert(0x7a5432), dark = lambert(0x2f3442), white = lambert(0xf4f6fb), red = lambert(0xc4262e);
+    const add = (w, h, d, m, x, yy, z, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, yy, z); o.rotation.x = rx; over.add(o); };
+    for (const [x, w] of [[-1.15, 0.6], [-0.45, 0.42], [0, 0.42], [0.45, 0.42], [1.15, 0.6]]) add(w, 0.13, 3.0, wood, x, 0.125, 0);
+    over.updateMatrixWorld();
+    for (const sd of [-1, 1]) {
+      const x = sd * 2.5, z = -sd * 1.9;
+      add(0.1, 2.0, 0.1, dark, x, 1.0, z);
+      for (const rx of [0.8, -0.8]) { add(0.05, 0.17, 1.1, white, x + sd * 0.07, 1.7, z, rx); for (const e of [-0.42, 0.42]) add(0.055, 0.175, 0.24, red, x + sd * 0.075, 1.7 - Math.sin(rx) * e, z + Math.cos(rx) * e, rx); }
+      add(0.16, 0.08, 0.16, white, x, 2.04, z);
+      const q = over.localToWorld(new THREE.Vector3(x, 0, z)); playerBlockers.push({ x: q.x, z: q.z, r: 0.18 }); clearArea(q.x, q.z, 0.6);
+    }
+    mergeStatic(over);
+    // Wegweiser am Abzweig
+    { const x = sx, z = sz, g = new THREE.Group(); g.position.set(x, G(x, z), z); g.rotation.y = Math.atan2(-sq.tx, -sq.tz); scene.add(g);
+      const c = document.createElement('canvas'); c.width = 512; c.height = 128; const t = c.getContext('2d'); t.fillStyle = '#2a3a6e'; t.fillRect(0, 0, 512, 128); t.strokeStyle = '#ffe9b0'; t.lineWidth = 8; t.strokeRect(6, 6, 500, 116); t.fillStyle = '#fff'; t.font = 'bold 60px Georgia, serif'; t.textAlign = 'center'; t.textBaseline = 'middle'; t.fillText('⛷️ Zum Skihang', 256, 68);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.5, 0.11), wood); post.position.y = 0.75; g.add(post);
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: tex })); board.position.set(0, 1.35, 0.065); g.add(board);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.18), white); cap.position.y = 1.54; g.add(cap);
+      playerBlockers.push({ x, z, r: 0.2 }); clearArea(x, z, 1.2); }
+    features.ways = ways.map((w) => w.way.pts); features.skiWay = way.pts; colliders = null;
+  }
   { // Jetzt stehen alle Wege: Steine am Rand der neuen Wege (Kota, Sauna) und Bäume auf der Rodel-Fahrlinie räumen
     for (const c of rockSpots.filter((c) => onPath(c.x, c.z, c.r + 0.5))) clearArea(c.x, c.z, 0.01);
     const L = sled.lane, inLane = (c) => { const t = (c.x - L.x) * L.ux + (c.z - L.z) * L.uz; return t > -5 && t < L.L - 41 && Math.abs((c.z - L.z) * L.ux - (c.x - L.x) * L.uz) < c.r + 1.5; };

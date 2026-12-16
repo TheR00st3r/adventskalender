@@ -45,11 +45,13 @@ try {
     const dmin = (list) => { let m = 1e9; for (const [x, z] of pts) for (const q of list) { const d = Math.hypot((q.x ?? q[0]) - x, (q.z ?? q[1]) - z); if (d < m) m = d; } return m; };
     const l = w.sledLane(), laneD = (x, z) => { const t = Math.max(0, Math.min(l.L, (x - l.x) * l.ux + (z - l.z) * l.uz)); return Math.hypot(x - l.x - l.ux * t, z - l.z - l.uz * t); };
     const sp = [f.snowfight, f.bakery, f.grove, f.curling.house, f.fire, f.train.station, { x: f.pond.x0, z: f.pond.z0 }, f.cabin];
-    return { n: pts.length, railMask: Math.max(...f.train.pts.map((q) => skiMask(q[0] ?? q.x, q[1] ?? q.z))), rail: dmin(f.train.pts), race: dmin(f.race.pts), loop: dmin(f.village.loop || []), ways: dmin(f.ways.flat()),
-      houses: dmin([...Array(24)].map((_, i) => w.houseInfo(i + 1))), spots: dmin(sp), lane: Math.min(...pts.map(([x, z]) => laneD(x, z))), onPath: pts.filter(([x, z]) => w.onPath(x, z, 0.5)).length };
+    return { n: pts.length, railMask: Math.max(...f.train.pts.map((q) => skiMask(q[0] ?? q.x, q[1] ?? q.z))), rail: dmin(f.train.pts), race: dmin(f.race.pts), loop: dmin(f.village.loop || []), ways: dmin(f.ways.filter((q) => q !== f.skiWay).flat()),
+      gate: Math.hypot(f.skiWay.at(-1).x - 30, f.skiWay.at(-1).z + 78), over: Math.min(...f.skiWay.map((q) => Math.min(...f.train.pts.map(([x, z]) => Math.hypot(q.x - x, q.z - z))))),
+      houses: dmin([...Array(24)].map((_, i) => w.houseInfo(i + 1))), spots: dmin(sp), lane: Math.min(...pts.map(([x, z]) => laneD(x, z))), onPath: pts.filter(([x, z]) => w.onPath(x, z, 0.5) && f.skiWay.every((q) => Math.hypot(q.x - x, q.z - z) > 3)).length };
   });
   check('Lage: Hang verformt die Bahn nirgends (Maske auf den Gleisen 0)', geo.railMask === 0 && geo.n > 2000, J(geo));
   check('Lage: frei von Rennstrecke, Loipe, Wegen, Häusern, Rodelbahn, Teich und Plätzen', geo.race > 20 && geo.loop > 20 && geo.ways > 15 && geo.houses > 25 && geo.spots > 15 && geo.lane > 15 && !geo.onPath);
+  check('Weg ins Skigebiet: quert das Gleis und endet am Schild am Zugang', geo.gate < 8 && geo.over < 2, J({ gate: geo.gate, over: geo.over }));
   check('Karte: Skihang mit Piste, Lift und Verleih eingetragen', place.piste?.length > 10 && place.lift?.length === 2 && !!place.shop, J({ base: place.base, shop: place.shop }));
   const terr = await W(() => { const w = window.__advent.world, pl = w.skiPlan(); return { top: w.skiGround(150, -3), base: w.skiGround(-4, -3), plateau: w.skiGround(160, -3) - w.skiGround(146, -3), len: pl.START.s - pl.FINISH.s, sT: pl.LIFT.sT, cab: Array.from({ length: 26 }, (_, i) => -4 + i * 6).map((s) => w.skiCable(s) - w.skiGround(s, 30.6)) }; });
   check('Gelände: lange Abfahrt (Start–Ziel > 130 m), Berg ~45 m hoch, oben flach, Seil überall über dem Boden', terr.len > 130 && terr.top - terr.base > 35 && Math.abs(terr.plateau) < 0.3 && Math.min(...terr.cab) > 2.5, J({ ...terr, cab: Math.min(...terr.cab) }));
