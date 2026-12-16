@@ -22,6 +22,8 @@ try {
   const L = await W(() => window.__advent.world.features.laden);
   const near = await W((L) => { const w = window.__advent.world, f = w.features; return { loop: Math.min(...f.village.loop.map(([x, z]) => Math.hypot(x - L.x, z - L.z))), trees: w.treeSpots().filter((t) => Math.hypot(t.x - L.x, t.z - L.z) < 4).length }; }, L);
   check('Haus steht frei: Loipe führt vorbei, keine Bäume darin', near.loop > 4.5 && !near.trees, JSON.stringify(near));
+  const lane = await W((L) => { const w = window.__advent.world, p = w.waysInfo().find((q) => q.style === 'laden')?.pts; return p && { from: Math.hypot(p[0].x, p[0].z), door: Math.hypot(p.at(-1).x - L.door.x, p.at(-1).z - L.door.z) }; }, L);
+  check('Ein Weg führt vom Ringweg zur Ladentür', !!lane && lane.from < 30 && lane.door < 0.5, JSON.stringify(lane));
   const stand = (d, side = 0, pitch = 0.05) => W(([L, d, side, pitch]) => { const fx = -L.x, fz = -L.z, l = Math.hypot(fx, fz), ux = fx / l, uz = fz / l, x = L.x + ux * d - uz * side, z = L.z + uz * d + ux * side; window.__advent.world.setPlayer(x, z, Math.atan2(x - L.x, z - L.z), pitch); }, [L, d, side, pitch]);
   await stand(13, 0, 0.12); await sleep(1500); await shot('aussen');
   await stand(9, 6, 0.1); await sleep(800); await shot('aussen-schraeg');
@@ -47,8 +49,8 @@ try {
   const home = await walk([...WAY.flatMap((w) => w[1]).reverse(), [0.15, 4.9]]); check('Zu Fuß zurück zur Tür', there(home, 0.15, 4.9, 0), JSON.stringify(home));
   // ---- Wände und Möbel halten
   const wall = async (name, from, to, ok) => { await at(from[0], from[1], to[0], to[1], 0); const q = await go(to[0], to[1]); check(name, ok(q), JSON.stringify(q)); };
-  await wall('Keine Abkürzung durch die Wand in die Räucherstube', [-1.1, 3.0], [-4.5, 0.6], (q) => q.x > -2.0);
-  await wall('Stiege hat Wände an beiden Seiten', [-4.35, -2.2], [-2.0, -2.2], (q) => q.x < -4.0 && q.y > 0.3);
+  await wall('Keine Abkürzung durch die Wand in die Räucherstube', [-1.1, 3.0], [-4.5, 3.0], (q) => q.x > -1.6 && q.z > 2.2);
+  await wall('Stiege hat Wände an beiden Seiten', [-4.35, -2.2], [-2.0, -2.2], (q) => q.x < -3.8 && q.y > 0.3);
   await wall('Wand zwischen den oberen Stuben', [-0.4, -2.4], [-4.5, -4.5], (q) => q.x > -1.6 && q.z > -4.0);
   await wall('Winterzimmer nur durch den Durchschlupf', [4.3, -2.0], [4.3, 1.0], (q) => q.z < -1.4);
   await wall('Theke hält', [0.2, 3.5], [1.6, 3.5], (q) => q.x < 0.6);

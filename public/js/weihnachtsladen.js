@@ -7,23 +7,23 @@ import { pickLooked } from './look.js';
 import { buildVillager } from './characters.js';
 import { mergeStatic, snowRoof, lightSpill, firGarland } from './geom.js';
 
-const EYE = 1.62, R = 0.28, FADE = 0.35, BOB = 0.45, H1 = 1.3, H2 = 2.6, WALL = 0.1;
+const EYE = 1.62, R = 0.28, FADE = 0.35, BOB = 0.45, H1 = 1.3, H2 = 2.6;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Grundriss [x0, x1, z0, z1]: y = Boden, h = lichte Höhe; Stiegen haben axis / from / to / y0 / y1. Nachbarn teilen sich genau eine Kante.
 const AREAS = [
-  { id: 'stube', r: [-1.8, 1.8, 2.0, 5.6], y: 0, h: 2.3, wall: 0xd9bd8c, shelves: 'nsw' },
-  { id: 'gang1', r: [-1.7, -0.5, 0.2, 2.0], y: 0, h: 2.1, wall: 0xc9a877, shelves: '' },
-  { id: 'gang2', r: [-3.6, -1.7, 0.2, 1.4], y: 0, h: 2.1, wall: 0xc9a877, shelves: 'n' },
-  { id: 'rauch', r: [-6.6, -3.6, -0.9, 2.1], y: 0, h: 2.25, wall: 0x5f7a58, shelves: 'nswe' },
-  { id: 'stiege1', r: [-4.9, -3.8, -3.5, -0.9], axis: 'z', from: -0.9, to: -3.5, y0: 0, y1: H1, h: 2.25, wall: 0x8a6a48, shelves: '' },
-  { id: 'baum', r: [-6.4, -2.9, -6.4, -3.5], y: H1, h: 2.25, wall: 0x93393c, shelves: 'nswe' },
-  { id: 'kamin1', r: [-2.9, -0.4, -6.4, -5.3], y: H1, h: 2.05, wall: 0x9a6a50, shelves: 'n' },
-  { id: 'kamin2', r: [-1.5, -0.4, -5.3, -3.9], y: H1, h: 2.05, wall: 0x9a6a50, shelves: '' },
-  { id: 'dosen', r: [-1.7, 1.6, -3.9, -1.2], y: H1, h: 2.25, wall: 0x46618a, shelves: 'nswe' },
-  { id: 'stiege2', r: [1.6, 3.8, -3.7, -2.6], axis: 'x', from: 1.6, to: 3.8, y0: H1, y1: H2, h: 2.2, wall: 0x8a6a48, shelves: '' },
-  { id: 'dach', r: [3.8, 7.2, -4.6, -1.4], y: H2, h: 2.2, wall: 0xa9825a, shelves: 'swe', slope: true },
-  { id: 'schlupf', r: [5.6, 6.7, -1.4, 0.0], y: H2, h: 1.9, wall: 0x6a4a34, shelves: '' },
-  { id: 'winter', r: [3.6, 7.2, 0.0, 3.2], y: H2, h: 2.25, wall: 0x24345e, shelves: 'swe' },
+  { id: 'stube', r: [-1.8, 2.4, 2.0, 5.6], y: 0, h: 2.85, wall: 0, shelves: 'nsw' },
+  { id: 'gang1', r: [-1.8, -0.2, 0.0, 2.0], y: 0, h: 2.65, wall: 0, shelves: '' },
+  { id: 'gang2', r: [-3.6, -1.8, 0.0, 1.5], y: 0, h: 2.65, wall: 0, shelves: '' },
+  { id: 'rauch', r: [-6.6, -3.6, -0.9, 2.1], y: 0, h: 2.8, wall: 0x8fae86, shelves: 'nswe' },
+  { id: 'stiege1', r: [-5.1, -3.6, -3.5, -0.9], axis: 'z', from: -0.9, to: -3.5, y0: 0, y1: H1, h: 2.8, wall: 0, shelves: '' },
+  { id: 'baum', r: [-6.4, -2.9, -6.6, -3.5], y: H1, h: 2.8, wall: 0xb9585a, shelves: 'nswe' },
+  { id: 'kamin1', r: [-2.9, -0.1, -6.6, -5.0], y: H1, h: 2.6, wall: 0, shelves: 'n' },
+  { id: 'kamin2', r: [-1.6, -0.1, -5.0, -3.9], y: H1, h: 2.6, wall: 0, shelves: '' },
+  { id: 'dosen', r: [-1.7, 1.6, -3.9, -1.2], y: H1, h: 2.8, wall: 0x7392bd, shelves: 'nswe' },
+  { id: 'stiege2', r: [1.6, 3.8, -3.9, -2.4], axis: 'x', from: 1.6, to: 3.8, y0: H1, y1: H2, h: 2.75, wall: 0, shelves: '' },
+  { id: 'dach', r: [3.8, 7.2, -4.6, -1.4], y: H2, h: 2.75, wall: 0, shelves: 'swe', slope: true },
+  { id: 'schlupf', r: [5.2, 6.9, -1.4, 0.0], y: H2, h: 2.35, wall: 0, shelves: '' },
+  { id: 'winter', r: [3.6, 7.2, 0.0, 3.2], y: H2, h: 2.8, wall: 0x3a4c80, shelves: 'swe' },
 ];
 const E = 1e-6;
 const areaAt = (x, z) => AREAS.find((a) => x >= a.r[0] - E && x <= a.r[1] + E && z >= a.r[2] - E && z <= a.r[3] + E) || null;
@@ -31,7 +31,7 @@ const heightIn = (a, x, z) => (a.axis ? a.y0 + clamp(((a.axis === 'x' ? x : z) -
 export function floorAt(x, z) { const a = areaAt(x, z); return a ? heightIn(a, x, z) : 0; }
 // Möbel [x0, x1, z0, z1] (Wandregale sind so flach, dass sie nicht zählen)
 const BOXES = [
-  [0.8, 1.8, 2.7, 4.5],           // Ladentheke mit Herrn Lametta dahinter
+  [0.8, 2.4, 2.7, 4.5],           // Ladentheke mit Herrn Lametta dahinter
   [-1.8, -1.1, 4.3, 5.1],         // Tisch mit der Pyramide
   [-6.6, -5.95, -0.3, 1.2],       // Räuchermännchen-Tisch
   [-4.45, -3.6, 1.5, 2.1],        // Kachelofen
@@ -197,7 +197,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
         if (b === a || Math.abs(b.r[opp] - at) > E) continue;
         const lo = Math.max(a.r[i0], b.r[i0]), hi = Math.min(a.r[i1], b.r[i1]); if (hi - lo < 0.1) continue;
         const m = (lo + hi) / 2, px = along ? m : at, pz = along ? at : m;
-        open.push({ lo, hi, ceil: heightIn(b, px, pz) + b.h, mine: heightIn(a, px, pz) + a.h });
+        open.push({ i: AREAS.indexOf(b), lo, hi, ceil: heightIn(b, px, pz) + b.h, mine: heightIn(a, px, pz) + a.h });
       }
       open.sort((p, q) => p.lo - q.lo);
       const solid = []; let c = a.r[i0];
@@ -208,11 +208,11 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
   }
   // Ein Regalfeld voller Schnitzwaren: unten Schrank, darüber drei Borde
   function goods(n, len, seed) {
-    const board = wood(0x7a5030), dark = wood(0x4a2c18), gold = warm(0xe2b34a);
+    const board = wood(0x9a6a40), dark = wood(0x6a4426), gold = warm(0xe2b34a);
     tbox(n, len, 0.62, 0.2, board, 0, 0.31, 0.1); tbox(n, len + 0.04, 0.04, 0.23, dark, 0, 0.64, 0.115);
     for (let i = 0, m = Math.max(1, Math.round(len / 0.55)); i < m; i++) { const x = -len / 2 + (i + 0.5) * len / m; tbox(n, len / m - 0.08, 0.46, 0.02, dark, x, 0.31, 0.205); ball(n, 0.022, gold, x + 0.08, 0.34, 0.23); }
     for (const x of [-len / 2 + 0.025, len / 2 - 0.025]) tbox(n, 0.05, 1.3, 0.2, dark, x, 1.31, 0.1);
-    for (const y of [1.08, 1.52, 1.94]) tbox(n, len, 0.035, 0.21, dark, 0, y, 0.105);
+    for (const y of [1.08, 1.52, 1.94]) tbox(n, len - 0.006, 0.035, 0.21, dark, 0, y, 0.105);
     [0.66, 1.1, 1.54].forEach((y, l) => { const m = Math.max(1, Math.floor((len - 0.1) / 0.23));
       for (let i = 0; i < m; i++) { const x = -len / 2 + (i + 0.5) * len / m, k = (i * 3 + l * 5 + seed) % 7;
         if (k === 0 || k === 5) nutcracker(n, x, y, 0.11, 0.42, [0xc4262e, 0x2f6fb3, 0x2f8a55, 0x7a4a8e][(i + l + seed) % 4]);
@@ -223,32 +223,38 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
         else for (const [dx, dy] of [[-0.05, 0.05], [0.05, 0.05], [0, 0.13]]) ball(n, 0.045, warm(BAUBLES[(i + l + seed + (dy > 0.1 ? 2 : 0)) % 6][1], 0.45), x + dx, y + dy, 0.11);
       } });
   }
-  function lantern(g, x, y, z) {
-    const iron = lam(0x2a1a10); box(g, 0.012, 0.09, 0.012, iron, x, y - 0.045, z); box(g, 0.17, 0.03, 0.17, iron, x, y - 0.1, z); box(g, 0.11, 0.14, 0.11, lit(0xe8923c, 1), x, y - 0.18, z); box(g, 0.022, 0.07, 0.116, lit(0xffe2a0, 1.4), x, y - 0.19, z); box(g, 0.116, 0.07, 0.022, lit(0xffe2a0, 1.4), x, y - 0.19, z); box(g, 0.118, 0.012, 0.118, iron, x, y - 0.155, z); box(g, 0.15, 0.025, 0.15, iron, x, y - 0.26, z);
-    for (const dx of [-0.062, 0.062]) for (const dz of [-0.062, 0.062]) box(g, 0.014, 0.15, 0.014, iron, x + dx, y - 0.18, z + dz);
-    glow(I, 0xffb860, 0.75, 0.3, x, y - 0.18, z); lanterns.push(new THREE.Vector3(x, y - 0.32, z));
+  // Wandlampe über den Regalen: Messingplatte, Arm, Glas; sie ragt nur 18 cm vor, man stößt sich nirgends den Kopf
+  function sconce(g, a, side, along, y) {
+    const n = onWall(g, a, side, along, y), brass = warm(0xb8893a, 0.15);
+    box(n, 0.11, 0.2, 0.02, brass, 0, -0.04, 0.05); box(n, 0.025, 0.025, 0.11, brass, 0, -0.1, 0.1);
+    cyl(n, 0.05, 0.035, 0.03, brass, 0, -0.085, 0.15, 10); cyl(n, 0.045, 0.038, 0.11, lit(0xffd9a0, 1.25), 0, -0.015, 0.15, 10); cone(n, 0.07, 0.05, brass, 0, 0.065, 0.15, 10);
+    n.updateMatrixWorld(true); const at = (d) => n.localToWorld(new THREE.Vector3(0, -0.01, d));
+    const gl = at(0.17); glow(I, 0xffc070, 0.55, 0.28, gl.x, gl.y, gl.z); lanterns.push(at(0.45));
   }
   function windowAt(g, a, side, along, y) {
     const n = onWall(g, a, side, along, y), frame = wood(0x3a2012), red = warm(0x8e2630);
     box(n, 0.7, 0.62, 0.02, lit(0x24386e, 1), 0, 0, 0.015); for (let i = 0; i < 9; i++) ball(n, 0.008, lit(0xffffff, 1.3), -0.3 + (i * 0.37) % 0.6, -0.26 + (i * 0.23) % 0.52, 0.03);
-    for (const k of [-1, 0, 1]) tbox(n, k ? 0.06 : 0.03, 0.68, 0.05, frame, k * 0.36, 0, 0.035); for (const k of [-1, 0, 1]) tbox(n, 0.78, k ? 0.06 : 0.03, 0.05, frame, 0, k * 0.32, 0.035);
+    for (const k of [-1, 0, 1]) tbox(n, k ? 0.06 : 0.03, 0.68, 0.05, frame, k * 0.36, 0, 0.035); for (const k of [-1, 0, 1]) tbox(n, 0.774, k ? 0.06 : 0.03, 0.043, frame, 0, k * 0.32, 0.033);
     tbox(n, 0.86, 0.05, 0.14, frame, 0, -0.37, 0.07); box(n, 0.78, 0.09, 0.04, red, 0, 0.36, 0.08); for (const k of [-1, 1]) box(n, 0.13, 0.6, 0.035, red, k * 0.34, 0.02, 0.075);
     cyl(n, 0.018, 0.018, 0.07, warm(0xf3ead6), 0.2, -0.31, 0.09, 8); ball(n, 0.024, lit(0xffc860, 2), 0.2, -0.255, 0.09);
   }
   // Fenster [Fläche, Seite, Stelle entlang der Wand] – dort bleibt das Regal weg
   const WINDOWS = [['stube', 's', -1.25], ['rauch', 's', -5.3], ['baum', 'w', -4.4], ['dosen', 'e', -1.85], ['dach', 'e', -3.0]];
+  // Stellen ohne Regal [Fläche, Seite, von, bis]: Ladentür, Möbel an der Wand
+  const BARE = [['stube', 's', -0.55, 0.85], ['stube', 'w', 4.2, 5.2], ['rauch', 's', -4.55, -3.6], ['rauch', 'e', 1.4, 2.1], ['rauch', 'w', -0.4, 1.3],
+    ['baum', 'n', -6.4, -5.35], ['baum', 'w', -6.4, -5.35], ['dosen', 'n', -0.2, 1.1], ['dosen', 's', -0.7, 0.9], ['dosen', 'w', -1.85, -1.3], ['dach', 'w', -4.6, -4.0], ['dach', 'e', -4.6, -4.0]];
   function buildArea(a, ai) {
     const g = new THREE.Group(); I.add(g);
     const [x0, x1, z0, z1] = a.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
-    const beam = wood(0x3a2414), floor = wood(a.id === 'winter' ? 0x6a4a3a : 0x86572f), ceil = wood(0x5a3a22), wain = wood(0x70482a), paint = plaster(a.wall);
+    const beam = wood(0x54361f), floor = wood(a.id === 'winter' ? 0x8a6a58 : 0xa8703f), ceil = wood(0xb08a60), wain = wood(0x94643c), paint = plaster(a.wall || 0xdde2e4);
     const base = a.axis ? a.y0 : a.y, top = (a.axis ? a.y1 : a.y) + a.h;
     if (!a.axis) {
       tbox(g, w, 0.1, d, floor, cx, a.y - 0.05, cz); tbox(g, w, 0.1, d, ceil, cx, a.y + a.h + 0.05, cz);
-      const long = w >= d, len = long ? w : d, m = Math.max(1, Math.round(len / 0.85));
-      for (let i = 0; i < m; i++) { const t = -len / 2 + (i + 0.5) * len / m; tbox(g, long ? 0.14 : w, 0.14, long ? d : 0.14, beam, long ? cx + t : cx, a.y + a.h - 0.07, long ? cz : cz + t); }
+      const long = w >= d, len = long ? w : d, m = Math.max(1, Math.round(len / 1.4));
+      for (let i = 0; i < m; i++) { const t = -len / 2 + (i + 0.5) * len / m; tbox(g, long ? 0.12 : w, 0.1, long ? d : 0.12, beam, long ? cx + t : cx, a.y + a.h - 0.05, long ? cz : cz + t); }
     } else {   // Stiege: Stufen, schräge Decke, Handlauf
       const len = Math.abs(a.to - a.from), steps = 8, dir = Math.sign(a.to - a.from), ax = a.axis === 'x', rise = a.y1 - a.y0;
-      for (let i = 0; i < steps; i++) { const h = rise * (i + 1) / steps, t = a.from + dir * len * (i + 0.5) / steps, e = t - dir * (len / steps / 2 - 0.025);
+      for (let i = 0; i < steps; i++) { const h = rise * (i + 1) / steps, t = a.from + dir * len * (i + 0.5) / steps, e = t - dir * (len / steps / 2 - 0.019);
         tbox(g, ax ? len / steps : w, h, ax ? d : len / steps, wood(0x6a4226), ax ? t : cx, a.y0 + h / 2, ax ? cz : t);
         tbox(g, ax ? 0.05 : w, 0.04, ax ? d : 0.05, wood(0xb08050), ax ? e : cx, a.y0 + h, ax ? cz : e); }
       tbox(g, w, 0.1, d, floor, cx, a.y0 - 0.05, cz);
@@ -259,19 +265,27 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     }
     for (const e of edges(a)) {
       const place = (lo, hi, y0, y1, depth, off, mat) => { if (hi - lo < E || y1 - y0 < E) return; const n = onWall(g, a, e.side, (lo + hi) / 2, 0); tbox(n, hi - lo, y1 - y0, depth, mat, 0, (y0 + y1) / 2, off); };
+      const sheet = (lo, hi, y0, y1) => { if (hi - lo < E || y1 - y0 < E) return; const n = onWall(g, a, e.side, (lo + hi) / 2, 0), geo = new THREE.PlaneGeometry(hi - lo, y1 - y0), uv = geo.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (hi - lo) / 1.1 + lo * 0.37, uv.getY(i) * (y1 - y0) / 1.1 + y0 * 0.29); mesh(n, geo, paint, 0, (y0 + y1) / 2, 0); };
       for (const o of e.open) {
-        if (o.ceil < o.mine - 0.01) place(o.lo, o.hi, o.ceil, o.mine, WALL, -WALL / 2, paint);   // Sturz
-        if (!a.axis && o.hi - o.lo < 1.5) { const t = Math.min(o.ceil, o.mine); place(o.lo, o.hi, t - 0.14, t, 0.1, 0, beam); for (const q of [o.lo + 0.03, o.hi - 0.03]) place(q - 0.05, q + 0.05, a.y, t, 0.08, 0, beam); }   // Türstock
+        if (o.ceil < o.mine - 0.01) sheet(o.lo, o.hi, o.ceil, o.mine);   // Sturz
+        const other = AREAS[o.i];   // der Türstock steht nur einmal (bei der zuerst gebauten ebenen Fläche)
+        if (!a.axis && (other.axis || o.i > ai) && o.hi - o.lo < 1.5) { const t = Math.min(o.ceil, o.mine) - 0.006; place(o.lo, o.hi, t - 0.14, t, 0.12, 0, beam); for (const q of [o.lo + 0.03, o.hi - 0.03]) place(q - 0.05, q + 0.05, a.y, t - 0.14, 0.11, 0, beam); }
       }
       for (const [lo, hi] of e.solid) {
-        place(lo, hi, base, top, WALL, -WALL / 2, paint);
-        for (const q of [lo, hi]) place(q - 0.05, q + 0.05, base, top, 0.05, 0, beam);
+        sheet(lo, hi, base, top);
+        for (const q of [lo, hi]) place(Math.max(a.r['ns'.includes(e.side) ? 0 : 2], q - 0.05), Math.min(a.r['ns'.includes(e.side) ? 1 : 3], q + 0.05), base, top - 0.003, 0.04, 0.02, beam);
         if (a.axis) continue;
-        place(lo, hi, a.y, a.y + 0.85, 0.02, 0.01, wain); place(lo, hi, a.y + 0.85, a.y + 0.91, 0.05, 0.025, beam); place(lo, hi, a.y + a.h - 0.22, a.y + a.h - 0.14, 0.05, 0.025, beam);
+        const up = 'we'.includes(e.side) ? 0.004 : 0;   // Leisten über Eck nicht in derselben Ebene
+        place(lo, hi, a.y, a.y + 0.85 - up, 0.02, 0.01, wain); place(lo, hi, a.y + 0.85 - up, a.y + 0.91 - up, 0.05, 0.025, beam); place(lo, hi, a.y + a.h - 0.22 - up, a.y + a.h - 0.14 - up, 0.05, 0.025, beam);
         const win = WINDOWS.find(([id, side, at]) => id === a.id && side === e.side && at > lo && at < hi);
         if (win) windowAt(g, a, e.side, win[2], a.y + 1.45);
         if (!a.shelves.includes(e.side)) continue;
-        for (const [s0, s1] of win ? [[lo, win[2] - 0.5], [win[2] + 0.5, hi]] : [[lo, hi]]) if (s1 - s0 > 0.75) {
+        let free = [[lo, hi]];
+        for (const [b0, b1] of [...(win ? [[win[2] - 0.5, win[2] + 0.5]] : []), ...BARE.filter(([id, side]) => id === a.id && side === e.side).map((q) => [q[2], q[3]])])
+          free = free.flatMap(([s0, s1]) => [[s0, Math.min(s1, b0)], [Math.max(s0, b1), s1]].filter(([u, v]) => v - u > 0.01));
+        if ('we'.includes(e.side)) free = free.map(([s0, s1]) => [a.shelves.includes('n') && s0 - a.r[2] < 0.24 ? a.r[2] + 0.24 : s0, a.shelves.includes('s') && a.r[3] - s1 < 0.24 ? a.r[3] - 0.24 : s1]);
+        for (const [s0, s1] of free) if (s1 - s0 > 0.75) {
           const n = Math.ceil((s1 - s0) / 1.5), seg = (s1 - s0) / n;
           for (let i = 0; i < n; i++) goods(onWall(g, a, e.side, s0 + seg * (i + 0.5), a.y), seg - 0.14, ai * 5 + i * 2 + e.side.charCodeAt(0));
         }
@@ -285,20 +299,20 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
   }
   function build() {
     paintTextures();
-    I.add(new THREE.HemisphereLight(0xffe0bc, 0x4a2a18, 0.62));
-    for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0xffbf78, 2.1, 5.5, 1.3); I.add(l); lights.push(l); }
+    I.add(new THREE.HemisphereLight(0xfff0da, 0x8a6448, 1.15));
+    for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0xffd29a, 1.8, 6.5, 1.3); I.add(l); lights.push(l); }
     const groups = Object.fromEntries(AREAS.map((a, i) => [a.id, buildArea(a, i)]));
     const sg = (g, w, h, lines, x, y, z, ry = 0) => { sign(g, w, h, lines, x, y, z).rotation.y = ry; };
     const table = (g, x0, x1, z0, z1, y, h) => { const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; tbox(g, x1 - x0, 0.06, z1 - z0, wood(0xb08050), cx, y + h - 0.03, cz); for (const x of [x0 + 0.05, x1 - 0.05]) for (const z of [z0 + 0.05, z1 - 0.05]) tbox(g, 0.07, h - 0.06, 0.07, wood(0x4a2c18), x, y + (h - 0.06) / 2, z); };
     // Ladenstube: Theke mit Kasse, Pyramidentisch, Ladentür
     let g = groups.stube;
     tbox(g, 0.5, 0.95, 1.7, wood(0x7a4e2e), 1.05, 0.475, 3.6); tbox(g, 0.62, 0.07, 1.82, wood(0xc9a06a), 1.05, 0.985, 3.6);
-    tbox(g, 0.28, 0.2, 0.34, warm(0x8a6a2a), 1.05, 1.12, 4.15); box(g, 0.24, 0.12, 0.05, warm(0xe2b34a), 1.02, 1.27, 4.1); smoker(g, 0.95, 1.02, 2.85, 0x2f6e4c, 0x8e2f3a); nutcracker(g, 1.0, 1.02, 4.45, 0.4, 0x2f6fb3); tbox(g, 0.45, 0.34, 0.7, wood(0x4a2c18), 1.55, 0.17, 3.5);
+    tbox(g, 0.28, 0.2, 0.34, warm(0x8a6a2a), 1.05, 1.12, 4.15); box(g, 0.24, 0.12, 0.05, warm(0xe2b34a), 1.02, 1.27, 4.1); smoker(g, 0.95, 1.02, 2.85, 0x2f6e4c, 0x8e2f3a); nutcracker(g, 1.0, 1.02, 4.45, 0.4, 0x2f6fb3); tbox(g, 0.55, 0.34, 0.8, wood(0x4a2c18), 1.85, 0.17, 3.5);
     table(g, -1.8, -1.1, 4.3, 5.1, 0, 0.72);
     tbox(g, 1.05, 2.05, 0.06, wood(0x5a3420), 0.15, 1.025, 5.57); box(g, 0.42, 0.42, 0.02, lit(0x24386e, 1), 0.15, 1.5, 5.53); box(g, 0.02, 0.42, 0.02, lam(0x3a2012), 0.15, 1.5, 5.515); ball(g, 0.04, warm(0xe2b34a), -0.24, 1.0, 5.51);
     mesh(g, new THREE.TorusGeometry(0.13, 0.04, 8, 18), warm(0x2f6e3a), 0.15, 1.83, 5.52);
     box(g, 1.7, 0.012, 1.5, warm(0x8e2630), -0.15, 0.007, 4.3); box(g, 1.45, 0.014, 1.25, warm(0x2f5e42, 0.1), -0.15, 0.01, 4.3);
-    sg(groups.gang1, 0.86, 0.26, ['☜ Räucherstube'], -1.1, 1.62, 0.24);
+    sg(groups.gang1, 0.86, 0.26, ['☜ Räucherstube'], -1.0, 1.62, 0.06);
     // Räucherkammer: Tisch voller Männchen, Kachelofen
     g = groups.rauch; table(g, -6.6, -5.95, -0.3, 1.2, 0, 0.78);
     mouth = [];
@@ -313,8 +327,10 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     for (const [r, h, y] of [[0.47, 0.7, 0.62], [0.37, 0.62, 1.05], [0.26, 0.52, 1.45]]) cone(g, r, h, warm(0x1f5c38, 0.18), -5.92, H1 + y, -5.92, 14);
     cone(g, 0.05, 0.16, warm(0xf6d37a, 0.9), -5.92, H1 + 1.8, -5.92, 6);
     for (let i = 0; i < 22; i++) { const t = i / 22, a = i * 2.4, r = 0.45 * (1 - t) + 0.07, y = H1 + 0.42 + t * 1.25; ball(g, 0.038, warm(BAUBLES[i % 6][1], 0.6), -5.92 + Math.cos(a) * r, y, -5.92 + Math.sin(a) * r); }
-    // Hinter dem Kamin: gemauerter Schlot
-    { const k = groups.kamin2; for (let r = 0; r < 9; r++) for (let c = 0; c < 3; c++) box(k, 0.05, 0.19, 0.3, warm(r % 2 === c % 2 ? 0x8a3a2a : 0xa04a32, 0.06), -0.425, H1 + 0.11 + r * 0.21, -5.1 + c * 0.33 + (r % 2) * 0.08); }
+    // Hinter dem Kamin: gemauerter Schlot, steht vor Leisten und Pfosten der Wand
+    { const brick = texture((q) => { const r = rnd(5); q.fillStyle = '#b9a896'; q.fillRect(0, 0, 256, 256); for (let j = 0; j < 8; j++) for (let i = -1; i < 4; i++) { const v = r() * 40; q.fillStyle = `rgb(${150 + v | 0},${70 + v / 2 | 0},${52 + v / 3 | 0})`; q.fillRect(i * 85 + (j % 2) * 42 + 3, j * 32 + 3, 79, 26); } });
+      const h = 2.6 - 0.004, m = mesh(groups.kamin2, new THREE.BoxGeometry(0.09, h, 1.0), new THREE.MeshLambertMaterial({ map: brick, emissive: 0x1c0c08 }), -0.145, H1 + h / 2, -4.45);
+      const uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 2); }
     // Pyramiden und Spieldosen
     g = groups.dosen;
     tbox(g, 1.1, 0.55, 0.45, wood(0x6a3a22), 0.45, H1 + 0.28, -3.67); for (const x of [0.0, 0.9]) box(g, 0.07, 0.58, 0.47, lam(0x2a1a10), x, H1 + 0.29, -3.67);
@@ -332,24 +348,34 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     // Winterzimmer: verschneites Dorf unter Sternenhimmel, Gleisoval
     g = groups.winter;
     table(g, 4.65, 6.15, 1.15, 2.35, H2, 0.74); box(g, 1.46, 0.02, 1.16, warm(0xeef2fb, 0.2), 5.4, H2 + 0.75, 1.75);
-    for (let i = 0; i < 6; i++) { const x = 4.98 + (i % 3) * 0.42, z = 1.5 + Math.floor(i / 3) * 0.48; box(g, 0.15, 0.12, 0.13, warm([0xc4262e, 0xd9c3a0, 0x2f6fb3, 0x8a5a36, 0xe2b34a, 0x2f8a55][i]), x, H2 + 0.82, z); cone(g, 0.13, 0.09, warm(0xf6f9ff, 0.2), x, H2 + 0.925, z, 4).rotation.y = Math.PI / 4; box(g, 0.035, 0.045, 0.005, lit(0xffc860, 1.6), x, H2 + 0.815, z + 0.068); }
-    for (let i = 0; i < 9; i++) cone(g, 0.045, 0.14, warm(0x1f5c38, 0.2), 4.95 + (i * 0.618 % 1) * 0.95, H2 + 0.83, 1.4 + (i * 0.414 % 1) * 0.72, 7);
+    // Häuser und Bäume stehen im Inneren des Gleisovals (Mitte 5.4 / 1.75, Halbachsen 0.64 / 0.48), mit Abstand zu den Schienen
+    [[-0.28, -0.09], [0, -0.19], [0.28, -0.09], [-0.17, 0.14], [0.17, 0.14]].forEach(([dx, dz], i) => { const x = 5.4 + dx, z = 1.75 + dz; box(g, 0.14, 0.11, 0.12, warm([0xc4262e, 0xd9c3a0, 0x2f6fb3, 0x8a5a36, 0xe2b34a][i]), x, H2 + 0.815, z); cone(g, 0.115, 0.085, warm(0xf6f9ff, 0.2), x, H2 + 0.912, z, 4).rotation.y = Math.PI / 4; box(g, 0.035, 0.045, 0.005, lit(0xffc860, 1.6), x, H2 + 0.81, z + 0.063); });
+    for (const [dx, dz] of [[-0.42, 0.05], [0.41, 0.07], [-0.07, -0.01], [0.07, -0.03], [0, 0.07], [-0.01, 0.24], [0.33, 0.11]]) cone(g, 0.04, 0.13, warm(0x1f5c38, 0.2), 5.4 + dx, H2 + 0.825, 1.75 + dz, 7);
     for (let i = 0; i < 44; i++) { const k = i / 44 * 6.283; box(g, 0.035, 0.012, 0.11, lam(0x3a2a1a), 5.4 + Math.cos(k) * 0.64, H2 + 0.766, 1.75 + Math.sin(k) * 0.48).rotation.y = -Math.atan2(Math.cos(k) * 0.48, -Math.sin(k) * 0.64); }
     loco = [0, 1, 2].map((i) => { const c = new THREE.Group(); I.add(c); box(c, 0.13, 0.07, 0.08, warm([0xc4262e, 0x2f6fb3, 0x2f8a55][i], 0.4), 0, 0.045, 0); if (!i) { cyl(c, 0.022, 0.022, 0.06, lam(0x1d1a1a), 0.035, 0.105, 0, 8); box(c, 0.05, 0.06, 0.085, lam(0x1d1a1a), -0.04, 0.11, 0); ball(c, 0.014, lit(0xfff0b0, 2), 0.07, 0.05, 0); } else box(c, 0.1, 0.02, 0.07, warm(0xf3ead6), 0, 0.09, 0); c.userData.lag = i * 0.27; return c; });
-    for (let i = 0; i < 90; i++) ball(I, 0.006 + (i % 3) * 0.003, lit(0xffffff, 1.6), 3.65 + (i * 0.618 % 1) * 3.5, H2 + 2.09 - (i % 4) * 0.015, 0.05 + (i * 0.414 % 1) * 3.1);
-    // Laternen
-    for (const [id, x, z] of [['stube', -0.2, 3.3], ['stube', 0.6, 5.0], ['gang1', -1.1, 1.1], ['gang2', -2.7, 0.8], ['rauch', -5.2, 0.5], ['baum', -4.3, -5.1], ['kamin1', -1.9, -5.85], ['dosen', -0.4, -2.5], ['dosen', 1.1, -2.2], ['dach', 5.3, -3.0], ['schlupf', 6.15, -0.7], ['winter', 4.3, 0.6]]) {
-      const a = AREAS.find((q) => q.id === id); lantern(groups[id], x, a.y + a.h - (id === 'schlupf' ? 0.02 : 0.12), z);
+    for (let i = 0; i < 90; i++) ball(I, 0.006 + (i % 3) * 0.003, lit(0xffffff, 1.6), 3.65 + (i * 0.618 % 1) * 3.5, H2 + 2.66 - (i % 4) * 0.015, 0.05 + (i * 0.414 % 1) * 3.1);
+    // Wandlampen [Fläche, Seite, Stelle entlang der Wand]; Stiegen: Höhe an ihrer Stelle
+    for (const [id, side, along] of [['stube', 'n', 1.2], ['stube', 'w', 3.2], ['stube', 'e', 2.5], ['gang1', 'w', 1.6], ['gang1', 'e', 0.8], ['gang2', 's', -2.7], ['rauch', 'n', -5.8], ['rauch', 'w', 0.45],
+      ['stiege1', 'w', -2.2], ['baum', 'n', -4.6], ['baum', 's', -5.6], ['kamin1', 'n', -1.4], ['dosen', 'n', -1.0], ['dosen', 'w', -2.6], ['stiege2', 'n', 2.7], ['dach', 'w', -2.4], ['dach', 's', 4.5], ['schlupf', 'w', -0.7], ['winter', 'n', 4.4]]) {
+      const a = AREAS.find((q) => q.id === id), base = a.axis ? heightIn(a, along, along) : a.y;
+      sconce(groups[id], a, side, along, base + (id === 'schlupf' ? 1.9 : a.slope && side === 'w' ? 2.05 : 2.2));
     }
-    for (const [x, z] of [[-4.35, -2.2], [2.7, -3.15]]) lantern(I, x, floorAt(x, z) + 2.15, z);
     for (const q of Object.values(groups)) mergeStatic(q);
     // bewegliche Teile (nach dem Zusammenfassen)
     pyramid(I, -1.45, 0.72, 4.7, 0.72, spin);
     pyramid(I, -1.35, H1 + 0.55, -1.58, 0.55, spin); pyramid(I, 1.15, H1 + 0.55, -3.47, 0.5, spin);
-    stars.push(mstar(I, -4.3, H1 + 2.02, -4.3, 0.15, lit(0xffd56a, 1.1))); stars.push(glow(I, 0xffd070, 0.7, 0.22, -4.3, H1 + 2.02, -4.3));
+    stars.push(mstar(I, -4.3, H1 + 2.45, -4.3, 0.15, lit(0xffd56a, 1.1))); stars.push(glow(I, 0xffd070, 0.7, 0.22, -4.3, H1 + 2.45, -4.3));
     for (let i = 0; i < 14; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xe6e8f0, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 14; I.add(s); smokes.push(s); }
     keeper = buildVillager({ coat: 0x2f5e42, hat: 0xc4262e, scarf: 0xf3d36a, hair: 0xd8d0c0, beard: true });
-    keeper.position.set(1.5, 0.34, 3.5); keeper.rotation.y = -Math.PI / 2; I.add(keeper);
+    keeper.position.set(1.85, 0.34, 3.5); keeper.rotation.y = -Math.PI / 2; I.add(keeper);
+    // Herr Lametta: langer weißer Bart, der über den Schal fällt, Schnurrbart und runde Brille auf der Nasenspitze
+    { const head = keeper.userData.parts.head, white = lam(0xf4f1ea), rim = lam(0xc9a24a), tuft = (x, y, z, r, sx = 1, sy = 1.25) => { ball(head, r, white, x, y, z).scale.set(sx, sy, 0.6); };
+      // Maße des Figurenmodells (villager.py): der Kopf dreht am Hals, Nasenspitze bei y 0.07 / z 0.23, der Schal reicht bis z 0.26
+      for (const [x, y, z, r] of [[-0.095, 0.01, 0.19, 0.055], [0.095, 0.01, 0.19, 0.055], [0, -0.058, 0.265, 0.08], [-0.062, -0.11, 0.283, 0.075], [0.062, -0.11, 0.283, 0.075], [0, -0.15, 0.3, 0.095], [0, -0.245, 0.295, 0.072], [0, -0.32, 0.285, 0.048]]) tuft(x, y, z, r);
+      for (const k of [-1, 1]) { const m = ball(head, 0.032, white, k * 0.042, 0.033, 0.222); m.scale.set(1.7, 0.6, 0.6); m.rotation.z = -k * 0.35;
+        mesh(head, new THREE.TorusGeometry(0.042, 0.006, 8, 22), rim, k * 0.051, 0.078, 0.243);
+        const arm = box(head, 0.007, 0.007, 0.23, rim, k * 0.147, 0.088, 0.14); arm.rotation.y = -k * 0.47; }
+      box(head, 0.022, 0.007, 0.007, rim, 0, 0.086, 0.245); }
     tree = new THREE.Group(); I.add(tree); built = true; hang(Math.min(S.baubles, 24));
   }
   function hang(n) { while (tree && hung.length < n) { const i = hung.length, t = (i % 12) / 12, a = i * 1.9 + 0.7, r = 0.49 * (1 - t) + 0.09; hung.push(ball(tree, 0.05, warm(BAUBLES[i % 6][1], 0.8), -5.92 + Math.cos(a) * r, H1 + 0.48 + t * 1.2, -5.92 + Math.sin(a) * r)); } }
@@ -381,7 +407,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     const me = { x: P.x, z: P.z, yaw: player.yaw, pitch: player.pitch };
     const on = (y, x, z, r, a) => Math.abs(P.y - y) < 0.4 && Math.hypot(P.x - x, P.z - z) < r && a;
     return pickLooked(me, [
-      [on(0, 0.15, 5.6, 1.3, acts.exit), 0.15, 5.6, 0.6], [on(0, 0.55, 3.5, 1.4, acts.keeper), 1.55, 3.5, 0.5], [on(0, -1.45, 4.7, 1.3, acts.pyramid), -1.45, 4.7, 0.4],
+      [on(0, 0.15, 5.6, 1.3, acts.exit), 0.15, 5.6, 0.6], [on(0, 0.55, 3.5, 1.5, acts.keeper), 1.85, 3.5, 0.5], [on(0, -1.45, 4.7, 1.3, acts.pyramid), -1.45, 4.7, 0.4],
       [on(0, -6.2, 0.45, 1.7, acts.smoke), -6.25, 0.45, 0.8],
       [on(H1, -4.3, -4.3, 1.3, acts.star), -4.3, -4.3, 0.4], [on(H1, -5.9, -5.9, 1.7, acts.bauble), -5.9, -5.9, 0.55],
       [on(H1, 0.45, -3.6, 1.3, acts.music), 0.45, -3.67, 0.4], [on(H1, 0.1, -1.45, 1.4, acts.arch), 0.1, -1.45, 0.6],
@@ -470,7 +496,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     // fünf echte Lichter wandern zu den nächsten Laternen
     lanterns.sort((p, q) => p.distanceToSquared(camera.position) - q.distanceToSquared(camera.position));
     lights.forEach((l, i) => { if (lanterns[i]) l.position.copy(lanterns[i]); });
-    if (keeper) { const p = keeper.userData.parts, near = Math.hypot(P.x - 1.55, P.z - 3.5) < 2.6 && P.y < 0.5; p.head.rotation.y += ((near ? clamp(Math.atan2(P.z - 3.5, 1.55 - P.x), -0.8, 0.8) : Math.sin(t * 0.5) * 0.4) - p.head.rotation.y) * Math.min(1, dt * 3); }
+    if (keeper) { const p = keeper.userData.parts, near = Math.hypot(P.x - 1.85, P.z - 3.5) < 2.9 && P.y < 0.5; p.head.rotation.y += ((near ? clamp(Math.atan2(P.z - 3.5, 1.85 - P.x), -0.8, 0.8) : Math.sin(t * 0.5) * 0.4) - p.head.rotation.y) * Math.min(1, dt * 3); }
   }
 
   const api = {

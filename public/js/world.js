@@ -4586,6 +4586,9 @@ function takeTool(t) {
     const add = (style, way) => ways.push(buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free }));
     const a = trainSite.access; add('station', curveWay({ x: a.bx, z: a.bz }, { x: a.ax, z: a.az }, { s: -1.3, bow: -1.7 }));
     if (cabin) add('cabin', curveWay(cabin.place.from, cabin.place.door, { s: 2.1 }));
+    { const d = laden.place.door, a = Math.atan2(d.z, d.x), r = ROADS[2] + ringOff(ROADS[2], a) + 0.9;   // vom äußeren Ringweg zur Ladentür
+      add('laden', curveWay({ x: Math.cos(a) * r, z: Math.sin(a) * r }, d, { s: 1.1 }));
+      const pts = ways[ways.length - 1].way.pts; for (let i = 1; i < pts.length; i++) pathSegs.push({ ax: pts[i - 1].x, az: pts[i - 1].z, bx: pts[i].x, bz: pts[i].z, hw: 0.95 }); }
     const lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), none = new THREE.Matrix4().makeScale(0, 0, 0);
     const off = (p, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t); };
     for (const h of hollies) if (lines.some((l) => l.some((a, i) => i + 1 < l.length && off(h, a, l[i + 1]) < h.r + 1.15))) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }
