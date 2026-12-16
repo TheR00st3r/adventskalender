@@ -109,6 +109,31 @@ def station():
     span_box(b, HX0 - 0.06, HX1 + 0.06, 3.38, HY1 + 0.06, 0.0, PH, STONE)
     span_box(b, HX0, HX1, HY0, HY1, PH, HZ1, WALL)
     bricks(b, (HX0, HY0, PH), (1, 0, 0), HX1 - HX0, PH, 1.75, bw=0.3, bh=0.15, holes=[(2.5, 3.6, 0, 3.4)])
+    # Seiten und Rückwand: Ziegelsockel wie vorne, darüber ringsum senkrechte Bretter mit Fugen (Zufallsfolge bleibt, damit sich sonst nichts ändert)
+    state = random.getstate()
+    faces = (((HX0, HY0), (1, 0, 0), HX1 - HX0), ((HX1, HY0), (0, 1, 0), HY1 - HY0), ((HX1, HY1), (-1, 0, 0), HX1 - HX0), ((HX0, HY1), (0, -1, 0), HY1 - HY0))
+    for i, (org, u, w) in enumerate(faces):
+        if i: bricks(b, (*org, PH), u, w, PH, 1.75, bw=0.3, bh=0.15)
+        u_ = Vector(u); out = u_.cross(Vector((0, 0, 1)))
+        n = int(round(w / 0.2))
+        for k in range(n):
+            p = lambda q, z, lift: tuple(Vector((org[0], org[1], 0)) + u_ * q + out * lift + Vector((0, 0, z)))
+            q0, q1, za, zb = w * k / n, w * (k + 1) / n, 1.82, HZ1 - 0.11
+            b.quad(p(q0 + 0.012, za, 0.006), p(q1, za, 0.006), p(q1, zb, 0.006), p(q0 + 0.012, zb, 0.006), ['#b4553c', '#a44a34', '#c0644a', '#ad503a'][(k * 7 + i) % 4])
+            b.quad(p(q0, za, 0.004), p(q0 + 0.012, za, 0.004), p(q0 + 0.012, zb, 0.004), p(q0, zb, 0.004), '#5e2a20')
+    # Sockel: Bruchsteinquader auf den sichtbaren Seiten (vorher eine glatte Fläche)
+    BX0, BX1, BY0, BY1 = HX0 - 0.06, HX1 + 0.06, 3.38, HY1 + 0.06
+    for org, u, w in (((BX1, BY0), (0, 1, 0), BY1 - BY0), ((BX1, BY1), (-1, 0, 0), BX1 - BX0), ((BX0, BY1), (0, -1, 0), BY1 - BY0)):
+        u_ = Vector(u); out = u_.cross(Vector((0, 0, 1)))
+        for r in range(4):
+            s = -0.25 * (r % 2)
+            while s < w:
+                sw = random.uniform(0.42, 0.68); q0, q1 = max(0.0, s), min(w, s + sw); s += sw
+                if q1 - q0 < 0.08: continue
+                p = lambda q, z: tuple(Vector((org[0], org[1], 0)) + u_ * q + out * 0.012 + Vector((0, 0, z)))
+                za, zb = 0.02 + r * PH / 4, (r + 1) * PH / 4 - 0.02
+                b.quad(p(q0 + 0.02, za), p(q1 - 0.02, za), p(q1 - 0.02, zb), p(q0 + 0.02, zb), random.choice([STONE_L, STONE_D, '#9298a6', '#747a88']))
+    random.setstate(state)
     for x in (HX0, HX1):
         for y in (HY0, HY1):
             b.box((x, y, (PH + HZ1) / 2), (0.16, 0.16, HZ1 - PH), WOOD_D, ch=0.025)

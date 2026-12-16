@@ -106,13 +106,20 @@ export function createVillage(env) {
       g.strokeStyle = '#4a2f18'; g.lineWidth = 12; g.strokeRect(0, 0, w, h); g.lineWidth = 6; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
     });
   }
+  // Bretter in Metern statt je Fläche gestreckt: die Textur hat 6 Bretter, je 20 cm
+  const PW6 = 1.2;
+  function boards(m) {
+    const { width: w, height: h, depth: d } = m.geometry.parameters, uv = m.geometry.attributes.uv, size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];   // Flächen der BoxGeometry, je 4 Ecken
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size[i >> 2][0] / PW6, uv.getY(i) * size[i >> 2][1] / PW6);
+    return m;
+  }
   function shop(kind, site) {
     const cafe = kind === 'cafe', g = new THREE.Group(); g.position.set(site.x, site.y, site.z); g.rotation.y = site.rot; scene.add(g);
-    const wall = lam(cafe ? 0xb9603f : 0x3f6a78), wood = lam(0x4a2f1c), snow = lam(0xf6f9ff), stone = lam(0x6a6f80);
-    box(g, 4.1, 0.2, 3.3, stone, 0, 0.1, 0); box(g, 3.9, 2.5, 3.1, wall, 0, 1.45, 0);
+    const wall = env.planks(cafe ? 0xc86c48 : 0x4a7a8a), wood = lam(0x4a2f1c), snow = lam(0xf6f9ff), stone = lam(0x6a6f80);
+    box(g, 4.1, 0.2, 3.3, stone, 0, 0.1, 0); boards(box(g, 3.9, 2.5, 3.1, wall, 0, 1.45, 0));
     for (const sx of [-1.95, 1.95]) for (const sz of [-1.55, 1.55]) box(g, 0.16, 2.5, 0.16, wood, sx, 1.45, sz);
     // Satteldach mit Schnee, Giebel vorne
-    { const sh = new THREE.Shape(); sh.moveTo(-1.95, 0); sh.lineTo(1.95, 0); sh.lineTo(0, 1.35); sh.closePath(); const gb = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 3.1, bevelEnabled: false }), wall); gb.position.set(0, 2.7, -1.55); g.add(gb);
+    { const sh = new THREE.Shape(); sh.moveTo(-1.95, 0); sh.lineTo(1.95, 0); sh.lineTo(0, 1.35); sh.closePath(); const gb = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 3.1, bevelEnabled: false }), wall); const uv = gb.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / PW6, uv.getY(i) / PW6); gb.position.set(0, 2.7, -1.55); g.add(gb);
       const ang = Math.atan2(1.35, 1.95), len = Math.hypot(1.95, 1.35) + 0.35;
       for (const s of [-1, 1]) { const mx = s * (0.975 + Math.cos(ang) * 0.15), my = 3.375 - Math.sin(ang) * 0.15; box(g, len, 0.14, 3.6, wood, mx, my + 0.06, 0).rotation.z = -s * ang; box(g, len, 0.16, 3.55, snow, mx + s * 0.05, my + 0.2, 0).rotation.z = -s * ang; }
       box(g, 0.22, 0.2, 3.6, snow, 0, 4.24, 0); }
@@ -242,9 +249,9 @@ export function createVillage(env) {
   function stall(S, site) {
     const g = new THREE.Group(); g.position.set(site.x, site.y, site.z); g.rotation.y = site.rot; scene.add(g);
     const wood = env.planks(0x7a5434), snow = lam(0xffffff), warm = (c) => lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.42) });
-    box(g, 2.2, 0.95, 0.85, wood, 0, 0.48, 0.15); box(g, 2.3, 0.08, 0.95, env.planks(0xc9ab7c), 0, 0.98, 0.15);
+    boards(box(g, 2.2, 0.95, 0.85, wood, 0, 0.48, 0.15)); box(g, 2.3, 0.08, 0.95, env.planks(0xc9ab7c), 0, 0.98, 0.15);
     for (const sx of [-1, 1]) { box(g, 0.09, 2.4, 0.09, wood, sx * 1.1, 1.2, -0.25); box(g, 0.09, 2.2, 0.09, wood, sx * 1.1, 1.1, 0.6); }
-    box(g, 2.2, 1.0, 0.07, wood, 0, 0.5, -0.29); box(g, 2.12, 1.1, 0.06, env.planks(0xb98a58, { emissive: 0x3a2008 }), 0, 1.55, -0.29);   // Innenrückwand: helle Bretter, leicht vom Lampenlicht erwärmt for (const y of [1.42, 1.78]) box(g, 2.1, 0.05, 0.2, wood, 0, y, -0.18);
+    boards(box(g, 2.2, 1.0, 0.07, wood, 0, 0.5, -0.29)); boards(box(g, 2.12, 1.1, 0.06, env.planks(0xb98a58, { emissive: 0x3a2008 }), 0, 1.55, -0.29));   // Innenrückwand: helle Bretter, leicht vom Lampenlicht erwärmt for (const y of [1.42, 1.78]) box(g, 2.1, 0.05, 0.2, wood, 0, y, -0.18);
     for (let i = 0; i < 8; i++) box(g, 0.3, 0.07, 1.4, lam(i % 2 ? 0xffffff : S.awning), -1.05 + i * 0.3, 2.34, 0.2).rotation.x = 0.32;
     { const sn = snowRoof(snow, 2.5, 1.5); sn.position.set(0, 2.375, 0.2); sn.rotation.x = 0.32; g.add(sn); }   // gleiche Lage und Neigung wie die Streifen: der Schnee liegt auf
     for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(bulbGeometry(0.043), lit([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5], 1.6)); b.position.set(-1.1 + i * 0.244, 2.18 - Math.abs(Math.sin(i * 0.9)) * 0.07, 0.86); g.add(b); }
