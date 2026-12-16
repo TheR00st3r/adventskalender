@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeStatic } from './geom.js';
 import { hasModel, instance } from './models.js';
 import { fabric, grain } from './detail.js';
+import { compactFigure } from './figmerge.js';
 
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 const bas = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
@@ -57,7 +58,9 @@ function modelVillager(colors) {
   }
   const breath = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xeaf1ff, transparent: true, opacity: 0, depthWrite: false })); breath.position.set(0, 1.02, 0.26); g.add(breath); parts.breath = breath;
   if (colors.lantern) attachLantern(parts.armL);
-  parts.body = g; g.userData.parts = parts; return g;
+  parts.body = g; g.userData.parts = parts;
+  if (colors.noHat) N('hat').visible = N('hatTrim').visible = false;
+  return colors.raw ? g : compactFigure(g, [head, parts.tail, parts.armL, parts.armR, parts.legL, parts.legR]);
 }
 
 export function buildVillager(colors) {
@@ -101,7 +104,8 @@ export function buildVillager(colors) {
 export function buildSnowman() {
   if (hasModel('snowman')) {   // in Blender modelliert (assets/blender/snowman.py)
     const g = new THREE.Group(), m = instance('snowman'); g.add(m);
-    g.userData.snowman = true; g.userData.parts = { armL: m.getObjectByName('armL'), armR: m.getObjectByName('armR') }; return g;
+    g.userData.snowman = true; g.userData.parts = { armL: m.getObjectByName('armL'), armR: m.getObjectByName('armR') };
+    return compactFigure(g, Object.values(g.userData.parts));
   }
   const g = new THREE.Group(), parts = {}, snow = lam(0xffffff), coal = lam(0x16161c), red = lam(0xe5484d);
   sph(g, 0.4, snow, 0, 0.37, 0, 1, 0.92, 1, 30); sph(g, 0.3, snow, 0, 0.98, 0, 1, 0.95, 1, 28); sph(g, 0.22, snow, 0, 1.44, 0, 1, 1, 1, 26);
@@ -125,7 +129,7 @@ export function buildRabbit() {
   if (hasModel('rabbit')) {   // in Blender modelliert (assets/blender/rabbit.py)
     const g = new THREE.Group(), m = instance('rabbit'); g.add(m); g.updateMatrixWorld(true);
     const head = m.getObjectByName('head'); head.attach(m.getObjectByName('eyes')); head.attach(m.getObjectByName('shine'));
-    g.userData.parts = { head }; return g;
+    g.userData.parts = { head }; return compactFigure(g, [head]);
   }
   const g = new THREE.Group(), parts = {}, fur = lam(0xf1ede4, { map: furTex() }), light = lam(0xfff8ee), pink = lam(0xe9a9a9);
   const body = put(g, new THREE.CapsuleGeometry(0.15, 0.2, 8, 16), fur, 0, 0.22, -0.02); body.rotation.x = Math.PI / 2;
@@ -147,7 +151,8 @@ export function buildRabbit() {
 export function buildBird() {
   if (hasModel('bird')) {   // in Blender modelliert (assets/blender/bird.py)
     const g = new THREE.Group(), m = instance('bird'); g.add(m); g.scale.setScalar(1.15);
-    g.userData.mb = true; g.userData.parts = { wingL: m.getObjectByName('wingL'), wingR: m.getObjectByName('wingR') }; return g;
+    g.userData.mb = true; g.userData.parts = { wingL: m.getObjectByName('wingL'), wingR: m.getObjectByName('wingR') };
+    return compactFigure(g, Object.values(g.userData.parts));
   }
   const g = new THREE.Group(), parts = {}, brown = lam(0x8a6a4a), orange = lam(0xe5603a);
   sph(g, 0.1, brown, 0, 0.11, 0, 0.9, 0.88, 1.2, 18); sph(g, 0.082, orange, 0, 0.095, 0.045, 0.95, 0.95, 1.0, 16); sph(g, 0.064, brown, 0, 0.215, 0.08, 1, 1, 1, 16); sph(g, 0.052, orange, 0, 0.205, 0.105, 1, 0.9, 0.85, 14);
@@ -164,7 +169,7 @@ export function buildOwl() {
     const g = new THREE.Group(), m = instance('owl'); g.add(m); g.updateMatrixWorld(true);
     const head = m.getObjectByName('head'); for (const n of ['beak', 'eyeL', 'eyeR']) head.attach(m.getObjectByName(n));   // Gesicht dreht mit dem Kopf
     g.userData.parts = { head, eyes: [m.getObjectByName('eyeL'), m.getObjectByName('eyeR')] };
-    return g;
+    return compactFigure(g, [head, ...g.userData.parts.eyes]);
   }
   const g = new THREE.Group(), parts = {}, ft = featherTex();
   const brown = lam(0x8a6a4a, { map: ft }), dark = lam(0x5e4630, { map: ft }), cream = lam(0xf0e0c4, { map: ft }), flat = lam(0x8a6a4a), amber = lam(0xd9a03a);
@@ -193,7 +198,7 @@ export function buildOwl() {
 }
 
 // ---------- Rentier ----------
-export function buildReindeer(rudolf) {
+export function buildReindeer(rudolf, raw) {
   if (hasModel('reindeer')) {   // in Blender modelliert (assets/blender/reindeer.py)
     const g = new THREE.Group(), m = instance('reindeer'); g.add(m); g.updateMatrixWorld(true);
     const head = m.getObjectByName('head'), nose = m.getObjectByName('nose');
@@ -202,7 +207,8 @@ export function buildReindeer(rudolf) {
       nose.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: hotc(0xff2a2a, 2.4) }); });
       const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff3030, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(0.9, 0.9, 1); gl.position.set(0, 0.06, 0.4); nose.add(gl);
     }
-    g.userData.parts = { head, legs: ['legFL', 'legFR', 'legBL', 'legBR'].map((n) => m.getObjectByName(n)) }; return g;
+    g.userData.parts = { head, legs: ['legFL', 'legFR', 'legBL', 'legBR'].map((n) => m.getObjectByName(n)) };
+    return raw ? g : compactFigure(g, [head, ...g.userData.parts.legs]);   // raw: Vorlage der Herde (liest die Einzelteile)
   }
   const g = new THREE.Group(), parts = { legs: [] }, fur = lam(0x9a6a40, { map: furTex() }), light = lam(0xefdcbc, { map: furTex() }), horn = lam(0xd9c7a0), dark = lam(0x2a1c14);
   const body = put(g, new THREE.CapsuleGeometry(0.27, 0.55, 10, 22), fur, 0, 1.0, 0); body.rotation.x = Math.PI / 2; body.scale.set(1, 1, 0.95);
@@ -238,7 +244,8 @@ export function buildFox() {
     const head = m.getObjectByName('head'); for (const n of ['nose', 'eyes', 'shine']) head.attach(m.getObjectByName(n));
     // weißes Fell leuchtet ganz leicht von selbst, sonst wird der Fuchs in der blauen Nacht grau
     g.traverse((o) => { if (o.isMesh && o.material.name === 'fur') o.material = foxFur ||= Object.assign(o.material.clone(), { emissive: new THREE.Color(0x6c6872) }); });
-    g.userData.parts = { head, tail: m.getObjectByName('tail'), legs: ['legFL', 'legFR', 'legBL', 'legBR'].map((n) => m.getObjectByName(n)) }; return g;
+    g.userData.parts = { head, tail: m.getObjectByName('tail'), legs: ['legFL', 'legFR', 'legBL', 'legBR'].map((n) => m.getObjectByName(n)) };
+    return compactFigure(g, [head, g.userData.parts.tail, ...g.userData.parts.legs]);
   }
   const g = new THREE.Group(), parts = { legs: [] }, fur = lam(0xf4f2ee, { map: furTex() });
   const body = put(g, new THREE.CapsuleGeometry(0.13, 0.3, 8, 16), fur, 0, 0.31, 0); body.rotation.x = Math.PI / 2;
@@ -263,7 +270,8 @@ export function buildSquirrel() {
     const glow = new Map();   // etwas Eigenleuchten, sonst wird das Rotbraun in der blauen Nacht schwarz
     g.traverse((o) => { if (o.isMesh && o.material.name === 'fur') { let k = glow.get(o.material); if (!k) glow.set(o.material, (k = squirrelFur ||= Object.assign(o.material.clone(), { emissive: new THREE.Color(0x2a1408) }))); o.material = k; } });
     nut.visible = false;
-    g.userData.parts = { torso, head, arms, nut, tail: N('tail') }; g.scale.setScalar(1.35); return g;
+    g.userData.parts = { torso, head, arms, nut, tail: N('tail') }; g.scale.setScalar(1.35);
+    nut.visible = true; compactFigure(g, [torso, head, ...arms, nut, g.userData.parts.tail]); nut.visible = false; return g;
   }
   const g = new THREE.Group(), parts = { arms: [] };
   const fur = lam(0xb4562a, { map: furTex(), emissive: new THREE.Color(0x2a1206) }), belly = lam(0xf2e4cc, { emissive: new THREE.Color(0x3a332a) }), tuft = lam(0x6a2c12, { emissive: new THREE.Color(0x1a0a04) });

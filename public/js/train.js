@@ -376,8 +376,8 @@ export function createTrain(opts) {
     const sit = (v, i, colors) => { const f = buildVillager(colors), st = v.seats[i]; st.who = f; f.position.set(st.x - Math.sign(st.x) * 0.02, 0.94, st.z - st.f * 0.06); f.rotation.y = st.f > 0 ? 0 : Math.PI; const P = f.userData.parts; if (P.legL) { P.legL.rotation.x = -1.45; P.legR.rotation.x = -1.45; } if (P.armL) { P.armL.rotation.x = -0.5; P.armR.rotation.x = -0.5; } v.m.add(f); v.inner.push(f); return f; };
     crew.passengers = [sit(cars[0], 5, { coat: 0x2f6fb3, hat: 0xffc83d, scarf: 0xffffff, hair: 0x6a4a30 }), sit(cars[0], 6, { coat: 0xc2587a, hat: 0x3fbf7f, scarf: 0xffc83d, hair: 0xc9a45a }), sit(cars[0], 11, { coat: 0x2f9e66, hat: 0xe5484d, scarf: 0xffffff, beard: true }), sit(cars[1], 1, { coat: 0xd98b2b, hat: 0x4a8bff, scarf: 0xe5484d })];
     crew.singers = crew.passengers.slice(0, 3);
-    const cond = buildVillager({ coat: 0x1d2a5a, hat: 0x1d2a5a, scarf: 0xc4262e, hair: 0x3a2a20, beard: true });
-    { const head = cond.userData.parts.head; head?.traverse((o) => { if (/^hat/.test(o.name)) o.visible = false; });   // Schaffnermütze statt Zipfelmütze
+    const cond = buildVillager({ coat: 0x1d2a5a, hat: 0x1d2a5a, scarf: 0xc4262e, hair: 0x3a2a20, beard: true, noHat: true });
+    { const head = cond.userData.parts.head; // Schaffnermütze statt Zipfelmütze (noHat)
       const cap = new THREE.Group(); cap.position.set(0, 0.26, 0); (head || cond).add(cap);   // sitzt auf dem Kopf (Kopfkugel r 0.2), nicht im Gesicht
       const navy = lam(0x1d2a5a), gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe8b13a).multiplyScalar(1.1) });
       const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.19, 0.16, 18), navy); c1.position.y = 0.04; cap.add(c1);
