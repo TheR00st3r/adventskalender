@@ -27,45 +27,6 @@ function readState() {
   return s;
 }
 
-// ---------- Bauplatz: ruhige, ebene Stelle außerhalb des Dorfes (r 44–62), frei von Bahn, Rennstrecke, Teich, Loipe und Rodelhang, mit freiem Weg zum äußeren Ringweg ----------
-export function planCabin(env) {
-  const dist = (x, z, p) => Math.hypot(p.x - x, p.z - z), road = env.ringR;
-  const laneD = (x, z) => { const l = env.sledLane; if (!l) return 99; const t = clamp((x - l.x) * l.ux + (z - l.z) * l.uz, -6, l.L - 38); return Math.hypot(x - l.x - l.ux * t, z - l.z - l.uz * t); };
-  function clearance(x, z) {
-    let c = env.pondSd(x, z) - 10;
-    for (const h of env.houses) c = Math.min(c, Math.hypot(h.x - x, h.z - z) - 11);
-    for (const v of env.circles) c = Math.min(c, dist(x, z, v) - v.r - 6);
-    for (const [lx, lz] of env.loop) c = Math.min(c, Math.hypot(lx - x, lz - z) - 7.5);
-    for (const p of env.spots) c = Math.min(c, dist(x, z, p) - 11);
-    return Math.min(c, laneD(x, z) - 10);
-  }
-  const flat = (x, z) => { let lo = 1e9, hi = -1e9; for (let i = 0; i < 12; i++) for (const r of [2.2, 4.6]) { const h = env.heightAt(x + Math.cos(i / 12 * 6.283) * r, z + Math.sin(i / 12 * 6.283) * r); lo = Math.min(lo, h); hi = Math.max(hi, h); } return { d: hi - lo, y: (lo + hi) / 2 }; };
-  function pathFree(a, b) {
-    const L = Math.hypot(b.x - a.x, b.z - a.z);
-    for (let s = 1.5; s < L - 0.5; s += 0.8) {
-      const x = a.x + (b.x - a.x) * s / L, z = a.z + (b.z - a.z) * s / L;
-      if (!env.zonesFree(x, z, 1.1) || env.pondSd(x, z) < 2) return false;
-      if (env.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 3.4) || env.circles.some((v) => v.r < 7 && dist(x, z, v) < v.r + 0.7)) return false;
-    }
-    return true;
-  }
-  let best = null;
-  for (let pass = 0; pass < 3 && !best; pass++) {   // erst streng, notfalls etwas großzügiger
-    const need = [0, -2, -4][pass], bumpy = [0.45, 0.7, 1.1][pass];
-    for (let deg = 0; deg < 360; deg += 2) for (let r = 45; r <= 62; r += 1) {
-      const a = deg * Math.PI / 180, x = Math.cos(a) * r, z = Math.sin(a) * r, c = clearance(x, z);
-      if (c < need || !env.zonesFree(x, z, 7)) continue;
-      const f = flat(x, z); if (f.d > bumpy) continue;
-      const s = Math.min(c, 4) - f.d * 3 - Math.abs(r - 48) * 0.22; if (best && s <= best.s) continue;
-      const rot = Math.atan2(-x, -z), door = { x: x + Math.sin(rot) * 4.1, z: z + Math.cos(rot) * 4.1 };
-      let from = null;
-      for (const off of [0, 0.07, -0.07, 0.14, -0.14, 0.21, -0.21]) { const p = { x: Math.cos(a + off) * (road + 0.9), z: Math.sin(a + off) * (road + 0.9) }; if (pathFree(p, door)) { from = p; break; } }
-      if (from) best = { s, x, z, y: f.y, r, deg, rot, door, from, clear: c, bumps: f.d, pass };
-    }
-  }
-  return best;
-}
-
 export function createCabin({ scene, camera, canvas, player, things, playerBlockers, figBlockers, audio, hearts, onThing, setPrompt, canStart, onStart, heightAt, glowTex, softTex, compile, touch, site, clearArea }) {
   const S = readState(); const save = () => { try { localStorage.setItem('cabin', JSON.stringify(S)); } catch { /* egal */ } };
   const { x: HX, z: HZ, rot: ROT } = site, HY = site.y, cR = Math.cos(ROT), sR = Math.sin(ROT);

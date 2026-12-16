@@ -101,23 +101,7 @@ function iceMaterial() {
   return m;
 }
 
-export function createIceCarving({ scene, camera, player, things, playerBlockers, figBlockers, audio, puff, glowTex, softTex, heightAt, pond, benchA, free, clearArea, onThing, setPrompt, canStart, onStart }) {
-  // ---- Platz am Ufer suchen: links oder rechts neben der Schlittschuhbank; Blick (face) vom Betrachter her, frei von Wegen, Bäumen und anderen Dingen ----
-  let site = null;
-  for (const off of [2.5, 2.9, 2.2, 3.4]) {
-    for (const d of [0.72, -0.72, 0.9, -0.9, 1.08, -1.08, 1.26, -1.26, 1.45, -1.45, 0.58, -0.58]) {
-      const a = benchA + d, ox = Math.cos(a), oz = Math.sin(a), R = pond.r + off, x = pond.x0 + ox * R, z = pond.z0 + oz * R;
-      if (!free(x, z, 1.5)) continue;
-      // Betrachter: am liebsten an Land (außen, Teich im Hintergrund), sonst schräg bzw. vom Eis her
-      for (const turn of [0, 0.5, -0.5, 1.0, -1.0, Math.PI, Math.PI - 0.6, Math.PI + 0.6]) {
-        const fx = Math.cos(a + turn), fz = Math.sin(a + turn);
-        if ([1.6, 2.6, 3.8].every((k) => free(x + fx * k, z + fz * k, 0.5, true))) { site = { x, z, fx, fz }; break; }
-      }
-      if (site) break;
-    }
-    if (site) break;
-  }
-  if (!site) { const a = benchA + 0.8, R = pond.r + 2.4; site = { x: pond.x0 + Math.cos(a) * R, z: pond.z0 + Math.sin(a) * R, fx: Math.cos(a), fz: Math.sin(a) }; console.warn('Eisschnitzerei: kein freier Platz, Notplatz am Ufer'); }
+export function createIceCarving({ scene, camera, player, things, playerBlockers, figBlockers, audio, puff, glowTex, softTex, heightAt, site, clearArea, onThing, setPrompt, canStart, onStart }) {
   const { x: SX, z: SZ, fx, fz } = site, rx = fz, rz = -fx, face = Math.atan2(fx, fz), gy = heightAt(SX, SZ);
   const at = (right, front) => ({ x: SX + rx * right + fx * front, z: SZ + rz * right + fz * front });
   clearArea?.(SX, SZ, 1.8);

@@ -1,5 +1,5 @@
 // Sternschanze draußen im Umland: Rampe, dahinter eine Tanne und über deren Spitze einer der goldenen Sterne. Nur mit Schwung vom Schneemobil zu holen.
-// Den Flug rechnet die Sprungphysik der Kuppen in world.js (crestHop); hier gibt es nur Platzsuche (ohne rng()), Bau und Absprung.
+// Den Flug rechnet die Sprungphysik der Kuppen in world.js (crestHop); hier gibt es nur Bau und Absprung (Platz in plaetze.js).
 import * as THREE from 'three';
 import { tierGeo, tierSnow } from './geom.js';
 

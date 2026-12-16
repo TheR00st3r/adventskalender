@@ -62,22 +62,10 @@ export function createVillage(env) {
     return env.trees.filter((t) => Math.hypot(t.x - x, t.z - z) < t.r + rad + 0.4).length * 2 + env.rocks.filter((c) => Math.hypot(c.x - x, c.z - z) < c.r + rad).length;
   }
   // Bester Platz mit Vorderseite zur Dorfmitte; davor (front m) muss man stehen können
-  function findSite(rad, front, want, cost, out = false) {   // out: Vorderseite zeigt von der Mitte weg
-    let best = null;
-    for (let r = 10; r <= 52; r += 0.5) for (let a = 0; a < 6.283; a += 0.025) {
-      const x = Math.cos(a) * r, z = Math.sin(a) * r, c = cost(x, z, r, a); if (best && c >= best.s) continue;   // kann nicht mehr gewinnen: teure Prüfung sparen
-      const n = room(x, z, rad); if (n === false) continue;
-      const fx = x - Math.cos(a) * front * (out ? -1 : 1), fz = z - Math.sin(a) * front * (out ? -1 : 1);
-      if (env.pondSd(fx, fz) < 0.8 || env.houses.some((h) => Math.hypot(h.x - fx, h.z - fz) < 2.8) || env.circles.some((c) => Math.hypot(c.x - fx, c.z - fz) < c.r + 0.3) || taken.some((c) => Math.hypot(c.x - fx, c.z - fz) < c.r + 0.6) || !env.zonesFree(fx, fz, 0.5)) continue;
-      if (env.lamps.some((l) => [0.45, 0.75, 1, 1.35].some((k) => Math.hypot(l.x - x - (fx - x) * k, l.z - z - (fz - z) * k) < 1.5))) continue;   // keine Laterne vor der Auslage
-      const s = c + n * 1.5;
-      if (!best || s < best.s) best = { s, x, z, r, a, fx, fz };
-    }
-    if (!best || best.s > 1e8) { if (!out) console.warn('Kein Platz im Dorf für', want); return null; }
-    taken.push({ x: best.x, z: best.z, r: rad }, { x: best.fx, z: best.fz, r: 0.9 });
-    env.clearArea(best.x, best.z, rad + 0.5); env.clearArea(best.fx, best.fz, 1.1);
-    best.y = heightAt(best.x, best.z); best.rot = out ? Math.atan2(best.x, best.z) : Math.atan2(-best.x, -best.z);
-    return best;
+  // fester Platz aus plaetze.js (Haus bei x / z, davor fx / fz): Bäume und Felsen weg, Boden und Drehung zur Dorfmitte
+  function laden(p, rad) {
+    env.clearArea(p.x, p.z, rad + 0.5); env.clearArea(p.fx, p.fz, 1.1);
+    return { ...p, y: heightAt(p.x, p.z), rot: Math.atan2(-p.x, -p.z) };
   }
   const block = (x, z, r, lock) => { const c = { x, z, r, lock }; env.playerBlockers.push(c); env.colliders()?.push(c); return c; };
 
@@ -303,12 +291,9 @@ export function createVillage(env) {
     return { id: S.id, x: site.x, z: site.z, front: { x: front.x, z: front.z } };
   }
 
-  // Erst die großen Häuser (nah an der Dorfmitte), dann die Stände möglichst beim vorhandenen Stand
-  const near = (x, z, r) => r;
-  const cafeSite = findSite(2.7, 3.4, 'Café', near);
-  const cafe = cafeSite && shop('cafe', cafeSite);
-  const bookSite = findSite(2.7, 3.4, 'Buchhandlung', (x, z, r) => r + (cafe ? Math.min(14, Math.hypot(x - cafe.x, z - cafe.z)) * 0.5 : 0));
-  const bookshop = bookSite && shop('book', bookSite);
+  // Erst die großen Häuser, dann die Stände
+  const cafe = shop('cafe', laden(PLAETZE.cafe, 2.7));
+  const bookshop = shop('book', laden(PLAETZE.buchhandlung, 2.7));
   const stalls = [];
   const SPOTS = marketSpots(env.market), { mid, mr, a: stallA } = SPOTS;
   for (const S of STALLS) {

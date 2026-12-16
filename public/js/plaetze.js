@@ -68,4 +68,21 @@ export const PLAETZE = {
     [-26.96, -38.071], [-25.965, -38.163], [-24.973, -38.276], [-23.985, -38.417], [-23.004, -38.593], [-22.029, -38.805], [-21.063, -39.051], [-20.103, -39.327],
     [-19.149, -39.624], [-18.198, -39.933],
   ],
+  // Café und Buchhandlung (village.js): x / z = Haus, fx / fz = Platz davor
+  cafe: { x: 10.7649, z: -6.3535, r: 12.5, a: 5.75, fx: 7.8369, fz: -4.6253 },
+  buchhandlung: { x: -10.919, z: -6.0848, r: 12.5, a: 3.65, fx: -7.949, fz: -4.4298 },
+  // Eigenes Blockhaus (cabin.js): y = Bodenhöhe, door = vor der Tür, from = Start des Pfads am äußeren Ringweg, clear / bumps = freier Abstand und Unebenheit dort
+  blockhaus: { x: 1.6752, z: -47.9708, y: 0.0485, r: 48, deg: 272, rot: -0.0349, door: { x: 1.5321, z: -43.8733 }, from: { x: 0.9737, z: -27.883 }, clear: 7.165, bumps: 0.0971, pass: 0 },
+  // Dorfkirche (church.js)
+  kirche: { x: 21.1603, z: -29.1246, r: 36, deg: 306, rot: -0.6283, y: 0 },
+  // Kota (kota.js) in der Senke vor dem Viadukt
+  kota: { x: -63.7003, z: -35.7164, y: -1.1753, rot: 0.3714 },
+  // Fasssauna (sauna.js): fx / fz = Blick zum Weg, start / end = beleuchteter Weg vom Ringweg
+  sauna: { x: 31.8221, z: 23.3314, y: 0, rot: -2.4332, fx: -0.6507, fz: -0.7594, start: { x: 23.9722, z: 14.1697 }, end: { x: 30.2606, z: 21.5089 } },
+  // Rentierherde (herd.js): Mitte der Weide neben der Kota
+  herde: { x: -59.2003, z: -19.2164 },
+  // Eisschnitzerei (icecarve.js) am Teichufer, fx / fz = Seite des Betrachters
+  eisschnitzerei: { x: 7.4407, z: 35.8809, fx: 0.9388, fz: -0.3444 },
+  // Eisstockbahn: hinteres Ende der Bahn (x0 / z0), side = auf welcher Seite des Teichs
+  eisstockbahn: { x0: 12.7301, z0: 53.2818, side: -1 },
 };

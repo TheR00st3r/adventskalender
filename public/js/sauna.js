@@ -40,33 +40,6 @@ export const saunaInside = (lx, lz) => Math.abs(lx) < 0.98 && lz > -HALF && lz <
  * ig: Iglu-Mitte; free(x, z, m): Wege, Häuser, Lampen, Bäume, andere Orte …; pathFree(x, z): Weg dorthin frei; ring(a): Punkt am Rand des äußeren Ringwegs.
  * Ohne Zufall, fester Ablauf.
  */
-export function planSauna({ ig, free, pathFree, trees = [], ground, ring }) {
-  const L = Math.hypot(ig.x, ig.z) || 1, ox = ig.x / L, oz = ig.z / L, sx = -oz, sz = ox;   // vom Dorf weg, zur Seite
-  const a0 = Math.atan2(ig.z + sz * 3.2, ig.x + sx * 3.2);   // Wunsch-Start: zwischen Iglu und Lampe
-  let best = null;
-  for (let a = 2; a <= 11; a += 0.5) for (let b = 2; b <= 11; b += 0.5) {
-    const d = Math.hypot(a, b); if (d < 7 || d > 12) continue;
-    const x = ig.x + ox * a + sx * b, z = ig.z + oz * a + sz * b, base = Math.hypot(a - 5, b - 6);
-    if (best && base >= best.s) continue;
-    if (!free(x, z, 2.0)) continue;
-    for (const da of [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12]) {
-      const st = ring(a0 + da), l = Math.hypot(st.x - x, st.z - z); if (l < 6) continue;
-      const fx = (st.x - x) / l, fz = (st.z - z) / l, px = -fz, pz = fx;
-      // Fußabdruck: Fass samt Podest, flach genug
-      const foot = [[0, 0], [0, 1.6], [0, -1.6], [0.9, 0], [-0.9, 0], [0.9, 1.6], [-0.9, 1.6], [0.9, -1.6], [-0.9, -1.6], [0, 2.3]].map(([u, v]) => ({ x: x + px * u + fx * v, z: z + pz * u + fz * v }));
-      const hs = foot.map((q) => ground(q.x, q.z)), lo = Math.min(...hs), hi = Math.max(...hs); if (hi - lo > 0.35) continue;
-      if (![[0, 1.9], [0, -1.7], [1.0, 0.8], [-1.0, 0.8], [1.0, -0.8], [-1.0, -0.8]].every(([u, v]) => free(x + px * u + fx * v, z + pz * u + fz * v, 0.9))) continue;
-      // Weg vom Ringweg bis vors Podest
-      const ex = x + fx * 2.4, ez = z + fz * 2.4, n = Math.ceil((l - 2.4) / 0.5); let ok = true, cut = 0;
-      for (let i = 0; i <= n && ok; i++) { const t = i / n, qx = st.x + (ex - st.x) * t, qz = st.z + (ez - st.z) * t; ok = pathFree(qx, qz); cut += trees.filter((c) => Math.hypot(c.x - qx, c.z - qz) < c.r + 1.6).length > 0 ? 0.5 : 0; }
-      if (!ok) continue;
-      const s = base + (hi - lo) * 4 + Math.abs(da) * 8 + cut * 0.3;
-      if (!best || s < best.s) best = { s, x, z, y: (lo + hi) / 2, rot: Math.atan2(fx, fz), fx, fz, start: { x: st.x, z: st.z }, end: { x: ex, z: ez } };
-    }
-  }
-  return best;
-}
-
 // ---------------- Beschlagener Bildschirm: Dunst (Unschärfe + weiße Schicht) und Schweißtropfen ----------------
 function createFog({ reduced }) {
   const HAZE = 'rgb(246,239,232)';

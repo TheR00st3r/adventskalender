@@ -31,25 +31,6 @@ const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 const hot = (hex, k = 1.7) => new THREE.Color(hex).multiplyScalar(k);
 const roofY = (r) => WALL_H + (AP - r) * SLOPE;     // Dachfläche über dem Abstand r von der Mitte (senkrecht zur Wandseite gemessen)
 
-// ---------- Platz: in der Senke vor dem Viadukt, auf der Dorfseite ----------
-// via: Lage der Viaduktmitte aus train.js (local/world: x längs des Gleises, z quer); free(x, z, m) kommt von der Welt; from: Punkt, zu dem die Tür schauen soll
-// Gesucht wird nahe der Stelle, die im Dorf ausgesucht wurde (gut 11 m vor dem Viadukt, etwas links der Mitte); der Hang wird danach eben gemacht (Bauplatz in world.js)
-export function planKota({ free, ground, via, from, spot = { lx: -3, d: 11 }, maxUneven = 2.6 }) {
-  const side = Math.sign(via.local(0, 0).z) || -1;   // Dorfseite
-  let best = null;
-  for (let lx = -16; lx <= 16; lx += 0.5) for (let d = 10; d <= 32; d += 0.5) {
-    const { x, z } = via.world(lx, side * d), y = ground(x, z); let lo = y, hi = y;
-    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, h = ground(x + Math.cos(a) * 3.5, z + Math.sin(a) * 3.5); lo = Math.min(lo, h); hi = Math.max(hi, h); }
-    if (hi - lo > maxUneven) continue;
-    const s = Math.hypot(lx - spot.lx, d - spot.d) * 0.5 + (hi - lo); if (best && s >= best.s) continue;
-    if (!free(x, z, 3.9)) continue;
-    const l = Math.hypot(from.x - x, from.z - z) || 1, fx = (from.x - x) / l, fz = (from.z - z) / l;
-    if (![4.4, 5.6, 6.8].every((k) => free(x + fx * k, z + fz * k, 0.8))) continue;
-    best = { s, x, z, y: (lo + hi) / 2, rot: Math.atan2(fx, fz) };
-  }
-  return best;
-}
-
 // Weg durch Stützpunkte (Catmull-Rom), im Format von ways.js/curveWay: { a, b, len, at(d), pts }
 export function kotaWay(points) {
   const P = points.map((p) => new THREE.Vector3(p.x, 0, p.z)), curve = new THREE.CatmullRomCurve3(P, false, 'centripetal');
