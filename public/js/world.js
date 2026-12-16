@@ -2,12 +2,13 @@
 // Schnee, Nordlicht, Leuchteffekt (Bloom) und umherlaufenden Figuren.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, snowRoof, snowMound, bulbGeometry } from './geom.js';
+import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial } from './props.js';
 import { createContacts } from './contact.js';
 import { grain, bumped, setDetail, sparkle } from './detail.js';
@@ -818,17 +819,17 @@ export function createWorld(canvas, opts) {
   const ground = new THREE.Mesh(gg, sparkle(lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }))); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
 
   // Berge am Horizont (zwei Reihen, Silhouetten im Dunst)
-  const mtn = new THREE.Group(); scene.add(mtn);
-  [[215, 0x222b5a, 0x414f8c, 18, 0], [280, 0x2b366d, 0x56669f, 14, 0.2]].forEach(([R, col, cap, cnt, off]) => {
+  const mtn = [];
+  [[215, 0x222b5a, 0x56659f, 18, 0], [280, 0x2b366d, 0x6676ad, 14, 0.2]].forEach(([R, col, cap, cnt, off]) => {
     for (let i = 0; i < cnt; i++) {
       const a = off + (i / cnt) * Math.PI * 2 + (rng() - 0.5) * 0.15, hgt = 30 + rng() * 40, rad = 28 + rng() * 26;
-      const m = new THREE.Mesh(new THREE.ConeGeometry(rad, hgt, 6 + Math.floor(rng() * 3)), new THREE.MeshBasicMaterial({ color: col, fog: false }));
-      let rr = R; while (rr < 375 && [0, 0.5, 1].some((f) => [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([u, v]) => skiMask(Math.cos(a) * rr + u * rad * f, Math.sin(a) * rr + v * rad * f) > 0))) rr += 12;   // nicht in den Skihang hinein: weiter hinaus
-      m.position.set(Math.cos(a) * rr, hgt / 2 - 4, Math.sin(a) * rr); m.rotation.y = rng() * 6; mtn.add(m);
-      const c = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.45, hgt * 0.42, 6), new THREE.MeshBasicMaterial({ color: cap, fog: false })); c.position.set(m.position.x, hgt * 0.8 - 4 + 0.2, m.position.z); c.rotation.y = m.rotation.y; mtn.add(c);
+      const seed = rng(), rot = rng() * 6;
+      let rr = R; while (rr < 375 && [0, 0.5, 1].some((f) => [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([u, v]) => skiMask(Math.cos(a) * rr + u * rad * 1.3 * f, Math.sin(a) * rr + v * rad * 1.3 * f) > 0))) rr += 12;   // nicht in den Skihang hinein: weiter hinaus
+      const x = Math.cos(a) * rr, z = Math.sin(a) * rr;   // das Licht kommt vom Mond: in das gedrehte Netz zurückrechnen
+      mtn.push(mountainGeometry(rad, hgt, seed, { rock: col, snow: cap, haze: HORIZON, light: MOON_DIR.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -rot) }).rotateY(rot).translate(x, -4, z));
     }
   });
-  mergeStatic(mtn);   // 64 Einzelkegel -> 1 Zeichenaufruf (Farben als Vertexfarben)
+  scene.add(new THREE.Mesh(mergeGeometries(mtn), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));   // alle Berge in einem Zeichenaufruf
   const GL = 700, glPos = new Float32Array(GL * 3);
   for (let i = 0; i < GL; i++) { const a = rng() * 6.283, r = Math.sqrt(rng()) * 40; glPos[i * 3] = Math.cos(a) * r; glPos[i * 3 + 1] = 0.04; glPos[i * 3 + 2] = Math.sin(a) * r; }
   const glGeo = new THREE.BufferGeometry(); glGeo.setAttribute('position', new THREE.BufferAttribute(glPos, 3));

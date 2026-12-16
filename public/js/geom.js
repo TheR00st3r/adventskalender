@@ -12,6 +12,35 @@ export function bulbGeometry(r) {
   const g = mergeGeometries([paint(glass, (y) => 0.8 + 0.45 * y), paint(cap, () => 0.05)]); g.userData.shade = true; return g;
 }
 
+/** Berg für den Horizont: unregelmäßige Grate und Rinnen, zerfranste Schneegrenze, Mondseite heller, Dunst am Fuß. Farbe und Licht stecken in den Vertexfarben
+ *  (MeshBasic, ohne Nebel). Fuß bei y = 0, Gipfel bei y ≈ h. seed macht jeden Berg anders, ohne den Zufall der Welt zu verbrauchen. */
+export function mountainGeometry(r, h, seed, { rock, snow, haze, light }) {
+  const SEG = 30, ROW = 9; let s = (Math.floor(seed * 1e6) % 2147483646) + 1;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3, rnd() * 6.3];
+  const ridge = (a) => 0.2 * Math.sin(a * 3 + ph[0]) + 0.13 * Math.sin(a * 5 + ph[1]) + 0.08 * Math.sin(a * 9 + ph[2]);
+  const lean = { x: (rnd() - 0.5) * r * 0.3, z: (rnd() - 0.5) * r * 0.3 };   // Gipfel nicht genau über der Mitte
+  const rows = [];
+  for (let j = 0; j <= ROW; j++) {
+    const t = j / ROW, row = [];
+    for (let i = 0; i < SEG; i++) {
+      const a = (i / SEG) * Math.PI * 2, top = j === ROW, rr = top ? 0 : r * Math.pow(1 - t, 1.2) * (1 + ridge(a + t * 0.9) * (1 + t * 0.6) + (rnd() - 0.5) * 0.14);
+      row.push(new THREE.Vector3(Math.cos(a) * rr + lean.x * t, h * t + (j && !top ? (rnd() - 0.5) * h * 0.07 : 0), Math.sin(a) * rr + lean.z * t));
+    }
+    rows.push(row);
+  }
+  const pos = [], col = [], c = new THREE.Color(), n = new THREE.Vector3(), e = new THREE.Vector3(), R = new THREE.Color(rock), S = new THREE.Color(snow), H = new THREE.Color(haze), L = new THREE.Vector3().copy(light).normalize();
+  const face = (p, q, o) => {
+    n.subVectors(q, p).cross(e.subVectors(o, p)).normalize(); if (!Number.isFinite(n.x) || n.lengthSq() < 0.5) return;
+    const y = (p.y + q.y + o.y) / 3 / h, a = Math.atan2((p.z + q.z + o.z) / 3, (p.x + q.x + o.x) / 3);
+    const white = y > 0.6 + 0.11 * Math.sin(a * 7 + ph[3]) + 0.07 * Math.sin(a * 13 + ph[0]) + (rnd() - 0.5) * 0.09;
+    const k = 0.86 + 0.3 * Math.max(0, n.dot(L)) + (rnd() - 0.5) * 0.06;
+    for (const v of [p, q, o]) { c.copy(white ? S : R).multiplyScalar(k).lerp(H, Math.pow(Math.max(0, 1 - v.y / (h * 0.75)), 1.5) * 0.85); pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+  };
+  for (let j = 0; j < ROW; j++) for (let i = 0; i < SEG; i++) { const k = (i + 1) % SEG; face(rows[j][i], rows[j + 1][i], rows[j][k]); face(rows[j][k], rows[j + 1][i], rows[j + 1][k]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
 export function mergeStatic(root) {
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert(), groups = new Map(), gone = [];
