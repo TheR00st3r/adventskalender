@@ -6,17 +6,18 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { raffen, sleep, zeitraffer } from './warp.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), shots = path.join(root, 'screenshots'); fs.mkdirSync(shots, { recursive: true });
-const PORT = 3991, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PORT = 3991, BASE = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-lost-')) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
-const b = await chromium.launch({ args: GL });
+const b = zeitraffer(await chromium.launch({ args: GL }));
 try {
   for (const [name, opt] of [['desktop', { viewport: { width: 1100, height: 760 } }], ['handy', { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }]]) {
     const p = await (await b.newContext(opt)).newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (/Bildfehler|Modell nicht|Nachbearbeitung/.test(m.text())) errs.push(m.text().slice(0, 300)); });
     const W = (fn, a) => p.evaluate(fn, a), info = () => W(() => window.__advent.world.lostInfo());
-    const until = (cond, ms = 30000, a) => p.waitForFunction(cond, a, { timeout: ms, polling: 50 }).then(() => true, () => false);
+    const until = raffen((cond, ms = 30000, a) => p.waitForFunction(cond, a, { timeout: ms, polling: 50 }).then(() => true, () => false));
     const load = async () => { await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(2500); await W(() => document.getElementById('admin')?.remove()); };
     const shot = (s) => p.screenshot({ path: path.join(shots, `GESCHENK-${name}-${s}.png`) });
     // d Meter vor (x, z) in Richtung Dorf stehen und hinschauen

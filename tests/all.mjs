@@ -8,7 +8,7 @@ import net from 'node:net';
 
 const dir = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(dir, '..'), logs = path.join(root, 'screenshots', 'logs');
 fs.mkdirSync(logs, { recursive: true });
-const HELPERS = new Set(['all', 'gl', 'players', 'view-model', 'perf-probe', 'look', '_shot2']);   // keine Tests
+const HELPERS = new Set(['all', 'gl', 'warp', 'players', 'view-model', 'perf-probe', 'look', '_shot2']);   // keine Tests
 const args = process.argv.slice(2), ji = args.indexOf('-j');
 const jobs = ji >= 0 ? Math.max(1, Number(args.splice(ji, 2)[1]) || 1) : Math.min(5, Math.max(1, Math.floor(os.cpus().length / 4)));
 const names = args.length ? args.map((a) => a.replace(/^tests[\\/]|\.mjs$/g, '')) : fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4)).filter((n) => !HELPERS.has(n));
