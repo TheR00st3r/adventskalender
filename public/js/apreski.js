@@ -1,7 +1,7 @@
 // Après-Ski-Hütte „Gipfelgaudi“ oben auf dem Skihang: Blockhütte mit Sonnenterrasse, Schirmbar (Kakao und alkoholfreier Kinderpunsch),
 // Bühne mit Akkordeon-Toni, Lichttraverse mit bunten Scheinwerfern, Discokugel, Leuchttanzfläche, Nebel, Lichterketten, Stehtische,
 // Liegestühle und Ski im Schnee. Dorfleute tanzen, schunkeln und feiern.
-// Mitmachen: Mittanzen (Takt-Spiel: 16 Schläge im Takt klatschen), Getränk bestellen, Musikwunsch, Applaus, Schunkelrunde.
+// Mitmachen: Mittanzen (Takt-Spiel: 16 Klatscher im Takt, Marker laufen in das Klatschfeld; E/Leertaste/Antippen), Getränk bestellen, Musikwunsch, Applaus, Schunkelrunde.
 // Musik: eigene, bei jedem Lied neu erzeugte Melodien (Polka, Schunkelwalzer, Gipfel-Disco) über WebAudio – nah laut, fern leise, Ton-Schalter gilt (master).
 // Lage: skihang.js reserviert oben am Gipfel einen ebenen Platz plan.HUT = { s, w, yaw, halfW, halfD } (s/w = Hangkoordinaten, plan.W(s, w) -> Welt).
 // Lokale Koordinaten der Hütte: Ursprung = Mitte des Platzes, rotation.y = yaw, lokal +z = Vorderseite (Terrasse), lokal x = quer.
@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { mergeStatic, snowRoof, softSnow, snowBox } from './geom.js';
 import { buildVillager } from './characters.js';
+import { gearGeo, RENTAL } from './skihang.js';
 
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 const bas = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
@@ -59,16 +60,16 @@ export function makeSong(style, seed) {
 }
 
 export function createBand(audio) {
-  let ctx = null, bus = null, pan = null, noise = null;
+  let ctx = null, bus = null, tone = null, sink = null, noise = null;
   function ensure() {
     const raw = audio?.raw?.(); if (!raw) return false;
     if (ctx === raw.ctx) return true;
-    ctx = raw.ctx; bus = ctx.createGain(); bus.gain.value = 0; pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 6000; bus.connect(tone); (pan ? tone.connect(pan) : tone).connect(raw.out);
+    ctx = raw.ctx; bus = ctx.createGain(); bus.gain.value = 0;
+    tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 6000; bus.connect(tone);   // Ausgang: route() (Ortung über audio.feed)
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return true;
   }
-  const env = (g, t, a, peak, dur, rel = 0.06) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + Math.max(a, dur - rel)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); };
+  const env = (g, t, a, peak, dur, rel = 0.06) => { g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + Math.max(a, dur - rel)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); };
   function osc(type, f, t, dur, peak, a = 0.01, { det = 0, lp = 0, vib = 0, dest = bus } = {}) {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; o.detune.value = det;
     let n = o; if (lp) { const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; n.connect(fl); n = fl; }
@@ -115,13 +116,15 @@ export function createBand(audio) {
   return {
     ensure, playStep, applause, clap,
     get ctx() { return ctx; },
-    level(v, p) { if (!bus) return; const t = ctx.currentTime; bus.gain.setTargetAtTime(v, t, 0.25); if (pan) pan.pan.setTargetAtTime(p, t, 0.2); },
+    level(v) { if (!bus) return; bus.gain.setTargetAtTime(v, ctx.currentTime, 0.25); },
+    // Ausgang in den Platz der Quelle (audio.feed): Abstand und Links/Rechts kommen von dort
+    route(node) { if (!tone || !node || node === sink) return; if (sink) tone.disconnect(sink); sink = node; tone.connect(node); },
   };
 }
 
 // ======================================================================================================
 export function createApreSki(env) {
-  const { scene, camera, player, things, playerBlockers, audio, say, heightAt, glowTex, softTex, onThing, plan, clearArea, quiet = () => false } = env;
+  const { scene, camera, player, things, playerBlockers, audio, say, heightAt, glowTex, softTex, onThing, plan, clearArea, quiet = () => false } = env;   // env.equip: Ausrüstung nehmen (skihang.js)
   const HUT = plan.HUT || { s: 58, w: -8, yaw: 0, halfW: 7, halfD: 6 };   // ohne Platz vom Skihang (ältere skihang.js): Gipfelplateau links der Piste
   if (!plan.HUT) console.warn('Après-Ski: skihang.js liefert keinen Platz (plan.HUT) – Ersatzlage');
   const C = plan.W(HUT.s, HUT.w), yaw = HUT.yaw || 0, cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -225,13 +228,23 @@ export function createApreSki(env) {
     for (let k = 0; k < 4; k++) add(g, new THREE.BoxGeometry(0.56, 0.025, 0.2), lam(k % 2 ? 0xf6f1e6 : col), 0, 0.38 - k * 0.03, 0.5 - k * 0.2, -0.15);
     for (let k = 0; k < 4; k++) add(g, new THREE.BoxGeometry(0.56, 0.025, 0.21), lam(k % 2 ? 0xf6f1e6 : col), 0, 0.42 + k * 0.17, -0.12 - k * 0.12, 0.95);
   }
-  const skiCols = [0xe5484d, 0x2f7de0, 0xffc83d, 0x3fbf7f, 0xd96bff, 0xff8a3d, 0xffffff];
-  const stick = (x, z, col, lean, board = false) => {   // Ski/Brett senkrecht in den Schnee gesteckt, Spitze nach oben gebogen
-    const g = new THREE.Group(); g.position.set(x, -0.3, z); g.rotation.set(lean, rnd() * 6, lean * 0.6); st.add(g);
-    if (board) { add(g, new THREE.BoxGeometry(0.28, 1.5, 0.03), lam(col), 0, 0.75, 0); add(g, new THREE.CylinderGeometry(0.14, 0.14, 0.03, 12), lam(col), 0, 1.5, 0, Math.PI / 2); add(g, new THREE.BoxGeometry(0.2, 0.08, 0.08), darkM, 0, 0.95, 0.04); return; }
-    for (const s of [-1, 1]) { add(g, new THREE.BoxGeometry(0.08, 1.75, 0.025), lam(col), s * 0.06, 0.87, 0); add(g, new THREE.BoxGeometry(0.08, 0.16, 0.025), lam(col), s * 0.06, 1.8, -0.04, -0.5); add(g, new THREE.BoxGeometry(0.06, 0.2, 0.02), lam(0xffffff), s * 0.06, 1.2, 0.015); }
+  // Ski bzw. Brett senkrecht in den Schnee gesteckt, Spitze nach oben: dasselbe Modell wie im Verleih unten am Lift (skihang.js gearGeo, RENTAL)
+  const gearMat = lam(0xffffff, { vertexColors: true }), gears = new THREE.Group(); site.add(gears);   // eigene Gruppe, nicht in mergeStatic(st): das würde die Vertexfarben glätten
+  const standGear = (kind, [c1, c2, look, bind], dx) => {   // Geometrie liegt in Länge entlang z (Spitze -z): um X auf Spitze oben drehen, Fuß auf Höhe 0
+    const geo = gearGeo(kind, c1, c2, kind === 'ski' ? { single: true, look, bind } : { look, bind });
+    return geo.applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).translate(dx, kind === 'board' ? 0.76 : 0.8, 0);
   };
-  [[-6.4, -2.2], [-6.5, -3.6], [-6.3, -5.0], [6.4, -2.6], [6.5, -4.2], [-5.6, -5.9], [5.8, -5.8]].forEach(([x, z], i) => { stick(x, z, skiCols[i % skiCols.length], (rnd() - 0.5) * 0.2, i === 2 || i === 5); blk(x, z, 0.25); });
+  const stick = (x, z, kind, set, lean) => {
+    const g = new THREE.Group(); g.position.set(x, -0.3, z); g.rotation.set(lean, rnd() * 6, lean * 0.6); gears.add(g);
+    for (const dx of kind === 'board' ? [0] : [-0.065, 0.065]) add(g, standGear(kind, set, dx), gearMat);   // Skipaar nebeneinander
+  };
+  // Oben am Gipfel kann man Ski und Bretter nehmen wie unten am Verleih; man schaut von der Hütte aus die Piste hinunter (START)
+  const PISTE = plan.W(plan.START.s, 0);
+  [[-6.4, -2.2], [-6.5, -3.6], [-6.3, -5.0], [6.4, -2.6], [6.5, -4.2], [-5.6, -5.9], [5.8, -5.8]].forEach(([x, z], i) => {
+    const board = i === 2 || i === 5, kind = board ? 'board' : 'ski';
+    stick(x, z, kind, board ? RENTAL.board[i % 3] : RENTAL.ski[i % 3], (rnd() - 0.5) * 0.2); blk(x, z, 0.25);
+    const p = toW(x, z); things.push({ x: p.x, z: p.z, r: 2.2, w: 0.9, label: (board ? '🏂 Snowboard' : '⛷️ Ski') + ' ausleihen', action: () => env.equip?.(kind, PISTE) });
+  });
   for (const [x, z] of [[-6.3, -1.4], [6.3, -1.6]]) for (const s of [-1, 1]) add(st, new THREE.CylinderGeometry(0.015, 0.015, 1.3, 5), lam(0x2a2e36), x + s * 0.1, 0.5, z, 0, 0, s * 0.15);   // Stöcke
   mergeStatic(st);
   for (let x = -3.6; x <= 3.61; x += 1.2) { blk(x, -2.75, 1.25); blk(x, -4.85, 1.25); }   // Hütte (zwei Reihen Kreise)
@@ -332,8 +345,8 @@ export function createApreSki(env) {
   const dancers = DANCE.map(([n, coat, hat], i) => { const a = i / DANCE.length * Math.PI * 2, f = fig(n, { coat, hat, scarf: 0xffffff, hair: [0x6a4a30, 0x3a2a20, 0xc9a45a][i % 3] }, FLOOR.x + Math.cos(a) * 1.3, FLOOR.z + Math.sin(a) * 1.0, 0, 'dance', LINES.dance); f.a = a; return f; });
   const guests = [
     fig('Gitti', { coat: 0x7a4ad8, hat: 0xffffff, scarf: 0xe5484d }, BAR.x - 0.4, BAR.z + 0.75, Math.PI, 'bar', LINES.bar),
-    fig('Franzl', { coat: 0x5a3a22, hat: 0x2f6b3a, scarf: 0xd9364a, beard: true }, TABLES[1].x - 0.6, TABLES[1].z + 0.1, faceTo(-0.6, 0.1, 0, 0), 'table', LINES.table),
-    fig('Leni', { coat: 0xff6a9a, hat: 0xffffff, scarf: 0x3fbf7f, hair: 0x6a4a30 }, TABLES[0].x + 0.55, TABLES[0].z - 0.35, faceTo(0.55, -0.35, 0, 0), 'table', LINES.table),
+    fig('Franzl', { coat: 0x5a3a22, hat: 0x2f6b3a, scarf: 0xd9364a, beard: true }, TABLES[1].x - 1.02, TABLES[1].z + 0.15, faceTo(-1.02, 0.15, 0, 0), 'table', LINES.table),
+    fig('Leni', { coat: 0xff6a9a, hat: 0xffffff, scarf: 0x3fbf7f, hair: 0x6a4a30 }, TABLES[0].x + 0.86, TABLES[0].z - 0.55, faceTo(0.86, -0.55, 0, 0), 'table', LINES.table),
   ];
   for (const f of guests) if (f.kind === 'bar') f.face = Math.PI;
 
@@ -348,12 +361,12 @@ export function createApreSki(env) {
   function restart(style, seed) { M.song = makeSong(style, seed ?? 1 + ((Math.random() * 1e6) | 0)); M.anchor = clock() + 0.15; M.step = 0; M.domain = domainNow(); }
   const songSteps = () => M.song.bars.length * sty().spb;
   function schedule(audible) {
-    if (domainNow() !== M.domain) { M.anchor = clock() + 0.1; M.step = 0; M.domain = domainNow(); }
+    if (domainNow() !== M.domain) { M.anchor = clock() + 0.1; M.step = 0; M.domain = domainNow(); rebaseGame(); }
     const now = clock(), sd = stepDur();
     if (M.anchor + M.step * sd < now) M.step = Math.ceil((now - M.anchor) / sd);   // außer Hörweite: nichts nachholen
     while (M.anchor + M.step * sd < now + 0.25) {
       if (M.step >= songSteps()) {   // Lied zu Ende: neues Lied (Schunkelrunde: zurück zum gewählten Stil)
-        const next = M.forced || M.style; M.songs++; const t0 = M.anchor + M.step * sd; M.song = makeSong(next, 1 + ((Math.random() * 1e6) | 0)); M.anchor = t0 + 0.6; M.step = 0; if (sch) endSchunkel(); continue;
+        const next = M.forced || M.style; M.songs++; const t0 = M.anchor + M.step * sd; M.song = makeSong(next, 1 + ((Math.random() * 1e6) | 0)); M.anchor = t0 + 0.6; M.step = 0; if (sch) endSchunkel(); rebaseGame(); continue;
       }
       if (audible && band.ctx) { const spb = sty().spb, bar = Math.floor(M.step / spb); band.playStep(M.song, bar, M.step % spb, M.anchor + M.step * sd, sd); }
       M.step++;
@@ -362,11 +375,17 @@ export function createApreSki(env) {
   const beatPos = () => (clock() - M.anchor) / beatDur();   // Schläge seit Liedbeginn (gebrochen)
 
   // ---------------- Mitmachen ----------------
+  // Anzeige des Takt-Spiels: Bahn mit Markern, die im Takt von rechts in das Klatschfeld links laufen (wie bei Musikspielen); Antippen der Bahn zählt als Klatschen
   const $hud = document.createElement('div'); $hud.id = 'ap-hud'; $hud.hidden = true;
-  $hud.style.cssText = 'position:fixed;left:50%;top:34%;transform:translateX(-50%);z-index:30;pointer-events:none;text-align:center;font:600 16px system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px #000a';
-  $hud.innerHTML = '<div class="ap-ring" style="width:64px;height:64px;margin:0 auto 6px;border-radius:50%;border:5px solid #ffd23d;box-shadow:0 0 18px #ff3d7f;transition:transform .08s"></div><div class="ap-txt"></div>';
+  $hud.style.cssText = 'position:fixed;left:50%;top:36%;transform:translateX(-50%);z-index:30;pointer-events:none;text-align:center;font:600 16px system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px #000a;width:min(560px,92vw)';
+  $hud.innerHTML = '<div class="ap-lane" style="position:relative;height:72px;overflow:hidden;border-radius:36px;background:#1a1030cc;border:2px solid #ffffff44;pointer-events:auto;cursor:pointer;touch-action:none;user-select:none">'
+    + '<div class="ap-zone" style="position:absolute;left:62px;top:36px;width:56px;height:56px;margin:-28px 0 0 -28px;box-sizing:border-box;border-radius:50%;border:5px solid #ffd23d;box-shadow:0 0 18px #ff3d7f;font-size:24px;line-height:46px">👏</div></div><div class="ap-txt" style="margin-top:6px"></div>';
   document.body.append($hud);
-  const $ring = $hud.querySelector('.ap-ring'), $txt = $hud.querySelector('.ap-txt');
+  const $lane = $hud.querySelector('.ap-lane'), $zone = $hud.querySelector('.ap-zone'), $txt = $hud.querySelector('.ap-txt');
+  const ZONE_X = 62, LEAD = 1.8, COUNT = 4;   // Klatschfeld (px vom linken Rand), Sekunden vom rechten Rand bis ins Feld, Schläge zum Vorzählen
+  const marker = (text, css) => { const m = document.createElement('div'); m.textContent = text; m.style.cssText = 'position:absolute;left:0;top:36px;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;line-height:40px;font-size:18px;display:none;' + css; $lane.append(m); return m; };
+  const counters = Array.from({ length: COUNT }, (_, i) => marker(String(COUNT - i), 'background:#ffffff33;border:2px dashed #fff8;box-sizing:border-box;line-height:36px'));
+  const notes = Array.from({ length: 16 }, () => marker('★', 'background:#ff3d7f;border:3px solid #fff;box-sizing:border-box;line-height:34px'));
   let game = null, sch = null, drinks = 0, welcomed = false, last = { game: null };
   const near = (lx, lz, r) => { const q = toL(player.x, player.z); return Math.hypot(q.x - lx, q.z - lz) < r; };
   const T = (lx, lz, r, w, label, action) => { const p = toW(lx, lz); const t = { x: p.x, z: p.z, r, w, label, action }; things.push(t); return t; };
@@ -377,7 +396,7 @@ export function createApreSki(env) {
   const tClap = T(STAGE.x + 0.6, STAGE.z + 2.0, 3.0, 0.7, '👏 Applaus für Toni', () => applaud()); tClap.see = toW(STAGE.x + 0.9, STAGE.z + 0.3);
   const tSch = T(TABLES[1].x - 0.3, TABLES[1].z + 0.9, 2.6, 0.8, '🍻 Schunkelrunde starten', () => startSchunkel()); tSch.see = toW(TABLES[1].x, TABLES[1].z);
   const DANCE_LABEL = '💃 Mittanzen (Takt-Spiel)';
-  const tDance = T(FLOOR.x, FLOOR.z, 3.4, 1.8, DANCE_LABEL, () => (game ? clapGame() : startGame()));
+  const tDance = T(FLOOR.x, FLOOR.z, 3.4, 1.8, DANCE_LABEL, () => { if (!game) { if (sch) endSchunkel(true); startGame(); } else if (performance.now() - direct > 600) clapGame(); });   // Taste/Antippen zählen schon beim Drücken (unten)
   const PICK_SEE = toW(FLOOR.x, FLOOR.z); tDance.see = PICK_SEE;
 
   function drink(kind) {
@@ -396,27 +415,49 @@ export function createApreSki(env) {
   }
   // Schunkelrunde: Toni spielt einen Walzer, alle haken sich ein und wiegen sich; am Ende Applaus
   function startSchunkel() {
-    if (sch || game) return; M.forced = M.style; restart('walzer'); sch = { t: 0 }; tSch.label = '🍻 Schunkeln …';
+    if (sch) { prost(); return; }
+    if (game) return; M.forced = M.style; restart('walzer'); sch = { t: 0 }; tSch.label = '🍻 Mitschunkeln und „Prost!“ rufen';
     for (const f of figs) f.cheer = 0.8; say(guests[1], 'Alle einhaken – und schunkeln!'); onThing?.('apres-schunkel-start');
   }
-  function endSchunkel() {
+  function prost() {   // während der Schunkelrunde: alle reißen kurz die Arme hoch
+    for (const f of figs) if (f !== toni) f.cheer = 1.1; audio?.cup?.(); band.clap(true); say(pick(guests), pick(['Prost!', 'Zicke zacke, hoi hoi hoi!', 'Und nach links … und nach rechts!', 'Lauter! Juhuu!']));
+  }
+  function endSchunkel(quit = false) {   // quit: vorzeitig abgebrochen (zum Tanzen) – Applaus und Sticker nur, wenn man lange genug dabei war
     if (!sch) return; const was = sch; sch = null; M.forced = null; tSch.label = '🍻 Schunkelrunde starten'; if (M.song.style !== M.style) restart(M.style);
+    if (quit && was.t < 12) return;
     band.applause(70, 3.2); for (const f of figs) f.cheer = 2; onThing?.('apres-schunkel', { near: was.near > 4 });
   }
-  // Takt-Spiel: 4 Schläge vorzählen, dann 16 Schläge – E bzw. der Knopf im Takt
+  // Takt-Spiel: 4 Schläge vorzählen, dann 16 Klatscher (beim schnellen Walzer nur auf jedem zweiten Schlag) – E, Leertaste oder Antippen
   function startGame() {
     if (game || sch) return; band.ensure(); audio?.start?.();
-    const b0 = Math.ceil(beatPos() + 0.4) + 4; game = { b0, n: 16, hits: 0, perfect: 0, done: new Set(), flash: 0, txt: '' };
-    tDance.label = '👏 Im Takt klatschen!'; $hud.hidden = false; onThing?.('apres-game-start');
+    const gap = beatDur() < 0.42 ? 2 : 1;
+    if ((Math.ceil(beatPos() + 0.4) + COUNT + 16 * gap + 1) * sty().beat >= songSteps()) restart(M.style);   // das Lied darf nicht mitten im Spiel enden
+    game = { b0: Math.ceil(beatPos() + 0.4) + COUNT, gap, n: 16, hits: 0, perfect: 0, done: new Set(), flash: 0, txt: '' };
+    tDance.label = '👏 Im Takt klatschen!'; $hud.hidden = false; drawLane(beatPos()); onThing?.('apres-game-start');
   }
+  function rebaseGame() {   // Liedanfang hat sich verschoben (neues Lied, Ton erst jetzt bereit): neu vorzählen
+    if (game) Object.assign(game, { b0: COUNT + 1, hits: 0, perfect: 0, done: new Set(), txt: '' });
+  }
+  const latency = () => (band.ctx && domainNow() === 'a' ? (band.ctx.outputLatency || band.ctx.baseLatency || 0) : 0);
   function clapGame(at = null) {   // at: nur für Tests – Zeitpunkt als Schlag k + Abweichung in s ({ k, err })
-    if (!game) return; const lat = band.ctx && domainNow() === 'a' ? (band.ctx.outputLatency || band.ctx.baseLatency || 0) : 0;
-    const bp = at ? at.k + at.err / beatDur() : (clock() - lat - M.anchor) / beatDur(), k = Math.round(bp), err = Math.abs(bp - k) * beatDur();
-    if (k < game.b0 || k >= game.b0 + game.n || game.done.has(k)) { game.txt = k < game.b0 ? 'Noch nicht – erst vorzählen!' : 'Zu oft!'; band.clap(false); return; }
-    const ok = err < 0.17; band.clap(ok);
-    if (ok) { game.done.add(k); game.hits++; if (err < 0.08) game.perfect++; game.txt = err < 0.08 ? 'Perfekt! ✨' : 'Gut!'; game.flash = 1; if (!(player.jy > 0)) { player.vy = 2.6; player.jy = 0.001; } }
-    else game.txt = 'Daneben …';
+    if (!game) return;
+    const bp = at ? at.k + at.err / beatDur() : (clock() - latency() - M.anchor) / beatDur(), i = Math.round((bp - game.b0) / game.gap), err = Math.abs(bp - game.b0 - i * game.gap) * beatDur();
+    if (i < 0 || i >= game.n || game.done.has(i)) { game.txt = i < 0 ? 'Noch nicht – erst vorzählen!' : 'Zu oft!'; band.clap(false); return; }
+    const ok = err < 0.19; band.clap(ok);
+    if (ok) { game.done.add(i); game.hits++; if (err < 0.09) game.perfect++; game.txt = err < 0.09 ? 'Perfekt! ✨' : 'Gut!'; game.flash = 1; if (!(player.jy > 0)) { player.vy = 2.6; player.jy = 0.001; } }
+    else game.txt = bp < game.b0 + i * game.gap ? 'Daneben – zu früh' : 'Daneben – zu spät';
   }
+  function drawLane(bp) {
+    const w = $lane.clientWidth || 500, now = bp - latency() / beatDur(), speed = (w - ZONE_X) / LEAD;
+    const place = (m, beat, hit) => { const dt = (beat - now) * beatDur(), x = ZONE_X + dt * speed, show = !hit && x < w + 30 && x > -30; m.style.display = show ? 'block' : 'none'; if (show) { m.style.transform = 'translateX(' + x.toFixed(1) + 'px)'; m.style.opacity = dt < -0.19 ? 0.3 : 1; } };
+    counters.forEach((m, i) => place(m, game.b0 - COUNT + i, false));
+    notes.forEach((m, i) => place(m, game.b0 + i * game.gap, game.done.has(i)));
+  }
+  // Während des Spiels zählt der Druck sofort (nicht erst das Loslassen), gehaltene Tasten wiederholen nicht
+  let direct = -1e9;
+  const press = (e) => { e.preventDefault(); e.stopImmediatePropagation(); direct = performance.now(); clapGame(); };
+  addEventListener('keydown', (e) => { if (!game || !['KeyE', 'Enter', 'Space'].includes(e.code) || e.target.closest?.('input, textarea')) return; if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; } press(e); }, true);
+  addEventListener('pointerdown', (e) => { if (game && e.target.closest?.('#interact, #ap-hud .ap-lane')) press(e); }, true);
   function endGame(abort) {
     const g = game; game = null; tDance.label = DANCE_LABEL; $hud.hidden = true; if (!g || abort) return;
     last.game = { hits: g.hits, of: g.n, perfect: g.perfect };
@@ -431,10 +472,11 @@ export function createApreSki(env) {
     t += dt;
     const cx = camera.position.x, cz = camera.position.z, dist = Math.hypot(cx - C.x, cz - C.z);
     const vis = showOverride ?? dist < (scene.fog ? scene.fog.far : 115) + 15; if (vis !== visible) { visible = vis; grp.visible = vis; }
-    // Musik: nah laut, fern leise; drinnen (andere Szene) und stumm: nichts planen
-    const want = quiet() || audio?.isMuted?.() ? 0 : 0.85 * Math.pow(clamp(1 - (dist - 9) / 70, 0, 1), 1.7);
+    // Musik kommt von der Hütte: audio.feed legt sie an deren Platz (Lautstärke nach Abstand, Links/Rechts nach Blickrichtung, wie audio.at);
+    // drinnen (andere Szene) und stumm: nichts planen. Ab HEAR ist sie ohnehin still.
+    const HEAR = 80, want = quiet() || audio?.isMuted?.() || dist > HEAR + 2 ? 0 : 0.85;
     if (want > 0.004 && !band.ctx) band.ensure();
-    if (band.ctx) { const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), dx = C.x - cx, dz = C.z - cz, d = Math.hypot(dx, dz) || 1, side = (dx * -fz + dz * fx) / d; band.level(want, clamp(-side * 0.6 * clamp((dist - 4) / 12, 0, 1), -0.6, 0.6)); }
+    if (band.ctx) { band.level(want); const out = audio?.feed?.('apres', C.x, C.z, HEAR); if (out) band.route(out); }
     M.vol = want; schedule(want > 0.004);
     if (!welcomed && dist < 16 && !blocked) { welcomed = true; onThing?.('apres-arrive', { style: STYLES[M.style].name }); }
     if (!visible) { if (game) endGame(true); return; }
@@ -492,15 +534,16 @@ export function createApreSki(env) {
       if (blocked || !near(FLOOR.x, FLOOR.z, 5.5)) endGame(true);
       else {
         const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw); tDance.x = player.x + fx * 0.6; tDance.z = player.z + fz * 0.6; tDance.see = null;   // der Knopf bleibt beim Spieler
-        const k = Math.floor(bp) - game.b0, cnt = game.b0 - Math.floor(bp);
+        const cnt = game.b0 - Math.floor(bp);
         game.flash = Math.max(0, game.flash - dt * 3);
-        $ring.style.transform = 'scale(' + (1 + 0.35 * pulse) + ')'; $ring.style.borderColor = game.flash > 0 ? '#7dff6a' : '#ffd23d';
-        $txt.textContent = cnt > 0 ? (cnt <= 3 ? cnt + ' …' : 'Gleich geht’s los …') + ' (' + (TOUCH_HINT()) + ')' : '👏 ' + game.hits + ' / ' + game.n + ' im Takt' + (game.txt ? ' · ' + game.txt : '');
-        if (k >= game.n) endGame(false);
+        $zone.style.transform = 'scale(' + (1 + 0.2 * pulse) + ')'; $zone.style.borderColor = game.flash > 0 ? '#7dff6a' : '#ffd23d'; $zone.style.background = game.flash > 0 ? '#7dff6a66' : 'transparent';
+        drawLane(bp);
+        $txt.textContent = cnt > 0 && !game.txt ? 'Gleich geht’s los: im Takt klatschen, wenn ★ im Feld ist (' + TOUCH_HINT() + ')' : '👏 ' + game.hits + ' / ' + game.n + ' im Takt' + (game.txt ? ' · ' + game.txt : '');
+        if (bp >= game.b0 + (game.n - 1) * game.gap + 0.6) endGame(false);
       }
     } else if (tDance.see !== PICK_SEE) { const p = toW(FLOOR.x, FLOOR.z); tDance.x = p.x; tDance.z = p.z; tDance.see = PICK_SEE; }
   }
-  const TOUCH_HINT = () => (matchMedia?.('(pointer: coarse)').matches ? 'Knopf im Takt drücken' : 'E im Takt drücken');
+  const TOUCH_HINT = () => (matchMedia?.('(pointer: coarse)').matches ? 'Knopf oder Bahn antippen' : 'E oder Leertaste');
 
   const place = { x: C.x, z: C.z, front: toW(0, HUT.halfD), floor: toW(FLOOR.x, FLOOR.z), bar: toW(BAR.x, BAR.z + 1.3), stage: toW(STAGE.x, STAGE.z + 2), table: toW(TABLES[1].x - 0.3, TABLES[1].z + 0.9) };
   mergeStatic(st2); paintBulbs(0); paintFloor(0, 1); site.updateMatrixWorld(true);

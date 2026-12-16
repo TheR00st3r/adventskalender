@@ -62,10 +62,11 @@ def station():
     materials(['paint', 'window', 'shine', 'fairy'])
     b, win, lt = B(), B(), B()
     PH, PW, PD = 1.0, 5.6, 3.4      # Bahnsteighöhe, halbe Länge, Tiefe
+    WX = -25.6                      # Westende: bis hinter den Schlafwagen (public/js/train.js: DECK)
 
     # ---------- Bahnsteig: Steinsockel, Dielen, Kante ----------
-    span_box(b, -PW + 0.05, PW - 0.05, 0.1, PD - 0.02, 0.0, PH - 0.1, MORTAR)
-    for org, u, w in (((-PW + 0.05, 0.1, 0.0), (1, 0, 0), 2 * PW - 0.1), ((PW - 0.05, PD - 0.02, 0.0), (-1, 0, 0), 2 * PW - 0.1)):
+    span_box(b, WX + 0.05, PW - 0.05, 0.1, PD - 0.02, 0.0, PH - 0.1, MORTAR)
+    for org, u, w in (((WX + 0.05, 0.1, 0.0), (1, 0, 0), PW - WX - 0.1), ((PW - 0.05, PD - 0.02, 0.0), (-1, 0, 0), PW - WX - 0.1)):
         u_ = Vector(u); n = u_.cross(Vector((0, 0, 1)))
         for r in range(3):
             s = -0.3 * (r % 2)
@@ -75,30 +76,32 @@ def station():
                 p = lambda q, z: tuple(Vector(org) + u_ * q + n * 0.006 + Vector((0, 0, z)))
                 za, zb = 0.02 + r * 0.29, 0.02 + (r + 1) * 0.29 - 0.03
                 b.quad(p(a + 0.015, za), p(e - 0.015, za), p(e - 0.015, zb), p(a + 0.015, zb), random.choice([STONE, STONE_D, '#7a7f8c']))
-    npl = 28
+    npl = 78
     for i in range(npl):
-        x0, x1 = -PW + 2 * PW * i / npl, -PW + 2 * PW * (i + 1) / npl
+        x0, x1 = WX + (PW - WX) * i / npl, WX + (PW - WX) * (i + 1) / npl
         span_box(b, x0 + 0.006, x1 - 0.006, 0.28, PD, PH - 0.1, PH, random.choice(['#8f6038', '#9a6a3e', '#825632']))
-    span_box(b, -PW, PW, 0.28, PD - 0.04, PH - 0.1, PH - 0.03, '#2e1d10')
-    for i in range(14):    # Steinerne Bahnsteigkante
-        x0, x1 = -PW + 2 * PW * i / 14, -PW + 2 * PW * (i + 1) / 14
+    span_box(b, WX, PW, 0.28, PD - 0.04, PH - 0.1, PH - 0.03, '#2e1d10')
+    for i in range(39):    # Steinerne Bahnsteigkante
+        x0, x1 = WX + (PW - WX) * i / 39, WX + (PW - WX) * (i + 1) / 39
         b.box(((x0 + x1) / 2, 0.15, PH - 0.06), (x1 - x0 - 0.012, 0.3, 0.12), STONE_L, ch=0.015)
-    span_box(b, -PW, PW, 0.2, 0.27, PH - 0.01, PH + 0.004, GOLD)    # Sicherheitslinie
-    for i in range(24):
-        x = -PW + 0.25 + i * (2 * PW - 0.5) / 23
+    span_box(b, WX, PW, 0.2, 0.27, PH - 0.01, PH + 0.004, GOLD)    # Sicherheitslinie
+    for i in range(66):
+        x = WX + 0.25 + i * (PW - WX - 0.5) / 65
         b.cyl((x, -0.005, PH - 0.17 - random.random() * 0.05), 0.002, 0.1 + random.random() * 0.1, '#d6ecff', seg=4, r2=0.025, caps=False)
     # Treppen an beiden Enden (4 Stufen à 0,2 hoch, 0,35 tief)
     for s in (-1, 1):
         for i in range(4):
-            xa, xb = PW + 0.35 * i, PW + 0.35 * (i + 1)
+            end = PW if s > 0 else -WX
+            xa, xb = end + 0.35 * i, end + 0.35 * (i + 1)
             h = PH - 0.2 * (i + 1)
             span_box(b, s * xa, s * xb, 0.3, 2.4, 0.0, h - 0.05, STONE_D)
             span_box(b, s * xa, s * (xb + 0.02), 0.28, 2.42, h - 0.06, h, STONE_L)
         for y in (0.34, 2.36):
-            b.tube([(s * (PW - 0.05), y, PH), (s * (PW - 0.05), y, PH + 0.9), (s * (PW + 1.33), y, 1.12), (s * (PW + 1.33), y, 0.2)], 0.035, IRON, seg=5)
+            end = PW if s > 0 else -WX
+            b.tube([(s * (end - 0.05), y, PH), (s * (end - 0.05), y, PH + 0.9), (s * (end + 1.33), y, 1.12), (s * (end + 1.33), y, 0.2)], 0.035, IRON, seg=5)
     # Schneehaufen am Boden und auf dem Bahnsteigrand
-    for x, y, rx, ry, rz in ((-6.1, 3.0, 0.75, 0.6, 0.35), (6.0, 3.1, 0.85, 0.65, 0.4), (-6.5, 4.6, 0.45, 0.8, 0.3), (6.4, 4.0, 0.5, 0.7, 0.22), (0.5, 3.9, 1.0, 0.5, 0.35),
-                             (2.4, 3.85, 0.8, 0.45, 0.25), (-6.2, 0.1, 0.5, 0.25, 0.14), (6.1, 0.1, 0.55, 0.25, 0.14)):
+    for x, y, rx, ry, rz in ((-26.1, 3.0, 0.75, 0.6, 0.35), (6.0, 3.1, 0.85, 0.65, 0.4), (-6.5, 4.6, 0.45, 0.8, 0.3), (6.4, 4.0, 0.5, 0.7, 0.22), (0.5, 3.9, 1.0, 0.5, 0.35),
+                             (2.4, 3.85, 0.8, 0.45, 0.25), (-26.2, 0.1, 0.5, 0.25, 0.14), (6.1, 0.1, 0.55, 0.25, 0.14)):
         b.ell((x, y, 0.0), (rx, ry, rz), SNOW, seg=9, rings=5)
     for x in (-4.9, -3.6, -2.1, 1.0, 2.2, 3.5, 4.6):
         b.ell((x, 3.28 if x > -0.5 else 2.82, PH), (0.35 + random.random() * 0.2, 0.13, 0.07), SNOW, seg=8, rings=4)
@@ -329,7 +332,7 @@ def station():
             b.tube([(x + math.cos(a) * 0.087, y + math.sin(a) * 0.087, z - 0.14), (x + math.cos(a) * 0.113, y + math.sin(a) * 0.113, z + 0.14)], 0.011, IRON, seg=3)
 
     lamps = []
-    for x, y in ((-5.35, 0.65), (-0.9, 0.65)):     # Standlaternen
+    for x, y in ((-25.35, 0.65), (-9.5, 3.05), (-18.0, 3.05)):     # Standlaternen (Westende und hinten am Rand: der Gang bleibt frei)
         b.cyl((x, y, PH + 0.1), 0.13, 0.2, IRON, seg=8, r2=0.07)
         b.cyl((x, y, PH + 1.15), 0.045, 2.0, IRON, seg=6)
         b.tube([(x - 0.18, y, PH + 1.9), (x + 0.18, y, PH + 1.9)], 0.018, IRON, seg=4)
@@ -375,6 +378,8 @@ def station():
             b.tube([(bx, y - 0.2, PH), (bx, y - 0.2, PH + 0.65), (bx, y + 0.22, PH + 0.65)], 0.028, IRON, seg=4)
             b.tube([(bx, y + 0.18, PH), (bx, y + 0.22, PH + 0.45), (bx, y + 0.3, PH + 1.0)], 0.028, IRON, seg=4)
 
+    for x in (-12.5, -21.0):                        # Bänke auf dem verlängerten Stück
+        bench(x, 2.85)
     for i, x in enumerate((1.25, 3.95)):
         bench(x, 2.85)
         e = empty(f'bench_seat_{i + 1}', (x, 2.8, PH + 0.48))
@@ -408,7 +413,7 @@ def station():
         empty(f'wait_spot_{i + 1}', (x, y, PH))
     empty('platform_edge', (0, 0, PH))
     empty('station_door', (DX, HY0 - 0.5, PH))
-    empty('steps_bottom_left', (-7.2, 1.35, 0))
+    empty('steps_bottom_left', (-27.2, 1.35, 0))
     empty('steps_bottom_right', (7.2, 1.35, 0))
 
     b.obj('station')
@@ -539,9 +544,11 @@ def viaduct():
     empty('viaduct_deck', (0, 0, DECK), parent=root_)
 
 
-def tunnel():
-    """Durchfahrbarer Felsberg, 9 m lang, Portal an beiden Enden. Ursprung: vordere Portalfläche, Gleismitte, y = 0 Schienenoberkante."""
-    root_ = root('tunnel')
+def tunnel(rock=True):
+    """Durchfahrbarer Felsberg, 9 m lang, Portal an beiden Enden. Ursprung: vordere Portalfläche, Gleismitte, y = 0 Schienenoberkante.
+    rock=False: nur das Mauerwerk samt Tannen und Findlingen (Knoten 'portal'), ohne Fels – im Dorf baut train.js den Berg in einem Stück."""
+    name = 'tunnel' if rock else 'portal'
+    root_ = root(name)
     LEN, HW, SPR, G = 9.0, 2.25, 2.7, -0.25
     inner = [(-HW, G), (-HW, 1.2), (-HW, SPR)] + [(-HW * math.cos(math.pi * i / 12), SPR + HW * math.sin(math.pi * i / 12)) for i in range(1, 12)] + [(HW, SPR), (HW, 1.2), (HW, G)]
     n = len(inner)
@@ -587,7 +594,7 @@ def tunnel():
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
     bm.normal_update()
     b = B()
-    for f in bm.faces:
+    for f in (bm.faces if rock else []):
         pts = [tuple(v.co) for v in f.verts]
         c = f.calc_center_median()
         if all(v in inner_set for v in f.verts):
@@ -600,7 +607,7 @@ def tunnel():
         b.add(pts, [(0, 1, 2)], col)
     bm.free()
     # Gemauerte Portale
-    for y, s in ((0.0, -1), (LEN, 1)):
+    for y, s in (((0.0, -1), (LEN, 1)) if rock else ((0.0, -1),)):
         yy = y + s * 0.12
         for i in range(15):
             a = math.pi * (i + 0.5) / 15
@@ -631,12 +638,12 @@ def tunnel():
     for x, y, z, h in ((-3.1, 2.6, 6.3, 2.0), (2.4, 4.4, 7.4, 2.4), (3.9, 2.0, 5.2, 1.6), (-2.0, 6.4, 7.2, 1.9), (-4.6, 5.0, 4.3, 1.7), (4.6, 6.8, 4.1, 1.5), (0.2, 2.0, 7.9, 1.3)):
         fir(b, x, y, z, h, seg=7)
     for sx in (-1, 1):    # Felsbrocken am Fuß
-        for y in (-0.3, LEN + 0.3):
+        for y in ((-0.3, LEN + 0.3) if rock else (-0.3,)):
             for k in range(3):
                 b.ell((sx * (3.4 + k * 0.7), y + random.uniform(-0.2, 0.2), G), (0.6 - k * 0.1, 0.5, 0.5 - k * 0.08), '#545b69', seg=6, rings=4, smooth=False)
                 b.ell((sx * (3.4 + k * 0.7), y, G + 0.42 - k * 0.07), (0.38 - k * 0.07, 0.32, 0.14), SNOW, seg=6, rings=4)
-    b.obj('tunnel_mesh', parent=root_)
-    empty('tunnel_end', (0, LEN, 0), parent=root_)
+    b.obj(name + '_mesh', parent=root_)
+    empty(name + '_end', (0, LEN, 0), parent=root_)
 
 
 FUR, FUR_D, FUR_L = '#6f7585', '#474b58', '#c9ccd6'
@@ -761,6 +768,7 @@ def trackside():
     tunnel()
     wolves()
     signals()
+    tunnel(rock=False)   # zuletzt, damit sich die Zufallsfolge der übrigen Modelle nicht verschiebt
     report('trackside')
     export_q('trackside')
 

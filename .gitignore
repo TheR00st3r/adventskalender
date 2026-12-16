@@ -26,3 +26,6 @@ blender-*.mcpb
 .vs/*
 .mcp.json
 
+
+# Portables Node (lokal, nicht installiert)
+.tools/

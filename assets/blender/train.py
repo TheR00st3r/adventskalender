@@ -800,6 +800,29 @@ parcel(cc, -1.28, -2.0, FL, 0.24, 0.24, 0.18, '#2f5e9a', '#f0e2c2')
 parcel(cc, -1.21, -2.3, FL + 0.26, 0.2, 0.2, 0.16, '#2d6e4a', '#c8242c')
 cc.lathe([(0, 0), (0.18, 0), (0.24, 0.14), (0.2, 0.4), (0.09, 0.5), (0.12, 0.58), (0, 0.55)], '#b89a68', 'interior', seg=12, M=T(-1.2, -0.45, FL))
 
+# ---------- Schlafwagen (hinter dem Kakaowagen): je Seite drei Stockbetten längs der Wand, unten zum Hineinlegen ----------
+# Mitten der Betten (Blender-y; Kopfende hinten = +y). Dieselben Werte stehen in public/js/train.js (BEDS, dort z = -y).
+BEDS = (-2.3, 0.0, 2.3)
+sl = B()
+for k, c in enumerate(BEDS):
+    for s in (-1, 1):
+        xa, xb = s * 0.66, s * XI
+        for z0 in (FL + 0.24, FL + 1.78):                                   # unteres und oberes Bett
+            span_box(sl, xa, xb, c - 1.04, c + 1.04, z0, z0 + 0.12, WOOD, 'interior')
+            span_box(sl, s * 0.69, s * 1.47, c - 1.0, c + 1.0, z0 + 0.12, z0 + 0.24, '#f2ead8', 'interior')
+            sl.box((s * 1.08, c + 0.78, z0 + 0.29), (0.56, 0.34, 0.12), ICING, 'interior', ch=0.05)        # Kissen
+            sl.box((s * 1.08, c - 0.3, z0 + 0.27), (0.8, 1.38, 0.09), ['#a82430', '#245c44', '#2f4a86'][(k + (s > 0)) % 3], 'interior', ch=0.04)
+            sl.box((s * 1.08, c + 0.42, z0 + 0.29), (0.8, 0.12, 0.09), '#f2ead8', 'interior', ch=0.03)   # Umschlag
+        span_box(sl, s * 0.66, s * 0.70, c - 1.0, c + 0.45, FL + 2.02, FL + 2.14, WOOD_L, 'interior')    # Rausfallbrett oben
+        for y in (c - 1.07, c + 1.07):                                       # Pfosten und Kopfbretter
+            span_box(sl, s * 0.64, s * 0.70, y - 0.03, y + 0.03, FL, FL + 2.2, WOOD_L, 'interior')
+        span_box(sl, xa, xb, c + 1.02, c + 1.06, FL + 0.24, FL + 0.8, WOOD, 'interior')
+        # Vorhang, am Kopfende zur Seite gerafft
+        sl.tube([(s * 0.66, c - 1.04, FL + 1.7), (s * 0.66, c + 1.04, FL + 1.7)], 0.012, BRASS, 'interior', seg=4)
+        for i in range(3):
+            sl.box((s * (0.665 + 0.012 * (i % 2)), c + 0.98 - i * 0.07, FL + 1.3), (0.03, 0.08, 0.78), '#a82430' if i % 2 else '#8a1a26', 'interior')
+        sl.ell((s * 1.4, c + 0.9, FL + 0.98), (0.05, 0.05, 0.06), (1, 1, 1), 'shine', seg=8, rings=5)   # Leselämpchen
+
 # ---------- Seitentüren und Scheiben ----------
 doors = {}
 for s, side in ((1, 'left'), (-1, 'right')):
@@ -845,11 +868,17 @@ for src, name in ((body, 'body_choco'), (fixed, 'fitting_choco'), (roof, 'roof_c
 for i, w in enumerate(wheels):
     o = linked(w, f'wheel_choco_{i + 1}', choco); o.location = w.location
 cc.obj('interior_choco', parent=choco)
+sleeper = root('sleeperCar')
+for src, name in ((body, 'body_sleeper'), (fixed, 'fitting_sleeper'), (roof, 'roof_sleeper'), (gls, 'glass_sleeper'), (dl, 'sidedoor_left_sleeper'), (dr, 'sidedoor_right_sleeper')):
+    linked(src, name, sleeper)
+for i, w in enumerate(wheels):
+    o = linked(w, f'wheel_sleeper_{i + 1}', sleeper); o.location = w.location
+sl.obj('interior_sleeper', parent=sleeper)
 
 # Balkon-Varianten: ein Netz je Variante, vorne um 180° gedreht (vorne 4 mm tiefer, damit sich die Übergangsbleche nicht überlagern)
 rails = {kind: balcony_variant(kind == 'closed').obj(f'balcony_back_{kind}_car', parent=car) for kind in ('open', 'closed')}
 for kind, src in rails.items():
-    for end, tag, parent in (('front', 'car', car), ('back', 'choco', choco), ('front', 'choco', choco)):
+    for end, tag, parent in (('front', 'car', car), ('back', 'choco', choco), ('front', 'choco', choco), ('front', 'sleeper', sleeper), ('back', 'sleeper', sleeper)):
         o = linked(src, f'balcony_{end}_{kind}_{tag}', parent)
         if end == 'front':
             o.rotation_euler = (0, 0, math.pi)
@@ -870,6 +899,15 @@ for s in (-1, 1):
         for k in (-1, 1):
             sg.tube([(mx, y + k * 0.04, 3.07), (mx, y + k * 0.07, 3.12), (mx, y + k * 0.03, 3.17)], 0.012, ICING, seg=4)
 sg.obj('sign_choco', parent=choco)
+
+
+ss_ = B()
+for s in (-1, 1):
+    ss_.box((s * (XO + 0.035), 0, 2.94), (0.05, 2.4, 0.3), CREAM)
+    for z in (2.78, 3.1):
+        span_box(ss_, s * XO, s * (XO + 0.075), -1.22, 1.22, z - 0.02, z + 0.02, GOLD)
+    text(ss_, 'SCHLAFWAGEN', 0.21, (s * (XO + 0.062), 0, 2.94), '#1d2a5a', '+x' if s > 0 else '-x', depth=0.012, maxw=2.1, bold=0.02)
+ss_.obj('sign_sleeper', parent=sleeper)
 
 
 def car_anchors(tag, parent, seat_bays):

@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { lookScore, pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
+import { mergeStatic } from './geom.js';
 import { SONGS, songLines } from './songs.js';
 import { buildVillager } from './characters.js';
 import { tierGeo, tierSnow } from './geom.js';
@@ -43,14 +44,20 @@ function rand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647;
 // Viadukt-Gerade, zwischen 72° und 18° die Tunnel-Gerade. Außen um den Rodelhang (249°, Start bei r 84) herum, hinter dem Teich (hinteres Ufer r 70,5) vorbei.
 const VERTS = [[342.8, 73.6, 45], [275.2, 59.5, 35], [264.9, 90.35, 30], [236.3, 101, 40], [180, 90, 35], [150, 86, 60], [125, 86, 60], [100, 86, 60], [72, 88, 45], [18, 90, 50]];
 const S_ST = 35;            // Bahnhofsmitte (Laufweg s)
-const SV = 179, VN = 5;     // Viadukt: Mitte, Anzahl 8-m-Bögen
+const SV = 179, VN = 5;     // Viadukt: Mitte der Senke (legt Gleisprofil, Senke und Kota-Platz fest), Anzahl der Bögen über der Senke
+// Bögen (Mitte je 8-m-Stück): die fünf über der Senke und zwei weitere in den Damm hinein. Durch den Bogen bei PASS führt die Schneemobil-Rennstrecke (race.js),
+// der Boden darunter wird dort ausgehoben (world.js); der Bogen dahinter verdeckt die Böschung des Einschnitts, damit das Gleis nirgends über einer Lücke hängt
+const ARCHES = [...Array(VN + 2)].map((_, i) => SV + (i - (VN - 1) / 2) * 8), PASS = SV + 24;
+const VA0 = ARCHES[0] - 4, VA1 = ARCHES[ARCHES.length - 1] + 4, VM = (VA0 + VA1) / 2, VH = (VA1 - VA0) / 2;   // Viadukt von … bis (Laufweg s), Mitte, halbe Länge
+// Brücke über die Unterführung der Rennstrecke (race.js): Gleis um lift angehoben (eben ±flat, dann über fade zurück), darunter eine Mulde (world.js), Deck half lang je Seite
+const BRIDGE = { s: 254, lift: 1.0, flat: 8, fade: 24, dig: 2.5, half: 4.6 };
 const ST = 411, TL = 30;    // Tunnel: Mitte, Länge (vorn und hinten das Portal-Modell, dazwischen ein Stück aus Code)
 const WOLF = [228, 305];    // Wolfswald
 const STOP = S_ST + 16.2;   // Lok beim Halt: Personenwagen am Bahnsteig, der Kakaowagen mit der Tür wie bisher
 const RAIL = 0.2;           // Schienenoberkante über dem Gleisbett
-// Zug: Lok vorn, dahinter Tender, Personenwagen (Sänger), Kakaowagen. off = Mitte hinter der Lok (m), h = halber Abstand der zwei Führungspunkte, len = halbe Länge
+// Zug: Lok vorn, dahinter Tender, Personenwagen (Sänger), Kakaowagen, Schlafwagen. off = Mitte hinter der Lok (m), h = halber Abstand der zwei Führungspunkte, len = halbe Länge
 const CAR_GAP = 10.8;       // Abstand der Wagenmitten (Bühnen berühren sich an den Kupplungen bei ±5,4)
-const CONSIST = [{ n: 'loco', off: 0, h: 2.4, len: 4.5 }, { n: 'tender', off: -6.7, h: 1.5, len: 2.35 }, { n: 'car', off: -14.4, h: 3.4, len: 5.4, car: 0 }, { n: 'chocoCar', off: -25.2, h: 3.4, len: 5.4, car: 1 }];
+const CONSIST = [{ n: 'loco', off: 0, h: 2.4, len: 4.5 }, { n: 'tender', off: -6.7, h: 1.5, len: 2.35 }, { n: 'car', off: -14.4, h: 3.4, len: 5.4, car: 0 }, { n: 'chocoCar', off: -25.2, h: 3.4, len: 5.4, car: 1 }, { n: 'sleeperCar', off: -36.0, h: 3.4, len: 5.4, car: 2 }];
 const WORD = 'WUNDER';      // jede ganze Runde ein Loch = ein Buchstabe
 
 // Sehenswürdigkeiten: Ansage, wenn der erste Wagen s erreicht; slow = [von, bis, Tempo] (Mitte des Zuges)
@@ -75,8 +82,10 @@ export function planTrainSite({ natural }) {
   const smooth = (a, w) => { const o = new Float32Array(N), k = Math.round(w / dS); for (let i = 0; i < N; i++) { let sum = 0; for (let j = -k; j <= k; j++) sum += a[(i + j + N) % N]; o[i] = sum / (2 * k + 1); } return o; };
   let G = smooth(raw, 26);
   const flat = (c, half, fade, val) => { for (let i = 0; i < N; i++) { const d = Math.abs(wrapD(i * dS - c)), w = 1 - ss(d, half, half + fade); G[i] = G[i] * (1 - w) + val * w; } };
-  flat(S_ST + 2, 24, 22, 0);
+  flat(S_ST - 8, 34, 22, 0);
   flat(SV, 23, 22, G[Math.round(SV / dS)]);
+  flat(VA1 - 8, 8.5, 22, G[Math.round(SV / dS)]);   // über die zwei Bögen im Damm ebenso waagerecht
+  for (let i = 0; i < N; i++) G[i] += BRIDGE.lift * (1 - ss(Math.abs(wrapD(i * dS - BRIDGE.s)), BRIDGE.flat, BRIDGE.flat + BRIDGE.fade));   // Brücke: Gleis angehoben
   flat(ST, 17, 16, G[Math.round(ST / dS)]);
   G = smooth(G, 5);
   const Gat = (s) => { const f = (((s % L) + L) % L) / dS, i = Math.floor(f), t = f - i; return G[i % N] * (1 - t) + G[(i + 1) % N] * t; };
@@ -92,7 +101,7 @@ export function planTrainSite({ natural }) {
   const X0 = -112, Z0 = -112, NG = 226, K = new Float32Array(NG * NG), BED = new Float32Array(NG * NG), DV = new Float32Array(NG * NG);
   for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) {
     const x = X0 + i, z = Z0 + j, n = path.nearest(x, z); let k = 1 - ss(n.d, 3.5, 11), bed = Gat(n.s);
-    const sq = station.local(x, z), sd = boxD(sq, -9, 9.5, -8, 3); if (sd < 7) { const w = 1 - ss(sd, 0, 7); k = Math.max(k, w); bed = bed * (1 - w); }   // Bahnhof: eben auf Dorfhöhe
+    const sq = station.local(x, z), sd = boxD(sq, -29, 9.5, -8, 3); if (sd < 7) { const w = 1 - ss(sd, 0, 7); k = Math.max(k, w); bed = bed * (1 - w); }   // Bahnhof: eben auf Dorfhöhe
     const tq = tun.local(x, z), td = boxD(tq, -16.5, 16.5, -8.5, 8.5); if (td < 7) { const w = 1 - ss(td, 0, 7); k = Math.max(k, w); bed = bed * (1 - w) + Gat(ST) * w; }   // Tunnelberg steht auf ebenem Grund
     const vq = via.local(x, z); const dv = 5.0 * (1 - ss(Math.abs(vq.x), 13, 23)) * (1 - ss(Math.abs(vq.z), 12, 40));
     const id = j * NG + i; K[id] = k; BED[id] = bed; DV[id] = dv;
@@ -105,13 +114,18 @@ export function planTrainSite({ natural }) {
     return h + ((BED[a] * w0 + BED[b] * w1 + BED[c] * w2 + BED[d] * w3) - h) * k - (DV[a] * w0 + DV[b] * w1 + DV[c] * w2 + DV[d] * w3);
   };
   // Wo nichts stehen darf (Bäume, Felsen, Stümpfe werden erst nach dem Würfeln verworfen): Gleis samt Lichtraum, Bahnhof, Tunnelberg, Zugangsweg
-  const blockedAt = (x, z, m) => path.nearest(x, z).d < m || boxD(station.local(x, z), -10, 11, -9.5, 3.5) < 0.01 || boxD(tun.local(x, z), -18, 18, -9.5, 9.5) < 0.01 || accD(x, z) < 2.2;
+  const blockedAt = (x, z, m) => path.nearest(x, z).d < m || boxD(station.local(x, z), -30, 11, -9.5, 3.5) < 0.01 || boxD(tun.local(x, z), -18, 18, -9.5, 9.5) < 0.01 || accD(x, z) < 2.2;
   const site = {
     path, L, Gat, railY: (s) => Gat(s) + RAIL, station, via, tun, access: acc, ground, dropped: { trees: [], rocks: [] },
+    // Durchfahrt der Rennstrecke durch den Bogen bei PASS (für den Einschnitt in world.js/race.js): Lage, Gleisrichtung, Sohle (Bodenhöhe des Bogenmodells),
+    // halbe Lichtweite längs des Gleises (open) und halbe Breite des Viadukts quer dazu (half)
+    pass: (() => { const p = path.at(PASS); return { s: PASS, x: p.x, z: p.z, hx: p.hx, hz: p.hz, floor: Gat(PASS) + RAIL - 5.2, open: 3.2, half: 1.9 }; })(),
+    // Unterführung an der Brücke: Lage, Gleisrichtung, Gleisbett (angehoben), Sohle der Mulde (ursprüngliches Bett minus dig), Deck ±half längs des Gleises
+    bridge: (() => { const p = path.at(BRIDGE.s); return { s: BRIDGE.s, x: p.x, z: p.z, hx: p.hx, hz: p.hz, bed: Gat(BRIDGE.s), floor: Gat(BRIDGE.s) - BRIDGE.lift - BRIDGE.dig, half: BRIDGE.half }; })(),
     free: (x, z) => !blockedAt(x, z, 5.5),                                       // Bäume, Felsen, Stümpfe
     grass: (x, z) => !blockedAt(x, z, 2.4),                                      // Grasbüschel dürfen näher heran
     feature: (() => { const pts = []; for (let s = 0; s < L; s += 3) { const p = path.at(s); pts.push([+p.x.toFixed(1), +p.z.toFixed(1)]); }
-      return { pts, len: L, station: { x: station.O.x, z: station.O.z, rot: station.rot, s: S_ST, stop: STOP }, viaduct: { s: SV, x: via.O.x, z: via.O.z }, tunnel: { s: ST, x: tun.O.x, z: tun.O.z }, word: WORD }; })(),
+      return { pts, len: L, station: { x: station.O.x, z: station.O.z, rot: station.rot, s: S_ST, stop: STOP }, viaduct: { s: SV, x: via.O.x, z: via.O.z, arches: ARCHES, pass: PASS }, tunnel: { s: ST, x: tun.O.x, z: tun.O.z }, word: WORD }; })(),
   };
   return site;
 }
@@ -133,7 +147,7 @@ export function createTrain(opts) {
 
   // ---------- Gleis: Schotterbett, Schwellen (Instanzen), zwei Schienen ----------
   {
-    const N = Math.ceil(L), dS = L / N, onVia = (s) => Math.abs(s - SV) < VN * 4 + 0.3;
+    const N = Math.ceil(L), dS = L / N, onVia = (s) => Math.abs(s - VM) < VH + 0.3;
     // Schotterbett mit Schneeresten: ein Streifen, 2,9 m breit, außer auf dem Viadukt (das hat sein eigenes Bett)
     const pos = [], col = [], idx = []; let v0 = 0;
     for (let i = 0; i <= N; i++) {
@@ -161,12 +175,19 @@ export function createTrain(opts) {
     }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); rg.setIndex(ri); rg.computeVertexNormals();
     const rails = new THREE.Mesh(rg, lam(0xaab2c4, { vertexColors: true, side: THREE.DoubleSide })); rails.frustumCulled = false; root.add(rails);
+    // Brücke über die Unterführung: Steinplatte unter dem Gleisbett, beidseits eine Brüstung mit Abdeckung (die Widerlager baut world.js an den Wänden der Mulde)
+    { const B = BRIDGE, g = new THREE.Group(), stone = lam(0x7f8493, { flatShading: true }), cap = lam(0xa6abb8), snow = lam(0xf2f6ff), y = site.Gat(B.s); path.at(B.s, _p);
+      g.position.set(_p.x, y, _p.z); g.rotation.y = Math.atan2(_p.hx, _p.hz); root.add(g);   // lokal: z = längs des Gleises, x = quer
+      const bx = (w, h, d, m, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, yy, z); g.add(o); return o; };
+      bx(3.9, 0.55, 2 * B.half, stone, 0, -0.29, 0); bx(4.1, 0.12, 2 * B.half + 0.1, cap, 0, -0.6, 0);
+      for (const sd of [-1, 1]) { bx(0.32, 0.55, 2 * B.half, stone, sd * 1.8, 0.27, 0); bx(0.42, 0.1, 2 * B.half + 0.1, cap, sd * 1.8, 0.59, 0); bx(0.36, 0.06, 2 * B.half, snow, sd * 1.8, 0.66, 0); }
+      mergeStatic(g); }
   }
 
   // ---------- Wolfswald: dichte Tannen auf der dorfabgewandten Seite (rechts der Fahrtrichtung, außen, bis r ~116 im Dunst), zum Dorf hin nur ein lockerer Saum
   // am Gleis; die Wölfe stehen draußen auf Felsen, vom Fenster aus gut zu sehen. Eigener Zufall; Kollision sofort (die Liste der Hindernisse steht nach dem ersten Bild fest) ----------
   const besides = (s, q) => { path.at(s, _p); return { x: _p.x + _p.hz * q, z: _p.z - _p.hx * q, y: heightAt(_p.x + _p.hz * q, _p.z - _p.hx * q), yaw: Math.atan2(_p.hx, _p.hz) }; };
-  const wolfSpots = [[246, -11.5, 'wolfHowl', 2.7], [255, -15.5, 'wolf', 3.5], [271, -12, 'wolfHowl', 0.3], [277.5, -16.5, 'wolf', -0.6]].map(([s, q, kind, turn]) => ({ ...besides(s, q), kind, turn }));
+  const wolfSpots = [[246, -11.5, 'wolfHowl', 2.7], [262, -17, 'wolf', 3.5], [271, -12, 'wolfHowl', 0.3], [277.5, -16.5, 'wolf', -0.6]].map(([s, q, kind, turn]) => ({ ...besides(s, q), kind, turn }));
   for (const b of wolfSpots) blockers.push({ x: b.x, z: b.z, r: 1.9 });
   const firs = [];
   {
@@ -223,11 +244,15 @@ export function createTrain(opts) {
 
   function buildScenery() {
     if (sceneryBuilt) return; sceneryBuilt = true;
+    // wartende Fahrgäste: eine auf der Bank, einer steht (Kollision: ONDECK bzw. POSTS)
+    { const sitter = buildVillager({ coat: 0x7a3f8f, hat: 0xffc83d, scarf: 0x3fbf7f, hair: 0xc9a45a }); sitter.position.set(-12.7, 1.16, -2.82);
+      const P = sitter.userData.parts; if (P.legL) { P.legL.rotation.x = -1.45; P.legR.rotation.x = -1.45; } stG.add(sitter);
+      const waiter = buildVillager({ coat: 0x2f6fb3, hat: 0xe5484d, scarf: 0xffffff, beard: true }); waiter.position.set(-7.5, 1.0, -2.75); waiter.rotation.y = 0.35; stG.add(waiter); }
     // Bahnhof
     if (models.station) {
       const m = instance('station'); fixMats(m); stG.add(m);
       for (const n of ['clock_hour', 'clock_minute', 'station_door', 'smoke_station']) SN[n] = m.getObjectByName(n);
-      for (let i = 1; i <= 4; i++) { const l = m.getObjectByName('lamp_' + i); if (l) { const gl = glow(0xffd090, 0.55, 1.5); gl.position.copy(l.position); stG.add(gl); lampGlows.push(gl); } }
+      for (let i = 1; i <= 6; i++) { const l = m.getObjectByName('lamp_' + i); if (l) { const gl = glow(0xffd090, 0.55, 1.5); gl.position.copy(l.position); stG.add(gl); lampGlows.push(gl); } }
       for (const n of ['billboard_text_front', 'billboard_text_back']) { const a = m.getObjectByName(n); if (a) { const t = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.8), boardMat()); t.name = n + '_plane'; a.add(t); SN.boardPlanes = (SN.boardPlanes || 0) + 1; } }
     } else {   // Rückfall: Bahnsteig, Treppen, Häuschen
       const stone = lam(0x8a8f9c), wood = lam(0x8f6038), add = (w, h, d, mat, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); o.position.set(x, y, z); stG.add(o); return o; };
@@ -241,41 +266,58 @@ export function createTrain(opts) {
     for (let i = 0; i < 4; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe0ea, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 4; stG.add(s); smokeSt.push(s); }
     const T = models.trackside ? instance('trackside') : null; if (T) fixMats(T);
     const part = (n) => { const o = T.getObjectByName(n).clone(true); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); return o; };
-    // Viadukt: VN Bögen à 8 m entlang der Geraden (als Instanzen: ein Zeichenaufruf je Material)
+    // Viadukt: Bögen à 8 m (ARCHES) entlang der Geraden (als Instanzen: ein Zeichenaufruf je Material)
     if (T) {
       const src = part('viaduct'); src.updateMatrixWorld(true); const meshes = []; src.traverse((o) => { if (o.isMesh) meshes.push(o); });
       for (const me of meshes) {
-        const im = new THREE.InstancedMesh(me.geometry, masonry(me.material), VN), o = new THREE.Object3D();
-        for (let i = 0; i < VN; i++) { const s = SV + (i - (VN - 1) / 2) * 8; path.at(s, _p); o.position.set(_p.x, railY(s), _p.z); o.rotation.set(0, Math.atan2(_p.hx, _p.hz), 0); o.updateMatrix(); im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(o.matrix, me.matrixWorld)); }
+        const im = new THREE.InstancedMesh(me.geometry, masonry(me.material), ARCHES.length), o = new THREE.Object3D();
+        ARCHES.forEach((s, i) => { path.at(s, _p); o.position.set(_p.x, railY(s), _p.z); o.rotation.set(0, Math.atan2(_p.hx, _p.hz), 0); o.updateMatrix(); im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(o.matrix, me.matrixWorld)); });
         im.computeBoundingSphere(); root.add(im);
       }
     } else {
       const stone = lam(0x8a8f9c);
-      for (let i = 0; i <= VN; i++) { const s = SV + (i - VN / 2) * 8; path.at(s, _p); const p = new THREE.Mesh(new THREE.BoxGeometry(3.6, 5.4, 1.6), stone); p.position.set(_p.x, railY(s) - 2.9, _p.z); p.rotation.y = Math.atan2(_p.hx, _p.hz); root.add(p); }
-      path.at(SV, _p); const d = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.5, VN * 8), stone); d.position.set(_p.x, railY(SV) - 0.45, _p.z); d.rotation.y = Math.atan2(_p.hx, _p.hz); root.add(d);
+      for (let s = VA0; s <= VA1 + 0.1; s += 8) { path.at(s, _p); const p = new THREE.Mesh(new THREE.BoxGeometry(3.6, 5.4, 1.6), stone); p.position.set(_p.x, railY(s) - 2.9, _p.z); p.rotation.y = Math.atan2(_p.hx, _p.hz); root.add(p); }
+      path.at(VM, _p); const d = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.5, VH * 2), stone); d.position.set(_p.x, railY(VM) - 0.45, _p.z); d.rotation.y = Math.atan2(_p.hx, _p.hz); root.add(d);
     }
-    // Tunnel: Portal-Modell vorn und hinten (gedreht), dazwischen 12 m dunkle Röhre mit Felsmantel aus Code
+    // Tunnel: ein einziger Felsmantel aus Code über die ganze Länge (mit Innenröhre), davor und dahinter nur das gemauerte Portal aus dem Modell (mit Tannen und Findlingen)
     {
       const y0 = railY(ST), ends = [[ST - TL / 2, Math.PI], [ST + TL / 2, 0]];
       for (const [s, turn] of ends) {
-        path.at(s, _p); const o = T ? part('tunnel') : new THREE.Mesh(new THREE.BoxGeometry(14, 9, 9).translate(0, 4.2, -4.5), lam(0x59606f));
+        path.at(s, _p); const o = T ? part('portal') : new THREE.Mesh(new THREE.BoxGeometry(6, 6, 0.6).translate(0, 3, -0.3), lam(0x59606f));
         o.position.set(_p.x, y0, _p.z); o.rotation.y = Math.atan2(_p.hx, _p.hz) + turn; root.add(o);
       }
-      // Mittelstück: Innenwand (Halbkreis auf senkrechten Wänden) und Felsmantel, als Profil-Extrusion
+      // Innenwand: Halbkreis auf senkrechten Wänden. Felsmantel: gleiche Punktzahl außen; Breite und Höhe je nach Abstand zum nächsten Portal (passt zu den Tannen im Modell)
       const inner = [[-2.25, -0.25], [-2.25, 2.7]]; for (let i = 1; i < 12; i++) inner.push([-2.25 * Math.cos(Math.PI * i / 12), 2.7 + 2.25 * Math.sin(Math.PI * i / 12)]); inner.push([2.25, 2.7], [2.25, -0.25]);
-      const outer = inner.map(([x, y], i) => { const a = Math.PI * (1 - i / (inner.length - 1)); return [Math.cos(a) * 6.6, -0.6 + Math.pow(Math.max(0, Math.sin(a)), 0.75) * 8.2]; });
-      const mid = (pts, dark) => {   // Ringe entlang der Röhre; der Felsmantel bekommt Zacken (eigener Zufall) und flache Facetten wie das Modell, Schnee nur obenauf
-        const rnd = rand(dark ? 11 : 4242), pos = [], idx = [], n = pts.length, steps = dark ? 3 : 8, len = TL - 18 + (dark ? 0.4 : 1.2);
-        for (let k = 0; k <= steps; k++) { const s = ST - len / 2 + len * k / steps; path.at(s, _p); const lx = _p.hz, lz = -_p.hx;
-          pts.forEach(([x, y], i) => { const edge = i === 0 || i === n - 1, j = dark || edge ? 0 : (rnd() - 0.5), sc = 1 + j * 0.22; pos.push(_p.x + lx * x * sc + _p.hx * (dark ? 0 : (rnd() - 0.5) * 0.6), y0 + (dark || edge ? y : y * (1 + j * 0.16) + 0.3), _p.z + lz * x * sc + _p.hz * (dark ? 0 : (rnd() - 0.5) * 0.6)); }); }
-        for (let k = 0; k < steps; k++) for (let i = 0; i < n - 1; i++) { const a = k * n + i, b = a + 1, c = a + n, d = c + 1; if (dark) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }   // Innen: Normalen zur Röhrenmitte, außen: nach außen
+      const n = inner.length, SIZE = [[0, 4.9, 7.2], [0.6, 5.9, 8.0], [2, 6.4, 8.9], [3.4, 6.9, 9.6], [6.5, 6.5, 9.0], [10, 6.8, 9.3], [15, 6.5, 9.0]];
+      const size = (d) => { let k = 1; while (k < SIZE.length - 1 && SIZE[k][0] < d) k++; const [d0, w0, h0] = SIZE[k - 1], [d1, w1, h1] = SIZE[k], t = Math.max(0, Math.min(1, (d - d0) / (d1 - d0))); return [w0 + (w1 - w0) * t, h0 + (h1 - h0) * t]; };
+      const C = (h) => new THREE.Color(h), ROCK = ['#59606f', '#4a505e', '#676e7e', '#525866'].map(C), SNOW = ['#e4ecfb', '#f4f8ff', '#eef3ff'].map(C), IN0 = C('#3c3a44'), IN1 = C('#0a0a10'), rnd = rand(4242);
+      const AT = [0, 0.6, 2, 3.4]; for (let d = 5; d < TL - 4; d += 1.7) AT.push(d); AT.push(TL - 3.4, TL - 2, TL - 0.6, TL);   // Ringe, an den Portalen dichter
+      const build = (dark) => {
+        const pos = [], idx = [], rings = AT.length;
+        AT.forEach((d, k) => { const s = ST - TL / 2 + d, end = k === 0 || k === rings - 1, [w, h] = size(Math.min(d, TL - d)); path.at(s, _p); const lx = _p.hz, lz = -_p.hx;
+          for (let i = 0; i < n; i++) { const edge = i === 0 || i === n - 1; let x, y, along = 0;
+            if (dark) { [x, y] = inner[i]; } else { const ang = Math.PI * (1 - i / (n - 1)), j = edge ? 1 : 1 + (rnd() - 0.5) * 0.22; x = edge ? Math.sign(Math.cos(ang)) * w * 1.05 : Math.cos(ang) * w * j; y = edge ? -0.55 : -0.55 + Math.pow(Math.max(0, Math.sin(ang)), 0.75) * h * j; if (!end) along = (rnd() - 0.5) * 0.6; }
+            pos.push(_p.x + lx * x + _p.hx * along, y0 + y, _p.z + lz * x + _p.hz * along); } });
+        for (let k = 0; k < rings - 1; k++) for (let i = 0; i < n - 1; i++) { const a = k * n + i, b = a + 1, c = a + n, d = c + 1; if (dark) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }   // Innen: Normalen zur Röhrenmitte, außen: nach außen
+        // Stirnseiten: Felsring vom Mantel bis an die Röhre (dahinter steht das Mauerwerk)
+        if (!dark) for (const k of [0, rings - 1]) {
+          path.at(ST - TL / 2 + AT[k], _p); const lx = _p.hz, lz = -_p.hx, out = k ? 1 : -1, c0 = pos.length / 3;
+          for (const [x, y] of inner) pos.push(_p.x + lx * x, y0 + y, _p.z + lz * x);
+          const P = (v) => new THREE.Vector3(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]), tri = (a, b, c) => { const nn = P(b).sub(P(a)).cross(P(c).sub(P(a))); if (nn.x * _p.hx + nn.z * _p.hz < 0 === out > 0) idx.push(a, c, b); else idx.push(a, b, c); };
+          for (let i = 0; i < n - 1; i++) { const a = k * n + i, b = a + 1, c = c0 + i, d = c + 1; tri(a, b, c); tri(b, d, c); }
+        }
         let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
-        const P = g.attributes.position, N = g.attributes.normal, col = [];
-        for (let t = 0; t < P.count; t += 3) { const ny = N.getY(t), hy = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3 - y0, sn = !dark && ny > 0.5 && hy > 4.2, c = dark ? 0.14 : sn ? 0.95 : [0.35, 0.29, 0.4, 0.32][t % 4]; for (let q = 0; q < 3; q++) col.push(c, c * (sn ? 1.0 : 1.02), c * (sn ? 1.05 : 1.14)); }
+        const P = g.attributes.position, N = g.attributes.normal, col = [], tone = rand(91), c = new THREE.Color();
+        for (let t = 0; t < P.count; t += 3) {
+          const ny = N.getY(t), hy = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3 - y0, pick = tone();
+          if (dark) { path.at(ST, _p); const q = ((P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3 - _p.x) * _p.hx + ((P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3 - _p.z) * _p.hz; c.copy(IN0).lerp(IN1, Math.min(1, Math.max(0, TL / 2 - Math.abs(q)) / 4.5 * 1.6)); }
+          else { const set = ny > 0.5 && hy > 2 ? SNOW : ROCK; c.copy(set[pick * set.length | 0]); }
+          for (let q = 0; q < 3; q++) col.push(c.r, c.g, c.b);
+        }
         g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         root.add(new THREE.Mesh(g, lam(0xffffff, { vertexColors: true, flatShading: true })));
       };
-      mid(inner, true); mid(outer, false);
+      build(true); build(false);
     }
     // Signale an beiden Bahnhofsenden (rechts der Fahrtrichtung), Laternen an Bahnhof, Viadukt und Tunnel
     for (const s of [S_ST - 24, S_ST + 24]) {
@@ -283,7 +325,7 @@ export function createTrain(opts) {
       const arm = g.getObjectByName?.('signalArm'), lampM = g.getObjectByName?.('signalLamp'); const gl = glow(0xff4a3a, 0.6, 0.9); gl.position.set(0, 2.62, 0.2); g.add(gl);
       signals.push({ g, arm, lamp: lampM, gl, s, go: 0 });
     }
-    for (const [s, q] of [[S_ST - 12, -2.7], [S_ST + 12, -2.7], [SV - VN * 4 - 2, 2.7], [SV - VN * 4 - 2, -2.7], [SV + VN * 4 + 2, 2.7], [SV + VN * 4 + 2, -2.7], [ST - TL / 2 - 3, -3.0], [ST + TL / 2 + 3, -3.0]]) {
+    for (const [s, q] of [[S_ST - 12, -2.7], [S_ST + 12, -2.7], [VA0 - 2, 2.7], [VA0 - 2, -2.7], [VA1 + 2, 2.7], [VA1 + 2, -2.7], [ST - TL / 2 - 3, -3.0], [ST + TL / 2 + 3, -3.0]]) {
       const b = besides(s, q), g = T ? part('lantern') : new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.4, 0.15).translate(0, 0.7, 0), lam(0x2a2a33)); g.position.set(b.x, b.y, b.z); g.rotation.y = b.yaw; root.add(g);
       const gl = glow(0xffc870, 0.7, 1.4); gl.position.set(b.x, b.y + 1.13, b.z); root.add(gl); lanterns.push(gl);
     }
@@ -364,7 +406,7 @@ export function createTrain(opts) {
       m.traverse((o) => { if (/^wheel_/.test(o.name)) v.wheels.push({ o, r: Math.max(0.25, o.position.y), x0: o.rotation.x }); if (/^(interior|fitting)_/.test(o.name)) v.inner.push(o); if (/^sidedoor_left/.test(o.name)) v.doors.left = o; });
       if (c.n === 'loco') { v.rods.l = v.node('rod_left'); v.rods.r = v.node('rod_right'); for (const k of ['l', 'r']) if (v.rods[k]) v.rods[k].userData.p0 = v.rods[k].position.clone(); v.drive = v.node('wheel_loco_drive1'); v.whistle = v.node('whistle'); }
       if (c.car !== undefined) {   // Fahrgäste, Schaffner, Kakao-Wirt
-        v.seats = (c.car === 0 ? SEATS : SEATS.slice(8)).map(([x, z, f]) => ({ x, z, f, who: null }));
+        v.seats = (c.car === 0 ? SEATS : c.car === 1 ? SEATS.slice(8) : []).map(([x, z, f]) => ({ x, z, f, who: null }));
         cars[c.car] = v;
       }
       vehicles.push(v);
@@ -387,8 +429,8 @@ export function createTrain(opts) {
     cond.scale.setScalar(1.05); crew.cond = cond; crewOnBoard();
     const server = buildVillager({ coat: 0xffffff, hat: 0xc4262e, scarf: 0x8a5a2a, hair: 0x3a2a20 }); server.position.set(1.22, 0.8, 1.7); server.rotation.y = -Math.PI / 2; cars[1].m.add(server); cars[1].inner.push(server); crew.server = server;
     // Bühnen an den Wagenenden: zwischen den Wagen offen (Durchgang mit Übergangsblechen), an den Zugenden geschlossen (Geländer)
-    for (const [ci, front, back] of [[0, 'balcony_front_closed_car', 'balcony_back_open_car'], [1, 'balcony_front_open_choco', 'balcony_back_closed_choco']]) {
-      cars[ci]?.m.traverse((o) => { if (/^balcony_(front|back)_(open|closed)_(car|choco)$/.test(o.name)) o.visible = o.name === front || o.name === back; });
+    for (const [ci, front, back] of [[0, 'balcony_front_closed_car', 'balcony_back_open_car'], [1, 'balcony_front_open_choco', 'balcony_back_open_choco'], [2, 'balcony_front_open_sleeper', 'balcony_back_closed_sleeper']]) {
+      cars[ci]?.m.traverse((o) => { if (/^balcony_(front|back)_(open|closed)_(car|choco|sleeper)$/.test(o.name)) o.visible = o.name === front || o.name === back; });
     }
     // Becher
     if (models.train) { mugT = T.getObjectByName('mug').clone(true); mugT.position.set(0, 0, 0); } else { mugT = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.11, 12).translate(0, 0.055, 0), lam(0xc4262e)); }
@@ -429,14 +471,14 @@ export function createTrain(opts) {
     dorf: { id: 'dorf', name: 'Rund ums Dorf', emoji: '🔁', start: STOP, len: L, cruise: 6.5, sights: SIGHTS, track: baseTrack, available: () => true,
       speed(sMid) { let v = this.cruise; for (const g of SIGHTS) if (g.slow) { const [a, b, sp] = g.slow, d = sMid - a, e = b - sMid; if (d > -15 && e > -15) v = Math.min(v, sp + (this.cruise - sp) * Math.min(1, Math.max(0, -Math.min(d, e)) / 15)); } return v; } },
   };
-  const IN = { on: false, car: 0, x: 0, z: 0, vx: 0, vz: 0, seat: null, bob: 0, stride: 0, enter: 0, from: new THREE.Vector3(), mug: 0, sips: 0, order: 0, lastYaw: 0 };
+  const IN = { on: false, car: 0, x: 0, z: 0, vx: 0, vz: 0, seat: null, bed: null, sleep: 0, bob: 0, stride: 0, enter: 0, from: new THREE.Vector3(), mug: 0, sips: 0, order: 0, lastYaw: 0 };
   let sing = null, sungJoin = false, tunnelK = 0, ticketT = 0;
   const lights = []; scene.traverse((o) => { if (o.isHemisphereLight || o.isDirectionalLight) lights.push({ o, base: o.intensity }); });
 
   const stationXZ = STA.world(0, -1.7);
   const distStation = () => Math.hypot(player.x - stationXZ.x, player.z - stationXZ.z);
   const busyOther = () => !canStart();
-  const boardThings = [0, 1].map((ci) => { const t = { x: 1e5, z: 1e5, see: { x: 1e5, z: 1e5 }, w: 1.2, r: 1.5, label: '🚂 Einsteigen', action: () => board(ci) }; things.push(t); return t; });
+  const boardThings = [0, 1, 2].map((ci) => { const t = { x: 1e5, z: 1e5, see: { x: 1e5, z: 1e5 }, w: 1.2, r: 1.5, label: '🚂 Einsteigen', action: () => board(ci) }; things.push(t); return t; });
   function doorWorld(ci) { const v = cars[ci], z = ci === 0 ? -3.91 : 3.91; return v.g.localToWorld(_v.set(1.7, 0.8, z)); }
   function setBoardThings(on) {
     for (const [ci, t] of boardThings.entries()) { if (!on || !cars[ci] || at !== villageStop) { t.x = t.z = 1e5; continue; } const d = doorWorld(ci); t.see.x = d.x; t.see.z = d.z; const w = at.board(d); t.x = w.x; t.z = w.z; }
@@ -488,9 +530,10 @@ export function createTrain(opts) {
     onThing?.('train-punch', { letter: S.holes > before ? WORD[S.holes - 1] : null, n: S.holes, word: WORD, done: S.holes >= WORD.length, justDone: S.holes > before && S.holes === WORD.length, rides: S.rides });
   }
   // Aussteigen: am Bahnsteig (Tür) oder unterwegs (Zug bremst bis zu einer sicheren Stelle, man steigt links aus)
-  const safeAt = (s) => { const w = (((s % L) + L) % L); return !(Math.abs(w - SV) < VN * 4 + 6) && !(Math.abs(w - ST) < TL / 2 + 8) && !(Math.abs(w - S_ST) < 22); };
+  const safeAt = (s) => { const w = (((s % L) + L) % L); return !(Math.abs(w - VM) < VH + 6) && !(Math.abs(w - BRIDGE.s) < BRIDGE.half + 6) && !(Math.abs(w - ST) < TL / 2 + 8) && !(Math.abs(w - S_ST) < 22); };
   function getOff(quiet = false) {
     if (!IN.on) return false;
+    if (IN.bed) getUp();
     if (R.state === 'arrived' || R.state === 'boarding' || R.state === 'waiting') { if (quiet && foreign()) { goHome(); return true; } leaveTrain(at.spot()); if (R.state !== 'waiting') R.state = 'waiting'; R.idle = 0; crewOnPlatform(); if (!quiet) onThing?.('train-exit', { early: false, stop: at.id }); return true; }
     if (quiet) { if (foreign()) { goHome(); return true; } leaveTrain(platformSpot()); R.state = 'return'; return true; }
     if (R.state === 'ride' && R.route?.foreign) { onThing?.('train-stopping', { foreign: true }); return true; }   // fremde Strecke: nur am Bahnhof aussteigen
@@ -504,7 +547,7 @@ export function createTrain(opts) {
   }
   function platformSpot() { const p = STA.world(0.9, -1.0); return { x: p.x, z: p.z, yaw: STA.rot, fl: 1.0 }; }   // Blick vom Gleis weg
   function leaveTrain(pos) {
-    mugOnLeave(); IN.on = false; IN.seat = null; IN.mug = 0; IN.order = 0; IN.pour = false; IN.emptyAfter = 0; if (mugT) mugT.visible = false; endSong();
+    mugOnLeave(); IN.on = false; IN.seat = null; IN.bed = null; lids(null); IN.mug = 0; IN.order = 0; IN.pour = false; IN.emptyAfter = 0; if (mugT) mugT.visible = false; endSong();
     player.x = pos.x; player.z = pos.z; player.yaw = pos.yaw; player.pitch = -0.05; player.vx = player.vz = 0; player.jy = player.vy = 0; fl = pos.fl || 0; flS = fl;
     camera.near = 0.25; camera.updateProjectionMatrix(); document.body.classList.remove('train', 'tr-sit'); setPrompt(null); prompt = null; paint(true); lightK(0);
   }
@@ -515,9 +558,11 @@ export function createTrain(opts) {
   const api = { speed: 1 };
   function update(dt, blocked) {
     if (!trainBuilt) { if (distStation() < 45) ensureModels(); return; }
-    const k = api.speed; for (let i = 0; i < k; i++) step(dt, blocked);
+    const k = api.speed * (asleep() ? SLEEP_FAST : 1); for (let i = 0; i < k; i++) step(dt, blocked);
+    // im Schlaf rast die Fahrt: statt der Geräusche im Zeitraffer nur ein ruhiges Schienenklopfen im Echtzeit-Takt
+    if (asleep() && R.v > 1 && (R.lull = (R.lull || 0) - dt) < 0) { R.lull = 1.6; audio?.clack?.(0.35); }
     // Sichtbarkeit: Innenraum nur aus der Nähe; Dampf
-    if (trainG.visible) { const cv = vehicles[2].g.position; showInterior(IN.on || Math.hypot(camera.position.x - cv.x, camera.position.z - cv.z) < 32); }
+    if (trainG.visible) { const cv = vehicles[2].g.position; showInterior(IN.on || Math.hypot(camera.position.x - cv.x, camera.position.z - cv.z) < 45); }
     for (const s of steam) { if (!s.visible) continue; const u = s.userData; u.life -= dt; if (u.life <= 0) { s.visible = false; continue; } const a = 1 - u.life / u.l0; s.position.addScaledVector(u.v, dt); u.v.multiplyScalar(1 - dt * 0.6); s.scale.setScalar(u.sc * (0.5 + a * 2.2)); s.material.opacity = Math.min(1, u.life * 1.5) * 0.55 * (1 - a * 0.5); }
     const t = performance.now() / 1000;
     for (const g of lanterns) g.material.opacity = 0.62 + Math.sin(t * 7 + g.position.x) * 0.05;
@@ -574,8 +619,8 @@ export function createTrain(opts) {
     if (ds > 0) {
       { const tl = (R.route?.track || baseTrack).len; R.sL = ((R.sL + ds) % tl + tl) % tl; } placeTrain(R.sL); spin(ds);
       // Dampf aus dem Schornstein im Takt der Räder, Rattern an den Schienenstößen
-      R.chuff += ds; const lo = vehicles[0]; if (R.chuff > 0.97) { R.chuff = 0; lo.g.localToWorld(_v.set(0, 3.78, 2.98)); puff(_v, (Math.random() - 0.5) * 0.4, 1.6 + R.v * 0.1, (Math.random() - 0.5) * 0.4, 0.7, 2.2); const d = camera.position.distanceTo(_v); audio?.from?.('lok', lo.g, () => audio.chuff(clamp((IN.on ? 0.35 : 1) * (1 - d / 90), 0, 1) * clamp(R.v / 4, 0.4, 1))); }
-      R.clack += ds; if (R.clack > 12.5) { R.clack = 0; const d = Math.hypot(camera.position.x - vehicles[2].g.position.x, camera.position.z - vehicles[2].g.position.z); audio?.from?.('wagen', vehicles[2].g, () => audio.clack(clamp(1 - d / 60, 0, 1))); }
+      R.chuff += ds; const lo = vehicles[0]; if (R.chuff > 0.97) { R.chuff = 0; lo.g.localToWorld(_v.set(0, 3.78, 2.98)); puff(_v, (Math.random() - 0.5) * 0.4, 1.6 + R.v * 0.1, (Math.random() - 0.5) * 0.4, 0.7, 2.2); const d = camera.position.distanceTo(_v); if (!asleep()) audio?.from?.('lok', lo.g, () => audio.chuff(clamp((IN.on ? 0.35 : 1) * (1 - d / 90), 0, 1) * clamp(R.v / 4, 0.4, 1))); }
+      R.clack += ds; if (R.clack > 12.5) { R.clack = 0; const d = Math.hypot(camera.position.x - vehicles[2].g.position.x, camera.position.z - vehicles[2].g.position.z); if (!asleep()) audio?.from?.('wagen', vehicles[2].g, () => audio.clack(clamp(1 - d / 60, 0, 1))); }
     }
     if (st === 'ride' && R.state === 'ride') R.route?.tick?.(api, dt);   // Route kann umsteigen (transfer), z. B. im Tunnel zu einem anderen Ziel
     if (headGlow) { const on = trainG.visible; headGlow.material.opacity = on ? 0.85 : 0; headPool.material.opacity = on ? 0.42 + tunnelK * 0.3 : 0; }
@@ -587,7 +632,7 @@ export function createTrain(opts) {
     if (crew.mugSteam) crew.mugSteam.material.opacity = IN.mug ? 0.25 + Math.sin(performance.now() / 300) * 0.08 : 0;
     // Singen: Fahrgäste wippen
     if (sing) tickSong(dt);
-    else if (autoSongs && IN.on && R.state === 'ride' && (R.songT = (R.songT ?? 18) - dt) < 0) { R.songT = 45; startSong(); }
+    else if (autoSongs && IN.on && !IN.bed && R.state === 'ride' && (R.songT = (R.songT ?? 18) - dt) < 0) { R.songT = 45; startSong(); }
   }
   // Hörweite der Wölfe: im Zug bis 55 m (der Wald zieht am Fenster vorbei), zu Fuß nur dicht am Wald (28 m); Rückgabe Lautstärke 0 (nichts) .. 1
   const WOLF_EAR = { ride: 55, walk: 28 };
@@ -597,19 +642,21 @@ export function createTrain(opts) {
   function idlePuff() { const lo = vehicles[0]; lo.g.localToWorld(_v.set((Math.random() - 0.5) * 2.2, 0.4, 3.2)); puff(_v, (Math.random() - 0.5) * 1.2, 0.3, 0.6, 0.6, 1.6); }
   function sights() {
     const SG = R.route?.sights || SIGHTS, tl = (R.route?.track || baseTrack).len, s = ((R.sL - 14) % tl + tl) % tl;
-    for (let i = 0; i < SG.length; i++) { const g = SG[i]; if (i > R.lastSight && s >= g.s && s < g.s + 30) { const text = sightText(g, isOpen); R.lastSight = i; R.ann = { text, t: 9 }; if (IN.on) onThing?.('train-sight', { id: g.id, text }); if (g.id === 'wolves' && IN.on) { const w = wolves.filter((x) => x.howl).sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z))[0]; if (w) { howlFrom(w, 1); w.t = Math.max(w.t, 5); } else audio?.howl?.(1); } } }
-    if (R.route === routes.dorf && s > 485 && s < 500 && R.lastSight < 99) { R.lastSight = 99; R.ann = { text: '🚉 Nächster Halt: Dorfbahnhof. Bitte die Fahrkarten bereithalten!', t: 8 }; if (IN.on) onThing?.('train-sight', { id: 'station', text: R.ann.text }); }
+    for (let i = 0; i < SG.length; i++) { const g = SG[i]; if (i > R.lastSight && s >= g.s && s < g.s + 30) { const text = sightText(g, isOpen); R.lastSight = i; R.ann = { text, t: 9 }; if (IN.on && !IN.bed) onThing?.('train-sight', { id: g.id, text }); if (g.id === 'wolves' && IN.on) { const w = wolves.filter((x) => x.howl).sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z))[0]; if (w) { howlFrom(w, 1); w.t = Math.max(w.t, 5); } else audio?.howl?.(1); } } }
+    if (R.route === routes.dorf && s > 485 && s < 500 && R.lastSight < 99) { R.lastSight = 99; R.ann = { text: '🚉 Nächster Halt: Dorfbahnhof. Bitte die Fahrkarten bereithalten!', t: 8 }; if (IN.on && !IN.bed) onThing?.('train-sight', { id: 'station', text: R.ann.text }); }
   }
 
   // ---------- drinnen: gehen, sitzen, Kamera ----------
   const R0 = 0.3, EYE = 1.65;
   const BOX = [[[0.6, 1.5, -3.5, 3.5], [-1.5, -0.6, -3.5, 3.5]],
-    [[0.6, 1.5, -3.5, 0], [-1.5, -0.6, -3.5, 0], [0.52, 1.5, 0, 3.1], [-1.5, -0.95, 1.85, 2.45], [-1.42, -0.82, 0.9, 1.5], [-1.5, -0.81, 2.52, 3.18], [-1.5, -0.9, 0.15, 0.75]]];
+    [[0.6, 1.5, -3.5, 0], [-1.5, -0.6, -3.5, 0], [0.52, 1.5, 0, 3.1], [-1.5, -0.95, 1.85, 2.45], [-1.42, -0.82, 0.9, 1.5], [-1.5, -0.81, 2.52, 3.18], [-1.5, -0.9, 0.15, 0.75]],
+    [[0.6, 1.5, -3.45, 3.45], [-1.5, -0.6, -3.45, 3.45]]];
+  const BEDS = [2.3, 0, -2.3];   // Mitten der Stockbetten (z) im Schlafwagen, je Seite eins (Modell: assets/blender/train.py)
   // Wagenenden: Stirnwand bei |z| 4,3..4,4 mit Türöffnung (|x| < 0,55), dahinter die Bühne (Boden bis |z| 5,4, Seitengeländer bei |x| 1,43).
   // Offene Bühnen (Personenwagen hinten, Kakaowagen vorn): Geländer nur außen (|x| >= 0,55), dazwischen geht es über die Übergangsbleche in den Nachbarwagen.
   // Geschlossene Bühnen (Zugenden): Endgeländer bei |z| 5,31.
   const ENDS = [[0.55, 1.6, 4.3, 4.4], [-1.6, -0.55, 4.3, 4.4]], RAIL_OPEN = [[0.55, 1.6, 5.28, 5.8], [-1.6, -0.55, 5.28, 5.8]];
-  const openEnd = (car, sg) => (car === 0 && sg < 0) || (car === 1 && sg > 0);
+  const openEnd = (car, sg) => (car === 0 && sg < 0) || car === 1 || (car === 2 && sg > 0);
   function pushIn(x0, x1, z0, z1) {
     const a0 = x0 - R0, a1 = x1 + R0, b0 = z0 - R0, b1 = z1 + R0; if (IN.x <= a0 || IN.x >= a1 || IN.z <= b0 || IN.z >= b1) return;
     const m = Math.min(IN.x - a0, a1 - IN.x, IN.z - b0, b1 - IN.z); if (m === IN.x - a0) IN.x = a0; else if (m === a1 - IN.x) IN.x = a1; else if (m === IN.z - b0) IN.z = b0; else IN.z = b1;
@@ -623,7 +670,7 @@ export function createTrain(opts) {
       if (open) for (const [x0, x1, z0, z1] of RAIL_OPEN) pushIn(x0, x1, sg * (sg > 0 ? z0 : z1), sg * (sg > 0 ? z1 : z0));
       for (const b of BOX[IN.car]) pushIn(...b);
     }
-    if (IN.car === 0 && IN.z < -5.4) { IN.car = 1; IN.z += CAR_GAP; } else if (IN.car === 1 && IN.z > 5.4) { IN.car = 0; IN.z -= CAR_GAP; }
+    if (IN.z < -5.4 && IN.car < 2) { IN.car++; IN.z += CAR_GAP; } else if (IN.z > 5.4 && IN.car > 0) { IN.car--; IN.z -= CAR_GAP; }
   }
   const seatEye = (st) => _w.set(st.x - Math.sign(st.x) * 0.05, 0.8 + 1.26 - 0.8 + 0.82, st.z - st.f * 0.12);
   function sitDown(st) {
@@ -634,7 +681,7 @@ export function createTrain(opts) {
   function standUp() { const st = IN.seat; if (!st) return; IN.seat = null; IN.x = Math.sign(st.x) * 0.25; IN.z = st.z; collideIn(); document.body.classList.remove('tr-sit'); paint(true); }
   function nearSeat() { let best = null, bd = 1.05; for (const st of cars[IN.car].seats) { if (st.who) continue; const d = Math.hypot(st.x - IN.x, st.z - IN.z); if (d < bd) { bd = d; best = st; } } return best; }
   const atCounter = () => IN.car === 1 && Math.abs(IN.x - 0.2) < 0.55 && Math.abs(IN.z - 1.7) < 0.85;
-  const atDoor = () => doorsOpen && IN.x > 0.4 && ((IN.car === 0 && Math.abs(IN.z + 3.9) < 0.6) || (IN.car === 1 && Math.abs(IN.z - 3.9) < 0.6));
+  const atDoor = () => doorsOpen && IN.x > 0.4 && Math.abs(Math.abs(IN.z) - 3.9) < 0.6;   // jeder Wagen hat an beiden Enden eine Seitentür
   const serverPos = new THREE.Vector3(), serverFig = { name: 'Kakao-Wirt', g: { position: serverPos }, snowman: false };
   function order() {
     if (IN.order > 0) return; IN.order = 1.8; IN.pour = true; IN.mug = 0; audio?.pour?.(); crew.server.getWorldPosition(serverPos); say(serverFig, ['Bitte sehr – heiße Schokolade mit Sahne! ☕', 'Frisch gerührt, Vorsicht heiß! ☕', 'Mit einer Prise Zimt – lass es dir schmecken!'][S.chocos % 3]);
@@ -650,10 +697,15 @@ export function createTrain(opts) {
     take: { label: '☕ Becher nehmen', action: () => takeMug((!IN.seat && IN.aimMug) || mugNear()) },
     sip: { label: '☕ Schluck trinken', action: () => sip() },
     door: { label: '🚪 Aussteigen', action: () => getOff() },
+    lieD: { label: '🛏️ Ins Bett legen (schlafen bis zum Dorfbahnhof)', action: () => lieDown(IN.aimBed || nearBed()) },
+    lieN: { label: '🛏️ Ins Bett legen (schlafen bis zum Nordpol)', action: () => lieDown(IN.aimBed || nearBed()) },
+    getUp: { label: '🚶 Aufstehen', action: () => getUp() },
   };
   let prompt = null;
   function setP(a) { if (a === prompt) return; prompt = a; setPrompt(a); }
   function chooseAct() {
+    if (IN.bed) return acts.getUp;
+    const bed = IN.aimBed = nearBed(); if (bed) return toNorthPole() ? acts.lieN : acts.lieD;
     if (IN.seat) return IN.mug ? acts.sip : mugNear() ? acts.take : acts.whistle;   // sitzend: E = Schluck; abstellen mit B bzw. 🍽️
     const me = { x: IN.x, z: IN.z, yaw: player.yaw - cars[IN.car].yaw, pitch: player.pitch };   // im Wagen: in Reichweite und angeschaut
     const around = (list, at) => pickLooked(me, list.filter((o) => Math.hypot(at(o).x - IN.x, at(o).z - IN.z) < 0.95).map((o) => [o, at(o).x, at(o).z, 0.4]));
@@ -661,12 +713,42 @@ export function createTrain(opts) {
     const mug = atCounter() ? mugNear() : (IN.aimMug = IN.mug ? null : around(placed.filter((m) => m.car === IN.car && !m.clearT), (m) => m.pl));
     IN.aim = pickLooked(me, cars[IN.car].seats.filter((st) => !st.who && Math.hypot(st.x - IN.x, st.z - IN.z) < 1.05).map((st) => [st, st.x, st.z, 0.45]), IN.aim);
     return pickLooked(me, [
-      [atDoor() && acts.door, 1.7, IN.car === 0 ? -3.91 : 3.91, 0.8],
+      [atDoor() && acts.door, 1.7, IN.z < 0 ? -3.91 : 3.91, 0.8],
       [atCounter() && (IN.mug ? acts.giveBack : mug ? acts.take : acts.order), COUNTER.x, COUNTER.z, 0.8],
       [!atCounter() && pl && acts.put, pl?.x, pl?.z, 0.4],
       [!atCounter() && mug && acts.take, mug?.pl.x, mug?.pl.z, 0.4],
       [IN.aim && acts.sit, IN.aim?.x, IN.aim?.z, 0.45],
     ], prompt) || (IN.mug ? acts.sip : acts.whistle);   // sonst das, was man immer tun kann
+  }
+
+  // ---------- Schlafwagen: ins Bett legen, das Bild wird dunkel, die Fahrt läuft im Schlaf schneller; wach wird man erst am Ziel ----------
+  const SLEEP_AFTER = 2.6, SLEEP_FAST = 6;   // so lange sieht man noch die Decke; danach läuft die Fahrt SLEEP_FAST-mal so schnell
+  const zzz = document.getElementById('tr-sleep'), zzzTxt = document.getElementById('tr-sleep-txt');
+  let lidTimer = 0;
+  function lids(mode) {   // 'shut' = einschlafen, 'wake' = Augen auf, null = sofort weg
+    if (!zzz) return; clearTimeout(lidTimer); zzz.classList.remove('shut', 'wake'); zzz.hidden = !mode; if (!mode) return;
+    void zzz.offsetWidth; zzz.classList.add(mode); if (mode === 'wake') lidTimer = setTimeout(() => lids(null), 2300);
+  }
+  const toNorthPole = () => (R.state === 'ride' ? ['nordpol', 'np-hin'].includes(R.route?.id) : at === villageStop && R.next === 'nordpol' && !!routes.nordpol?.available());
+  const asleep = () => !!IN.bed && IN.sleep > SLEEP_AFTER && (R.state === 'boarding' || R.state === 'ride');
+  const canLie = () => R.state === 'boarding' || R.state === 'ride' || R.state === 'arrived';
+  function nearBed() { if (IN.car !== 2 || !canLie()) return null; let best = null, bd = 1.15; for (const z of BEDS) { const d = Math.abs(z - IN.z); if (d < bd) { bd = d; best = { x: (IN.x < 0 ? -1 : 1) * 1.08, z }; } } return best; }
+  function lieDown(b) {
+    if (!b || IN.bed || !canLie()) return;
+    if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; if (at === villageStop) onThing?.('train-again'); }   // schon am Ziel: Hinlegen startet die nächste Fahrt
+    IN.bed = b; IN.sleep = 0; IN.vx = IN.vz = 0; endSong(); document.body.classList.add('tr-sit');
+    player.yaw = cars[IN.car].yaw + Math.PI; player.pitch = 0.62; IN.lastYaw = cars[IN.car].yaw;
+    if (zzz) { lids('shut'); zzzTxt.textContent = '💤 Du schläfst … geweckt wirst du ' + (toNorthPole() ? 'am Nordpol.' : 'am Dorfbahnhof.'); }
+    audio?.woodStep?.(0.3); audio?.yawn?.(0.6); onThing?.('train-lie', { northPole: toNorthPole() }); paint(true);
+  }
+  function getUp() {
+    const b = IN.bed; if (!b) return; lids(IN.sleep > 1.4 ? 'wake' : null); IN.bed = null; IN.sleep = 0; IN.x = Math.sign(b.x) * 0.25; IN.z = b.z; player.pitch = -0.05; collideIn();
+    document.body.classList.remove('tr-sit'); paint(true);
+  }
+  function tickSleep(dt) {
+    if (!IN.bed) return;
+    if (R.state === 'arrived') { if (IN.sleep > 1.4) audio?.yawn?.(1.0); getUp(); onThing?.('train-wake', { stop: at.id }); return; }
+    IN.sleep += dt;
   }
 
   // ---------- Becher abstellen und wieder nehmen: Fenstertische (je ein Platz an der Gangseite), Stehtisch im Kakaowagen; Theke = zurückgeben ----------
@@ -705,8 +787,11 @@ export function createTrain(opts) {
     player.yaw += angDiff(IN.lastYaw, car.yaw); IN.lastYaw = car.yaw;   // Blick dreht mit dem Wagen
     const kb = Math.hypot(kf, ks), useKb = kb > 0, len = useKb ? kb : Math.hypot(joy.x, joy.y);
     if (IN.seat && !blocked && (len > 0.3)) standUp();
+    if (IN.bed && !blocked && len > 0.3 && IN.sleep > 0.6) getUp();
+    tickSleep(dt);
     let eye;
-    if (IN.seat) eye = seatEye(IN.seat);
+    if (IN.bed) eye = _w.set(IN.bed.x, 0.8 + 0.78, IN.bed.z - 0.72);
+    else if (IN.seat) eye = seatEye(IN.seat);
     else {
       const speed = blocked ? 0 : useKb ? (run ? 2.6 : 1.8) : (len > 0.08 ? 0.6 + Math.min(1, len) * 1.8 : 0);
       const ff = len > 0.01 ? (useKb ? kf : joy.y) / len : 0, sx = len > 0.01 ? (useKb ? ks : joy.x) / len : 0, ly = player.yaw - car.yaw, sy = Math.sin(ly), cy = Math.cos(ly);
@@ -736,10 +821,10 @@ export function createTrain(opts) {
   function lightK(k) { if (Math.abs(k - tunnelK) < 0.003) return; tunnelK = k; for (const l of lights) l.o.intensity = l.base * (1 - 0.9 * k); }
 
   // ---------- draußen: Bahnsteig (Höhe), Kollision mit Bahnhof, Tunnelberg, Pfeilern, Zug ----------
-  const DECK = [-5.6, 5.6, -3.4, 0], TREADS = []; for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) { const a = 5.6 + 0.35 * i, b = a + 0.35; TREADS.push([sx > 0 ? a : -b, sx > 0 ? b : -a, -2.4, -0.3, 0.8 - 0.2 * i]); }
-  const SOLID = [[-5.2, -1.0, -6.2, -3.0], [5.55, 7.0, -0.38, -0.3], [5.55, 7.0, -2.4, -2.32], [-7.0, -5.55, -0.38, -0.3], [-7.0, -5.55, -2.4, -2.32], [-0.35, 4.95, -4.6, -4.3]];   // Haus, Handläufe, Werbetafel
-  const ONDECK = [[-0.75, -0.25, -2.5, -1.75], [4.7, 5.45, -3.05, -2.45], [0.5, 2.0, -3.2, -2.5], [3.2, 4.7, -3.2, -2.5]];   // Gepäck, Geschenke, zwei Bänke
-  const POSTS = [[-0.15, -1.35, 0.12], [2.65, -1.35, 0.12], [5.25, -2.4, 0.12], [-0.15, -3.15, 0.12], [5.25, -3.15, 0.12], [-5.35, -0.65, 0.12], [-0.9, -0.65, 0.12], [-0.78, -3.12, 0.45], [-5.38, -2.55, 0.45], [2.6, -2.75, 0.3]];   // Dachpfosten (hinten ohne Mittelpfosten: freier Blick auf die Werbetafel; der am Treppenaufgang +x steht hinten in der Flucht des Handlaufs), Laternen, Bäumchen, Postsack (die Uhr hängt am Dach)
+  const WEST = 25.6, DECK = [-WEST, 5.6, -3.4, 0], TREADS = []; for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) { const a = (sx > 0 ? 5.6 : WEST) + 0.35 * i, b = a + 0.35; TREADS.push([sx > 0 ? a : -b, sx > 0 ? b : -a, -2.4, -0.3, 0.8 - 0.2 * i]); }
+  const SOLID = [[-5.2, -1.0, -6.2, -3.0], [5.55, 7.0, -0.38, -0.3], [5.55, 7.0, -2.4, -2.32], [-27.0, -25.55, -0.38, -0.3], [-27.0, -25.55, -2.4, -2.32], [-0.35, 4.95, -4.6, -4.3]];   // Haus, Handläufe, Werbetafel
+  const ONDECK = [[-0.75, -0.25, -2.5, -1.75], [4.7, 5.45, -3.05, -2.45], [0.5, 2.0, -3.2, -2.5], [3.2, 4.7, -3.2, -2.5], [-13.25, -11.75, -3.2, -2.5], [-21.75, -20.25, -3.2, -2.5]];   // Gepäck, Geschenke, zwei Bänke
+  const POSTS = [[-0.15, -1.35, 0.12], [2.65, -1.35, 0.12], [5.25, -2.4, 0.12], [-0.15, -3.15, 0.12], [5.25, -3.15, 0.12], [-25.35, -0.65, 0.12], [-9.5, -3.05, 0.12], [-18, -3.05, 0.12], [-7.5, -2.75, 0.28], [-0.78, -3.12, 0.45], [-5.38, -2.55, 0.45], [2.6, -2.75, 0.3]];   // Dachpfosten (hinten ohne Mittelpfosten: freier Blick auf die Werbetafel; der am Treppenaufgang +x steht hinten in der Flucht des Handlaufs), Laternen, Bäumchen, Postsack (die Uhr hängt am Dach)
   const pushCircle = (q, cx, cz, r) => { const dx = q.x - cx, dz = q.z - cz, d = Math.hypot(dx, dz); if (d >= r || d < 1e-5) return false; q.x = cx + dx / d * r; q.z = cz + dz / d * r; return true; };
   function floorAt(lx, lz) {
     if (lx >= DECK[0] && lx <= DECK[1] && lz >= DECK[2] && lz <= DECK[3]) return 1.0;
@@ -753,7 +838,7 @@ export function createTrain(opts) {
   function collide(sled = false) {
     if (IN.on) return;
     const sx = player.x - STA.O.x, sz = player.z - STA.O.z;
-    if (sx * sx + sz * sz < 400) {
+    if (sx * sx + sz * sz < 1024) {   // bis über das Westende des Bahnsteigs hinaus
       const q = STA.local(player.x, player.z); let moved = false;
       for (const b of SOLID) moved = pushOut(q, ...b) || moved;
       if (fl < 0.6) { if (1.0 - fl > 0.35) moved = pushOut(q, ...DECK) || moved; for (const [x0, x1, z0, z1, h] of TREADS) if (h - fl > 0.35) moved = pushOut(q, x0, x1, z0, z1) || moved; }
@@ -767,7 +852,9 @@ export function createTrain(opts) {
       if (sled && inBore(q)) { bore = true; if (Math.abs(q.z) > BORE) { q.z = clamp(q.z, -BORE, BORE); const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } }
       else if (Math.abs(q.x) < 20 && Math.abs(q.z) < 12 && pushOut(q, -E_T, E_T, -7.4, 7.4, 0.3)) { const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } }
     // Viadukt-Pfeiler (nur unten in der Senke spürbar; oben läuft man über den Damm)
-    { const q = VIA.local(player.x, player.z); if (Math.abs(q.x) < 24 && Math.abs(q.z) < 4) { for (let i = 0; i <= VN; i++) { const px = (i - VN / 2) * 8; if (pushOut(q, px - 0.85, px + 0.85, -2.0, 2.0)) { const w = VIA.world(q.x, q.z); player.x = w.x; player.z = w.z; } } } }
+    { const q = VIA.local(player.x, player.z); if (q.x > VA0 - SV - 4 && q.x < VA1 - SV + 4 && Math.abs(q.z) < 9) for (let s = VA0; s <= VA1 + 0.1; s += 8) {   // je Pfeiler eigene Lage (hinten liegt das Gleis schon im Bogen)
+      path.at(s, _q); const dx = player.x - _q.x, dz = player.z - _q.z, p = { x: dx * _q.hx + dz * _q.hz, z: dx * _q.hz - dz * _q.hx };
+      if (pushOut(p, -0.85, 0.85, -2.0, 2.0)) { player.x = _q.x + p.x * _q.hx + p.z * _q.hz; player.z = _q.z + p.x * _q.hz - p.z * _q.hx; } } }
     // der Zug selbst
     if (trainG.visible && !bore) for (const v of vehicles) {   // in der Röhre kein Schieben durch den Zug (zu eng; vor der Nordpol-Freischaltung fährt man durch ihn hindurch)
       const dx = player.x - v.g.position.x, dz = player.z - v.g.position.z; if (dx * dx + dz * dz > 49) continue;
@@ -788,7 +875,7 @@ export function createTrain(opts) {
     sing = { song, lines, t: -0.8, line: -1, total, joined: false, handle };
     onThing?.('train-song', { title: song.title }); paint(true);
   }
-  const singNear = () => (IN.on && IN.car === 0 ? 1 : IN.on ? 0.45 : 0);
+  const singNear = () => (IN.on ? [1, 0.45, 0.15][IN.car] : 0);
   function joinSong() {   // mitsingen: ab der nächsten Zeile singt eine eigene Stimme mit (ohne Lied: eins anstimmen)
     if (!sing) { startSong(); return; } if (sing.joined) return; sing.joined = true;
     const j = sing.lines.findIndex((l) => l.at >= sing.t - 0.05), seq = [];
@@ -807,7 +894,7 @@ export function createTrain(opts) {
   const $ = (id) => document.getElementById(id);
   const hud = $('tr-hud'), elStatus = $('tr-status'), btnBox = $('tr-btns'), tkEl = $('tr-ticket'), tkWord = $('tk-word'), tkNote = $('tk-note');
   btnBox?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; b.blur?.(); const k = b.dataset.k;
-    if (k === 'stand') standUp(); else if (k === 'whistle') whistle(); else if (k === 'sing') joinSong(); else if (k === 'songs') toggleSongs(); else if (k === 'sip') sip(); else if (k === 'put' || k === 'take') mugKey(); else if (k === 'ticket') showTicket(-1, 0); else if (k === 'off') getOff(); else if (k.startsWith('route:')) { R.next = k.slice(6); } else if (k === 'again') { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; onThing?.('train-again'); } } paint(true); });
+    if (k === 'stand') { if (IN.bed) getUp(); else standUp(); } else if (k === 'whistle') whistle(); else if (k === 'sing') joinSong(); else if (k === 'songs') toggleSongs(); else if (k === 'sip') sip(); else if (k === 'put' || k === 'take') mugKey(); else if (k === 'ticket') showTicket(-1, 0); else if (k === 'off') getOff(); else if (k.startsWith('route:')) { R.next = k.slice(6); } else if (k === 'again') { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; onThing?.('train-again'); } } paint(true); });
   tkEl?.addEventListener('click', () => hideTicket());
   let shownKey = '', shownStatus = '', stamp = '';
   function paint(force) {
@@ -815,15 +902,16 @@ export function createTrain(opts) {
     if (!IN.on) { if (!hud.hidden) hud.hidden = true; shownKey = ''; return; }
     hud.hidden = false;
     let status;
-    if (R.state === 'boarding') status = at.boardText || (at === villageStop && routes[R.next]?.available() && routes[R.next].boardText) || '🚂 Gleich geht es los – such dir einen Fensterplatz!';
+    if (IN.bed) status = '💤 Gute Nacht … geweckt wirst du ' + (toNorthPole() ? 'am Nordpol.' : 'am Dorfbahnhof.');
+    else if (R.state === 'boarding') status = at.boardText || (at === villageStop && routes[R.next]?.available() && routes[R.next].boardText) || '🚂 Gleich geht es los – such dir einen Fensterplatz!';
     else if (R.state === 'arrived') status = at.arrivedText || '🚉 Dorfbahnhof! Aussteigen an der Tür – oder noch eine Runde?';
     else if (R.state === 'stopping') status = '🛑 Der Zug hält an der nächsten sicheren Stelle …';
     else if (R.ann && R.ann.t > 0) status = R.ann.text;
     else if (sing && sing.line >= 0) status = '🎵 „' + sing.lines[sing.line].text + '“';
-    else status = IN.seat ? '🪟 Schön hier am Fenster. ' + (touch ? 'Wischen = umschauen.' : 'Maus = umschauen.') : IN.car === 1 ? '☕ Im Kakaowagen gibt es heiße Schokolade an der Theke.' : '🚃 ' + (touch ? 'Joystick = gehen, wischen = umschauen.' : 'W A S D = gehen, Maus = umschauen.');
+    else status = IN.car === 2 && !IN.seat ? '🛏️ Pst … im Schlafwagen. Leg dich hin und wach erst am Ziel wieder auf.' : IN.seat ? '🪟 Schön hier am Fenster. ' + (touch ? 'Wischen = umschauen.' : 'Maus = umschauen.') : IN.car === 1 ? '☕ Im Kakaowagen gibt es heiße Schokolade an der Theke.' : '🚃 ' + (touch ? 'Joystick = gehen, wischen = umschauen.' : 'W A S D = gehen, Maus = umschauen.');
     if (status !== shownStatus) { shownStatus = status; elStatus.textContent = status; }
     const B = [];
-    if (IN.seat) B.push(['stand', '🚶', 'Aufstehen']);
+    if (IN.seat || IN.bed) B.push(['stand', '🚶', 'Aufstehen']);
     B.push(['whistle', '📣', 'Pfeifen' + (touch ? '' : ' (Q)')]);
     B.push(['sing', '🎵', sing ? (sing.joined ? 'Singe mit …' : 'Mitsingen') : 'Lied anstimmen']);
     B.push(['songs', autoSongs ? '🎶' : '🔕', autoSongs ? 'Lieder: an' : 'Lieder: aus']);
@@ -845,7 +933,7 @@ export function createTrain(opts) {
   function hideTicket() { if (tkEl) tkEl.hidden = true; ticketT = 0; }
 
   // Esc: Fahrkarte zu, aufstehen, sonst aussteigen
-  function escape() { if (tkEl && !tkEl.hidden) { hideTicket(); return true; } if (IN.seat) { standUp(); return true; } return getOff(); }
+  function escape() { if (tkEl && !tkEl.hidden) { hideTicket(); return true; } if (IN.bed) { getUp(); return true; } if (IN.seat) { standUp(); return true; } return getOff(); }
   function key(code) {
     if (!IN.on) return false;
     if (code === 'KeyQ') { whistle(); return true; } if (code === 'KeyL') { joinSong(); return true; } if (code === 'KeyB') { mugKey(); return true; } if (code === 'KeyK') { if (tkEl.hidden) showTicket(-1, 0); else hideTicket(); return true; }
@@ -853,6 +941,7 @@ export function createTrain(opts) {
   }
 
   Object.assign(api, {
+    onDeck: () => { fl = 1; },   // zurück aus dem Warteraum: wieder oben auf dem Bahnsteig
     walk, update, collide, ground: (dt) => ground(dt), escape, key, exit,
     safePose: () => { const p = platformSpot(); return { x: p.x, z: p.z, yaw: p.yaw, pitch: -0.05 }; },
     routes, feature: site.feature, ensure: () => ensureModels(),
@@ -880,13 +969,13 @@ export function createTrain(opts) {
     boardInfo: () => ({ day: boardDay, now: U.npOpen, villageOpen: U.villageOpen, dates: { village: U.village, northPole: U.northPole }, key: boardKey, planes: SN.boardPlanes || 0 }),
     pos: () => (trainG.visible ? { x: vehicles[0].g.position.x, z: vehicles[0].g.position.z } : null),
     // Hilfen für automatische Tests
-    info: () => ({ route: R.route?.id || null, next: R.next, stop: at.id, staged: !!stage, state: R.state, sL: R.sL, u: R.u, v: R.v, len: L, on: IN.on, car: IN.car, x: IN.x, z: IN.z, seat: IN.seat ? { x: IN.seat.x, z: IN.seat.z } : null, mug: IN.mug, sips: IN.sips, mugs: placed.map((m) => ({ car: m.car, x: m.pl.x, z: m.pl.z, counter: !!m.pl.counter, sips: m.sips })), holes: S.holes, rides: S.rides, word: WORD, chocos: S.chocos, whistles: S.whistles, songs: S.songs, autoSongs,
+    info: () => ({ route: R.route?.id || null, next: R.next, stop: at.id, staged: !!stage, state: R.state, sL: R.sL, u: R.u, v: R.v, len: L, on: IN.on, car: IN.car, x: IN.x, z: IN.z, seat: IN.seat ? { x: IN.seat.x, z: IN.seat.z } : null, bed: IN.bed ? { x: IN.bed.x, z: IN.bed.z } : null, asleep: asleep(), mug: IN.mug, sips: IN.sips, mugs: placed.map((m) => ({ car: m.car, x: m.pl.x, z: m.pl.z, counter: !!m.pl.counter, sips: m.sips })), holes: S.holes, rides: S.rides, word: WORD, chocos: S.chocos, whistles: S.whistles, songs: S.songs, autoSongs,
       singing: sing ? { title: sing.song.title, line: sing.line, joined: sing.joined } : null, doors: !!doorsOpen, visible: trainG.visible, built: trainBuilt, models: { ...models }, prompt: prompt?.label || null, tunnel: tunnelK, fl, interior: interiorOn,
       board: boardThings.map((t) => ({ x: t.x, z: t.z })), ann: R.ann?.t > 0 ? R.ann.text : null, ticket: tkEl ? !tkEl.hidden : false, cam: camera.position.toArray() }),
     act: (k, v) => ({ arrive: () => { if (R.state === 'away' || R.state === 'leaving') startArrival(); }, now: () => { if (R.state === 'arriving' || R.state === 'return') { R.sL = STOP - 0.001; } }, board: () => board(v || 0),
       depart: () => { if (R.state === 'boarding') R.t = 99; }, skip: () => { if (R.state === 'ride') { const rt = R.route, tl = rt.track.len; R.u = Math.min(rt.len - 0.5, v); R.sL = ((rt.start + R.u) % tl + tl) % tl; placeTrain(R.sL); const cs = ((R.sL - 14) % tl + tl) % tl; R.lastSight = (rt.sights || []).reduce((k, g, i) => (g.s + 30 <= cs ? i : k), -1); } },
       at: () => { IN.x = v.x; IN.z = v.z; IN.vx = IN.vz = 0; IN.car = v.car ?? IN.car; IN.seat = null; document.body.classList.remove('tr-sit'); collideIn(); if (cars[IN.car]) IN.lastYaw = cars[IN.car].yaw; return { x: IN.x, z: IN.z, car: IN.car }; }, look: () => { const o = typeof v === 'object' ? v : { yaw: v }; player.yaw = cars[IN.car].yaw + o.yaw; player.pitch = o.pitch ?? -0.05; }, sit: () => sitDown(v != null ? cars[IN.car].seats[v] : nearSeat()), stand: () => standUp(), order: () => order(), sip: () => sip(), mug: () => mugKey(), whistle: () => whistle(),
-      sing: () => joinSong(), song: () => startSong(v), toggleSongs: () => toggleSongs(), songT: () => { R.songT = v; }, off: () => getOff(), again: () => { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; } }, ticket: () => showTicket(-1, 0), hideTicket: () => hideTicket(), near: () => chooseAct()?.label || null, reset: () => { for (const k of Object.keys(S)) S[k] = 0; save(); },
+      lie: () => lieDown(nearBed()), getUp: () => getUp(), sing: () => joinSong(), song: () => startSong(v), toggleSongs: () => toggleSongs(), songT: () => { R.songT = v; }, off: () => getOff(), again: () => { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; } }, ticket: () => showTicket(-1, 0), hideTicket: () => hideTicket(), near: () => chooseAct()?.label || null, reset: () => { for (const k of Object.keys(S)) S[k] = 0; save(); },
       setHoles: () => { S.holes = clamp(v | 0, 0, WORD.length); save(); }, floor: () => fl, setFloor: () => { fl = flS = +v || 0; }, sweep: () => api.sweep(), vehicles: () => vehicles.map((x) => ({ n: x.n, x: x.g.position.x, y: x.g.position.y, z: x.g.position.z, yaw: x.yaw })),
       wolves: () => ({ ear: { ...WOLF_EAR }, list: wolves.map((w) => ({ x: w.x, z: w.z, y: w.g.position.y, howl: w.howl })), firs: firs.map((f) => ({ x: f.x, z: f.z, h: f.h })) }) })[k]?.(),
     screen: (wx, wy, wz) => { const p = new THREE.Vector3(wx, wy, wz).project(camera); return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, on: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 }; },
@@ -895,7 +984,7 @@ export function createTrain(opts) {
       for (let sL = 0; sL < L; sL += 0.5) for (const c of CONSIST.filter((x) => x.car !== undefined)) {
         const s = sL + c.off; path.at(s + c.h, _p); path.at(s - c.h, _q); const mx = (_p.x + _q.x) / 2, mz = (_p.z + _q.z) / 2, yaw = Math.atan2(_p.x - _q.x, _p.z - _q.z), co = Math.cos(yaw), si = Math.sin(yaw);
         for (const lx of [-cx, cx]) for (const lz of [-cz, cz]) { const x = mx + lx * co + lz * si, z = mz - lx * si + lz * co, n = path.nearest(x, z), d = Math.abs(n.q), w = ((n.s % L) + L) % L;
-          if (d > out.all) { out.all = d; out.sAll = w; } if (Math.abs(w - SV) < VN * 4) out.viaduct = Math.max(out.viaduct, d); if (Math.abs(w - ST) < TL / 2) out.tunnel = Math.max(out.tunnel, d); }
+          if (d > out.all) { out.all = d; out.sAll = w; } if (Math.abs(w - VM) < VH) out.viaduct = Math.max(out.viaduct, d); if (Math.abs(w - ST) < TL / 2) out.tunnel = Math.max(out.tunnel, d); }
       }
       return out; },
     envelope: (half = 1.8) => {   // Lichtraum entlang der ganzen Runde: Abtastpunkte links/rechts (für Prüfungen)

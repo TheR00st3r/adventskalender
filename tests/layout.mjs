@@ -74,7 +74,7 @@ for (const [name, opts, touch] of SCREENS) {
   await p.evaluate(() => { const w = window.__advent.world; w.snowfightStop(); const s = w.raceSite().slots.player; w.smPlace(s.x, s.z, s.h); w.setPlayer(s.x + 1.6, s.z - 0.6, 0, -0.1); w.enterSnowmobile(); }); await sleep(500);
   await p.evaluate(() => { window.__advent.world.raceBegin(); window.__advent.world.raceSim(5); const t = document.getElementById('toast'); t.textContent = '🚩 Tor 3 ausgelassen! Zeitstrafe insgesamt: +3 s'; t.hidden = false; }); await sleep(500);
   judge('Rennen', await measure(), touch ? ['#rc-hud', '#joy', '#look', '#toast'] : ['#rc-hud', '#toast']); await p.screenshot({ path: path.join(out, `layout-rennen-${name}.png`) });
-  await p.evaluate(() => { const w = window.__advent.world; w.raceAuto({ skill: 1.0, turbo: true }); w.raceSim(48); const t = document.getElementById('toast'); t.textContent = '🏆 Gewonnen! 0:41.8 – neuer Rekord!'; t.hidden = false; }); await sleep(500);
+  await p.evaluate(() => { const w = window.__advent.world; w.raceAuto({ skill: 1.0, turbo: true }); w.raceSim(62); const t = document.getElementById('toast'); t.textContent = '🏆 Gewonnen! 0:41.8 – neuer Rekord!'; t.hidden = false; }); await sleep(500);
   judge('Ergebnis des Rennens', await measure(), ['#rc-hud']); check(`${name}: Rennen beendet, Knopf „Nochmal“ da`, await p.evaluate(() => !document.getElementById('rc-again').hidden)); await p.screenshot({ path: path.join(out, `layout-rennen-ende-${name}.png`) });
   await p.evaluate(() => { const w = window.__advent.world; w.raceStop(); w.exitSnowmobile(true); });
   // Vierter Zustand: in der Backstube (Schritt-Anzeige, Meldung, Steuerknüppel), dann am Verziertisch mit allen Auswahlknöpfen und dem Aktionsknopf
