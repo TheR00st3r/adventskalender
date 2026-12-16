@@ -122,8 +122,11 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
       for (const k of [-0.28, 0.28]) box(g, 0.04, 1.15, 0.02, wood, x + k * 2, 1.55, 2.5); for (let i = 0; i < 4; i++) ball(g, 0.09, warm(BAUBLES[(i * 2 + (x > 0 ? 1 : 0)) % 6][1], 0.7), x - 0.6 + i * 0.4, 1.85 - (i % 2) * 0.13, 2.56); }
     nutcracker(g, -2.55, 0.9, 2.62, 0.95, 0xc4262e); nutcracker(g, 2.55, 0.9, 2.62, 0.95, 0x2f6fb3);
     sign(g, 3.4, 0.75, ['Nussknacker & Stern', 'Weihnachtsartikel seit 1863'], 0, 2.82, 2.62);
-    for (const x of [-2.1, 0, 2.1]) { box(g, 0.95, 1.0, 0.08, wood, x, 3.8, 2.6); box(g, 0.8, 0.85, 0.05, win, x, 3.8, 2.65); box(g, 0.05, 0.85, 0.03, wood, x, 3.8, 2.68); box(g, 0.8, 0.05, 0.03, wood, x, 3.8, 2.68); box(g, 1.05, 0.1, 0.22, snow, x, 3.24, 2.66); }
-    for (const [x, ry] of [[-3.44, -1.571], [3.44, 1.571]]) for (const z of [-1.4, 1.4]) { const m = box(g, 0.8, 0.85, 0.06, win, x, 3.8, z); m.rotation.y = ry; }
+    // Fenster im Obergeschoss, vorn und an beiden Seiten gleich: Rahmen, Sprossenkreuz, verschneite Bank (lokal +z = nach außen)
+    for (const [x, z, ry] of [[-2.1, 2.55, 0], [0, 2.55, 0], [2.1, 2.55, 0], [-3.4, -1.55, -1.571], [-3.4, 1.55, -1.571], [3.4, -1.55, 1.571], [3.4, 1.55, 1.571]]) {
+      const f = new THREE.Group(); f.position.set(x, 3.8, z); f.rotation.y = ry; g.add(f);
+      box(f, 0.95, 1.0, 0.08, wood, 0, 0, 0.05); box(f, 0.8, 0.85, 0.05, win, 0, 0, 0.1); box(f, 0.05, 0.85, 0.03, wood, 0, 0, 0.13); box(f, 0.8, 0.05, 0.03, wood, 0, 0, 0.13); box(f, 1.05, 0.1, 0.22, snow, 0, -0.56, 0.11);
+    }
     box(g, 0.55, 1.6, 0.55, stone, -2.0, 6.3, -1.2); box(g, 0.66, 0.14, 0.66, snow, -2.0, 7.15, -1.2);
     g.add(firGarland(-3.2, 3.2, 2.45, 2.62, 5, 0.18));
     mergeStatic(g);
