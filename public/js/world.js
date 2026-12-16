@@ -348,13 +348,14 @@ const plankBump = () => _plankBump ||= (() => { const t = canvasTex(256, (g, s) 
   for (let i = 0; i < 6; i++) { const x = i * pw, gr = g.createLinearGradient(x, 0, x + pw, 0); gr.addColorStop(0, '#202020'); gr.addColorStop(0.07, '#c8c8c8'); gr.addColorStop(0.93, '#c8c8c8'); gr.addColorStop(1, '#202020'); g.fillStyle = gr; g.fillRect(x, 0, pw, s); }
   let sd = 7; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 90; i++) { const x = r() * s, y = r() * s, l = 20 + r() * 70, k = Math.floor(150 + r() * 70); g.fillStyle = `rgba(${k},${k},${k},0.35)`; g.fillRect(x, y, 1.6, l); }
-}, false); return t; })();
+}, false); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
 const plankTex = () => _planks ||= (() => { const t = canvasTex(256, (g, s) => {   // 6 Bretter; Maserung aus langen, feinen Strichen (früher kurze Klötzchen, die an großen Wänden grob wirkten)
   g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); const pw = s / 6; let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 6; i++) { g.fillStyle = `rgba(60,40,20,${0.04 + (i % 3) * 0.08})`; g.fillRect(i * pw, 0, pw, s); g.fillStyle = 'rgba(40,25,10,.6)'; g.fillRect(i * pw, 0, 2, s); g.fillStyle = 'rgba(40,25,10,.22)'; g.fillRect(i * pw + 2, 0, 2, s); }
   for (let i = 0; i < 150; i++) { const x = r() * s, y = r() * s, l = 40 + r() * 140; g.fillStyle = `rgba(70,45,25,${0.04 + r() * 0.07})`; g.fillRect(x, y, 1, l); }
   for (let i = 0; i < 4; i++) { const x = r() * s, y = r() * s, rx = 2 + r() * 2.5; g.fillStyle = 'rgba(60,38,18,.22)'; g.beginPath(); g.ellipse(x, y, rx, rx * 2.2, 0, 0, 6.2832); g.fill(); g.strokeStyle = 'rgba(60,38,18,.12)'; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y, rx * 1.9, rx * 4, 0, 0, 6.2832); g.stroke(); }
-}); t.anisotropy = 4; return t; })();
+}); t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping;   // Wände rechnen ihre UV in Metern: ohne Wiederholung enden die Bretter nach einer Kachel
+  return t; })();
 
 // Bretter als Material (Farbe + Fugen als Bump), für Häuser-Holz und Marktbuden
 const planks = (color, o = {}) => bumped(new THREE.MeshLambertMaterial({ color, map: plankTex(), ...o }), plankBump(), 2.0);
