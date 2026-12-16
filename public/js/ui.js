@@ -37,10 +37,14 @@ export const pauseMusic = () => music?.pause();
 export const setMusicVolume = (v) => { if (music) music.volume = 0.35 * v; };
 
 // ---------- Toast ----------
-let toastTimer;
-export function toast(msg, ms = 3500) {
-  const t = $('toast'); t.textContent = msg; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+let toastTimer, fadeTimer, queued = null;
+export function toast(msg, ms = Math.max(3500, Math.min(9000, msg.length * 55))) {   // ohne Vorgabe: lange Texte bleiben länger stehen
+  const t = $('toast'); t.textContent = msg;
+  clearTimeout(toastTimer); clearTimeout(fadeTimer); t.classList.remove('out');
+  if (!$('intro').hidden) { queued = [msg, ms]; t.hidden = true; return; }   // erst nach dem Intro zeigen
+  t.hidden = false;
+  fadeTimer = setTimeout(() => t.classList.add('out'), ms - 300);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
 
 // ---------- Konfetti ----------
@@ -65,18 +69,21 @@ export function confetti() {
 }
 
 // ---------- Intro ----------
-export function showIntro(config, onStart) {
+export function showIntro(config, onStart, today) {
   let seen = false;
   try { seen = sessionStorage.getItem('introSeen') === '1'; } catch { /* egal */ }
   if (new URLSearchParams(location.search).has('skipintro')) seen = true;
   if (seen) { onStart(false); return; }
   $('intro-title').textContent = config.title || 'Adventskalender';
   $('intro-text').textContent = config.intro || '';
+  if (today) { $('intro-today').textContent = today; $('intro-today').hidden = false; }
+  if (!$('toast').hidden) { queued = [$('toast').textContent, 6500]; $('toast').hidden = true; }   // schon Gemeldetes kommt nach dem Intro nochmal
   $('intro').hidden = false; $('intro-start').focus({ preventScroll: true });
   $('intro-start').onclick = () => {
     $('intro').hidden = true; chime();
     try { sessionStorage.setItem('introSeen', '1'); } catch { /* egal */ }
     onStart(true);
+    if (queued) { toast(...queued); queued = null; }
   };
 }
 
