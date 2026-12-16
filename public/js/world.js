@@ -9,7 +9,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox } from './geom.js';
+import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox, solidParts, farMesh } from './geom.js';
+import { createSpriteBatches } from './spritebatch.js';
 import { firFrond, frondMaterial, firGarland, snowDrift, snowRoll, snowLump } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial, woodMats } from './props.js';
 import { createContacts } from './contact.js';
@@ -413,6 +414,7 @@ const ROOFS = [0xb5483a, 0x3d6b8f, 0x2f7a5a, 0x8a4f7d, 0xc9822b, 0x9a3b4f];
 const SHUTTERS = [0x2f7a5a, 0xb5483a, 0x3d6b8f, 0x8a4f7d];
 const BULB_COLORS = [0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6];
 const WIN_ON = hot(0xffd27a, 1.05), WIN_OFF = new THREE.Color(0x232c4d);
+const farMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const BULB_OFF = new THREE.Color(0x3a4266);
 
 const roofMats = new Map();
@@ -608,7 +610,15 @@ function buildHouse(n) {
   ];
   decos[n % 6](); decos[(n * 5 + 2) % 6]();
 
+  // Fernmodell (LoD): Körper, Tür und Fenster als je ein Mesh; die Nah-Teile werden ab LOD_DIST ausgeblendet. Glas, Schild, Lämpchen und Lichtscheine bleiben.
+  H.updateMatrixWorld(true);
+  const farBody = farMesh(H, solidParts(H, pivot), farMat), farDoor = farMesh(pivot, solidParts(pivot), farMat);
+  const glass = []; H.traverse((o) => { if (o.isMesh && u.windows.includes(o.material)) glass.push(o); });
+  const farGlass = new THREE.Mesh(mergeGeometries(glass.map((o) => o.geometry.clone().applyMatrix4(o.matrixWorld.clone().premultiply(H.matrixWorld.clone().invert())))), new THREE.MeshBasicMaterial({ color: WIN_OFF, map: windowTex(n) }));
+  farGlass.userData.dyn = true; farGlass.visible = false; u.windows.push(farGlass.material);
   mergeStatic(pivot); pivot.userData.dyn = true; mergeStatic(H);
+  u.lod = { near: [...solidParts(H, pivot), ...solidParts(pivot), ...glass, ...(u.cat ? u.cat.children : []), ...(u.vane ? [u.vane.parent] : [])], far: [farBody, farDoor, farGlass] };
+  H.add(farBody, farGlass); pivot.add(farDoor);
   Object.assign(u, { rh, pivot, doorway, plaque, halo, lantern, groundGlow: ground, chTop });
   g.userData = u;
   g.traverse((o) => { o.userData.doorN = n; });
@@ -742,6 +752,7 @@ export function createWorld(canvas, opts) {
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   { const an = Math.min(4, renderer.capabilities.getMaxAnisotropy()); for (const t of [cobbleTex(), trodTex(), plankTex()]) t.anisotropy = an; }   // Pflaster und Wege wirken im flachen Blickwinkel (Augenhöhe!) sonst verwaschen
   const scene = new THREE.Scene();
+  let sprites = null;   // Lichtscheine/Rauch gebündelt (spritebatch.js), sobald die Kamera steht
   scene.fog = new THREE.Fog(HORIZON, 42, 115);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.25, 800);
   // Hochformat (Handy): vertikales Sichtfeld vergrößern, damit seitlich genug zu sehen ist (sonst füllt schon der Weihnachtsbaum alles)
@@ -4111,12 +4122,14 @@ function takeTool(t) {
     else return;
     applyDpr(); console.info('Qualität reduziert auf Stufe', perf.level);
   }
+  let lodDist = 30;   // ab dieser Entfernung (m) zeigen die Häuschen ihr Fernmodell
+  sprites = createSpriteBatches(scene, camera);
   const _pSph = new THREE.Sphere(), _pFr = new THREE.Frustum(), _pM = new THREE.Matrix4();
   let skip = 0, bulbLast = 0; const modalEl = document.getElementById('modal');
   // Robust: ein Fehler in einem Bild darf die Schleife nicht stilllegen (sonst bleibt nur die Hintergrundfarbe stehen);
   // scheitert die Nachbearbeitung (Bloom/MSAA), wird direkt gezeichnet
   let plain = false, frameErrs = 0;
-  const draw = () => drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; if (sc !== scene) camera.updateMatrixWorld(); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  const draw = () => drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
   function frame() {
     try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); }
     requestAnimationFrame(frame);
@@ -4247,10 +4260,13 @@ function takeTool(t) {
       }
     }
 
+    const lodZoom = Math.tan(camera.fov * Math.PI / 360) / Math.tan(25 * Math.PI / 180);   // beim Heranzoomen zählt die scheinbare Größe
     const bulbTick = t - bulbLast > 0.08; if (bulbTick) bulbLast = t;   // Lichterketten nur ~12x pro Sekunde neu färben (spart Buffer-Uploads)
     for (let n = 1; n <= 24; n++) {
       const h = houses[n], u = h.userData;
       u.doorAngle += (u.doorTarget - u.doorAngle) * Math.min(1, dt * 4); u.pivot.rotation.y = u.doorAngle;
+      { const far = camera.position.distanceTo(h.position) * lodZoom > lodDist + (u.far ? -2 : 2);   // 4 m Spielraum gegen Hin-und-Her
+        if (far !== !!u.far) { u.far = far; for (const o of u.lod.near) o.visible = !far; for (const o of u.lod.far) o.visible = far; } }
       // Türschild: pulsierendes Leuchten, wenn das Türchen offen werden darf
       const pulse = 0.5 + Math.sin(t * 3 + n) * 0.5;
       if (u.state !== 'locked') { u.halo.material.opacity = u.state === 'available' ? 0.45 + pulse * 0.45 : 0.18; if (u.haloState !== u.state) { u.haloState = u.state; u.halo.material.color.set(u.state === 'opened' ? 0x6dffb0 : 0xffd25a); } }
@@ -4860,6 +4876,8 @@ function takeTool(t) {
     carveInfo: () => carve.info(), carveStart: () => carve.start(), carveStop: () => carve.stop(), carveChoose: (id) => carve.choose(id), carveHit: () => carve.hit(),
     curlingInfo: () => curl.info(), curlingStart: () => curl.start(), curlingStop: () => curl.stop(), curlingThrow: (p, a) => curl.throwNow(p, a), curlingPlace: (t, i, s, q) => curl.place(t, i, s, q), curlingSpeed: (k) => curl.setSpeed(k),
     simTime: () => simT, skyInfo: () => { const pr = shootHead.visible ? shootHead.position.clone().project(camera) : null; return { catalog: CONSTELLATIONS.map((c) => c[0]), constellations: [...sky.names], stars: sky.stars, lines: sky.lines, polaris: sky.polaris, minY: sky.minY, centers: sky.centers, alpha: sky.alpha, north: sky.north.toArray(), shooting: shoot.t >= 0, shots: shoot.n, head: shootHead.visible ? shootHead.position.toArray() : null, headOnScreen: !!pr && Math.abs(pr.x) < 1 && Math.abs(pr.y) < 1 && pr.z < 1, headOpacity: shootHead.material.opacity }; }, forceShootingStar: () => { if (shoot.t < 0) launchShoot(); }, rideSkipTo: (m) => { ride.s = m; }, startRide, hopOffRide, petInfo: () => ({ count: ride.petN, nodding: ride.pet.some((p) => p.nod), heads: ride.pet.map((p) => p.head.rotation.x), pos: ride.pet.map((p) => p.head.getWorldPosition(new THREE.Vector3()).toArray()), things: ride.pet.map((p) => ({ x: p.thing.x, z: p.thing.z, label: p.thing.label })) }), rideInfo: () => ({ on: ride.on, active: ride.active, s: ride.s, len: ride.len, v: ride.v, x: ride.g.position.x, z: ride.g.position.z, h: ride.h }),
+    spriteBatch: (v) => sprites.set(v), spriteBatches: () => sprites.info(),
+    setLod: (d) => { lodDist = d; }, farHouses: () => Object.values(houses).filter((h) => h.userData.far).length,
     skiInfo: () => ski.info(), skiEquip: (k) => ski.equip(k), skiStop: () => ski.stop(), skiQueue: (d) => ski.queueUp(d), skiAt: (s, w, hd, v) => ski.at(s, w, hd, v), skiForce: (o) => ski.force(o), skiAuto: (o) => ski.setAuto(o), skiPlan: () => ({ ...ski.plan, place: ski.place }), skiGround: (s, w) => ski.groundAt(s, w), skiCable: (s) => ski.cable(s), skiShow: (v) => ski.show(v), skiMeshes: () => ski.stats(),
     apresInfo: () => apres?.info(), apresAct: (k, ...a) => apres?.[k]?.(...a), apresShow: (v) => apres?.show(v), apresMeshes: () => apres?.stats(), apresPlace: () => apres?.place,
     skiSim: (sec, step = 1 / 60) => { for (let t = 0; t < sec; t += step) { updateWalk(step); ski.update(step, false); } return ski.info(); },

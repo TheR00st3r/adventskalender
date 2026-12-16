@@ -171,6 +171,38 @@ export function mountainGeometry(r, h, seed, { rock, snow, haze, light }) {
   return g;
 }
 
+// ---- Fernmodell: alles Deckende eines Objekts als EIN Mesh, Texturen durch ihre Durchschnittsfarbe ersetzt (spart Zeichenaufrufe in der Ferne) ----
+const means = new Map();
+function meanColor(t) {
+  let c = means.get(t.uuid); if (c) return c;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0, 1, 1);
+  const [r, gr, b] = g.getImageData(0, 0, 1, 1).data; c = new THREE.Color().setRGB(r / 255, gr / 255, b / 255, THREE.SRGBColorSpace); means.set(t.uuid, c); return c;
+}
+/** Deckende, unbewegte Meshes unter root (ohne die Teilbäume dyn/skip): genau die, die ein Fernmodell ersetzen kann. */
+export function solidParts(root, skip) {
+  const out = [];
+  root.traverse((o) => {
+    const m = o.material; if (!o.isMesh || o.isInstancedMesh || Array.isArray(m) || !(m.isMeshLambertMaterial || m.isMeshBasicMaterial) || m.blending !== THREE.NormalBlending || (m.transparent && (m.map || m.opacity < 0.7))) return;
+    for (let p = o; p && p !== root; p = p.parent) if (p.userData.dyn || p === skip) return;
+    out.push(o);
+  });
+  return out;
+}
+export function farMesh(root, parts, material, minR = 0.08) {
+  root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), geos = [];
+  for (const o of parts) {
+    const m = o.material, src = o.geometry; if (!src.boundingSphere) src.computeBoundingSphere();
+    const mx = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); if (src.boundingSphere.radius * mx.getMaxScaleOnAxis() < minR) continue;   // Kleinteile fallen weg
+    const g = new THREE.BufferGeometry(), n = src.attributes.position.count; g.setAttribute('position', src.attributes.position.clone()); g.setAttribute('normal', src.attributes.normal.clone());
+    g.setIndex(src.index ? src.index.clone() : [...Array(n).keys()]); g.applyMatrix4(mx);
+    const base = m.color.clone(); if (m.map?.image) base.multiply(meanColor(m.map));
+    const vc = (m.vertexColors || src.userData.shade) && src.attributes.color, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { col[i * 3] = base.r * (vc ? vc.getX(i) : 1); col[i * 3 + 1] = base.g * (vc ? vc.getY(i) : 1); col[i * 3 + 2] = base.b * (vc ? vc.getZ(i) : 1); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); geos.push(g);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(geos, false), material); mesh.userData.dyn = true; mesh.visible = false; return mesh;
+}
+
 export function mergeStatic(root) {
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert(), groups = new Map(), gone = [];
