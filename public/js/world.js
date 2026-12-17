@@ -41,11 +41,14 @@ import { createDeerFly } from './deerfly.js';
 import { createCabin } from './cabin.js';
 import { createBookshop } from './bookshop.js';
 import { createCafe } from './cafe.js';
+import { createFeuerwerk } from './feuerwerk.js';
 import { createWeihnachtsladen } from './weihnachtsladen.js';
+import { createSonnwend } from './sonnwend.js';
 import { createWaitingRoom } from './waitingroom.js';
 import { createChurch } from './church.js';
 import { createKicksleds } from './schlitten.js';
 import { umfGrade, createSki, planSki, skiShape, skiMask, spurShape } from './skihang.js';
+import { createPistenbully } from './pistenbully.js';
 import { WELT } from './plaetze.js';
 import { createApreSki } from './apreski.js';
 import { curveWay, buildWay } from './ways.js';
@@ -2047,17 +2050,41 @@ export function createWorld(canvas, opts) {
     return best;
   })();
 
-  // Laternen entlang der Dorfwege
+  // Laternen entlang der Dorfwege: feste Plätze [x, z, Arm (1 = gespiegelt)]. Zum Versetzen einfach x/z ändern.
+  // Reihenfolge = Reihenfolge der Lichterketten. Zwei weitere Werte (px, pz) = ursprünglicher Platz, mit dem Krippe und Loipe geplant werden.
   {
-    [[ROADS[1], 17], [ROADS[2], 24]].forEach(([r, cnt]) => {
-      for (let i = 0; i < cnt; i++) {
-        const a = ((i + 0.5) / cnt) * 6.283; let x = Math.cos(a) * (r + 1.9), z = Math.sin(a) * (r + 1.9);
-        if (houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 3.9) || blockers.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + 1.2) || keepClear.some((c) => c.r > 2 && Math.hypot(c.x - x, c.z - z) < c.r)) continue;   // nicht neben Feuer, Stand, Teich, Iglu
-        const plan = { x, z }, b = r === ROADS[1] && i === 14 ? a - 0.17 : r === ROADS[2] && i === 18 ? a - 0.02 : r === ROADS[2] && i === 20 ? a + 0.095 : a;   // drei Laternen stünden genau vor Krippe, Blockhaus bzw. Puppenspiel der Kirche: sie rücken zur Seite
-        x = Math.cos(b) * (r + 1.9); z = Math.sin(b) * (r + 1.9);
-        const L = buildLamp(); L.position.set(x, 0, z); L.rotation.y = -b + Math.PI / 2 + (i % 2 ? Math.PI : 0); scene.add(L); lamps.push(L); lampSpots.push({ ...plan, ring: plan, to: { x, z } });   // Arm über den Weg; geplant wird noch mit dem alten Platz (sonst rückten Krippe und Loipe mit)
-      }
-    });
+    const WAY_LAMPS = [
+      // mittlerer Ringweg
+      [18.48, 3.454, 0],
+      [15.984, 9.897, 1],
+      [11.33, 15.002, 0],
+      [-1.734, 18.72, 0],
+      [-13.895, -12.664, 0],
+      [-1.737, -18.72, 0],
+      [8.625, -16.705, 0, 11.327, -15.005],
+      [18.479, -3.458, 0],
+      // äußerer Ringweg
+      [26.7, 11.059, 1],
+      [22.928, 17.593, 0],
+      [17.594, 22.927, 1],
+      [11.06, 26.7, 0],
+      [-17.592, 22.929, 0],
+      [-28.652, 3.775, 1],
+      [-26.701, -11.057, 1],
+      [-22.93, -17.591, 0],
+      [-17.596, -22.926, 1],
+      [-11.063, -26.699, 0],
+      [3.194, -28.723, 0, 3.768, -28.653],
+      [13.92, -25.327, 1, 11.056, -26.702],
+      [19.685, -21.159, 0, 17.59, -22.931],
+      [22.925, -17.597, 1],
+      [26.698, -11.064, 0],
+      [28.652, -3.777, 1],
+    ];
+    for (const [x, z, arm, px = x, pz = z] of WAY_LAMPS) {
+      const b = Math.atan2(z, x), L = buildLamp(); L.position.set(x, 0, z); L.rotation.y = -b + Math.PI / 2 + (arm ? Math.PI : 0); scene.add(L); lamps.push(L);   // Arm über den Weg
+      const plan = { x: px, z: pz }; lampSpots.push({ ...plan, ring: plan, to: { x, z } });
+    }
   }
 
   // Lichterketten, die von Laterne zu Laterne durchhängen
@@ -2361,14 +2388,15 @@ export function createWorld(canvas, opts) {
     bubbles.push({ f, el, until: performance.now() + 4500 });
     f.hop = 1; f.wave = 1.4; f.state = 'idle'; f.idle = 4.5;
   }
-  const randomQuote = (f) => { if (f?.quotes && rng() > 0.25) return pick(f.quotes); const all = [...quotes, ...getHints()]; return all.length ? pick(all) : 'Frohe Weihnachten!'; };
+  const randomQuote = (f) => { if (f?.quotes && rng() > 0.25) return pick(f.quotes); const all = [...quotes, ...getHints(), ...(sonn?.hints() || [])]; return all.length ? pick(all) : 'Frohe Weihnachten!'; };
   const v = new THREE.Vector3();
   function updateBubbles(now) {
     for (let i = bubbles.length - 1; i >= 0; i--) {
       const b = bubbles[i];
       if (now > b.until) { b.el.classList.remove('show'); const el = b.el; setTimeout(() => el.remove(), 300); bubbles.splice(i, 1); continue; }
       v.set(b.f.g.position.x, b.f.g.position.y + (b.f.snowman ? 2.05 : 1.95), b.f.g.position.z).project(camera);
-      if (v.z > 1) { b.el.style.opacity = 0; continue; }
+      const far = camera.position.distanceTo(b.f.g.position) > (mode === 'walk' || ride.on || fly?.on ? 35 : 120);   // Rufe von weit weg (z. B. vom Hang) nicht quer über die Landschaft zeigen
+      if (v.z > 1 || far) { b.el.style.opacity = 0; continue; }
       let x = (v.x * 0.5 + 0.5) * innerWidth, tail = 0;
       if (Math.abs(v.x) <= 1.05) { const half = b.el.offsetWidth / 2, cx = Math.max(half + 6, Math.min(innerWidth - half - 6, x)); tail = Math.max(14 - half, Math.min(half - 14, x - cx)); x = cx; }   // am Rand (Handy hochkant) bleibt die Blase ganz lesbar
       b.el.style.setProperty('--tail', tail + 'px'); b.el.style.left = x + 'px'; b.el.style.top = ((-v.y * 0.5 + 0.5) * innerHeight) + 'px'; b.el.style.opacity = '';
@@ -2456,9 +2484,11 @@ export function createWorld(canvas, opts) {
   let books = null;     // Buchhandlung von innen (bookshop.js), gleich nach dem Dorf
   let cafeIn = null;    // Café Zimtstern von innen (cafe.js), ebenso
   let laden = null;     // Weihnachtsladen (weihnachtsladen.js): Haus und drei Ebenen innen
+  let sonn = null;      // Sonnwendfeuer neben dem Weihnachtsladen (sonnwend.js): Aushang, Holzstoß, Feuer am Tag der Wintersonnenwende
   let hall = null;      // Warteraum im Dorfbahnhof (waitingroom.js), ebenso
   let npHall = null;    // Warteraum am Bahnhof Nordpol (dasselbe Modul)
   let ski = null;       // Skihang mit Sessellift (skihang.js), nach dem Blockhaus
+  let bully = null;     // fahrbarer Pistenbully am Pistenrand (pistenbully.js), gleich nach dem Skihang
   let apres = null;     // Après-Ski-Hütte oben am Skihang (apreski.js), gleich nach dem Hang
   let sauna = null;    // Fasssauna hinter dem ersten Iglu (sauna.js)
   let kick = null;      // Norwegische Schiebeschlitten im Umland (schlitten.js), ganz zuletzt bei den Schneewellen
@@ -2589,7 +2619,7 @@ export function createWorld(canvas, opts) {
   }
 
   function walkToDoor(n, dur = 1.6) {
-    fly?.stop(true); ski?.stop(true); curl.stop(true); carve?.stop(true); chimes?.stop(); cans?.stop(); snow.stop(true); indoor.exit(true); np.exit(true); train.exit(true); stopSkate(true); exitSnowmobile(true); hopOffRide(true); stopFishing(); stopChop(); village?.stand(true);
+    fly?.stop(true); ski?.stop(true); curl.stop(true); carve?.stop(true); chimes?.stop(); cans?.stop(); snow.stop(true); indoor.exit(true); np.exit(true); train.exit(true); stopSkate(true); exitSnowmobile(true); bully?.exit(true); hopOffRide(true); stopFishing(); stopChop(); village?.stand(true);
     const h = houses[n], u = h.userData, front = new THREE.Vector3(0, 0, 1).applyQuaternion(u.q);
     const dist = u.d / 2 + 3.1, x1 = h.position.x + front.x * dist, z1 = h.position.z + front.z * dist;
     wtween = { t: 0, dur: Math.max(dur, 0.01), x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1, z1, yaw1: Math.atan2(front.x, front.z), pitch1: -0.12 };
@@ -2598,7 +2628,7 @@ export function createWorld(canvas, opts) {
 
   function setMode(m) {
     if (m === mode) return;
-    if (m !== 'walk') { fly?.stop(true); ski?.stop(true); kick?.stop(true); curl.stop(true); carve?.stop(true); chimes?.stop(); cans?.stop(); snow.stop(true); indoor.exit(true); np.exit(true); train.exit(true); stopSkate(true); exitSnowmobile(true); hopOffRide(true); stopFishing(); stopChop(); village?.stand(true); }
+    if (m !== 'walk') { fly?.stop(true); ski?.stop(true); kick?.stop(true); curl.stop(true); carve?.stop(true); chimes?.stop(); cans?.stop(); snow.stop(true); indoor.exit(true); np.exit(true); train.exit(true); stopSkate(true); exitSnowmobile(true); bully?.exit(true); hopOffRide(true); stopFishing(); stopChop(); village?.stand(true); }
     mode = m;
     const walk = m === 'walk';
     if (!walk) document.exitPointerLock?.();
@@ -2642,6 +2672,7 @@ export function createWorld(canvas, opts) {
     if (sled.on && !blocked) { rideSled(dt); return; }
     if (ride.on && !blocked) { rideCamera(dt); return; }
     if (sm.on && !blocked) { driveSnowmobile(dt); return; }
+    if (bully?.on && !blocked) { bully.drive(dt, keys); return; }   // Pistenbully (pistenbully.js): eigene Fahrt, Kamera in der Kabine
     if (ski?.busy && !blocked) { ski.drive(dt); return; }   // Skihang: auf Ski/Brett, an der Liftschlange, im Sessel
     if (village?.sitting) {   // am Café-Tisch oder Lagerfeuer: nur umschauen; Loslaufen oder Esc steht auf, E = trinken
       const move = !blocked && (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Escape'].some((k) => keys.has(k)) || Math.hypot(joy.x, joy.y) > 0.35);
@@ -2741,6 +2772,7 @@ export function createWorld(canvas, opts) {
     if (e.code === 'Escape' && train.on) { train.escape(); e.preventDefault(); return; }   // Fahrkarte zu, aufstehen, sonst aussteigen   // Esc verlässt die Station (die Backstube selbst nur durch die Tür)
     if (e.code === 'Escape' && race.on) { race.leave(); e.preventDefault(); return; }
     if (e.code === 'Escape' && ski?.busy) { ski.escape(); e.preventDefault(); return; }   // Skihang: abschnallen bzw. aus der Schlange   // Rennen verlassen (man bleibt auf dem Schneemobil)
+    if (e.code === 'Escape' && bully?.on) { bully.exit(); e.preventDefault(); return; }   // Pistenbully: aussteigen
     if (e.code === 'Escape' && (ride.on || sm.on || skate.on || fish.on)) {   // sofort reagieren, auch wenn die Taste kürzer als ein Bild gedrückt ist
       if (ride.on) hopOffRide(); else if (sm.on) exitSnowmobile(); else if (skate.on) stopSkate(); else stopFishing();
       e.preventDefault(); return;
@@ -3556,7 +3588,7 @@ export function createWorld(canvas, opts) {
     { const rt = race.prompt(), want = rt === undefined ? smExit : rt;   // Rennen: an der Startlinie „Rennen starten“, im Rennen kein Knopf (Verlassen steht im Spielstand), im Ziel „Nochmal“
       if (nearT !== want) { nearN = null; nearT = want; nearLabel = want ? want.label : null; onNearDoor?.(want ? { kind: 'thing', label: want.label, alt: want !== smExit && !race.on ? smExit.label : null } : null); } }
   }
-  const vehicleBusy = () => sm.on || ride.on || !!train?.on || !!ski?.busy || !!fly?.on;
+  const vehicleBusy = () => sm.on || ride.on || !!train?.on || !!ski?.busy || !!fly?.on || !!bully?.on;
   // Schneemobil in eine andere Welt und zurück (northpole.js: durch den Bergtunnel). env = { scene, ground, collide } bzw. null = Dorf; abgestellte Mobile wandern mit
   const smAway = () => smobiles.find((m) => m.env) || null;
   function moveSnowmobile(env, x, z, h, v = 0) {
@@ -3987,21 +4019,11 @@ function takeTool(t) {
   }
 
   // ---- Feuerwerk über dem Dorf ----
-  const fwPool = [], fwQueue = [];
-  for (let i = 0; i < 320; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); sp.visible = false; sp.userData = { life: 0, v: new THREE.Vector3(), rocket: false }; scene.add(sp); fwPool.push(sp); }
-  let fwI = 0;
-  const FW_COLS = [0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6, 0xffffff];
-  function fireworks(x = 0, z = 0, n = 4) { for (let i = 0; i < n; i++) fwQueue.push({ at: clock.elapsedTime + i * 0.7 + 0.1, x: x + (Math.random() - 0.5) * 22, z: z + (Math.random() - 0.5) * 22, y: 22 + Math.random() * 14, col: pick(FW_COLS) }); }
-  function updateFireworks(t, dt) {
-    for (let i = fwQueue.length - 1; i >= 0; i--) {
-      const q = fwQueue[i]; if (t < q.at) continue; fwQueue.splice(i, 1);
-      const col = new THREE.Color(q.col), second = new THREE.Color(pick(FW_COLS));
-      for (let k = 0; k < 70; k++) { const sp = fwPool[fwI++ % fwPool.length], d = sp.userData, a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), sp0 = 7 + Math.random() * 6;
-        sp.position.set(q.x, q.y, q.z); d.v.set(Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)).multiplyScalar(sp0); d.life = 1; sp.material.color.copy(k % 3 ? col : second).multiplyScalar(1.3); sp.visible = true; }
-      audio?.pop?.();
-    }
-    for (const sp of fwPool) { if (!sp.visible) continue; const d = sp.userData; d.life -= dt * 0.55; if (d.life <= 0) { sp.visible = false; continue; } d.v.multiplyScalar(1 - dt * 1.4); d.v.y -= 4 * dt; sp.position.addScaledVector(d.v, dt); sp.material.opacity = Math.min(1, d.life * 1.5); sp.scale.setScalar(0.55 + d.life * 0.9); }
-  }
+  // Effekte, Klang und Ablauf in feuerwerk.js; die Bühne liegt vor dem Blick, beim Start hebt sich der Blick sanft Richtung Himmel
+  const fw = createFeuerwerk({ scene, camera, audio, heightAt, glowTex, pxHeight: () => renderer.domElement.height, lite: touchCapable, quiet: () => indoor.inside || !!np?.active,
+    face: (x, z, pitch) => { if (mode !== 'walk' || wtween || peek) return; wtween = { t: 0, dur: 1.5, x0: player.x, z0: player.z, x1: player.x, z1: player.z, yaw0: player.yaw, pitch0: player.pitch, yaw1: Math.atan2(-(x - player.x), -(z - player.z)), pitch1: pitch }; } });
+  function fireworks(x = 0, z = 0, n = 4) { fw.show(x, z, n); }
+  function updateFireworks(t, dt) { fw.update(t, dt); }
   things.push({ x: 0, z: 0, w: 3.5, up: 1.3, r: 5.3, label: '🎆 Feuerwerk zünden', action: () => { fireworks(0, 0, 5); opts.onThing?.('fireworks'); } });
 
   // Klicken / Tippen
@@ -4313,7 +4335,7 @@ function takeTool(t) {
     updateRide(dt); updatePet(dt); updateFishing(dt); train.update(dt, uiBlocked() || mode !== 'walk'); np.update(dt, uiBlocked() || mode !== 'walk');   // Zug vor der Kamera bewegen (sonst hinkt der Blick aus dem Wagen ein Bild hinterher)
     if (mode === 'orbit') controls.update(); else updateWalk(dt);
     updateGrove(dt);
-    snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); laden?.update(dt, uiBlocked() || mode !== 'walk'); church?.update(dt); books?.update(dt, uiBlocked() || mode !== 'walk'); hall?.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); cafeIn?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk'); apres?.update(dt, uiBlocked() || mode !== 'walk');
+    snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); laden?.update(dt, uiBlocked() || mode !== 'walk'); sonn?.update(dt); church?.update(dt); books?.update(dt, uiBlocked() || mode !== 'walk'); hall?.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); cafeIn?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk'); bully?.update(); apres?.update(dt, uiBlocked() || mode !== 'walk');
     for (const f of figures) updateFigure(f, dt);
     updateBubbles(now);
     auroraMat.uniforms.t.value = t;
@@ -4515,6 +4537,7 @@ function takeTool(t) {
     if (!LK.open.nordpol && riding && !train.on && !np.active) ended.push(sledVisit || LK.open.train ? 'nordpol' : 'train');
     for (const k in APPLY) APPLY[k](LK.open[k]);
     paintLockSigns();
+    sonn?.setDay(iso);   // Sonnwendfeuer: Aushang, Holzstoß, Feuer oder Asche je nach Tag
     if (nearT && thingOff(nearT)) { nearT = null; nearLabel = null; onNearDoor?.(null); }
     if (LK.ready) {
       const now = Object.keys(LK.open).filter((k) => LK.open[k] && before[k] === false && k !== 'nordpol');   // Nordpol hat seine eigene Meldung (np-open)
@@ -4560,6 +4583,12 @@ function takeTool(t) {
   if (village.place.cafe) cafeIn = createCafe({ camera, player, audio, glowTex, softTex, site: village.place.cafe, door: village.cafeDoor, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks });
   laden = createWeihnachtsladen({ scene, camera, player, things, playerBlockers, figBlockers: blockers, audio, glowTex, softTex, planks, heightAt, clearArea, site: PLAETZE.weihnachtsladen, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks });
   features.laden = laden.place; village.addWay({ name: 'Weihnachtsladen', x: laden.place.x, z: laden.place.z }); village.setWays((k) => !shut(k)); colliders = null;
+  { // ---- Sonnwendfeuer (sonnwend.js) neben dem Weihnachtsladen; der Zuweg kommt unten mit den übrigen Wegen dazu ----
+    sonn = createSonnwend({ scene, camera, player, things, playerBlockers, figBlockers: blockers, audio, glowTex, softTex, heightAt: meshH || heightAt, clearArea, say, onThing: (id, v) => opts.onThing?.(id, v), site: PLAETZE.sonnwend, loop: village.place.loop || [], date: LK.iso, reduced: REDUCED });
+    const none = new THREE.Matrix4().makeScale(0, 0, 0), s = sonn.place;
+    for (const h of hollies) if (!h.gone && Math.hypot(h.x - s.x, h.z - s.z) < h.r + s.r) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }   // keine Büsche auf dem Feuerplatz
+    features.sonnwend = { x: s.x, z: s.z, r: s.r }; pickables.push(...sonn.pick); colliders = null;
+  }
   hall = createWaitingRoom({ camera, player, audio, things, onDeck: () => train.onDeck(), glowTex, site: train.feature.station, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks });
   // Bahnhof Nordpol: Tür des Häuschens (northpole.js, HUT); davor auf dem Bahnsteig kommt man wieder heraus
   npHall = createWaitingRoom({ camera, player, audio, things, onDeck: () => {}, glowTex, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks,
@@ -4601,9 +4630,17 @@ function takeTool(t) {
     },
   });
   features.ski = ski.place; pickables.push(...ski.pick); colliders = null;
+  // ---- Pistenbully am Pistenrand (pistenbully.js): einsteigen und herumfahren, hinter ihm frischer Kordsamt ----
+  bully = createPistenbully({
+    scene, camera, player, things, playerBlockers, audio, puff, heightAt, meshH, glowTex, reduced: REDUCED,
+    setPrompt: roomHooks.setPrompt, onThing: (id, v) => opts.onThing?.(id, v), collide: () => collidePlayer(), obstacles: () => treeObs.concat(playerBlockers),
+    canStart: () => mode === 'walk' && !uiBlocked() && !groveBusy() && !village?.sitting, onStart: () => { stopChop(); endPeek(); wtween = null; keys.clear(); player.jy = player.vy = 0; player.lay = 0; },
+    input: () => { const k = (c) => (keys.has(c) ? 1 : 0); return { f: k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown') + joy.y, s: k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + joy.x, boost: k('ShiftLeft') || k('ShiftRight') }; },
+  });
+  clearArea(bully.place.x, bully.place.z, 5); features.things.push({ x: bully.place.x, z: bully.place.z, label: bully.thing.label }); colliders = null;
   // ---- Après-Ski-Hütte „Gipfelgaudi“ (apreski.js): auf dem ebenen Platz, den skihang.js oben am Gipfel freihält (plan.HUT) ----
   apres = createApreSki({
-    scene, camera, player, things, playerBlockers, audio, say, heightAt, glowTex, softTex, plan: ski.plan, clearArea, equip: ski.equip,
+    scene, camera, player, things, playerBlockers, audio, say, heightAt, glowTex, softTex, plan: ski.plan, clearArea, equip: ski.equip, addRack: ski.addRack,
     onThing: (id, v) => opts.onThing?.(id, v), quiet: () => indoor.on || !!np?.active,
   });
   features.apreski = apres.place; pickables.push(...apres.pick); colliders = null;
@@ -4627,6 +4664,10 @@ function takeTool(t) {
     { const d = laden.place.door, a = Math.atan2(d.z, d.x), r = ROADS[2] + ringOff(ROADS[2], a) + 0.9;   // vom äußeren Ringweg zur Ladentür
       add('laden', curveWay({ x: Math.cos(a) * r, z: Math.sin(a) * r }, d, { s: 1.1 }));
       const pts = ways[ways.length - 1].way.pts; for (let i = 1; i < pts.length; i++) pathSegs.push({ ax: pts[i - 1].x, az: pts[i - 1].z, bx: pts[i].x, bz: pts[i].z, hw: 0.95 }); }
+    if (sonn) { const w = sonn.place.weg, r = ROADS[2] + ringOff(ROADS[2], w.a) + 0.9;   // Zuweg vom äußeren Ringweg zum Sonnwend-Feuerplatz, am Anfang der Aushang
+      add('sonnwend', curveWay({ x: Math.cos(w.a) * r, z: Math.sin(w.a) * r }, w.to, { bow: w.bow }));
+      const way = ways[ways.length - 1].way, pts = way.pts; for (let i = 1; i < pts.length; i++) pathSegs.push({ ax: pts[i - 1].x, az: pts[i - 1].z, bx: pts[i].x, bz: pts[i].z, hw: 0.95 });
+      sonn.setWay(way, lampSpots.map((l) => l.to || l)); }   // Aushang nicht hinter eine Laterne stellen
     const lines = ways.map((w) => w.way.pts).concat(village.place.cribWay ? [village.place.cribWay] : []), none = new THREE.Matrix4().makeScale(0, 0, 0);
     const off = (p, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t); };
     for (const h of hollies) if (lines.some((l) => l.some((a, i) => i + 1 < l.length && off(h, a, l[i + 1]) < h.r + 1.15))) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }
@@ -5000,7 +5041,7 @@ function takeTool(t) {
     trainInfo: () => train.info(), trainAct: (k, v) => train.act(k, v), trainSpeed: (k) => { train.speed = Math.max(1, Math.round(k)); }, trainEnvelope: (h) => train.envelope(h), trainScreen: (x, y, z) => train.screen(x, y, z), trainPos: () => train.pos(), trainEnsure: () => train.ensure(), trainBoard: () => train.boardInfo(),
     decorInfo: () => ({ lamps: lampSpots, hollies: hollies.map((h) => ({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +h.r.toFixed(2), gone: !!h.gone })), owl: owlFig.g.position.clone(), rocks: rockSpots.map((c) => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), r: +c.r.toFixed(2), stump: !!c.stump })) }), waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinAt: (x, z, yaw, pitch) => cabin.at(x, z, yaw, pitch), cabinPlace: () => cabin?.place,
     npHallInfo: () => npHall?.info() || null, npHallExit: (q) => npHall.exit(q), hallInfo: () => hall?.info() || null, hallEnter: () => hall.enter(), hallExit: (q) => hall.exit(q), hallAt: (x, z, yaw, pitch) => hall.at(x, z, yaw, pitch),
-    cafeInfo: () => cafeIn?.info() || null, cafeEnter: () => cafeIn.enter(), cafeExit: (q) => cafeIn.exit(q), cafeAct: (k) => cafeIn.act(k), ladenInfo: () => laden.info(), ladenEnter: () => laden.enter(), ladenExit: (q) => laden.exit(q), ladenAct: (k) => laden.act(k), ladenAt: (x, z, yaw, pitch) => laden.at(x, z, yaw, pitch), ladenGoto: (x, z) => laden.goto(x, z), cafeAt: (x, z, yaw, pitch) => cafeIn.at(x, z, yaw, pitch), cafePlace: () => cafeIn?.place, cafeReset: () => cafeIn?.reset(),
+    cafeInfo: () => cafeIn?.info() || null, cafeEnter: () => cafeIn.enter(), cafeExit: (q) => cafeIn.exit(q), cafeAct: (k) => cafeIn.act(k), ladenInfo: () => laden.info(), ladenEnter: () => laden.enter(), ladenExit: (q) => laden.exit(q), ladenAct: (k) => laden.act(k), ladenAt: (x, z, yaw, pitch) => laden.at(x, z, yaw, pitch), sonnwendInfo: () => sonn?.info(), sonnwendAct: (k) => sonn?.act(k), sonnwendHints: () => sonn?.hints() || [], ladenGoto: (x, z) => laden.goto(x, z), cafeAt: (x, z, yaw, pitch) => cafeIn.at(x, z, yaw, pitch), cafePlace: () => cafeIn?.place, cafeReset: () => cafeIn?.reset(),
     booksInfo: () => books?.info() || null, booksEnter: () => books.enter(), booksExit: (q) => books.exit(q), booksAct: (k) => books.act(k), booksAt: (x, z, yaw, pitch) => books.at(x, z, yaw, pitch), booksPlace: () => books?.place,
     bakeryInfo: () => bake.info(), bakeryEnter: () => bake.enter(), bakeryExit: (q) => bake.exit(q), bakeryAct: (k, v) => bake.act(k, v), bakeryAt: (x, z, yaw) => bake.at(x, z, yaw), bakeryScreen: (w, i) => bake.screen(w, i), bakerySpeed: (k) => { bake.speed = Math.max(1, Math.round(k)); }, bakeryReset: () => bake.reset(),
     snowfightInfo: () => snow.info(), snowfightStart: () => snow.start(), snowfightStop: () => snow.stop(), snowfightAI: (v) => snow.setAI(v), snowfightForce: (i, s, lob) => snow.force(i, s, lob), snowfightEnemyThrow: (i) => snow.enemyThrow(i), snowfightSpeed: (k) => snow.setSpeed(k), snowfightStep: (dt) => snow.step(dt), snowfightGod: (v) => snow.setGod(v), snowfightLeft: (s) => snow.setLeft(s), snowfightAt: (u, v) => snow.at(u, v),
@@ -5010,7 +5051,7 @@ function takeTool(t) {
     simTime: () => simT, skyInfo: () => { const pr = shootHead.visible ? shootHead.position.clone().project(camera) : null; return { catalog: CONSTELLATIONS.map((c) => c[0]), constellations: [...sky.names], stars: sky.stars, lines: sky.lines, polaris: sky.polaris, minY: sky.minY, centers: sky.centers, alpha: sky.alpha, north: sky.north.toArray(), shooting: shoot.t >= 0, shots: shoot.n, head: shootHead.visible ? shootHead.position.toArray() : null, headOnScreen: !!pr && Math.abs(pr.x) < 1 && Math.abs(pr.y) < 1 && pr.z < 1, headOpacity: shootHead.material.opacity }; }, forceShootingStar: () => { if (shoot.t < 0) launchShoot(); }, rideSkipTo: (m) => { ride.s = m; }, startRide, hopOffRide, petInfo: () => ({ count: ride.petN, nodding: ride.pet.some((p) => p.nod), heads: ride.pet.map((p) => p.head.rotation.x), pos: ride.pet.map((p) => p.head.getWorldPosition(new THREE.Vector3()).toArray()), things: ride.pet.map((p) => ({ x: p.thing.x, z: p.thing.z, label: p.thing.label })) }), rideInfo: () => ({ on: ride.on, active: ride.active, s: ride.s, len: ride.len, v: ride.v, x: ride.g.position.x, z: ride.g.position.z, h: ride.h }),
     spriteBatch: (v) => sprites.set(v), spriteBatches: () => sprites.info(),
     setLod: (d) => { lodDist = d; }, farHouses: () => Object.values(houses).filter((h) => h.userData.far).length,
-    skiInfo: () => ski.info(), skiEquip: (k) => ski.equip(k), skiStop: () => ski.stop(), skiQueue: (d) => ski.queueUp(d), skiAt: (s, w, hd, v) => ski.at(s, w, hd, v), skiForce: (o) => ski.force(o), skiAuto: (o) => ski.setAuto(o), skiPlan: () => ({ ...ski.plan, place: ski.place }), skiGround: (s, w) => ski.groundAt(s, w), skiCable: (s) => ski.cable(s), skiShow: (v) => ski.show(v), skiMeshes: () => ski.stats(),
+    skiInfo: () => ski.info(), skiHop: () => ski.hop(), skiEquip: (k) => ski.equip(k), skiStop: () => ski.stop(), skiQueue: (d) => ski.queueUp(d), skiAt: (s, w, hd, v) => ski.at(s, w, hd, v), skiForce: (o) => ski.force(o), skiAuto: (o) => ski.setAuto(o), skiPlan: () => ({ ...ski.plan, place: ski.place }), skiGround: (s, w) => ski.groundAt(s, w), skiCable: (s) => ski.cable(s), skiShow: (v) => ski.show(v), skiMeshes: () => ski.stats(), bully: () => bully,
     apresInfo: () => apres?.info(), apresAct: (k, ...a) => apres?.[k]?.(...a), apresShow: (v) => apres?.show(v), apresMeshes: () => apres?.stats(), apresPlace: () => apres?.place,
     skiSim: (sec, step = 1 / 60) => { for (let t = 0; t < sec; t += step) { updateWalk(step); ski.update(step, false); } return ski.info(); },
     raceInfo: () => race.info(), raceBegin: () => race.begin(), raceStop: () => race.stop(), raceAuto: (o) => race.setAuto(o), raceAgain: () => race.again(), raceSite: () => ({ N: raceSite.N, L: raceSite.L, S: raceSite.S, T: raceSite.T, pts: raceSite.pts, cps: raceSite.cps, gates: raceSite.gates, jump: raceSite.jump, line: raceSite.line, slots: raceSite.slots, poles: raceSite.poles.length, dropped: { trees: raceSite.dropped.trees.length, rocks: raceSite.dropped.rocks.length } }),
@@ -5030,7 +5071,7 @@ function takeTool(t) {
       const out = { x: +player.x.toFixed(2), z: +player.z.toFixed(2), hit: best }; player.x = old.x; player.z = old.z; return out;
     },
     smPlace: (x, z, h) => parkSnowmobile(sm, x, z, h), smAll: () => smobiles.map((m) => ({ blue: m.blue, on: m.on, active: m === sm, away: !!m.env, inNp: m.g.parent !== scene, x: m.x, z: m.z, h: m.h, thing: { x: m.thing.x, z: m.thing.z }, home: { ...m.home } })), enterSnowmobile, exitSnowmobile, smTracks: () => trk.n, rockSpots: () => rockSpots.map((c) => ({ ...c })), sledLane: () => sled.lane, onPath, smInfo: () => ({ on: sm.on, blue: sm.blue, x: sm.x, z: sm.z, h: sm.h, v: sm.v, lift: sm.lift, air: sm.air, crest: !!sm.crest, jumps: sm.jumps | 0, lastAir: sm.lastAir || null, y: sm.g.position.y, ground: heightAt(sm.x, sm.z), vy: sm.vy, pitch: sm.pitch, thing: { x: sm.thing.x, z: sm.thing.z } }),
-    skateInfo: () => ({ on: skate.on, spins: skate.spins, flips: skate.flips, flipA: flipAngle(), vx: player.vx, vz: player.vz, t: skate.gt }), callSantaGift: () => santaHo(), carolerPos: () => carolers.center, giftsCount: () => gifts.length, disco, getProgress: () => ({ stars: [...starFound], snowman: snowmanBuild.stage }), getStars: () => ({ found: starFound.size, total: stars.length }), starPos: (i) => ({ x: stars[i].x, z: stars[i].z }), fireworks, throwBall, jump, angel, setCountdown, setAdvent, setMail, mailInfo: () => mail && { x: mail.x, z: mail.z, waiting: mail.post.visible }, interact, figureXZ: (i) => ({ x: figures[i].g.position.x, z: figures[i].g.position.z }), hideBeams: () => { let n = 0; scene.traverse((o) => { if (o.isMesh && o.material.side === THREE.DoubleSide && o.material.blending === THREE.AdditiveBlending && o.material.opacity === 0.16) { o.visible = false; n++; } }); return n; }, drawStats: () => { renderer.info.reset(); renderer.render(scene, camera); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, triAudit: () => { const m = new Map(); scene.traverse((o) => { if (!(o.isMesh || o.isPoints) || !o.visible) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); const key = g.type + ":" + Math.round(t / (o.isInstancedMesh ? o.count : 1)) + (o.isInstancedMesh ? "x" + o.count : ""); const e = m.get(key) || { n: 0, t: 0 }; e.n++; e.t += t; m.set(key, e); }); return [...m.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 18).map(([k, v]) => k + " meshes=" + v.n + " tris=" + Math.round(v.t)); }, spriteAudit: () => { const out = [], v = new THREE.Vector3(); scene.traverse((o) => { if (!o.isSprite || !o.visible) return; o.getWorldPosition(v); const sy = o.scale.y * (o.material.rotation ? 1 : 1), bottom = v.y - sy / 2, gh = heightAt(v.x, v.z); if (bottom < gh - 0.02 && v.y > -50) out.push({ x: +v.x.toFixed(1), y: +v.y.toFixed(2), z: +v.z.toFixed(1), sy: +sy.toFixed(2), sx: +o.scale.x.toFixed(2), op: +o.material.opacity.toFixed(2), clip: +(gh - bottom).toFixed(2) }); }); return out; }, stats: () => { let m = 0, sp = 0, inst = 0; scene.traverse((o) => { if (o.isMesh) { m++; if (o.isInstancedMesh) inst++; } else if (o.isSprite) sp++; }); return { meshes: m, instanced: inst, sprites: sp }; }, spriteLoad: () => { let v = 0, z = 0, add = 0, mv = 0, mz = 0; scene.traverse((o) => { if (!o.visible) return; let p = o.parent, hid = false; while (p) { if (!p.visible) { hid = true; break; } p = p.parent; } if (hid) return; if (o.isSprite) { v++; if (o.material.opacity < 0.01) z++; if (o.material.blending === THREE.AdditiveBlending) add++; } else if (o.isMesh && !o.isInstancedMesh) { mv++; if (o.material.transparent && o.material.opacity < 0.01) mz++; } }); return { spritesVisible: v, spritesZeroOpacity: z, additive: add, meshesVisible: mv, meshesZeroOpacity: mz }; }, stats0: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), setMode, getMode: () => mode, setPlayer: (x, z, yaw, pitch = -0.05) => { fly?.stop(true); ski?.stop(true); curl.stop(true); carve?.stop(true); indoor.exit(true); np.exit(true); train.exit(true); village?.stand(true); player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.vx = player.vz = 0; wtween = null; }, mapPlayer: () => fly.mapPose() || (train.on ? { x: player.x, z: player.z, yaw: player.yaw } : null),   // Karte: im Zug die echte Lage (gemerkt wird der Bahnsteig)
+    skateInfo: () => ({ on: skate.on, spins: skate.spins, flips: skate.flips, flipA: flipAngle(), vx: player.vx, vz: player.vz, t: skate.gt }), callSantaGift: () => santaHo(), carolerPos: () => carolers.center, giftsCount: () => gifts.length, disco, getProgress: () => ({ stars: [...starFound], snowman: snowmanBuild.stage }), getStars: () => ({ found: starFound.size, total: stars.length }), starPos: (i) => ({ x: stars[i].x, z: stars[i].z }), fireworks, fireworksInfo: () => fw.info(), fireworksStep: (s) => fw.step(s), throwBall, jump, angel, setCountdown, setAdvent, setMail, mailInfo: () => mail && { x: mail.x, z: mail.z, waiting: mail.post.visible }, interact, figureXZ: (i) => ({ x: figures[i].g.position.x, z: figures[i].g.position.z }), hideBeams: () => { let n = 0; scene.traverse((o) => { if (o.isMesh && o.material.side === THREE.DoubleSide && o.material.blending === THREE.AdditiveBlending && o.material.opacity === 0.16) { o.visible = false; n++; } }); return n; }, drawStats: () => { renderer.info.reset(); renderer.render(scene, camera); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, triAudit: () => { const m = new Map(); scene.traverse((o) => { if (!(o.isMesh || o.isPoints) || !o.visible) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); const key = g.type + ":" + Math.round(t / (o.isInstancedMesh ? o.count : 1)) + (o.isInstancedMesh ? "x" + o.count : ""); const e = m.get(key) || { n: 0, t: 0 }; e.n++; e.t += t; m.set(key, e); }); return [...m.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 18).map(([k, v]) => k + " meshes=" + v.n + " tris=" + Math.round(v.t)); }, spriteAudit: () => { const out = [], v = new THREE.Vector3(); scene.traverse((o) => { if (!o.isSprite || !o.visible) return; o.getWorldPosition(v); const sy = o.scale.y * (o.material.rotation ? 1 : 1), bottom = v.y - sy / 2, gh = heightAt(v.x, v.z); if (bottom < gh - 0.02 && v.y > -50) out.push({ x: +v.x.toFixed(1), y: +v.y.toFixed(2), z: +v.z.toFixed(1), sy: +sy.toFixed(2), sx: +o.scale.x.toFixed(2), op: +o.material.opacity.toFixed(2), clip: +(gh - bottom).toFixed(2) }); }); return out; }, stats: () => { let m = 0, sp = 0, inst = 0; scene.traverse((o) => { if (o.isMesh) { m++; if (o.isInstancedMesh) inst++; } else if (o.isSprite) sp++; }); return { meshes: m, instanced: inst, sprites: sp }; }, spriteLoad: () => { let v = 0, z = 0, add = 0, mv = 0, mz = 0; scene.traverse((o) => { if (!o.visible) return; let p = o.parent, hid = false; while (p) { if (!p.visible) { hid = true; break; } p = p.parent; } if (hid) return; if (o.isSprite) { v++; if (o.material.opacity < 0.01) z++; if (o.material.blending === THREE.AdditiveBlending) add++; } else if (o.isMesh && !o.isInstancedMesh) { mv++; if (o.material.transparent && o.material.opacity < 0.01) mz++; } }); return { spritesVisible: v, spritesZeroOpacity: z, additive: add, meshesVisible: mv, meshesZeroOpacity: mz }; }, stats0: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), setMode, getMode: () => mode, setPlayer: (x, z, yaw, pitch = -0.05) => { fly?.stop(true); ski?.stop(true); curl.stop(true); carve?.stop(true); indoor.exit(true); np.exit(true); train.exit(true); village?.stand(true); player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.vx = player.vz = 0; wtween = null; }, mapPlayer: () => fly.mapPose() || (train.on ? { x: player.x, z: player.z, yaw: player.yaw } : null),   // Karte: im Zug die echte Lage (gemerkt wird der Bahnsteig)
     getPlayer: () => fly.on ? fly.safePose() : indoor.inside ? indoor.outsidePose() : smAway() ? besideSm(smAway().home) : train.on || np.active ? train.safePose() : ({ x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch }), nearDoor: () => nearN, houseInfo: (n) => ({ x: houses[n].position.x, z: houses[n].position.z }), houseUp: () => [...Array(24)].map((_, i) => houses[i + 1]).map((h) => { const u = h.userData; return { up: new THREE.Vector3(0, 1, 0).applyQuaternion(h.quaternion).y, q: h.quaternion.toArray(), shake: u.shake, tilt: Math.abs(u.inner.rotation.z) }; }),
     interactHold: (on) => { grove.hold = !!on; },
     lookAtThing: (re, pitch = -0.25) => {   // für Tests: zum passenden Ding in Reichweite hinschauen

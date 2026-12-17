@@ -7,6 +7,7 @@ import { mergeStatic, snowRoof, bulbGeometry, lightSpill, firGarland, snowLump, 
 import { createCrib } from './crib.js';
 import { PLAETZE } from './plaetze.js';
 import { POEMS, poemQuote } from './bookshop.js';
+import { sonnwendNews } from './sonnwend.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -294,7 +295,7 @@ export function createVillage(env) {
     block(site.x, site.z, 1.3); env.figBlockers.push({ x: site.x, z: site.z, r: 1.7 });
     const front = g.localToWorld(new THREE.Vector3(0, 0, 1.75)), over = g.localToWorld(new THREE.Vector3(0, 1.9, 0.6));
     let n = 0;
-    things.push({ x: front.x, z: front.z, see: { x: site.x, z: site.z }, w: 1.5, r: 1.5, label: S.label, action: () => { puff(over, 6); audio?.pop?.(); onThing?.('stall', { id: S.id, text: S.lines[n++ % S.lines.length] }); } });
+    things.push({ x: front.x, z: front.z, see: { x: site.x, z: site.z }, w: 1.5, r: 1.5, label: S.label, action: () => { puff(over, 6); audio?.pop?.(); onThing?.('stall', { id: S.id, text: sonnwendNews('stand') || S.lines[n++ % S.lines.length] }); } });
     return { id: S.id, x: site.x, z: site.z, front: { x: front.x, z: front.z } };
   }
 

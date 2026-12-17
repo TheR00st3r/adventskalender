@@ -7,6 +7,7 @@ import { pickLooked } from './look.js';
 import { buildVillager } from './characters.js';
 import { nutcracker, smoker, tree as spanTree, gift, bauble, baubleNest, angel } from './ladenfiguren.js';
 import { mergeStatic, snowRoof, lightSpill, firGarland } from './geom.js';
+import { sonnwendNews } from './sonnwend.js';
 
 const EYE = 1.62, R = 0.28, FADE = 0.35, BOB = 0.45, H1 = 1.3, H2 = 2.6;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -372,7 +373,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
   const idx = {}, next = (k) => LINES[k][(idx[k] = (idx[k] ?? -1) + 1) % LINES[k].length];
   const tell = (t) => onThing?.('laden-hint', t);
   const actions = {
-    keeper: () => { audio?.silverBell?.(0.2); tell(next('keeper')); },
+    keeper: () => { audio?.silverBell?.(0.2); tell(sonnwendNews('laden') || next('keeper')); },   // um die Sonnwende erzählt er vom Feuer nebenan
     pyramid: () => { spinBoost = 1; audio?.silverBell?.(0.3); tell(next('pyramid')); },
     smoke: () => { smokeT = 20; audio?.pop?.(); tell(next('smoker')); },
     nut: () => { knack = 0.6; audio?.woodStep?.(1); setTimeout(() => audio?.woodStep?.(1), 180); tell(next('nut')); },

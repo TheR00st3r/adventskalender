@@ -71,6 +71,7 @@ const LIST = [
   ['king', 'wunder', '👑', 'Schneeball-Champion', 'Treffsicher bleiben.', 'snowking'],
   ['choir', 'wunder', '🎶', 'Engelschor', 'Ein Engel kommt selten allein.', 'angels'],
   ['fireworks', 'wunder', '🎆', 'Feuerwerk', 'Auf dem Platz steht einiges.', 'fireworks'],
+  ['sonnwend', 'wunder', '🔥', 'Sonnwendfeuer', 'In der längsten Nacht brennt es am Weihnachtsladen.', [['sonnwend', (v) => !!v?.fire]]],
   ['skydeer', 'wunder', '🦌', 'Rentierflug', 'Ein warmer Schluck verleiht Flügel.', 'deerfly-start'],
 
   ['np', 'nordpol', '🧭', 'Angekommen', 'Mit dem Zug in den hohen Norden.', 'np-arrive', 'nordpol'],

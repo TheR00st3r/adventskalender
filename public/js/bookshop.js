@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { pickLooked } from './look.js';
 import { mergeStatic } from './geom.js';
 import { buildOwl } from './characters.js';
+import { sonnwendNews } from './sonnwend.js';
 
 // Gemeinfreie Gedichte (Autorinnen und Autoren seit über 70 Jahren verstorben), jeweils Anfang bzw. die ersten Strophen
 export const POEMS = [
@@ -266,7 +267,7 @@ export function createBookshop({ camera, player, audio, onThing, setPrompt, canS
   function browse() {   // im Regal stöbern: ein Gedicht (Sammelheft-Sticker „Wintergedicht“)
     const p = POEMS[shelves++ % POEMS.length]; audio?.rustle?.(); onThing?.('bookshop', poemQuote(p));
   }
-  function askOwl() { owlT = 2.4; audio?.hoot?.(0.5); hearts3(K.owl ? K.owl.position.clone().setY(1.95) : new THREE.Vector3(OWL.x, 1.9, OWL.z)); onThing?.('books-owl', OWL_LINES[owlI++ % OWL_LINES.length]); }
+  function askOwl() { owlT = 2.4; audio?.hoot?.(0.5); hearts3(K.owl ? K.owl.position.clone().setY(1.95) : new THREE.Vector3(OWL.x, 1.9, OWL.z)); onThing?.('books-owl', sonnwendNews('eule') || OWL_LINES[owlI++ % OWL_LINES.length]); }
   function lamp() { S.lamp = !S.lamp; save(); paintLamp(); audio?.pop?.(); tell(S.lamp ? '💡 Die Leselampe taucht den Sessel in warmes Licht.' : '💡 Lampe aus – nur noch der Kamin flackert.'); }
   function paintLamp() { lampLight.intensity = S.lamp ? 3.2 : 0; if (K.shade) K.shade.color.copy(S.lamp ? hot(0xffc070, 1.5) : new THREE.Color(0x6a4a30)); if (K.lampGlow) K.lampGlow.visible = S.lamp; }
   function warm() { boost = 6; audio?.log?.(); tell(FIRE_LINES[fireI++ % FIRE_LINES.length]); }
