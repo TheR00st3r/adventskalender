@@ -43,10 +43,10 @@ try {
   const day = async (d) => { await setDate(d); await W(() => window.__checkNewDay()); return poll(async () => (await np()).open === (d >= '2026-12-24'), 20000); };
 
   // ---- am 23.12.: der Tunnel führt NICHT zum Nordpol, man fährt einfach hindurch ----
-  { check('23.12.: aufgestiegen vor dem Westportal', await mount(-24, 0)); await w('smCam', null); await p.keyboard.down('KeyW');
+  { check('23.12.: aufgestiegen vor dem Westportal', await mount(-32, 0)); await w('smCam', null); await p.keyboard.down('KeyW');
     let faded = false, mid = false, q = null;
     const out = await poll(async () => { const n = await np(), m = await act(); q = await loc(m.x, m.z); faded ||= !!n.fade || n.active || m.away;
-      if (!mid && Math.abs(q.x) < 5) { mid = true; await shot('NS0-23-12-im-tunnel'); } return q.x > 17; }, 60000);
+      if (!mid && Math.abs(q.x) < 5) { mid = true; await shot('NS0-23-12-im-tunnel'); } return q.x > 25; }, 180000);
     await p.keyboard.up('KeyW');
     const sled = await W(() => JSON.parse(localStorage.getItem('nordpol') || '{}').sled | 0);
     check('23.12.: durch den Tunnel, NICHT zum Nordpol (keine Überblendung, kein Besuch)', out && !faded && !(await np()).active && sled === 0, 'lokal ' + f1(q.x) + ' / ' + f1(q.z));
@@ -54,11 +54,11 @@ try {
   check('24.12.: Nordpol offen (ohne Neuladen)', await day('2026-12-24'));
 
   // ---- zu Fuß: der Tunnelberg bleibt zu ----
-  { const t = await w('tubeAt', -19, 0); await w('setPlayer', t.x, t.z, t.h + Math.PI); await p.keyboard.down('KeyW'); await game(2.5); await p.keyboard.up('KeyW');
-    const pl = await w('getPlayer'), q = await loc(pl.x, pl.z); check('Zu Fuß: nicht in die Röhre', q.x < -15.5, 'lokal x ' + f1(q.x)); }
+  { const t = await w('tubeAt', -27, 0); await w('setPlayer', t.x, t.z, t.h + Math.PI); await p.keyboard.down('KeyW'); await game(2.5); await p.keyboard.up('KeyW');
+    const pl = await w('getPlayer'), q = await loc(pl.x, pl.z); check('Zu Fuß: nicht in die Röhre', q.x < -23.5, 'lokal x ' + f1(q.x)); }
 
   // ---- mit dem Schneemobil hinein (Fahrtrichtung des Zugs) ----
-  check('Aufgestiegen vor dem Westportal', await mount(-24, 0));
+  check('Aufgestiegen vor dem Westportal', await mount(-32, 0));
   await w('smCam', null); await p.keyboard.down('KeyW'); await game(0.5); await shot('NS1-vor-dem-portal');
   const faded = await poll(async () => /sled-to/.test((await np()).fade || ''), 20000); await p.keyboard.up('KeyW');
   { const m = await act(), q = await loc(m.x, m.z); check('Mit dem Mobil in die Röhre, Überblendung beginnt', faded && Math.abs(q.z) < 1.5, 'lokal ' + f1(q.x) + ' / ' + f1(q.z)); }
@@ -124,31 +124,31 @@ try {
     check('Keine Wand im Berg: das Mobil rollt während der Überblendung weiter', far < -149.5, f1(far)); }
   await p.keyboard.up('KeyW');
   check('Wieder im Dorf', await home());
-  { const m = await act(), q = await loc(m.x, m.z); check('Rollt aus dem Ostportal (gegenüber), Mobil im Dorf', m.on && !m.away && !m.inNp && q.x > 12 && Math.abs(q.z) < 1.6, 'lokal ' + f1(q.x) + ' / ' + f1(q.z)); }
+  { const m = await act(), q = await loc(m.x, m.z); check('Rollt aus dem Ostportal (gegenüber), Mobil im Dorf', m.on && !m.away && !m.inNp && q.x > 20 && Math.abs(q.z) < 1.6, 'lokal ' + f1(q.x) + ' / ' + f1(q.z)); }
   await game(1.5); await shot('NS6-zurueck-im-dorf');
-  { const m = await act(), q = await loc(m.x, m.z); check('Kein erneutes Auslösen beim Herausrollen', !(await np()).active && !(await np()).fade && q.x > 13, f1(q.x)); }
+  { const m = await act(), q = await loc(m.x, m.z); check('Kein erneutes Auslösen beim Herausrollen', !(await np()).active && !(await np()).fade && q.x > 21, f1(q.x)); }
 
   // ---- andere Richtung hinein, zurück durch das Nordportal ----
-  check('Aufgestiegen vor dem Ostportal', await mount(24, Math.PI));
+  check('Aufgestiegen vor dem Ostportal', await mount(32, Math.PI));
   await w('smSpeed', 9); await p.keyboard.down('KeyW'); const f2 = await toPole(); await p.keyboard.up('KeyW');
   check('Gegenrichtung führt auch zum Nordpol', f2 && (await np()).sledDir === -1);
   { const n = await np(); check('Mit dem Mobil angekommen: laufende Folge hält den Schlitten fest', n.sleigh === 'ready', n.sleigh + ' ' + JSON.stringify(n.quest).slice(0, 80)); }
   await w('smTo', OX - 120, -50, -Math.PI / 2, 8); await p.keyboard.down('KeyW'); await poll(async () => /sled-home/.test((await np()).fade || ''), 20000); await p.keyboard.up('KeyW');
   check('Zurück durch das Nordportal', await home());
-  { const m = await act(), q = await loc(m.x, m.z); check('Rollt aus dem Westportal (gegenüber)', q.x < -12 && Math.abs(q.z) < 1.6 && !m.away, f1(q.x)); }
+  { const m = await act(), q = await loc(m.x, m.z); check('Rollt aus dem Westportal (gegenüber)', q.x < -20 && Math.abs(q.z) < 1.6 && !m.away, f1(q.x)); }
 
   // ---- Absteigen in der Röhre: das Mobil steht danach neben dem Portal, nicht im Berg ----
-  { const t = await w('tubeAt', -14.6, 0); await w('smTo', t.x, t.z, t.h + Math.PI, 0); await game(0.2); await p.keyboard.press('KeyE'); await game(0.4);
+  { const t = await w('tubeAt', -22.6, 0); await w('smTo', t.x, t.z, t.h + Math.PI, 0); await game(0.2); await p.keyboard.press('KeyE'); await game(0.4);
     const m = await act(), q = await loc(m.x, m.z), pl = await w('getPlayer'), qp = await loc(pl.x, pl.z);
-    check('In der Röhre abgestiegen: Mobil neben das Portal, man selbst draußen', !m.on && Math.abs(q.x) > 15.7 && Math.abs(qp.x) > 15.5, f1(q.x) + ' / ' + f1(q.z) + ', ich ' + f1(qp.x)); }
+    check('In der Röhre abgestiegen: Mobil neben das Portal, man selbst draußen', !m.on && Math.abs(q.x) > 23.7 && Math.abs(qp.x) > 23.5, f1(q.x) + ' / ' + f1(q.z) + ', ich ' + f1(qp.x)); }
 
   // ---- Abbruch am Nordpol (Übersicht): Mobil wieder an seinem Platz ----
-  check('Aufgestiegen (Abbruch)', await mount(-24, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
+  check('Aufgestiegen (Abbruch)', await mount(-32, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
   await w('setMode', 'orbit'); await game(0.3); await w('setMode', 'walk'); await game(0.3);
   { const m = await act(), pl = await w('getPlayer'); check('Übersicht am Nordpol: zurück im Dorf, Mobil zu Hause, man daneben', !(await np()).active && !m.on && !m.away && !m.inNp && Math.hypot(m.x - m.home.x, m.z - m.home.z) < 0.1 && Math.hypot(pl.x - m.x, pl.z - m.z) < 3.5, f1(Math.hypot(pl.x - m.x, pl.z - m.z)) + ' m'); }
 
   // ---- Neuladen am Nordpol ----
-  check('Aufgestiegen (Neuladen)', await mount(-24, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
+  check('Aufgestiegen (Neuladen)', await mount(-32, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
   await p.keyboard.press('KeyE'); await game(0.3); const homeAt = (await act()).home; await sleep(2600);   // Lage wird alle 2 s gemerkt
   await load();
   { const pl = await w('getPlayer'), all = await sms(), m = all.find((x) => Math.hypot(x.home.x - homeAt.x, x.home.z - homeAt.z) < 0.1);
@@ -160,7 +160,7 @@ try {
     await w('smTo', start.x + 4, start.z, 0, 0); await game(0.3);
     if (await poll(async () => /Rennen starten/.test(await label()), 8000)) await p.keyboard.press('KeyE');
     await poll(async () => (await w('raceInfo')).phase === 'race', 20000);
-    const t = await w('tubeAt', -16, 0); await w('smTo', t.x, t.z, t.h, 9); await p.keyboard.down('KeyW');
+    const t = await w('tubeAt', -24, 0); await w('smTo', t.x, t.z, t.h, 9); await p.keyboard.down('KeyW');
     const ok = await toPole(); await p.keyboard.up('KeyW');
     check('Rennen läuft → Tunnel → Nordpol, Rennen beendet', ok && !(await w('raceInfo')).on && !(await p.locator('#rc-hud').isVisible()));
     await w('smTo', OX - 120, 46, -Math.PI / 2, 8); await p.keyboard.down('KeyW'); await home(); await p.keyboard.up('KeyW'); }
@@ -176,10 +176,10 @@ try {
     const bt = (await w('trainInfo')).board[0]; await w('setPlayer', bt.x, bt.z, st.rot + Math.PI); await game(0.3); await w('trainAct', 'board', 0); await poll(async () => (await w('trainInfo')).on, 10000);
     await w('trainAct', 'depart'); await poll(async () => (await w('trainInfo')).state === 'ride', 20000); await w('trainAct', 'skip', 290);
     await w('trainAct', 'off'); await poll(async () => (await w('trainInfo')).state === 'return', 60000);
-    const inTube = async () => { const tp = await w('trainPos'); if (!tp) return false; const q = await loc(tp.x, tp.z); return q.x > -14 && q.x < 10; };
+    const inTube = async () => { const tp = await w('trainPos'); if (!tp) return false; const q = await loc(tp.x, tp.z); return q.x > -22 && q.x < 18; };
     const ok = await poll(inTube, 120000);
     const all = await sms(), m = all[0]; await w('setPlayer', m.x + 1.6, m.z, 0); await w('enterSnowmobile');
-    const t = await w('tubeAt', 15, 0); await w('smTo', t.x, t.z, t.h + Math.PI, 9); await p.keyboard.down('KeyW'); await game(0.3);
+    const t = await w('tubeAt', 23, 0); await w('smTo', t.x, t.z, t.h + Math.PI, 9); await p.keyboard.down('KeyW'); await game(0.3);
     const q0 = await loc((await act()).x, (await act()).z); await shot('NS7-zug-im-tunnel');
     const arrived = await toPole(); await p.keyboard.up('KeyW');
     check('Zug im Tunnel: trotzdem hinein und am Nordpol, der Zug fährt im Dorf weiter', ok && arrived && Math.abs(q0.z) < 1.5 && (await w('trainInfo')).state !== 'away', 'Zug im Tunnel ' + ok + ' ' + JSON.stringify(await w('trainInfo')).slice(0, 120) + ', lokal ' + f1(q0.x) + ' / ' + f1(q0.z));
@@ -189,17 +189,17 @@ try {
   { await w('exitSnowmobile', true); const blue = (await sms()).find((m) => m.blue);
     await w('setPlayer', blue.x + 1.7, blue.z, Math.PI / 2, -0.45); await game(0.4); await p.keyboard.press('KeyE');
     check('Aufs blaue Mobil', await poll(async () => (await act()).blue && (await act()).on, 5000));
-    const t = await w('tubeAt', -16, 0); await w('smTo', t.x, t.z, t.h, 9); await p.keyboard.down('KeyW'); const ok = await toPole(); await p.keyboard.up('KeyW');
+    const t = await w('tubeAt', -24, 0); await w('smTo', t.x, t.z, t.h, 9); await p.keyboard.down('KeyW'); const ok = await toPole(); await p.keyboard.up('KeyW');
     check('Mit dem blauen zum Nordpol', ok && (await act()).blue && (await act()).away); await game(1.0); await shot('NS8-blau-am-nordpol');
     await w('smTo', OX - 120, 46, -Math.PI / 2, 8); await p.keyboard.down('KeyW'); check('Mit dem blauen wieder heim', await home()); await p.keyboard.up('KeyW'); }
 
   // ---- Datum zurückgestellt, während man mit dem Mobil am Nordpol ist ----
-  { await w('exitSnowmobile', true); check('Aufgestiegen (Datum zurück)', await mount(-24, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
+  { await w('exitSnowmobile', true); check('Aufgestiegen (Datum zurück)', await mount(-32, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
     await day('2026-12-23'); await game(0.3);
     const n = await np(), m = await act(), pl = await w('getPlayer');
     check('Datum zurück: sofort im Dorf, Mobil zu Hause, man daneben', !n.active && !n.fade && !m.on && !m.away && !m.inNp && Math.hypot(m.x - m.home.x, m.z - m.home.z) < 0.1 && Math.hypot(pl.x - m.x, pl.z - m.z) < 3.5, f1(Math.hypot(pl.x - m.x, pl.z - m.z)) + ' m'); }
 
-  { await day('2026-12-24'); check('Aufgestiegen (abgestiegen, Datum zurück)', await mount(-24, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
+  { await day('2026-12-24'); check('Aufgestiegen (abgestiegen, Datum zurück)', await mount(-32, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
     await w('smTo', OX + 7, 9, Math.PI, 0); await game(0.2); await p.keyboard.press('KeyE'); await game(0.3);
     const off = !(await act()).on && (await np()).here; await day('2026-12-23'); await game(0.3);
     const n = await np(), m = await act(), pl = await w('getPlayer');

@@ -25,6 +25,13 @@ const SKI_LINES = ['Grüß dich! Einmal ums Dorf, dann gibt es Punsch.', 'Links,
 
 // Weihnachtsmarkt: feste Anordnung auf einem Kreis um die Marktmitte (auf dem Ringweg), alle schauen dorthin.
 // Am Kopf (vom Dorf weg) stehen Glühwein und Dosenbude nebeneinander, außen Mandeln und Kerzen, gegenüber das Spielzeug.
+function rounded(loop) {
+  let p = loop.map(([x, z]) => [x, z]); const n = p.length;
+  for (let it = 0; it < 80; it++) p = p.map(([x, z], i) => { const a = p[(i + n - 1) % n], c = p[(i + 1) % n], d = Math.atan2(c[1] - z, c[0] - x) - Math.atan2(z - a[1], x - a[0]);
+    return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 0.175 ? [x, z] : [x / 2 + (a[0] + c[0]) / 4, z / 2 + (a[1] + c[1]) / 4]; });
+  return p;
+}
+
 export function marketSpots(head) {
   const R = 4.8, a = Math.atan2(head.z, head.x), mr = Math.hypot(head.x, head.z) - R;
   const on = (u, v) => ({ x: Math.cos(a) * u - Math.sin(a) * v, z: Math.sin(a) * u + Math.cos(a) * v });   // u: vom Dorf weg, v: den Ringweg entlang
@@ -519,7 +526,7 @@ export function createVillage(env) {
   }
 
   // ---------- Rundloipe: fester Verlauf (plaetze.js) ----------
-  const loop = (() => { const pts = PLAETZE.loipe.map(([x, z]) => [x, z]), s = [0]; for (let i = 1; i <= pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1])); return { pts, s, len: s.at(-1) }; })();
+  const loop = (() => { const pts = rounded(PLAETZE.loipe), s = [0]; for (let i = 1; i <= pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1])); return { pts, s, len: s.at(-1) }; })();
   for (const [x, z] of PLAETZE.loipeBaum) env.clearArea(x, z, 0);
   const skiers = [];
   function loopAt(d, out) {

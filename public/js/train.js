@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { lookScore, pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
+import { PLAETZE } from './plaetze.js';
 import { mergeStatic } from './geom.js';
 import { SONGS, songLines } from './songs.js';
 import { buildVillager } from './characters.js';
@@ -51,7 +52,7 @@ const ARCHES = [...Array(VN + 2)].map((_, i) => SV + (i - (VN - 1) / 2) * 8), PA
 const VA0 = ARCHES[0] - 4, VA1 = ARCHES[ARCHES.length - 1] + 4, VM = (VA0 + VA1) / 2, VH = (VA1 - VA0) / 2;   // Viadukt von … bis (Laufweg s), Mitte, halbe Länge
 // Brücke über die Unterführung der Rennstrecke (race.js): Gleis um lift angehoben (eben ±flat, dann über fade zurück), darunter eine Mulde (world.js), Deck half lang je Seite
 const BRIDGE = { s: 254, lift: 1.0, flat: 8, fade: 24, dig: 2.5, half: 4.6 };
-const ST = 470.5, TL = 30;    // Tunnel: Mitte, Länge (vorn und hinten das Portal-Modell, dazwischen ein Stück aus Code)
+const ST = 470.5, TL = 46;    // Tunnel: Mitte, Länge (vorn und hinten das Portal-Modell, dazwischen ein Stück aus Code)
 const WOLF = [228, 305];    // Wolfswald
 const STOP = S_ST + 16.2;   // Lok beim Halt: Personenwagen am Bahnsteig, der Kakaowagen mit der Tür wie bisher
 const RAIL = 0.2;           // Schienenoberkante über dem Gleisbett
@@ -66,7 +67,7 @@ export const SIGHTS = [
   { s: 145, id: 'viaduct', text: '🌉 Gleich geht es über das Viadukt – schaut mal hinunter in die Senke!', slow: [150, 210, 2.9] },
   { s: 222, id: 'wolves', text: '🐺 Psst … der Wolfswald. Hört ihr sie heulen? Keine Sorge, die singen nur.', slow: [226, 306, 3.1] },
   { s: 322, id: 'pond', text: '⛸️ Links unten der große Teich zum Schlittschuhlaufen, gleich daneben die Eisstockbahn mit ihrer Bande.', textFor: pondText },
-  { s: 435, id: 'tunnel', text: '⛰️ Achtung, gleich wird es dunkel – wir fahren durch den Berg!', slow: [447, 496, 3.6] },
+  { s: 435, id: 'tunnel', text: '⛰️ Achtung, gleich wird es dunkel – wir fahren durch den Berg!', slow: [439, 504, 3.6] },
   { s: 492, id: 'bakery', text: '🍪 Links duftet die Backstube. Gleich sind wir wieder am Bahnhof.', need: 'bakery', alt: '🏡 Links liegt das Dorf. Gleich sind wir wieder am Bahnhof.' },
 ];
 // Ansagen nennen nur, was schon freigeschaltet ist (sonst eine neutrale Fassung)
@@ -86,7 +87,7 @@ export function planTrainSite({ natural, spur = (x, z, h) => h }) {
   flat(SV, 23, 22, G[Math.round(SV / dS)]);
   flat(VA1 - 8, 8.5, 22, G[Math.round(SV / dS)]);   // über die zwei Bögen im Damm ebenso waagerecht
   for (let i = 0; i < N; i++) G[i] += BRIDGE.lift * (1 - ss(Math.abs(wrapD(i * dS - BRIDGE.s)), BRIDGE.flat, BRIDGE.flat + BRIDGE.fade));   // Brücke: Gleis angehoben
-  flat(ST, 17, 16, G[Math.round(ST / dS)]);
+  flat(ST, TL / 2 + 2, 16, G[Math.round(ST / dS)]);
   G = smooth(G, 5);
   const Gat = (s) => { const f = (((s % L) + L) % L) / dS, i = Math.floor(f), t = f - i; return G[i % N] * (1 - t) + G[(i + 1) % N] * t; };
   // Lagen: Bahnhof (lokal: +X = Fahrtrichtung, +Z = Gleisseite), Viadukt- und Tunnelmitte
@@ -118,10 +119,29 @@ export function planTrainSite({ natural, spur = (x, z, h) => h }) {
     if (k < 1e-4 && DV[a] + DV[d] < 1e-4) return h;
     return h + ((BED[a] * w0 + BED[b] * w1 + BED[c] * w2 + BED[d] * w3) - h) * k - (DV[a] * w0 + DV[b] * w1 + DV[c] * w2 + DV[d] * w3);
   };
+  // Berg über der Röhre: ein eigener Rücken quer zum Gleis (folgt dem Ausläufer, nicht der Röhre), rund und leicht unregelmäßig. Das Gleis
+  // schneidet sich nur vor den Portalen hinein; über der Röhre steht der Berg, wie er ist
+  const mid = frame(ST), PEAK = Gat(ST) + RAIL + 10.8;
+  const cover = (x, z, h) => {
+    const m = mid.local(x, z); if (Math.abs(m.x) > TL / 2 + 23 || Math.abs(m.z) > 34) return h;
+    const q = tun.local(x, z), past = Math.abs(q.x) - TL / 2; if (past >= 18) return h;
+    const nat = natural(x, z), base = spur(x, z, nat);
+    const a = m.x + 2.5 * Math.sin(m.z * 0.21 + 1), c = m.z + 3 * Math.sin(m.x * 0.17), r = (Math.abs(a / (TL / 2 + 18)) ** 2.4 + Math.abs(c / 27) ** 2.4) ** (1 / 2.4);
+    const J = PLAETZE.sternschanze, u = clamp((x - J.x) * J.dx + (z - J.z) * J.dz, -22, 40), f = (1 - ss(r, 0.35, 1)) * ss(Math.hypot(x - J.x - J.dx * u, z - J.z - J.dz * u), 7, 17);   // Anlauf und Flugbahn der Sternschanze bleiben frei
+    if (f <= 0) return h;   // außerhalb des Bergs bleibt der Boden, wie er ist
+    const k = Math.min(1, f * 4);   // am Fuß weich vom vorhandenen Boden in den Berg
+    const hill = nat + Math.max(0, PEAK - nat) * f + 0.8 * f * Math.sin(x * 0.33 + 1) * Math.sin(z * 0.29);
+    const top = Math.max(base, hill) + Math.max(0, 3 - Math.abs(base - hill)) ** 2 / 12 * k;   // weiche Kehle zum Ausläufer
+    if (past <= 0) return h + (top - h) * k;
+    const az = Math.abs(q.z), cut = ss(az, 2.6, 2.6 + clamp((top - h) * 1.1, 4, 8));   // Einschnitt mit Böschung, je höher desto breiter
+    return h + (top - h) * k * cut * (1 - ss(past, 10, 18));
+  };
   // Wo nichts stehen darf (Bäume, Felsen, Stümpfe werden erst nach dem Würfeln verworfen): Gleis samt Lichtraum, Bahnhof, Tunnelberg, Zugangsweg
-  const blockedAt = (x, z, m) => path.nearest(x, z).d < m || boxD(station.local(x, z), -30, 11, -9.5, 3.5) < 0.01 || boxD(tun.local(x, z), -18, 18, -9.5, 9.5) < 0.01 || accD(x, z) < 2.2;
+  const blockedAt = (x, z, m) => path.nearest(x, z).d < m || boxD(station.local(x, z), -30, 11, -9.5, 3.5) < 0.01 || boxD(tun.local(x, z), -TL / 2 - 3, TL / 2 + 3, -9.5, 9.5) < 0.01 || accD(x, z) < 2.2;
   const site = {
-    path, L, Gat, railY: (s) => Gat(s) + RAIL, station, via, tun, access: acc, ground, dropped: { trees: [], rocks: [] },
+    path, L, Gat, railY: (s) => Gat(s) + RAIL, station, via, tun, access: acc, ground, cover, natural,
+    // Dreieck des Bodens quer vor der Röhrenöffnung? (world.js lässt es weg)
+    portal: (pts) => { const q = pts.map(([x, z]) => tun.local(x, z)); return q.some((p) => Math.abs(p.x) <= TL / 2) && q.some((p) => Math.abs(p.x) > TL / 2) && q.some((p) => Math.abs(p.z) < 2.8); }, dropped: { trees: [], rocks: [] },
     // Durchfahrt der Rennstrecke durch den Bogen bei PASS (für den Einschnitt in world.js/race.js): Lage, Gleisrichtung, Sohle (Bodenhöhe des Bogenmodells),
     // halbe Lichtweite längs des Gleises (open) und halbe Breite des Viadukts quer dazu (half)
     pass: (() => { const p = path.at(PASS); return { s: PASS, x: p.x, z: p.z, hx: p.hx, hz: p.hz, floor: Gat(PASS) + RAIL - 5.2, open: 3.2, half: 1.9 }; })(),
@@ -137,7 +157,7 @@ export function planTrainSite({ natural, spur = (x, z, h) => h }) {
 
 // ---------- Laufzeit ----------
 export function createTrain(opts) {
-  const { scene, camera, canvas, player, things, blockers, figBlockers, audio, say, onThing, setPrompt, canStart, onStart, site, glowTex, softTex, touch, heightAt, hearts } = opts;
+  const { setBore = () => {}, groundMat, rock, scene, camera, canvas, player, things, blockers, figBlockers, audio, say, onThing, setPrompt, canStart, onStart, site, glowTex, softTex, touch, heightAt, hearts } = opts;
   const isOpen = opts.isOpen || (() => true);   // Freischaltung anderer Aktivitäten (für die Ansagen)
   const { path, L, railY, station: STA, via: VIA, tun: TUN } = site;
   const glow = (c, o, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(s, s, 1); return sp; };
@@ -195,6 +215,7 @@ export function createTrain(opts) {
   const wolfSpots = [[246, -11.5, 'wolfHowl', 2.7], [262, -17, 'wolf', 3.5], [271, -12, 'wolfHowl', 0.3], [277.5, -16.5, 'wolf', -0.6]].map(([s, q, kind, turn]) => ({ ...besides(s, q), kind, turn }));
   for (const b of wolfSpots) blockers.push({ x: b.x, z: b.z, r: 1.9 });
   const firs = [];
+  let clearFirs;
   {
       const rnd = rand(1709), avoid = blockers.concat(opts.avoid || []);
       const put = (s, q, h) => { const b = besides(s, q), r = Math.hypot(b.x, b.z), fr = 0.32 * h / 1.35 + 0.15;
@@ -208,6 +229,12 @@ export function createTrain(opts) {
       }
       // Die Rennstrecke bleibt frei, samt Platz für die Kronen (erst nach dem Würfeln: der übrige Wald steht wie bisher)
       if (opts.trackFree) for (let i = firs.length - 1; i >= 0; i--) if (!opts.trackFree(firs[i].x, firs[i].z, 0.31 * firs[i].h)) firs.splice(i, 1);
+      // Tannengruppen auf dem Tunnelberg (nicht im Einschnitt, nicht an Steilstellen)
+      { const c = TUN.world(0, 0), steep = (x, z, y) => [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([dx, dz]) => Math.abs(heightAt(x + dx, z + dz) - y) > 0.8);
+        for (let n = 0, got = 0; n < 500 && got < 46; n++) { const a = rnd() * 6.283, d = 4 + Math.sqrt(rnd()) * 30, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d, h = 2.2 + rnd() * 3.3, q = TUN.local(x, z), y = heightAt(x, z);
+          const J = PLAETZE.sternschanze, u = clamp((x - J.x) * J.dx + (z - J.z) * J.dz, -22, 40);
+          if (Math.hypot(x - J.x - J.dx * u, z - J.z - J.dz * u) < 10 || (Math.abs(q.x) > TL / 2 - 2 && Math.abs(q.z) < 9) || steep(x, z, y) || firs.concat(avoid).some((o) => Math.hypot(o.x - x, o.z - z) < 2.2 + (o.r || 0))) continue;
+          firs.push({ x, z, y, h, rot: rnd() * 6, hill: true }); got++; } }
       const fg = (() => { const parts = []; const tint = (g, c) => { const n = g.toNonIndexed(), col = new THREE.Color(c), arr = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < arr.length; i += 3) col.toArray(arr, i); n.deleteAttribute('uv'); n.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return n; };
         const cone = (r, h, y, c, v) => [tint(tierGeo(r, h, 6, 12).clone().translate(0, y, 0), c), tint(tierSnow(r, h, 6, v, 12, 3).clone().translate(0, y, 0), 0xe4ecfb)];
         parts.push(new THREE.CylinderGeometry(0.06, 0.09, 0.4, 5).translate(0, 0.2, 0).toNonIndexed()); parts.at(-1).setAttribute('color', new THREE.Float32BufferAttribute(new Array(parts.at(-1).attributes.position.count * 3).fill(0.3), 3));
@@ -215,7 +242,10 @@ export function createTrain(opts) {
         const pos = [], col = []; for (const p of parts) { pos.push(...p.attributes.position.array); col.push(...p.attributes.color.array); }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; })();
       const im = new THREE.InstancedMesh(fg, lam(0xffffff, { vertexColors: true }), firs.length), o = new THREE.Object3D();
-      firs.forEach((f, i) => { o.position.set(f.x, f.y - 0.05, f.z); o.rotation.set(0, f.rot, 0); o.scale.setScalar(f.h / 1.35); o.updateMatrix(); im.setMatrixAt(i, o.matrix); blockers.push({ x: f.x, z: f.z, r: 0.32 * f.h / 1.35 + 0.15 }); });
+      firs.forEach((f, i) => { o.position.set(f.x, f.y - 0.05, f.z); o.rotation.set(0, f.rot, 0); o.scale.setScalar(f.h / 1.35); o.updateMatrix(); im.setMatrixAt(i, o.matrix); f.block = { x: f.x, z: f.z, r: 0.32 * f.h / 1.35 + 0.15 }; blockers.push(f.block); });
+      // Die Wege entstehen erst nach dem Zug: wo einer durch den Saum führt, weicht die Tanne samt Sperrkreis
+      const gone = new THREE.Matrix4().makeScale(0, 0, 0);
+      clearFirs = (hit) => { firs.forEach((f, i) => { const k = blockers.indexOf(f.block); if (k < 0 || !hit(f.x, f.z, 0.31 * f.h + 0.3)) return; blockers.splice(k, 1); im.setMatrixAt(i, gone); im.instanceMatrix.needsUpdate = true; }); };
       im.computeBoundingSphere(); root.add(im);
   }
 
@@ -291,38 +321,44 @@ export function createTrain(opts) {
         path.at(s, _p); const o = T ? part('portal') : new THREE.Mesh(new THREE.BoxGeometry(6, 6, 0.6).translate(0, 3, -0.3), lam(0x59606f));
         o.position.set(_p.x, y0, _p.z); o.rotation.y = Math.atan2(_p.hx, _p.hz) + turn; root.add(o);
       }
-      // Innenwand: Halbkreis auf senkrechten Wänden. Felsmantel: gleiche Punktzahl außen; Breite und Höhe je nach Abstand zum nächsten Portal (passt zu den Tannen im Modell)
+      // Innenröhre: Halbkreis auf senkrechten Wänden
       const inner = [[-2.25, -0.25], [-2.25, 2.7]]; for (let i = 1; i < 12; i++) inner.push([-2.25 * Math.cos(Math.PI * i / 12), 2.7 + 2.25 * Math.sin(Math.PI * i / 12)]); inner.push([2.25, 2.7], [2.25, -0.25]);
-      const n = inner.length, SIZE = [[0, 4.9, 7.2], [0.6, 5.9, 8.0], [2, 6.4, 8.9], [3.4, 6.9, 9.6], [6.5, 6.5, 9.0], [10, 6.8, 9.3], [15, 6.5, 9.0]];
-      const size = (d) => { let k = 1; while (k < SIZE.length - 1 && SIZE[k][0] < d) k++; const [d0, w0, h0] = SIZE[k - 1], [d1, w1, h1] = SIZE[k], t = Math.max(0, Math.min(1, (d - d0) / (d1 - d0))); return [w0 + (w1 - w0) * t, h0 + (h1 - h0) * t]; };
-      const C = (h) => new THREE.Color(h), ROCK = ['#59606f', '#4a505e', '#676e7e', '#525866'].map(C), SNOW = ['#e4ecfb', '#f4f8ff', '#eef3ff'].map(C), IN0 = C('#3c3a44'), IN1 = C('#0a0a10'), rnd = rand(4242);
-      const AT = [0, 0.6, 2, 3.4]; for (let d = 5; d < TL - 4; d += 1.7) AT.push(d); AT.push(TL - 3.4, TL - 2, TL - 0.6, TL);   // Ringe, an den Portalen dichter
-      const build = (dark) => {
-        const pos = [], idx = [], rings = AT.length;
-        AT.forEach((d, k) => { const s = ST - TL / 2 + d, end = k === 0 || k === rings - 1, [w, h] = size(Math.min(d, TL - d)); path.at(s, _p); const lx = _p.hz, lz = -_p.hx;
-          for (let i = 0; i < n; i++) { const edge = i === 0 || i === n - 1; let x, y, along = 0;
-            if (dark) { [x, y] = inner[i]; } else { const ang = Math.PI * (1 - i / (n - 1)), j = edge ? 1 : 1 + (rnd() - 0.5) * 0.22; x = edge ? Math.sign(Math.cos(ang)) * w * 1.05 : Math.cos(ang) * w * j; y = edge ? -0.55 : -0.55 + Math.pow(Math.max(0, Math.sin(ang)), 0.75) * h * j; if (!end) along = (rnd() - 0.5) * 0.6; }
-            pos.push(_p.x + lx * x + _p.hx * along, y0 + y, _p.z + lz * x + _p.hz * along); } });
-        for (let k = 0; k < rings - 1; k++) for (let i = 0; i < n - 1; i++) { const a = k * n + i, b = a + 1, c = a + n, d = c + 1; if (dark) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }   // Innen: Normalen zur Röhrenmitte, außen: nach außen
-        // Stirnseiten: Felsring vom Mantel bis an die Röhre (dahinter steht das Mauerwerk)
-        if (!dark) for (const k of [0, rings - 1]) {
-          path.at(ST - TL / 2 + AT[k], _p); const lx = _p.hz, lz = -_p.hx, out = k ? 1 : -1, c0 = pos.length / 3;
-          for (const [x, y] of inner) pos.push(_p.x + lx * x, y0 + y, _p.z + lz * x);
-          const P = (v) => new THREE.Vector3(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]), tri = (a, b, c) => { const nn = P(b).sub(P(a)).cross(P(c).sub(P(a))); if (nn.x * _p.hx + nn.z * _p.hz < 0 === out > 0) idx.push(a, c, b); else idx.push(a, b, c); };
-          for (let i = 0; i < n - 1; i++) { const a = k * n + i, b = a + 1, c = c0 + i, d = c + 1; tri(a, b, c); tri(b, d, c); }
-        }
-        let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
-        const P = g.attributes.position, N = g.attributes.normal, col = [], tone = rand(91), c = new THREE.Color();
-        for (let t = 0; t < P.count; t += 3) {
-          const ny = N.getY(t), hy = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3 - y0, pick = tone();
-          if (dark) { path.at(ST, _p); const q = ((P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3 - _p.x) * _p.hx + ((P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3 - _p.z) * _p.hz; c.copy(IN0).lerp(IN1, Math.min(1, Math.max(0, TL / 2 - Math.abs(q)) / 4.5 * 1.6)); }
-          else { const set = ny > 0.5 && hy > 2 ? SNOW : ROCK; c.copy(set[pick * set.length | 0]); }
-          for (let q = 0; q < 3; q++) col.push(c.r, c.g, c.b);
-        }
-        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-        root.add(new THREE.Mesh(g, lam(0xffffff, { vertexColors: true, flatShading: true })));
-      };
-      build(true); build(false);
+      const C = (h) => new THREE.Color(h), IN0 = C('#3c3a44'), IN1 = C('#0a0a10');
+      {
+        const pos = [], col = [], idx = [], n = inner.length, RN = 20, c = new THREE.Color();
+        for (let k = 0; k <= RN; k++) { const d = TL * k / RN; path.at(ST - TL / 2 + d, _p); c.copy(IN0).lerp(IN1, Math.min(1, Math.min(d, TL - d) / 4.5 * 1.6));
+          for (const [x, y] of inner) { pos.push(_p.x + _p.hz * x, y0 + y, _p.z - _p.hx * x); col.push(c.r, c.g, c.b); } }
+        for (let k = 0; k < RN; k++) for (let i = 0; i < n - 1; i++) { const a = k * n + i, b = a + 1, d = a + n, e = d + 1; idx.push(a, b, d, b, e, d); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+        root.add(new THREE.Mesh(g, lam(0xffffff, { vertexColors: true })));
+      }
+      // Die Kuppe ist Teil des Bodens (world.js). Hier nur, was er nicht kann: Boden in der Röhre und der Schnee direkt über den Öffnungen
+      const floor = (x, z) => site.ground(x, z, site.natural(x, z)), top = (x, z) => site.cover(x, z, floor(x, z));
+      const strip = (d0, d1, nd, half, nz, at, mat) => { const pos = [], uv = [], idx = [], m = nz + 1;
+        for (let i = 0; i <= nd; i++) for (let j = 0; j <= nz; j++) { const w = TUN.world(d0 + (d1 - d0) * i / nd, -half + 2 * half * j / nz); pos.push(w.x, at(w), w.z); uv.push((w.x + 220) / 440, 1 - (w.z + 220) / 440); }
+        for (let i = 0; i < nd; i++) for (let j = 0; j < nz; j++) { const a = i * m + j, b = a + 1, c = a + m, d = c + 1; idx.push(a, b, c, b, d, c); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); root.add(new THREE.Mesh(g, mat)); };
+      strip(-TL / 2, TL / 2, 30, 2.6, 2, (w) => floor(w.x, w.z) - 0.04, groundMat);
+      const E = TL / 2 + 0.01;
+      for (const e of [-1, 1]) strip(e * (TL / 2 - 0.8), e * TL / 2, 2, 3, 12, (w) => top(w.x, w.z) + 0.02, groundMat);
+      // Portale: dunkle Felswand vom Gewölbe bis an die Schneekante, davor runde Findlinge mit Schneehauben
+      const rnd = rand(4242), boulders = [];
+      for (const e of [-1, 1]) {
+        const NS = 40, W0 = 10.6, pos = [], idx = [];
+        for (let j = 0; j <= NS; j++) { const lz = -W0 + 2 * W0 * j / NS, a = Math.abs(lz), w = TUN.world(e * TL / 2, lz), o = TUN.world(e * E, lz);
+          const t = top(w.x, w.z), lo = Math.min(t, a < 2.25 ? y0 + 2.7 + Math.sqrt(Math.max(0, 2.25 * 2.25 - a * a)) : top(o.x, o.z) - 0.4);
+          const bare = a > 3 && t - top(o.x, o.z) < 0.4;   // neben dem Einschnitt: ganz unter den Schnee
+          pos.push(w.x, bare ? t - 0.7 : lo, w.z, w.x, bare ? t - 0.6 : t - 0.12, w.z);
+          if (j) { const k = j * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+        root.add(new THREE.Mesh(g, lam(0x6a7390, { side: THREE.DoubleSide })));
+        for (let lz = -8.4; lz <= 8.4; lz += 1.05) { const a = Math.abs(lz), w = TUN.world(e * TL / 2, lz), o = TUN.world(e * (TL / 2 + 0.6), lz), t = top(w.x, w.z), lo = a < 3 ? y0 + 5.3 : top(o.x, o.z);
+          for (let y = lo + 0.3; y < t + 0.1; y += 0.9) { const s = 0.6 + rnd() * 0.4, p = TUN.world(e * (TL / 2 + 0.05 + rnd() * 0.25), lz + (rnd() - 0.5) * 0.4);
+            boulders.push({ x: p.x, y: Math.min(y + (rnd() - 0.5) * 0.3, t - 0.2), z: p.z, sx: s, sy: s * (0.65 + rnd() * 0.2), sz: s * 0.7, rot: [(rnd() - 0.5) * 0.6, rnd() * 6, (rnd() - 0.5) * 0.6] }); } }
+      }
+      { const im = new THREE.InstancedMesh(rock.geometry, rock.material, boulders.length), o = new THREE.Object3D();
+        boulders.forEach((b, i) => { o.position.set(b.x, b.y, b.z); o.rotation.set(...b.rot); o.scale.set(b.sx, b.sy, b.sz); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+        im.computeBoundingSphere(); root.add(im); }
     }
     // Signale an beiden Bahnhofsenden (rechts der Fahrtrichtung), Laternen an Bahnhof, Viadukt und Tunnel
     for (const s of [S_ST - 24, S_ST + 24]) {
@@ -855,7 +891,8 @@ export function createTrain(opts) {
     let bore = false;
     { const q = TUN.local(player.x, player.z);
       if (sled && inBore(q)) { bore = true; if (Math.abs(q.z) > BORE) { q.z = clamp(q.z, -BORE, BORE); const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } }
-      else if (Math.abs(q.x) < 20 && Math.abs(q.z) < 12 && pushOut(q, -E_T, E_T, -7.4, 7.4, 0.3)) { const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } }
+      else if (Math.abs(q.x) < TL / 2 + 5 && Math.abs(q.z) < 12) { let hit = false; for (const e of [-1, 1]) hit = pushOut(q, e > 0 ? TL / 2 : -E_T, e > 0 ? E_T : -TL / 2, -8, 8, 0.3) || hit; if (hit) { const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } } }
+    setBore(bore);
     // Viadukt-Pfeiler (nur unten in der Senke spürbar; oben läuft man über den Damm)
     { const q = VIA.local(player.x, player.z); if (q.x > VA0 - SV - 4 && q.x < VA1 - SV + 4 && Math.abs(q.z) < 9) for (let s = VA0; s <= VA1 + 0.1; s += 8) {   // je Pfeiler eigene Lage (hinten liegt das Gleis schon im Bogen)
       path.at(s, _q); const dx = player.x - _q.x, dz = player.z - _q.z, p = { x: dx * _q.hx + dz * _q.hz, z: dx * _q.hz - dz * _q.hx };
@@ -949,7 +986,7 @@ export function createTrain(opts) {
     onDeck: () => { fl = 1; },   // zurück aus dem Warteraum: wieder oben auf dem Bahnsteig
     walk, update, collide, ground: (dt) => ground(dt), escape, key, exit,
     safePose: () => { const p = platformSpot(); return { x: p.x, z: p.z, yaw: p.yaw, pitch: -0.05 }; },
-    routes, feature: site.feature, ensure: () => ensureModels(),
+    routes, feature: site.feature, ensure: () => ensureModels(), clearFirs,
     // Röhre des Tunnelbergs (für das Schneemobil, northpole.js): local = Tunnelachse (x längs, Portale bei ±TL/2; z quer), deep = tief genug drin,
     // end(dir) = Stelle kurz vor dem Portal in Richtung dir (+1 = Fahrtrichtung des Zugs), Kurs hinaus; out(x, z) = Stellplatz neben dem nächsten Portal, falls (x, z) in der Röhre liegt
     tube: { len: TL, local: (x, z) => TUN.local(x, z), dir: (h) => (Math.sin(h) * TUN.f.x + Math.cos(h) * TUN.f.z >= 0 ? 1 : -1),
@@ -982,7 +1019,7 @@ export function createTrain(opts) {
       at: () => { IN.x = v.x; IN.z = v.z; IN.vx = IN.vz = 0; IN.car = v.car ?? IN.car; IN.seat = null; document.body.classList.remove('tr-sit'); collideIn(); if (cars[IN.car]) IN.lastYaw = cars[IN.car].yaw; return { x: IN.x, z: IN.z, car: IN.car }; }, look: () => { const o = typeof v === 'object' ? v : { yaw: v }; player.yaw = cars[IN.car].yaw + o.yaw; player.pitch = o.pitch ?? -0.05; }, sit: () => sitDown(v != null ? cars[IN.car].seats[v] : nearSeat()), stand: () => standUp(), order: () => order(), sip: () => sip(), mug: () => mugKey(), whistle: () => whistle(),
       lie: () => lieDown(nearBed()), getUp: () => getUp(), sing: () => joinSong(), song: () => startSong(v), toggleSongs: () => toggleSongs(), songT: () => { R.songT = v; }, off: () => getOff(), again: () => { if (R.state === 'arrived') { R.state = 'boarding'; R.t = 1.5; } }, ticket: () => showTicket(-1, 0), hideTicket: () => hideTicket(), near: () => chooseAct()?.label || null, reset: () => { for (const k of Object.keys(S)) S[k] = 0; save(); },
       setHoles: () => { S.holes = clamp(v | 0, 0, WORD.length); save(); }, floor: () => fl, setFloor: () => { fl = flS = +v || 0; }, sweep: () => api.sweep(), vehicles: () => vehicles.map((x) => ({ n: x.n, x: x.g.position.x, y: x.g.position.y, z: x.g.position.z, yaw: x.yaw })),
-      wolves: () => ({ ear: { ...WOLF_EAR }, list: wolves.map((w) => ({ x: w.x, z: w.z, y: w.g.position.y, howl: w.howl })), firs: firs.map((f) => ({ x: f.x, z: f.z, h: f.h })) }) })[k]?.(),
+      wolves: () => ({ ear: { ...WOLF_EAR }, list: wolves.map((w) => ({ x: w.x, z: w.z, y: w.g.position.y, howl: w.howl })), firs: firs.filter((f) => !f.hill).map((f) => ({ x: f.x, z: f.z, h: f.h })) }) })[k]?.(),
     screen: (wx, wy, wz) => { const p = new THREE.Vector3(wx, wy, wz).project(camera); return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, on: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 }; },
     sweep: (cx = 1.48, cz = 5.43) => {   // äußerste Ecken der Wagenbühnen über die ganze Runde: größter seitlicher Abstand zur Gleismitte (für Prüfungen)
       const out = { all: 0, viaduct: 0, tunnel: 0, sAll: 0 };

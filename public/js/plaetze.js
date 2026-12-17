@@ -7,7 +7,7 @@ export const WELT = {
   radius: 96,
   gebiete: [
     // Skikessel und Ausläufer: Rand auf den Innenflanken der Kämme, man kommt nicht dahinter
-    [[-2, -72], [-8, -112], [-38, -134], [-38, -236], [-22, -262], [3, -282], [56, -282], [80, -262], [142, -234], [142, -130], [112, -106], [90, -92], [91, -68], [92, -32], [90, -8], [60, -40], [30, -72]],
+    [[-2, -72], [-8, -112], [-38, -134], [-38, -236], [-22, -262], [3, -282], [56, -282], [80, -262], [142, -234], [142, -130], [112, -106], [101, -96], [101, -68], [94, -32], [90, -8], [60, -40], [30, -72]],
   ],
 };
 
@@ -22,11 +22,13 @@ export const PLAETZE = {
   blauesSchneemobil: { x: 43, z: -14 },
   // Buckel zum Springen mit dem Schneemobil: Mitte, Radius R, Höhe H, lanes = Richtungen (rad) mit freiem Anlauf und Landung
   schneewellen: [
-    { x: 56, z: -8, R: 6, H: 1.4, lanes: [0, 0.785, 2.356, 3.142, 3.927, 5.498] },
+    { x: -4, z: 58, R: 6, H: 1.4, lanes: [0, 0.785, 1.571, 2.356, 3.927, 4.712, 5.498] },
     { x: -42, z: -56, R: 6, H: 1.3, lanes: [0, 0.785, 1.571, 2.356, 3.142, 3.927, 4.712, 5.498] },
     { x: 64, z: -42, R: 6, H: 1.5, lanes: [0, 1.571, 3.142, 4.712] },
     { x: -42, z: -70, R: 6, H: 1.4, lanes: [0, 2.356, 3.142, 5.498] },
   ],
+  // Feine Bodenstücke unter den Buckeln [x0, x1, z0, z1], auf Gitterlinien (Vielfache von 3); wer einen Buckel verschiebt, zieht sie mit
+  schneewellenBoden: [[-12, 3, 51, 66], [57, 72, -48, -36], [-51, -36, -78, -54], [-45, -36, -54, -48]],
   // Sternschanze: Absprung bei x / z, Anlaufrichtung dx / dz; der Stern hängt dahinter über seiner Tanne
   sternschanze: { x: 49, z: 25, dx: 0.7071067811865476, dz: 0.7071067811865475 },
   // Schiebeschlitten: start = wo sie beim Aufbau stehen (danach richten sich Kota und Sauna), kota / sauna = wohin sie anschließend rücken; dx / dz = Blickrichtung
