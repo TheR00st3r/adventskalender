@@ -36,7 +36,7 @@ import { createTrixiFlight, TRIXI_SPOT } from './nptrixi.js';
 import { createStreich } from './npquest.js';
 import { buildRudy, buildThrone, addMoustache } from './npfigures.js';
 import { snowTexture, buildNpGround } from './npground.js';
-import { sparkle as glitter } from './detail.js';
+import { sparkle as glitter, drifts } from './detail.js';
 import { api as server } from './api.js';
 
 const OX = 3000;   // Ursprung des Nordpols (lokal: +z = Süden zum Bahnhof, Platz bei 0/0)
@@ -146,6 +146,41 @@ export function createNorthPole(opts) {
     });
     return root;
   }
+  // Wichtelhäuser: Rundholz mit Rinde, Moos am Fuß und Schnee auf den Stämmen; Fenster mit Vorhängen, Eisblumen und Motiv (wie die Dorffenster, aber ohne UVs: Muster aus der Lage im Modell)
+  const HASH = 'float nh(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); } float nz(vec2 p) { vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nh(p), nh(p + vec2(1.0, 0.0)), f.x), mix(nh(p + vec2(0.0, 1.0)), nh(p + vec2(1.0, 1.0)), f.x), f.y); }';
+  const logMat = () => M.log ||= (() => { const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = transformed; vWn = normalize(mat3(modelMatrix) * normal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vWn;\n' + HASH).replace('#include <color_fragment>', `#include <color_fragment>
+{ float ratio = diffuseColor.g / max(diffuseColor.r, 0.001), wood = step(0.3, ratio) * step(ratio, 0.7) * step(0.08, diffuseColor.r) * step(diffuseColor.r, 0.4);
+  float k = clamp(1.0 - length(fwidth(vP)) * 40.0, 0.0, 1.0);   // Rillen feiner als ein Pixel: ausblenden
+  float rind = nz(vec2(vP.y * 34.0, (vP.x + vP.z) * 2.2)) * 0.6 + nz(vec2(vP.y * 90.0, (vP.x - vP.z) * 5.0)) * 0.4;
+  diffuseColor.rgb *= mix(1.0, 1.0 + 0.9 * (rind - 0.35), wood * k);
+  float moss = (1.0 - smoothstep(0.3, 0.85, vP.y)) * smoothstep(0.35, 0.7, nz(vP.xz * 7.0 + vP.y * 3.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.16, 0.05), wood * moss * 0.6);
+  float cap = smoothstep(0.45, 0.8, vWn.y + (nz(vP.xz * 11.0) - 0.5) * 0.35);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.84, 0.98), wood * cap); }`);
+    };
+    m.customProgramCacheKey = () => 'np-log'; return m; })();
+  const winMat = () => M.cwin ||= (() => { const m = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = transformed;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;\n' + HASH).replace('#include <color_fragment>', `#include <color_fragment>
+{ float u = (abs(vP.x) - 1.45) / 0.9 + 0.5, v = (vP.y - 0.95) / 0.8, s = step(0.0, vP.x);
+  vec3 c = mix(vec3(1.0, 0.6, 0.24), vec3(1.0, 0.9, 0.55), smoothstep(0.0, 1.0, v) * 0.85 + 0.1);
+  float cw = 0.2 + 0.05 * sin(v * 12.0), cur = 1.0 - smoothstep(cw - 0.03, cw, min(u, 1.0 - u));   // Vorhänge mit Falten
+  c = mix(c, vec3(0.62, 0.15, 0.12) * (0.78 + 0.22 * sin(u * 70.0)), cur);
+  if (s > 0.5) { float st = step(abs(u - 0.5), 0.035) * step(0.12, v) * step(v, 0.45); float fl = 1.0 - smoothstep(0.0, 0.055, length(vec2((u - 0.5) * 0.9, v - 0.52)));   // Kerze
+    c = mix(c, vec3(0.97, 0.92, 0.8), st * (1.0 - cur)); c = mix(c, vec3(1.0, 0.95, 0.6), fl * (1.0 - cur)); }
+  else { float w = 0.2 * (1.0 - clamp((v - 0.12) / 0.55, 0.0, 1.0)); float tr = step(abs(u - 0.5), w) * step(0.12, v) * step(v, 0.67);   // Tannenbaum
+    c = mix(c, vec3(0.1, 0.35, 0.2), tr * (1.0 - cur)); c = mix(c, vec3(1.0, 0.85, 0.3), tr * step(0.9, nh(floor(vec2(u, v) * 16.0))) * (1.0 - cur)); }
+  float fr = max(1.0 - smoothstep(0.0, 0.42, length(vec2(u, v * 0.9))), 1.0 - smoothstep(0.0, 0.42, length(vec2(1.0 - u, v * 0.9))));   // Eisblumen in den unteren Ecken
+  fr *= 0.55 + 0.45 * sin(atan(v, u) * 13.0 + nz(vec2(u, v) * 9.0) * 4.0);
+  c = mix(c, vec3(0.92, 0.97, 1.0), clamp(fr, 0.0, 1.0) * 0.8);
+  diffuseColor.rgb = c * 0.95; }`);
+    };
+    m.customProgramCacheKey = () => 'np-cottage-win'; return m; })();
+  const cottageLook = (c) => { c.traverse((o) => { if (!o.isMesh) return; if (o.material === M.wintrue || o.material === M.winfalse) o.material = winMat(); else if (o.material.name === 'paint') o.material = logMat(); }); return c; };
   let NPM = null;
   const part = (n) => { if (!NPM) return null; const o = NPM.getObjectByName(n); if (!o) return null; const c = o.clone(true); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); return fixMats(c); };
   const put = (o, x, y, z, ry = 0) => { o.position.set(OX + x, y, z); o.rotation.y = ry; scene.add(o); return o; };
@@ -189,7 +224,7 @@ export function createNorthPole(opts) {
         const h = d > 0 ? ss(d, 0, 70) * (2.2 + 1.8 * Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017) + 1.2 * Math.sin(x * 0.07 + z * 0.05)) : 0; P.setY(i, h - 0.02);
         const k = 0.9 + 0.06 * Math.sin(x * 0.13 + z * 0.11) + 0.04 * rnd(); col.push(0.86 * k, 0.9 * k, 1.0 * k); }
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-      put(new THREE.Mesh(g, glitter(lam(0xffffff, { vertexColors: true, map: snowTexture(1300 / 9) }), { scale: 12, density: 0.035 })), 0, 0, 0); }
+      put(new THREE.Mesh(g, drifts(glitter(lam(0xffffff, { vertexColors: true, map: snowTexture(1300 / 9) }), { scale: 12, density: 0.035 }))), 0, 0, 0); }
     // Berge am Horizont
     { const mtn = new THREE.Group(); scene.add(mtn);
       for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2 + (rnd() - 0.5) * 0.2, R = 430 + rnd() * 80, h = 45 + rnd() * 60, r = 40 + rnd() * 35;
@@ -205,7 +240,7 @@ export function createNorthPole(opts) {
     { const p = part('np_pole') || fbPole(); put(p, 0, 0, 0); const top = glow(0xffd25a, 0.7, 2.2); top.position.set(OX, 5.62, 0); scene.add(top); lamps.push(top); }
     { const t = part('np_tree') || fbTree(); put(t, -17, 0, -2); const sg = glow(0xffe08a, 0.85, 4.2); sg.position.set(OX - 17, 11.05, -2); scene.add(sg); fairyGlows.push(sg); }
     for (const [x, z, ry] of [[-31, -12, Math.PI / 2], [-29, 15, Math.PI / 2 - 0.35], [33, 15, -Math.PI / 2 + 0.35], [35, -24, -Math.PI / 2 + 0.1], [-8, 19, Math.PI / 2], [7.8, 23.5, -Math.PI / 2]]) {
-      const c = part('np_cottage') || fbCottage(); put(c, x, 0, z, ry); OBOX.push([x, z, 2.75, 2.45, ry]);
+      let c = part('np_cottage'); if (c) cottageLook(c); else c = fbCottage(); put(c, x, 0, z, ry); OBOX.push([x, z, 2.75, 2.45, ry]);
       const e = c.getObjectByName('ct_smoke'); c.updateMatrixWorld(true); if (e) smokeAt(e.getWorldPosition(new THREE.Vector3()), 4);
       const wgl = glow(0xffc070, 0.32, 3.2); wgl.position.set(OX + x + Math.sin(ry) * 2.6, 1.3, z + Math.cos(ry) * 2.6); scene.add(wgl);
     }
