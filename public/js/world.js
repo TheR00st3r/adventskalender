@@ -4453,7 +4453,7 @@ function takeTool(t) {
       if (y < 0) { y += SY; arr[i * 3] = cx + (rng() - 0.5) * SX; arr[i * 3 + 2] = cz + (rng() - 0.5) * SX; }
       arr[i * 3 + 1] = y;
     }
-    snowGeo.attributes.position.needsUpdate = true;
+    snowGeo.attributes.position.needsUpdate = true; snowPts.visible = fSnow.visible = !church?.inside();   // in der Kirche schneit es nicht durchs Dach
     { const fa = fGeo.attributes.position.array, gx = camera.position.x, gy = Math.max(0, camera.position.y - 5), gz = camera.position.z;
       for (let i = 0; i < FSN; i++) {
         let y = fa[i * 3 + 1] - fSpd[i] * dt; fa[i * 3] += Math.sin(t * 0.8 + i) * 0.006;
@@ -4692,7 +4692,7 @@ function takeTool(t) {
     const site = structuredClone(PLAETZE.kirche);
       church = createChurch({ scene, player, things, playerBlockers, figBlockers: blockers, audio, glowTex, heightAt: meshH || heightAt, site, clearArea, onThing: (id, v) => opts.onThing?.(id, v) });
       const none = new THREE.Matrix4().makeScale(0, 0, 0);
-      for (const h of hollies) if (!h.gone && Math.hypot(h.x - site.x, h.z - site.z) < h.r + 5.6) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }   // keine Büsche in den Mauern
+      for (const h of hollies) if (!h.gone && Math.hypot(h.x - site.x, h.z - site.z) < h.r + 11) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }   // keine Büsche in den Mauern
       features.church = church.place; features.things.push({ x: church.thing.x, z: church.thing.z, label: church.thing.label }); colliders = null;
   }
   // ---- Zweites Schneemobil am östlichen Dorfrand (immer da, ohne Schlüssel): Platz in plaetze.js ----
@@ -5040,7 +5040,7 @@ function takeTool(t) {
     flyMug: (on = true) => { mug.carry = !!on; }, flyLook: (dyaw, pitch) => { player.yaw += dyaw; player.pitch = pitch; }, flyGive: (i) => giveMug(mounts()[i]),   // für Tests
     npInfo: () => np.info(), npAct: (k, v) => np.act(k, v), npSpeed: (k) => { np.speed = Math.max(1, Math.round(k)); }, ringBell: () => np.ring(),
     trainInfo: () => train.info(), trainAct: (k, v) => train.act(k, v), trainSpeed: (k) => { train.speed = Math.max(1, Math.round(k)); }, trainEnvelope: (h) => train.envelope(h), trainScreen: (x, y, z) => train.screen(x, y, z), trainPos: () => train.pos(), trainEnsure: () => train.ensure(), trainBoard: () => train.boardInfo(),
-    decorInfo: () => ({ lamps: lampSpots, hollies: hollies.map((h) => ({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +h.r.toFixed(2), gone: !!h.gone })), owl: owlFig.g.position.clone(), rocks: rockSpots.map((c) => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), r: +c.r.toFixed(2), stump: !!c.stump })) }), waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinAt: (x, z, yaw, pitch) => cabin.at(x, z, yaw, pitch), cabinPlace: () => cabin?.place,
+    decorInfo: () => ({ lamps: lampSpots, hollies: hollies.map((h) => ({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +h.r.toFixed(2), gone: !!h.gone })), owl: owlFig.g.position.clone(), rocks: rockSpots.map((c) => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), r: +c.r.toFixed(2), stump: !!c.stump })) }), waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, churchInfo: () => church?.info() || null, churchDoor: () => church?.toggleDoor(), cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinAt: (x, z, yaw, pitch) => cabin.at(x, z, yaw, pitch), cabinPlace: () => cabin?.place,
     npHallInfo: () => npHall?.info() || null, npHallExit: (q) => npHall.exit(q), hallInfo: () => hall?.info() || null, hallEnter: () => hall.enter(), hallExit: (q) => hall.exit(q), hallAt: (x, z, yaw, pitch) => hall.at(x, z, yaw, pitch),
     cafeInfo: () => cafeIn?.info() || null, cafeEnter: () => cafeIn.enter(), cafeExit: (q) => cafeIn.exit(q), cafeAct: (k) => cafeIn.act(k), ladenInfo: () => laden.info(), ladenEnter: () => laden.enter(), ladenExit: (q) => laden.exit(q), ladenAct: (k) => laden.act(k), ladenAt: (x, z, yaw, pitch) => laden.at(x, z, yaw, pitch), sonnwendInfo: () => sonn?.info(), sonnwendAct: (k) => sonn?.act(k), sonnwendHints: () => sonn?.hints() || [], ladenGoto: (x, z) => laden.goto(x, z), cafeAt: (x, z, yaw, pitch) => cafeIn.at(x, z, yaw, pitch), cafePlace: () => cafeIn?.place, cafeReset: () => cafeIn?.reset(),
     booksInfo: () => books?.info() || null, booksEnter: () => books.enter(), booksExit: (q) => books.exit(q), booksAct: (k) => books.act(k), booksAt: (x, z, yaw, pitch) => books.at(x, z, yaw, pitch), booksPlace: () => books?.place,

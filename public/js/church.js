@@ -4,7 +4,11 @@
 // (zwei Engel, Schäfer mit Schaf, König, Sternträger, Rentier) stehen gleichmäßig auf seinem Rand, kommen wie bei einem Rathaus-Glockenspiel auf der einen
 // Seite aus der Nische, ziehen vorn über den Balkon und verschwinden auf der anderen Seite wieder (hinten im Turm); nach rund 25 Sekunden schließen
 // sich die Türen, danach Pause (COOL).
-// Kein Innenraum. Der Zufallsstrom `rng` der Welt wird nie benutzt; Bäume und Felsen auf dem Bauplatz werden weggeräumt (env.clearArea).
+// Prototyp für nahtlose Innenräume: Die Mauern sind Scheiben mit echten Löchern (Spitzbogenfenster mit Bleiglas, Portal, Durchgänge), die Tür ist ein
+// Türblatt am Scharnier (Knopf zum Öffnen und Schließen), dahinter liegen Turmhalle, Schiff mit Bänken und Apsis mit Altar, alles in der Hauptszene:
+// kein Abblenden, kein Versetzen, durch jedes Fenster sieht man hinein und hinaus. Innen ist alles unbeleuchtet (MeshBasic mit Vertex-Schattierung),
+// sonst fiele das Mondlicht durchs Dach; Kerzen und Laternen sind Glow-Sprites, keine Lichter. Kollision: Mauerkästen mit Lücken (Portal nur bei offener Tür).
+// Der Zufallsstrom `rng` der Welt wird nie benutzt; Bäume und Felsen auf dem Bauplatz werden weggeräumt (env.clearArea).
 // Ortskoordinaten: Ursprung Mitte Grundriss, +z = Turmseite zum Dorf, Turm vorn (z 1.7..4.3), Schiff dahinter, Apsis hinten.
 import * as THREE from 'three';
 import { mergeStatic, snowLump, softSnow, boxGeo } from './geom.js';
@@ -23,11 +27,19 @@ const FOOT = [[0, 3.0, 2.0], [0, 0.0, 2.7], [0, -2.8, 2.7], [0, -4.4, 1.6]];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (k) => { k = clamp(k, 0, 1); return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; };
 const ramp = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+// Mauern und Räume: Wanddicke, Mauerfuß (reicht unter die Erde), Boden, Oberkante der Turmhalle, Abstand der Kamera zur Wand (Kollision)
+const WT = 0.35, Y0 = -0.3, FLOOR = 0.06, CEIL_V = 2.45, MG = 0.28, DOOR_OPEN = 1.45;
+const WIN = { w: 0.8, yb: 1.5, hs: 2.95, ht: 3.55 }, WINZ = [-5.6, -3.8, -2.0, -0.2];   // Spitzbogenfenster im Schiff: Breite, Sohle, Kämpfer, Scheitel, Lage (z)
+const PO = { w: 1.5, yb: 0, hs: 1.6 };   // Portal: Breite, Sohle, Kämpfer (Rundbogen darüber)
+// Umriss einer Öffnung als Loch für eine Wandscheibe: Spitzbogen (u = Mitte, yb = Sohle, hs = Kämpfer, ht = Scheitel) und Rundbogen
+const pointed = (u, yb, w, hs, ht) => { const P = new THREE.Path(), r = w / 2, c = hs + (ht - hs) * 0.7; P.moveTo(u - r, yb); P.lineTo(u + r, yb); P.lineTo(u + r, hs); P.quadraticCurveTo(u + r, c, u, ht); P.quadraticCurveTo(u - r, c, u - r, hs); P.lineTo(u - r, yb); return P; };
+const roundArch = (u, yb, w, hs) => { const P = new THREE.Path(), r = w / 2; P.moveTo(u - r, yb); P.lineTo(u + r, yb); P.lineTo(u + r, hs); P.absarc(u, hs, r, 0, Math.PI, false); P.lineTo(u - r, yb); return P; };
 
 export function createChurch({ scene, player, things, playerBlockers, figBlockers, audio, glowTex, heightAt, site, clearArea, onThing }) {
+  const K = 1.15;   // Maßstab der ganzen Kirche gegenüber den Ortskoordinaten unten
   const { x: CX, z: CZ, rot: ROT } = site, CY = site.y, cR = Math.cos(ROT), sR = Math.sin(ROT);
-  const wx = (lx, lz) => ({ x: CX + lx * cR + lz * sR, z: CZ - lx * sR + lz * cR });   // Ortskoordinaten -> Welt
-  clearArea?.(CX, CZ, 5.6); { const p = wx(0, 6.5); clearArea?.(p.x, p.z, 2.2); }
+  const wx = (lx, lz) => ({ x: CX + (lx * cR + lz * sR) * K, z: CZ + (-lx * sR + lz * cR) * K });   // Ortskoordinaten -> Welt
+  { const c = wx(0, -2.4); clearArea?.(c.x, c.z, 9 * K); } { const p = wx(0, 6.5); clearArea?.(p.x, p.z, 2.2 * K); }
 
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
   const lit = (c, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
@@ -36,7 +48,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   const glow = (parent, color, opacity, sx, sy, x, y, z) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(sx, sy, 1); s.position.set(x, y, z); parent.add(s); return s; };
   function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 
-  const g = new THREE.Group(); g.position.set(CX, CY, CZ); g.rotation.y = ROT; scene.add(g);
+  const g = new THREE.Group(); g.position.set(CX, CY, CZ); g.rotation.y = ROT; g.scale.setScalar(K); scene.add(g);
   // Mauerwerk: Quader mit hellen Fugen (Farbe und Bump aus einer Leinwand); die UVs zählen in Metern, damit die Steine auf jeder Fläche gleich groß sind
   const TILE = 1.6;   // eine Texturkachel = 1,6 m: 5 Lagen
   const masonry = canvasTex(256, 256, (c, w) => { c.fillStyle = '#f4efe2'; c.fillRect(0, 0, w, w); let sd = 11; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647), rows = 5, h = w / rows;
@@ -48,15 +60,71 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   const wall = bumped(lam(0xf1e7d2, { map: masonry, emissive: 0x17110a }), masonry, 2.2), stone = lam(0x7a7f8e), dark = lam(0x5b606e), roof = lam(0x6b3a2e), wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), gold = lam(0xd9a640, { emissive: 0x3a2a08 });
   const ice = lam(0xdcefff, { emissive: 0x24425c });
 
-  // ---------- Sockel (reicht in den Hang hinein), Kirchenschiff, Apsis ----------
-  box(g, 5.0, 1.6, 6.0, stone, 0, -0.55, -0.9); box(g, 3.0, 1.6, 3.0, stone, 0, -0.55, 3.0);
-  const NZ0 = -3.5, NZ1 = 1.7, NL = NZ1 - NZ0, NM = (NZ0 + NZ1) / 2, HW = 2.3, WH = 4.2, RH = 2.3;   // Schiff: Länge, Mitte, halbe Breite, Wandhöhe, Dachhöhe
-  stoneBox(HW * 2, WH, NL, 0, WH / 2 + 0.25, NM);
-  { const apse = new THREE.CylinderGeometry(1.55, 1.55, WH + 1.0, 14, 1, false, Math.PI / 2, Math.PI), au = apse.attributes.uv; for (let i = 0; i < au.count; i++) au.setXY(i, au.getX(i) * Math.PI * 1.55 / TILE, au.getY(i) * (WH + 1.0) / TILE);
-    add(g, apse, wall, 0, (WH + 1.0) / 2 - 1.35, NZ0);   // halbrund nach hinten (-z), reicht mit in den Sockel
-    add(g, new THREE.SphereGeometry(1.62, 14, 6, Math.PI, Math.PI, 0, Math.PI / 2), snow, 0, WH - 0.35, NZ0).scale.y = 0.55; }
+  // ---------- Innen-Material: unbeleuchtet (MeshBasic), Helligkeit in Vertexfarben (userData.shade, mergeStatic rechnet sie ein); so spielt das Mondlicht drinnen keine Rolle ----------
+  const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  const tiled = (tex) => { tex.wrapS = tex.wrapT = THREE.RepeatWrapping; return tex; };
+  const basic = (o) => new THREE.MeshBasicMaterial(o);
+  const plasterTex = tiled(canvasTex(128, 128, (c, w) => { c.fillStyle = '#e6cfae'; c.fillRect(0, 0, w, w); for (let i = 0; i < 300; i++) { c.fillStyle = rnd() < 0.5 ? 'rgba(110,80,50,.09)' : 'rgba(255,245,220,.12)'; c.fillRect(rnd() * w, rnd() * w, 2 + rnd() * 6, 2 + rnd() * 4); } }));
+  const flagTex = tiled(canvasTex(128, 128, (c, w) => { c.fillStyle = '#7a6a56'; c.fillRect(0, 0, w, w); for (const [x, y] of [[0, 0], [64, 0], [0, 64], [64, 64]]) { const t = 150 + rnd() * 40 | 0; c.fillStyle = `rgb(${t},${t - 14},${t - 34})`; c.fillRect(x + 2, y + 2, 60, 60); } }));
+  const boardTex = tiled(canvasTex(128, 128, (c, w) => { c.fillStyle = '#6a4428'; c.fillRect(0, 0, w, w); for (let x = 0; x < w; x += 32) { const t = 90 + rnd() * 30 | 0; c.fillStyle = `rgb(${t + 20},${t - 10},${t - 44})`; c.fillRect(x + 1, 0, 30, w); c.fillStyle = 'rgba(30,16,6,.35)'; c.fillRect(x, 0, 2, w); } }));
+  const plaster = basic({ map: plasterTex, color: 0xd9bf9c }), plasterIn = basic({ map: plasterTex, color: 0xd9bf9c, side: THREE.BackSide });
+  const floorMat = basic({ map: flagTex, color: 0xcdb99a }), boardMat = basic({ map: boardTex, color: 0xb89a78 });
+  const LDIR = new THREE.Vector3(0.35, 0.85, 0.4).normalize();
+  const shaded = (geo) => { const n = geo.attributes.normal, col = new Float32Array(n.count * 3); for (let i = 0; i < n.count; i++) { const k = 0.45 + 0.55 * clamp(n.getX(i) * LDIR.x + n.getY(i) * LDIR.y + n.getZ(i) * LDIR.z, 0, 1); col.set([k, k, k], i * 3); } geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.userData.shade = true; return geo; };
+  const imats = new Map(), imat = (c, k = 1) => { const id = c + ':' + k; if (!imats.has(id)) imats.set(id, basic({ color: new THREE.Color(c).multiplyScalar(k) })); return imats.get(id); };
+  let cur = g;
+  const ibox = (w, h, d, c, x, y, z, k = 1) => add(cur, shaded(new THREE.BoxGeometry(w, h, d)), imat(c, k), x, y, z);   // Quader mit eingebackener Schattierung
+  const ishape = (geo, c, x, y, z, k = 1) => add(cur, shaded(geo), imat(c, k), x, y, z);
+  const plane = (w, d, mat, x, y, z, up, k = 1.2) => { const geo = new THREE.PlaneGeometry(w, d), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / k, uv.getY(i) * d / k); geo.rotateX(up ? -Math.PI / 2 : Math.PI / 2); return add(g, geo, mat, x, y, z); };
+
+  // ---------- Mauern mit echten Löchern; innen liegt auf jeder Scheibe eine dünne Putzhaut ----------
+  const NZ0 = -6.5, NZ1 = 1.7, NL = NZ1 - NZ0, NM = (NZ0 + NZ1) / 2, HW = 3.1, WH = 4.2, RH = 3.0, APR = 2.1, AZ = NZ0 + 3.5;   // AZ: Versatz des Chorraums gegenüber der ursprünglichen Lage (Apsis bei z = -3,5)   // Schiff: Länge, Mitte, halbe Breite, Wandhöhe, Dachhöhe
+  const TZ = 3.0, TH = 1.3, TB = 9.0, IN = HW - WT, TI = TH - WT, WALL_TOP = WH + 0.25;   // Turmmitte, halbe Breite, Höhe des Schafts; innere halbe Breite von Schiff und Turmhalle
+  const VA = 1.8, vaultY = (x) => VA * (1 - (x / IN) ** 2), VT = WALL_TOP + VA - 0.05, RIBZ = [-4.7, -2.9, -1.1, 0.75];   // Tonnengewölbe: Pfeilhöhe über der Mauerkrone, Höhe unter dem Scheitel, Lage der Rippen
+  // ax 'x': Wand läuft entlang x (Dicke in z), ax 'z': entlang z (Dicke in x); c = Mitte der Dicke, a0..a1 = Ausdehnung, holes = Löcher in Wandkoordinaten (Breitenachse, y)
+  function slabGeo({ ax, c, a0, a1, y0 = Y0, y1 = WALL_TOP, holes = [], t = WT }) {
+    const sh = new THREE.Shape(); sh.moveTo(a0, y0); sh.lineTo(a1, y0); sh.lineTo(a1, y1); sh.lineTo(a0, y1); sh.closePath(); sh.holes.push(...holes);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false, curveSegments: 10 });
+    return ax === 'x' ? geo.translate(0, 0, c - t / 2) : geo.rotateY(-Math.PI / 2).translate(c + t / 2, 0, 0);
+  }
+  const wallSlab = (spec, ...rooms) => {   // rooms: Seiten (±1 entlang der Dicke), zu denen ein Raum liegt: dort eine 1 cm dünne Putzhaut mit denselben Löchern
+    add(g, inMetres(slabGeo(spec)), wall, 0, 0, 0);
+    for (const s of rooms) add(g, slabGeo({ ...spec, t: 0.01, c: spec.c + s * (WT / 2 + 0.005), ...(spec.ax === 'z' ? { a0: spec.a0 + 0.02, a1: spec.a1 - 0.02 } : {}) }), plaster, 0, 0, 0);   // Wandenden 2 cm kürzer: sonst liegt die Stirnkante bündig mit der Außenfläche der Querwand und flackert
+  };
+  const winHoles = WINZ.map((z) => pointed(z, WIN.yb, WIN.w, WIN.hs, WIN.ht));
+  wallSlab({ ax: 'z', c: -(HW - WT / 2), a0: NZ0, a1: NZ1, holes: winHoles }, 1);   // Schiff links und rechts (je drei Fenster)
+  wallSlab({ ax: 'z', c: HW - WT / 2, a0: NZ0, a1: NZ1, holes: winHoles }, -1);
+  wallSlab({ ax: 'x', c: NZ0 + WT / 2, a0: -IN, a1: IN, holes: [roundArch(0, 0, 3.0, 2.6)] }, 1);   // Rückwand mit Chorbogen zur Apsis
+  { const arch = roundArch(0, 0, 1.6, 1.55);   // Durchgang Schiff <-> Turmhalle (Turmhallenseite nur so breit wie die Halle)
+    wallSlab({ ax: 'x', c: NZ1 - WT / 2, a0: -IN, a1: IN, holes: [arch] }, -1);
+    add(g, slabGeo({ ax: 'x', c: NZ1 + 0.005, t: 0.01, a0: -TI, a1: TI, y1: CEIL_V, holes: [arch] }), plaster, 0, 0, 0); }
+  wallSlab({ ax: 'z', c: -(TH - WT / 2), a0: NZ1, a1: 4.3, y1: CEIL_V }, 1);   // Turmhalle: Seiten und Front mit Portal
+  wallSlab({ ax: 'z', c: TH - WT / 2, a0: NZ1, a1: 4.3, y1: CEIL_V }, -1);
+  wallSlab({ ax: 'x', c: 4.3 - WT / 2, a0: -TI, a1: TI, y1: CEIL_V, holes: [roundArch(0, PO.yb, PO.w, PO.hs)] }, -1);
+  { // Apse: Außenschale wie bisher (oben offen, die Schneehaube schließt), innen eine Putzschale, oben eine Halbscheibe als Decke
+    const apse = new THREE.CylinderGeometry(APR, APR, WH + 1.0, 14, 1, true, Math.PI / 2, Math.PI), au = apse.attributes.uv; for (let i = 0; i < au.count; i++) au.setXY(i, au.getX(i) * Math.PI * APR / TILE, au.getY(i) * (WH + 1.0) / TILE);
+    add(g, apse, wall, 0, (WH + 1.0) / 2 - 1.35, NZ0);   // halbrund nach hinten (-z)
+    const AI = APR - WT, AW = 2.7, DOME = WH - 0.35 - FLOOR - AW;   // Innenradius, Höhe der Rundwand, Höhe der Halbkuppel darüber
+    const muralTex = canvasTex(512, 256, (c, w, h) => {
+      const sky = c.createLinearGradient(0, 0, 0, h * 0.64); sky.addColorStop(0, '#101e52'); sky.addColorStop(1, '#2f4ca4'); c.fillStyle = sky; c.fillRect(0, 0, w, h * 0.64);
+      for (let i = 0; i < 90; i++) { c.fillStyle = `rgba(255,224,138,${0.4 + rnd() * 0.5})`; const x = rnd() * w, y = rnd() * h * 0.6, r = 1 + rnd() * 2.2; c.beginPath(); c.moveTo(x, y - r * 2); c.lineTo(x + r, y); c.lineTo(x, y + r * 2); c.lineTo(x - r, y); c.fill(); }
+      const ray = c.createRadialGradient(w / 2, h * 0.3, 4, w / 2, h * 0.3, 90); ray.addColorStop(0, 'rgba(255,240,170,.95)'); ray.addColorStop(1, 'rgba(255,220,120,0)'); c.fillStyle = ray; c.fillRect(w / 2 - 90, 0, 180, h * 0.64);
+      c.fillStyle = '#ffe27a'; c.beginPath(); for (let i = 0; i < 16; i++) { const a = -Math.PI / 2 + i * Math.PI / 8, r = i % 2 ? 8 : 34; c.lineTo(w / 2 + Math.cos(a) * r, h * 0.3 + Math.sin(a) * r); } c.fill();
+      const cur = c.createLinearGradient(0, h * 0.64, 0, h); cur.addColorStop(0, '#8a2830'); cur.addColorStop(1, '#5a1a22'); c.fillStyle = cur; c.fillRect(0, h * 0.64, w, h * 0.36);
+      for (let x = 0; x < w; x += 14) { c.fillStyle = `rgba(${x % 28 ? '0,0,0,.16' : '255,200,160,.1'})`; c.fillRect(x, h * 0.64, 7, h * 0.36); }
+      c.fillStyle = '#d9a640'; c.fillRect(0, h * 0.64 - 4, w, 8); for (let x = 8; x < w; x += 32) { c.beginPath(); c.arc(x, h * 0.64 + 12, 5, 0, 7); c.fill(); } });
+    const domeTex = canvasTex(256, 128, (c, w, h) => { const sky = c.createLinearGradient(0, h, 0, 0); sky.addColorStop(0, '#2f4ca4'); sky.addColorStop(1, '#0c1744'); c.fillStyle = sky; c.fillRect(0, 0, w, h); c.fillStyle = '#ffe08a'; for (let i = 0; i < 60; i++) c.fillRect(rnd() * w, rnd() * h, 2, 2); });
+    add(g, new THREE.CylinderGeometry(AI, AI, AW, 14, 1, true, Math.PI / 2, Math.PI), basic({ map: muralTex, side: THREE.BackSide }), 0, FLOOR + AW / 2, NZ0);
+    add(g, new THREE.SphereGeometry(AI, 14, 6, Math.PI, Math.PI, 0, Math.PI / 2), basic({ map: domeTex, side: THREE.BackSide }), 0, FLOOR + AW, NZ0).scale.y = DOME / AI;
+    add(g, new THREE.TorusGeometry(AI - 0.02, 0.05, 6, 14, Math.PI).rotateX(Math.PI / 2), imat(0xd9a640), 0, FLOOR + AW, NZ0);   // goldenes Band zwischen Wand und Kuppel
+    add(g, new THREE.CircleGeometry(AI, 14, 0, Math.PI).rotateX(-Math.PI / 2), floorMat, 0, FLOOR, NZ0);
+    add(g, new THREE.SphereGeometry(APR + 0.07, 14, 6, Math.PI, Math.PI, 0, Math.PI / 2), snow, 0, WH - 0.35, NZ0).scale.y = 0.55; }
+  // Mauerfuß: eine leicht vorspringende Sockelschicht außen (an der Tür offen)
+  for (const s of [-1, 1]) { box(g, 0.16, 0.7, NL + 0.1, stone, s * (HW + 0.04), 0.05, NM); box(g, 0.16, 0.7, 2.7, stone, s * (TH + 0.04), 0.05, TZ + 0.0); box(g, 0.5, 0.7, 0.16, stone, s * 1.12, 0.05, 4.3 + 0.04); }
   // Satteldach mit Schnee
-  { const sh = new THREE.Shape(); sh.moveTo(-HW, 0); sh.lineTo(HW, 0); sh.lineTo(0, RH); sh.closePath(); add(g, inMetres(new THREE.ExtrudeGeometry(sh, { depth: NL, bevelEnabled: false }).translate(0, WH + 0.25, NZ0)), wall, 0, 0, 0);
+  { const sh = new THREE.Shape(); sh.moveTo(-HW, 0); sh.lineTo(-IN, 0); for (let i = 1; i < 24; i++) { const x = -IN + i * 2 * IN / 24; sh.lineTo(x, vaultY(x)); } sh.lineTo(IN, 0); sh.lineTo(HW, 0); sh.lineTo(0, RH); sh.closePath();   // Giebelprisma mit Aussparung für das Gewölbe
+    add(g, inMetres(new THREE.ExtrudeGeometry(sh, { depth: NL, bevelEnabled: false }).translate(0, WH + 0.25, NZ0)), wall, 0, 0, 0);
+    for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const z = NZ0 + 0.15 + i * (NL - 0.3) / 8; box(g, 0.5, 0.08, 0.1, wood, s * (HW + 0.13), WALL_TOP - 0.2, z).rotation.z = -s * Math.atan2(RH, HW); }   // Sparrenköpfe unter der Traufe
     const ang = Math.atan2(RH, HW), len = Math.hypot(HW, RH) + 0.45;
     for (const s of [-1, 1]) { const nx = s * Math.sin(ang), ny = Math.cos(ang), mx = s * HW / 2, my = WH + 0.25 + RH / 2;   // Dachfläche: Mitte der Schräge, nach außen versetzt
       box(g, len, 0.16, NL + 0.5, roof, mx + nx * 0.09, my + ny * 0.09, NM).rotation.z = -s * ang; box(g, len - 0.1, 0.16, NL + 0.4, snow, mx + nx * 0.24, my + ny * 0.24, NM).rotation.z = -s * ang; }
@@ -66,16 +134,29 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   const winTex = canvasTex(64, 128, (c, w, h) => { c.fillStyle = '#3a2a18'; c.fillRect(0, 0, w, h); c.beginPath(); c.moveTo(6, h - 4); c.lineTo(6, 40); c.quadraticCurveTo(6, 6, w / 2, 4); c.quadraticCurveTo(w - 6, 6, w - 6, 40); c.lineTo(w - 6, h - 4); c.closePath();
     const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#ffd27a'); gr.addColorStop(1, '#e88a3a'); c.fillStyle = gr; c.fill(); c.strokeStyle = '#3a2a18'; c.lineWidth = 4; c.beginPath(); c.moveTo(w / 2, 4); c.lineTo(w / 2, h); c.moveTo(6, 70); c.lineTo(w - 6, 70); c.stroke(); });
   const winMat = new THREE.MeshBasicMaterial({ map: winTex });
-  for (const s of [-1, 1]) for (const z of [-2.4, -0.6, 1.0]) { const m = add(g, new THREE.PlaneGeometry(0.7, 1.6), winMat, s * (HW + 0.01), 2.5, z); m.rotation.y = s * Math.PI / 2; box(g, 0.18, 0.08, 0.85, snow, s * (HW + 0.08), 1.66, z);
-    add(g, new THREE.TorusGeometry(0.34, 0.06, 6, 14, Math.PI), stone, s * (HW + 0.03), 2.92, z).rotation.y = s * Math.PI / 2;
-    for (const k of [-0.37, 0.37]) box(g, 0.1, 1.24, 0.09, stone, s * (HW + 0.03), 2.3, z + k);
-    box(g, 0.14, 0.08, 0.92, stone, s * (HW + 0.07), 1.62, z); glow(g, 0xffb860, 0.16, 1.5, 1.9, s * (HW + 0.3), 2.4, z); }
-  for (const s of [-1, 1]) for (const z of [-3.3, -1.5, 0.2]) { box(g, 0.35, 3.4, 0.4, stone, s * (HW + 0.15), 1.9, z); box(g, 0.44, 0.1, 0.46, stone, s * (HW + 0.17), 3.6, z); box(g, 0.4, 0.1, 0.44, snow, s * (HW + 0.18), 3.69, z).rotation.z = -s * 0.25; }
+  // Echte Fenster: Bleiglas (halbdurchsichtig, von beiden Seiten gleich) in der Mauer, außen Sohlbank mit Schnee, innen ein Fensterbrett
+  const glassTex = canvasTex(64, 128, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,214,130,.42)'); gr.addColorStop(1, 'rgba(240,160,80,.3)'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    for (const [x, y, pw, ph, col] of [[8, 24, 22, 28, 'rgba(70,110,210,.42)'], [34, 52, 22, 30, 'rgba(200,60,50,.38)'], [8, 82, 22, 30, 'rgba(60,160,90,.36)'], [34, 12, 22, 30, 'rgba(210,150,40,.38)']]) { c.fillStyle = col; c.fillRect(x, y, pw, ph); }
+    c.strokeStyle = 'rgba(40,28,16,.95)'; c.lineWidth = 3; c.beginPath(); c.moveTo(w / 2, 0); c.lineTo(w / 2, h); for (const y of [38, 76, 108]) { c.moveTo(0, y); c.lineTo(w, y); } c.stroke(); c.lineWidth = 6; c.strokeRect(0, 0, w, h); });
+  const glassMat = new THREE.MeshBasicMaterial({ map: glassTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const glassGeo = (() => { const hh = WIN.ht - WIN.yb, geo = new THREE.ShapeGeometry(new THREE.Shape(pointed(0, 0, WIN.w, WIN.hs - WIN.yb, hh).getPoints(12))), p = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / WIN.w + 0.5, p.getY(i) / hh); return geo; })();
+  for (const s of [-1, 1]) for (const z of WINZ) { const m = add(g, glassGeo, glassMat, s * (HW - WT / 2), WIN.yb, z); m.rotation.y = s * Math.PI / 2; m.userData.dyn = true; box(g, 0.18, 0.08, WIN.w + 0.15, snow, s * (HW + 0.08), WIN.yb + 0.04, z);
+    box(g, 0.14, 0.08, WIN.w + 0.22, stone, s * (HW + 0.07), WIN.yb - 0.04, z); ibox(0.2, 0.06, WIN.w + 0.2, 0x7a5232, s * (IN - 0.1), WIN.yb - 0.03, z);
+    glow(g, 0xffb860, 0.16, 1.5, 1.9, s * (HW + 0.3), 2.5, z); }
+  // Strebepfeiler: gestuft, oben schräg an die Mauer geführt, Schnee auf den Absätzen
+  const buttress = (() => { const sh = new THREE.Shape(); sh.moveTo(-0.05, Y0); sh.lineTo(0.62, Y0); sh.lineTo(0.62, 1.15); sh.lineTo(0.44, 1.35); sh.lineTo(0.44, 3.0); sh.lineTo(0.3, 3.2); sh.lineTo(0.3, 3.35); sh.lineTo(-0.05, 4.1); sh.closePath(); return new THREE.ExtrudeGeometry(sh, { depth: 0.32, bevelEnabled: false }).translate(0, 0, -0.16); })();
+  for (const s of [-1, 1]) for (const z of [-6.3, -4.7, -2.9, -1.1, 0.7]) { const b = add(g, buttress, stone, s * HW, 0, z); if (s < 0) b.rotation.y = Math.PI;
+    box(g, 0.2, 0.05, 0.42, snow, s * (HW + 0.52), 1.37, z); box(g, 0.2, 0.05, 0.42, snow, s * (HW + 0.36), 3.22, z); }
+  // Gewände der Spitzbogenfenster: Steinring um die Öffnung, außen auf der Mauer
+  { const ringGeo = (() => { const o = new THREE.Shape(pointed(0, WIN.yb - 0.1, WIN.w + 0.24, WIN.hs, WIN.ht + 0.12).getPoints(14)); o.holes.push(new THREE.Path(pointed(0, WIN.yb, WIN.w, WIN.hs, WIN.ht).getPoints(14))); return new THREE.ExtrudeGeometry(o, { depth: 0.1, bevelEnabled: false }); })();
+    for (const s of [-1, 1]) for (const z of WINZ) add(g, ringGeo.clone().rotateY(-s * Math.PI / 2).translate(s * (HW + 0.1), 0, z), stone, 0, 0, 0); }
 
   // ---------- Turm: Schaft, Gesims, offene Glockenstube, Spitzhelm mit Stern ----------
-  const TZ = 3.0, TH = 1.3, TB = 9.0;   // Turmmitte z, halbe Breite, Höhe des Schafts
-  stoneBox(TH * 2, TB, TH * 2, 0, TB / 2 + 0.25, TZ);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.22, TB, 0.22, stone, sx * TH, TB / 2 + 0.25, TZ + sz * TH);   // Eckquader
+  stoneBox(TH * 2, TB + 0.25 - CEIL_V, TH * 2, 0, (TB + 0.25 + CEIL_V) / 2, TZ);   // Schaft über der Turmhalle (die Halle selbst: Mauerscheiben oben)
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.22, TB + 0.55, 0.22, stone, sx * TH, (TB + 0.25 + Y0) / 2, TZ + sz * TH);   // Eckquader
+  for (const y of [5.2, 7.9]) box(g, TH * 2 + 0.16, 0.14, TH * 2 + 0.16, stone, 0, y, TZ);   // Gesimsbänder am Turm
   box(g, TH * 2 + 0.3, 0.25, TH * 2 + 0.3, stone, 0, TB + 0.3, TZ); box(g, TH * 2 + 0.34, 0.08, TH * 2 + 0.34, snow, 0, TB + 0.46, TZ);
   const BY0 = TB + 0.42, BY1 = BY0 + 2.2;   // Glockenstube
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) stoneBox(0.48, BY1 - BY0, 0.48, sx * (TH - 0.24), (BY0 + BY1) / 2, TZ + sz * (TH - 0.24));
@@ -83,10 +164,22 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   for (const sz of [-1, 1]) box(g, TH * 2 - 0.9, 0.08, 0.12, wood, 0, BY0 + 0.55, TZ + sz * (TH - 0.24));   // Brüstung
   for (const sx of [-1, 1]) box(g, 0.12, 0.08, TH * 2 - 0.9, wood, sx * (TH - 0.24), BY0 + 0.55, TZ);
   box(g, TH * 2 + 0.3, 0.3, TH * 2 + 0.3, stone, 0, BY1 + 0.15, TZ); box(g, 0.14, 0.14, TH * 2 - 0.5, wood, 0, BY1 - 0.15, TZ);   // Deckel und Glockenbalken
-  const SY = BY1 + 0.3, SH = 5.6;   // Spitzhelm
-  { const sp = add(g, new THREE.ConeGeometry(1.95, SH, 4), roof, 0, SY + SH / 2, TZ); sp.rotation.y = Math.PI / 4;
-    const sk = add(g, new THREE.CylinderGeometry(1.42, 2.0, 1.6, 4, 1, true), snow, 0, SY + 0.8, TZ); sk.rotation.y = Math.PI / 4;   // Schneekranz unten am Helm
-    const tip = add(g, new THREE.ConeGeometry(0.42, 1.2, 4), snow, 0, SY + SH - 0.6, TZ); tip.rotation.y = Math.PI / 4; tip.scale.setScalar(1.04); }   // Schneekappe oben
+  const SY = BY1 + 0.3, SH = 7.0;   // Spitzhelm
+  { const SB = SY + 0.2, HH = SH - 0.2;   // Helm beginnt auf der Fußplatte
+    const pr = [[1.6, 0], [1.5, 0.35], ...[...Array(10)].map((_, i) => { const u = (i + 1) / 10; return [1.5 * (1 - u) + 0.03, 0.35 + (HH - 0.35) * u]; })].map(([x, y]) => new THREE.Vector2(x, y));
+    const spMat = lam(0x9a5440);
+    const lg = new THREE.LatheGeometry(pr, 8).rotateY(Math.PI / 8).toNonIndexed(); lg.computeVertexNormals();
+    add(g, lg, spMat, 0, SB, TZ);
+    box(g, 3.0, 0.2, 3.0, stone, 0, SY + 0.1, TZ); box(g, 3.0, 0.05, 3.0, snow, 0, SY + 0.225, TZ);   // Fußplatte mit Schnee: der Helm sitzt sichtbar auf dem Turm
+    const band = (u0, u1, k) => { const p = pr.filter((_, i) => i / (pr.length - 1) >= u0 && i / (pr.length - 1) <= u1).map(v => new THREE.Vector2(v.x * k, v.y)); const l = new THREE.LatheGeometry(p, 8).rotateY(Math.PI / 8).toNonIndexed(); l.computeVertexNormals(); add(g, l, snow, 0, SB, TZ); };
+    band(0.82, 1, 1.05);   // Schneekappe an der Spitze
+    add(g, new THREE.SphereGeometry(0.15, 10, 8), gold, 0, SB + HH + 0.02, TZ);
+    for (let k = 0; k < 4; k++) { const gr = new THREE.Group(); gr.position.set(0, SB - 0.2, TZ); gr.rotation.y = k * Math.PI / 2; g.add(gr);   // vier Giebel (Wimperge) auf den Turmseiten
+      const sh = new THREE.Shape(); sh.moveTo(-0.5, 0); sh.lineTo(0.5, 0); sh.lineTo(0.5, 1.5); sh.lineTo(0, 2.4); sh.lineTo(-0.5, 1.5); sh.closePath();
+      add(gr, inMetres(new THREE.ExtrudeGeometry(sh, { depth: 0.5, bevelEnabled: false })), stone, 0, 0.2, 0.99);
+      add(gr, new THREE.PlaneGeometry(0.2, 0.62), winMat, 0, 1.0, 1.495);
+      const L = Math.hypot(0.5, 0.9) + 0.1, an = Math.atan2(0.9, 0.5);
+      for (const e of [-1, 1]) { const sl = box(gr, L, 0.07, 0.6, snow, e * 0.25 + e * 0.02, 0.2 + 1.95 + 0.04, 1.22); sl.position.y = 0.2 + 1.5 + 0.45 + 0.03; sl.rotation.z = -e * an; } } }
   // Stern auf der Spitze (flach, beidseitig)
   { const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.17 : 0.42; if (i) st.lineTo(Math.cos(a) * r, Math.sin(a) * r); else st.moveTo(Math.cos(a) * r, Math.sin(a) * r); } st.closePath();
     box(g, 0.06, 0.5, 0.06, gold, 0, SY + SH + 0.15, TZ);
@@ -118,17 +211,30 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   add(g, new THREE.CircleGeometry(0.72, 32), new THREE.MeshBasicMaterial({ map: roseTex }), 0, 7.0, FACE + 0.015);
   add(g, new THREE.TorusGeometry(0.76, 0.07, 6, 32), stone, 0, 7.0, FACE + 0.03);
   box(g, 1.7, 0.1, 0.2, snow, 0, 6.2, FACE + 0.08);
-  // Portal mit Rundbogen, Stufen, Kranz und zwei Laternen
-  { const dt = canvasTex(128, 192, (c, w, h) => { c.fillStyle = '#5a3a22'; c.fillRect(0, 0, w, h); c.fillStyle = '#6e4a2c'; c.beginPath(); c.moveTo(8, h); c.lineTo(8, 64); c.arc(w / 2, 64, w / 2 - 8, Math.PI, 0); c.lineTo(w - 8, h); c.fill(); c.strokeStyle = '#3a2414'; c.lineWidth = 4; for (let x = 24; x < w - 8; x += 20) { c.beginPath(); c.moveTo(x, h); c.lineTo(x, 40); c.stroke(); } c.beginPath(); c.moveTo(w / 2, h); c.lineTo(w / 2, 10); c.stroke(); c.fillStyle = '#d9a640'; c.fillRect(w / 2 - 14, 110, 8, 8); c.fillRect(w / 2 + 6, 110, 8, 8); });
-    add(g, new THREE.PlaneGeometry(1.1, 1.9), new THREE.MeshLambertMaterial({ map: dt }), 0, 1.2, FACE + 0.015);
-    add(g, new THREE.TorusGeometry(0.62, 0.09, 6, 16, Math.PI), stone, 0, 1.5, FACE + 0.05);
-    for (const s of [-1, 1]) box(g, 0.18, 1.25, 0.16, stone, s * 0.62, 0.875, FACE + 0.05);
-    box(g, 2.0, 0.12, 0.6, stone, 0, 0.19, FACE + 0.3); box(g, 2.4, 0.12, 0.6, stone, 0, 0.07, FACE + 0.6);
-    const k = add(g, new THREE.TorusGeometry(0.2, 0.06, 8, 20), lam(0x1f6a40, { emissive: 0x0a2414 }), 0, 1.5, FACE + 0.05); k.scale.y = 1;
-    box(g, 0.16, 0.09, 0.05, lam(0xd43a3f, { emissive: 0x3a0c0e }), 0, 1.31, FACE + 0.09);
+  // Portal: Steingewände mit Rundbogen um die echte Öffnung, Schwelle, Stufe und zwei Laternen; das Türblatt (mit Kranz) hängt am Scharnier und geht nach innen auf
+  { add(g, new THREE.TorusGeometry(PO.w / 2 + 0.05, 0.09, 6, 16, Math.PI), stone, 0, PO.hs, FACE + 0.03);
+    for (const s of [-1, 1]) box(g, 0.18, PO.hs - PO.yb, 0.16, stone, s * (PO.w / 2 + 0.05), (PO.hs + PO.yb) / 2, FACE + 0.04);
+    box(g, 1.9, 0.1, 0.5, stone, 0, -0.03, FACE + 0.25); box(g, 2.3, 0.06, 0.5, stone, 0, -0.07, FACE + 0.7);
+    for (const r of [0.2, 0.34]) add(g, new THREE.TorusGeometry(PO.w / 2 + r, 0.05, 6, 16, Math.PI), stone, 0, PO.hs, FACE + 0.04 + r * 0.1);   // gestufte Bogenläufe
+    for (const sx of [-1, 1]) for (const r of [0.2, 0.34]) { add(g, new THREE.CylinderGeometry(0.05, 0.05, PO.hs - PO.yb, 8), stone, sx * (PO.w / 2 + r), (PO.hs + PO.yb) / 2, FACE + 0.04 + r * 0.1); box(g, 0.14, 0.07, 0.14, stone, sx * (PO.w / 2 + r), PO.hs + 0.03, FACE + 0.04 + r * 0.1); }   // Säulchen mit Kämpfer
     for (const s of [-1, 1]) { box(g, 0.05, 0.3, 0.05, wood, s * 1.0, 1.95, FACE + 0.15); box(g, 0.16, 0.24, 0.16, lit(0xffc66a, 1.3), s * 1.0, 1.72, FACE + 0.22); glow(g, 0xffb860, 0.4, 0.9, 0.9, s * 1.0, 1.72, FACE + 0.35); } }
+  const DW = PO.w - 0.04, DR = DW / 2, DY = FLOOR + 0.02, DHS = PO.hs - DY;   // Türblatt: Breite, halbe Breite, Höhe bis zum Bogenansatz
+  const portalTex = canvasTex(128, 256, (c, w, h) => { c.fillStyle = '#6a4326'; c.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 21) { c.fillStyle = `rgb(${100 + (x * 7) % 18},${64 + (x * 5) % 12},${36 + (x * 3) % 10})`; c.fillRect(x + 1, 0, 19, h); c.fillStyle = 'rgba(30,16,6,.5)'; c.fillRect(x, 0, 2, h); }
+    c.fillStyle = '#2c2620'; for (const y of [h * 0.22, h * 0.62]) { c.fillRect(0, y, w, 12); for (let x = 10; x < w; x += 26) { c.beginPath(); c.arc(x, y + 6, 3, 0, 7); c.fill(); } }
+    c.strokeStyle = '#d9a640'; c.lineWidth = 5; c.strokeRect(14, h * 0.32, w - 28, h * 0.22); });
+  const portalMat = new THREE.MeshLambertMaterial({ map: portalTex, side: THREE.DoubleSide });
+  const doorPivot = new THREE.Group(); doorPivot.position.set(-DR, DY, FACE - WT / 2); doorPivot.userData.dyn = true; g.add(doorPivot);   // Scharnier links; Blatt liegt mittig in der Mauerstärke
+  { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(DW, 0); sh.lineTo(DW, DHS); sh.absarc(DR, DHS, DR, 0, Math.PI, false); sh.lineTo(0, 0);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false, curveSegments: 10 }), p = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / DW, p.getY(i) / (DHS + DR));
+    add(doorPivot, geo, [portalMat, wood], 0, 0, -0.025);
+    for (const y of [0.45, 1.45]) box(doorPivot, 0.62, 0.07, 0.09, dark, 0.31, y, 0);   // Bänder am Scharnier
+    for (const z of [-0.045, 0.045]) box(doorPivot, 0.05, 0.05, 0.05, gold, DW - 0.14, 1.0, z);   // Griffe beidseits
+    const k = add(doorPivot, new THREE.TorusGeometry(0.2, 0.06, 8, 20), lam(0x1f6a40, { emissive: 0x0a2414 }), DR, DHS - 0.1, 0.05); k.scale.y = 1;   // Kranz auf der Außenseite
+    box(doorPivot, 0.16, 0.09, 0.05, lam(0xd43a3f, { emissive: 0x3a0c0e }), DR, DHS - 0.29, 0.08); }
   // Schneewehen am Sockel
-  for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.max(Math.abs(c) / 2.55, Math.abs(s) / 3.7), x = c * k, z = s * k - 0.9; if (z > 3.0 && Math.abs(x) < 1.4) continue;
+  for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.max(Math.abs(c) / (HW + 0.25), Math.abs(s) / (NL / 2 + 1.1)), x = c * k, z = s * k + NM; if (z > 1.9 && Math.abs(x) < TH + 0.5 || z < NZ0 + 0.3) continue;   // nie innerhalb von Turm und Apsis
+    if (i < 5) { const b = Math.PI * (0.15 + i * 0.175), m = add(g, snowLump(i), snow, Math.cos(b) * (APR + 0.45), 0.04, NZ0 - Math.sin(b) * (APR + 0.45)); m.scale.set(0.32, 0.28, 0.32); }   // Verwehungen um die Apsis
     const r = 0.34 + (i % 3) * 0.08, m = add(g, snowLump(i), snow, x, 0.04, z); m.scale.set(r, r * 0.85, r); m.rotation.y = i * 2.4; }
 
   // ---------- Figurenspiel vorn am Turm: Nische mit Rundbogen, zwei Türflügel, Balkon mit Geländer ----------
@@ -234,27 +340,116 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     const bronze = lam(0xc08a3a, { emissive: 0x2a1a06, side: THREE.DoubleSide }); add(bellPivot, new THREE.LatheGeometry(pts, 18), bronze, 0, 0, 0); add(bellPivot, new THREE.SphereGeometry(0.08, 8, 6), lam(0x5a4a3a), 0, -0.9, 0);
     add(bellPivot, new THREE.CylinderGeometry(0.06, 0.06, 0.14, 8), bronze, 0, 0.02, 0); }
   const bellGlow = glow(g, 0xffd080, 0.18, 2.0, 1.6, 0, BY1 - 0.7, TZ + 0.3);   // Laterne in der Glockenstube, damit man die Glocke nachts sieht
+  // ---------- Innenraum: Böden, Decken, Bänke, Altar, Baum, Kranz, Laternen (alles unbeleuchtet; Wärme kommt aus Farben und Glow-Sprites) ----------
+  const flames = [];   // flackernde Kerzenflammen und Lichterglanz
+  const flame = (x, y, z, s = 0.1, o = 0.7) => { const f = glow(cur, 0xffb050, o, s, s * 1.5, x, y, z); f.userData.o = o; f.userData.ph = rnd() * 6; flames.push(f); return f; };
+  plane(IN * 2, NL, floorMat, 0, FLOOR, NM, true); plane(TI * 2, 4.3 - NZ1, floorMat, 0, FLOOR, (NZ1 + 4.3) / 2, true);   // Boden (Schiff samt Mauerstärke, Turmhalle)
+  // Gewölbe: Bretter als Tonne mit Rippen auf Wandvorlagen; an den Stirnseiten je eine Lünette; Turmhalle mit flacher Decke
+  { const vg = new THREE.PlaneGeometry(2 * IN, NL, 24, 1), vp = vg.attributes.position, vu = vg.attributes.uv;
+    for (let i = 0; i < vp.count; i++) { const x = vp.getX(i), z = NM + vp.getY(i); vp.setXYZ(i, x, WALL_TOP + vaultY(x) - 0.03, z); vu.setXY(i, x * 1.3, z); }
+    add(g, vg, basic({ map: boardTex, color: 0xc4a07a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), 0, 0, 0);
+    const lunShape = () => { const sh = new THREE.Shape(); sh.moveTo(-IN, -0.05); for (let i = 0; i <= 24; i++) { const x = -IN + i * 2 * IN / 24; sh.lineTo(x, vaultY(x)); } sh.lineTo(IN, -0.05); return sh; }, lun = () => new THREE.ShapeGeometry(lunShape());
+    for (const z0 of [NZ0, NZ1 - WT]) add(g, inMetres(new THREE.ExtrudeGeometry(lunShape(), { depth: WT, bevelEnabled: false }).translate(0, WALL_TOP, z0)), wall, 0, 0, 0);
+    add(g, lun().translate(0, WALL_TOP, NZ0 + WT + 0.01), plaster, 0, 0, 0); add(g, lun().rotateY(Math.PI).translate(0, WALL_TOP, NZ1 - WT - 0.01), plaster, 0, 0, 0);
+    for (const z of RIBZ) { const sh = new THREE.Shape(), xs = [...Array(25)].map((_, i) => -IN + i * 2 * IN / 24);
+      sh.moveTo(xs[0], vaultY(xs[0]) - 0.17); for (const x of xs) sh.lineTo(x, vaultY(x) - 0.01); for (const x of [...xs].reverse()) sh.lineTo(x, vaultY(x) - 0.17); sh.closePath();
+      ishape(new THREE.ExtrudeGeometry(sh, { depth: 0.16, bevelEnabled: false }).translate(0, WALL_TOP, z - 0.08), 0x5a381e, 0, 0, 0);
+      for (const s of [-1, 1]) { const px = s * (IN - 0.1);   // Wandvorlage: Sockel, Säule, Kapitell
+        ibox(0.3, 0.3, 0.3, 0xb9a688, px, FLOOR + 0.15, z); ishape(new THREE.CylinderGeometry(0.1, 0.11, WALL_TOP - 0.5 - FLOOR, 8), 0xcdbb9b, px, (FLOOR + WALL_TOP - 0.35) / 2 + 0.05, z);
+        ishape(new THREE.CylinderGeometry(0.2, 0.11, 0.22, 8), 0xb9a688, px, WALL_TOP - 0.3, z); ibox(0.34, 0.08, 0.34, 0xa8957a, px, WALL_TOP - 0.15, z); } } }
+  add(g, new THREE.PlaneGeometry(TI * 2, 2.35).rotateX(Math.PI / 2).translate(0, CEIL_V - 0.03, 3.125), basic({ map: boardTex, color: 0xc4a07a, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), 0, 0, 0);
+  ibox(TI * 2, 0.12, 0.14, 0x4a2f1c, 0, CEIL_V - 0.1, 2.5); ibox(TI * 2, 0.12, 0.14, 0x4a2f1c, 0, CEIL_V - 0.1, 3.5);
+  for (const s of [-1, 1]) { ibox(0.06, 0.95, NL - 2 * WT - 0.2, 0x7a4e2c, s * (IN - 0.04), FLOOR + 0.475, NM); ibox(0.1, 0.05, NL - 2 * WT - 0.2, 0x5a381e, s * (IN - 0.05), FLOOR + 0.97, NM); }   // Holzvertäfelung an den Schiffswänden
+  const CL = NZ1 - WT - (NZ0 + 0.6), CM = (NZ1 - WT + NZ0 + 0.6) / 2;
+  ibox(0.9, 0.03, CL, 0x8a2a2e, 0, FLOOR + 0.02, CM); for (const s of [-1, 1]) ibox(0.04, 0.032, CL, 0xd9a640, s * 0.43, FLOOR + 0.02, CM); ibox(0.8, 0.03, 0.6, 0x6a3a2a, 0, FLOOR + 0.02, 3.5);   // Läufer mit Goldkante, Fußmatte in der Halle
+  // Kirchenbänke: Sitz, geneigte Lehne mit Ablage, Wangen mit geschwungenem Profil, Kniebank
+  const pewEnd = (() => { const sh = new THREE.Shape(); sh.moveTo(-0.24, 0); sh.lineTo(0.24, 0); sh.lineTo(0.24, 0.5); sh.quadraticCurveTo(0.22, 0.62, 0.1, 0.58); sh.lineTo(-0.1, 0.6); sh.quadraticCurveTo(-0.13, 0.98, -0.19, 1.0); sh.quadraticCurveTo(-0.26, 0.98, -0.24, 0.88); sh.closePath(); return new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false }).rotateY(Math.PI / 2); })();
+  const PL = 1.8; for (const s of [-1, 1]) for (const z of [-3.6, -2.7, -1.8, -0.9, 0, 0.9]) { const x = s * 1.75;   // Blick zum Altar = -z, die Lehne steht hinten
+    ibox(PL + 0.05, 0.05, 0.4, 0x4a2f1b, x, 0.45, z); ibox(PL, 0.36, 0.035, 0x3e2616, x, 0.76, z + 0.19).rotation.x = -0.1; ibox(PL + 0.02, 0.06, 0.07, 0x2c1a0e, x, 0.97, z + 0.2); ibox(PL, 0.05, 0.1, 0x34200f, x, 0.6, z + 0.16);
+    ibox(PL, 0.1, 0.16, 0x2c1a0e, x, 0.07, z - 0.34); for (const e of [-1, 1]) ishape(pewEnd.clone().translate(x + e * PL / 2 - 0.025, 0, z), 0x35200f, 0, 0, 0); }
+  const sanct = new THREE.Group(); sanct.position.z = AZ; g.add(sanct); cur = sanct;   // Chorraum samt Altar, Baum, Tisch, Taufstein: in Koordinaten der ursprünglichen Apsis
+  // Chorbogen: niedriges Gitter mit Kugelknäufen, dahinter zwei Stufen, Altar mit Relief, Retabel mit Stern, Kreuz und Kerzen
+  ibox(2.9, 0.07, 0.12, 0x6a4326, 0, 0.95, -3.3); for (let i = 0; i < 9; i++) { ibox(0.06, 0.89, 0.06, 0x5a381e, -1.4 + i * 0.35, 0.5, -3.3); ishape(new THREE.SphereGeometry(0.05, 8, 6), 0xd9a640, -1.4 + i * 0.35, 1.0, -3.3, 1.2); }
+  ibox(2.6, 0.14, 1.0, 0xa89a88, 0, FLOOR + 0.07, -3.9); ibox(2.0, 0.14, 0.7, 0xb4a690, 0, FLOOR + 0.21, -4.05);
+  // Altar: Steinblock mit Mensa, Leinentuch und violettem Antependium (Advent); dahinter ein dunkles Flügelretabel mit Goldrand und schlankem Kreuz
+  const GD = 0xd9a640, CREAM = 0xf0e8d8;
+  ibox(1.3, 0.78, 0.52, 0xb4aa98, 0, 0.73, -4.1); ibox(1.5, 0.07, 0.64, 0xc6bca8, 0, 1.155, -4.1); ibox(0.9, 0.012, 0.66, CREAM, 0, 1.196, -4.1);
+  ibox(1.1, 0.62, 0.015, 0x5a2a6a, 0, 0.74, -3.835); ibox(1.1, 0.04, 0.02, GD, 0, 1.06, -3.83); ibox(1.1, 0.04, 0.02, GD, 0, 0.42, -3.83); ibox(0.04, 0.3, 0.02, GD, 0, 0.74, -3.83); ibox(0.18, 0.04, 0.02, GD, 0, 0.8, -3.83);
+  ibox(0.3, 0.04, 0.22, 0x5a1a1a, 0, 1.22, -4.0).rotation.y = 0.2;   // aufgeschlagene Bibel
+  const peak = (w, h0, h1) => { const sh = new THREE.Shape(); sh.moveTo(-w, 0); sh.lineTo(w, 0); sh.lineTo(w, h0); sh.quadraticCurveTo(w * 0.92, h0 + (h1 - h0) * 0.6, 0, h1); sh.quadraticCurveTo(-w * 0.92, h0 + (h1 - h0) * 0.6, -w, h0); sh.closePath(); return sh; };
+  const RY = 1.42, RZ = -4.6;   // Retabel: Fußleiste, Mittelteil mit Spitzgiebel, Goldrand, blaues Feld
+  ibox(1.5, 0.22, 0.3, 0x2e1c10, 0, 1.31, -4.5);
+  const slab = (w, h0, h1, d, c, z, k = 1) => ishape(new THREE.ExtrudeGeometry(peak(w, h0, h1), { depth: d, bevelEnabled: false }), c, 0, RY, z, k);
+  slab(0.62, 1.05, 1.6, 0.1, 0x3a2414, RZ); slab(0.57, 1.0, 1.53, 0.03, GD, RZ + 0.1, 1.15); slab(0.52, 0.95, 1.46, 0.03, 0x1f2d4a, RZ + 0.13);
+  ibox(0.05, 0.8, 0.03, GD, 0, RY + 0.68, RZ + 0.17, 1.25); ibox(0.34, 0.05, 0.03, GD, 0, RY + 0.85, RZ + 0.17, 1.25);   // Kreuz
+  ishape(new THREE.TorusGeometry(0.24, 0.012, 6, 24), GD, 0, RY + 0.85, RZ + 0.17, 1.25);   // Strahlenkranz um die Kreuzmitte
+  for (const x of [-0.5, 0.5]) for (const y of [0.55, 1.15]) ishape(new THREE.OctahedronGeometry(0.04), GD, x * 0.7, RY + y, RZ + 0.17, 1.3);
+  ishape(new THREE.ConeGeometry(0.05, 0.22, 6), GD, 0, RY + 1.7, RZ + 0.05, 1.2);
+  for (const sx of [-1, 1]) { const wg = new THREE.Group(); wg.position.set(sx * 0.62, RY, RZ + 0.05); wg.rotation.y = -sx * 0.55; sanct.add(wg); cur = wg;   // Seitenflügel
+    ibox(0.5, 1.05, 0.06, 0x3a2414, sx * 0.25, 0.525, 0); ibox(0.44, 0.97, 0.02, GD, sx * 0.25, 0.525, 0.04, 1.15); ibox(0.4, 0.9, 0.02, 0x1f2d4a, sx * 0.25, 0.525, 0.055);
+    ibox(0.05, 0.36, 0.02, GD, sx * 0.25, 0.55, 0.07, 1.25); ibox(0.2, 0.04, 0.02, GD, sx * 0.25, 0.62, 0.07, 1.25); cur = sanct; }
+  const stick = (r, h) => new THREE.LatheGeometry([[0.001, 0], [0.1, 0], [0.09, 0.04], [0.035, 0.09], [0.03, 0.2], [0.05, 0.24], [0.04, 0.28], [0.06, 0.3], [0.001, 0.3]].map(([x, y]) => new THREE.Vector2(x, y)), 10).scale(r, h, r);   // gedrechselter Leuchter
+  const candle = (x, y, z, h, w, sx = 1) => { ibox(w, h, w, CREAM, x, y + h / 2, z); flame(x, y + h + 0.06, z, 0.1 * sx); };
+  for (const sx of [-1, 1]) { ishape(stick(0.8, 1), GD, sx * 0.55, 1.19, -4.1, 1.2); candle(sx * 0.55, 1.19 + 0.3, -4.1, 0.2, 0.04);
+    ishape(stick(1.5, 3.2), GD, sx * 1.2, 0.2, -3.95, 1.2); candle(sx * 1.2, 0.2 + 0.96, -3.95, 0.34, 0.07, 1.2); }   // zwei Standleuchter neben den Stufen
+  glow(cur, 0xffb860, 0.3, 2.4, 2.4, 0, 1.4, -3.9); glow(cur, 0xffe090, 0.3, 1.6, 1.6, 0, 2.0, -4.3);
+  { // Taufstein in der Turmhalle
+    const fx = -0.95, fz = -2.9; ishape(new THREE.CylinderGeometry(0.1, 0.15, 0.6, 10), 0xaaa498, fx, 0.36, fz); ishape(new THREE.CylinderGeometry(0.24, 0.17, 0.18, 12), 0xb8b2a4, fx, 0.75, fz); ishape(new THREE.CylinderGeometry(0.19, 0.19, 0.01, 12), 0x4a78b0, fx, 0.84, fz, 1.2); ishape(new THREE.CylinderGeometry(0.25, 0.25, 0.04, 12), 0xaaa498, fx, 0.35 - 0.33, fz); }
+  { // Christbaum links vor dem Chorbogen mit Kugeln, Lichtern, Stern und Geschenken
+    const tx = -2.3, tz = -2.6; ibox(0.18, 0.4, 0.18, 0x5a3a20, tx, 0.26, tz);
+    for (const [y, r, h] of [[0.4, 0.55, 0.8], [0.95, 0.46, 0.72], [1.5, 0.36, 0.62], [2.0, 0.25, 0.52]]) ishape(new THREE.ConeGeometry(r, h, 10), 0x1e6a3c, tx, y + h / 2, tz);
+    ishape(new THREE.OctahedronGeometry(0.1), 0xffd75a, tx, 2.62, tz, 1.5);
+    for (let i = 0; i < 16; i++) { const y = 0.7 + i / 16 * 1.6, r = 0.5 * (1 - (y - 0.4) / 2.2) + 0.03, a = i * 2.4; ishape(new THREE.SphereGeometry(0.045, 8, 6), [0xd43a3f, 0xd9a640, 0x2c55b8, 0xf4ecd8][i % 4], tx + Math.cos(a) * r, y, tz + Math.sin(a) * r, 1.3); if (i % 3 === 0) flame(tx + Math.cos(a + 1) * r, y + 0.1, tz + Math.sin(a + 1) * r, 0.16, 0.8); }
+    ibox(0.3, 0.2, 0.3, 0xa83036, tx + 0.55, 0.16, tz + 0.3); ibox(0.26, 0.16, 0.26, 0x2c55b8, tx + 0.4, 0.14, tz + 0.62); glow(cur, 0xffd070, 0.25, 1.8, 2.4, tx, 1.5, tz + 0.2); }
+  ibox(0.7, 0.7, 0.4, 0x7a4e2c, 2.3, 0.41, -2.75); for (const x of [2.1, 2.3, 2.5]) { ibox(0.05, 0.2, 0.05, 0xf4ecd8, x, 0.86, -2.75, 1.1); flame(x, 1.0, -2.75, 0.09); }   // Kerzentisch
+  cur = g;
+  for (const [wz, wy, wc] of [[-1.2, 3.4, 0x1f6a40], [-4.2, 3.4, 0x8a6a2a]]) { ishape(new THREE.TorusGeometry(0.42, 0.07, 8, 20).rotateX(Math.PI / 2), wc, 0, wy, wz);   // Adventskranz an vier Ketten vom Gewölbe
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = Math.cos(a) * 0.42, z = wz + Math.sin(a) * 0.42; ibox(0.05, 0.2, 0.05, i ? 0xf4ecd8 : 0xe8c4c4, x, wy + 0.14, z, 1.1); flame(x, wy + 0.3, z, 0.1); }
+    for (const [x, z] of [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) ibox(0.012, VT - wy - 0.07, 0.012, 0x4a2f1c, x, (wy + 0.07 + VT) / 2, wz + z);
+    glow(g, 0xffb860, 0.2, 3.2, 2.6, 0, wy + 0.3, wz); }
+  for (const [x, y, z] of [...RIBZ.flatMap((z) => [[-IN + 0.26, 2.2, z], [IN - 0.26, 2.2, z]]), [TI - 0.1, 1.9, 3.2]]) {   // Wandlaternen an den Vorlagen
+    ibox(0.04, 0.04, 0.12, 0x4a2f1c, x, y + 0.16, z); ibox(0.12, 0.26, 0.12, 0xffc66a, x, y, z, 1.3); flame(x, y, z, 0.5, 0.45); }
+  ibox(0.4, 0.07, 1.2, 0x8a5c36, 0.72, 0.45, 2.75); for (const z of [2.25, 3.25]) ibox(0.36, 0.4, 0.06, 0x6a4326, 0.72, 0.22, z);   // Bank in der Turmhalle
+  glow(g, 0xffb860, 0.16, 3.0, 2.2, 0, 1.8, 2.8); glow(g, 0xffb860, 0.12, 3.4, 3.0, 0, 4.4, NM);
   mergeStatic(g); g.updateMatrixWorld(true); mergeStatic(table);   // Drehteller samt Figuren: wenige Meshes, eine Gruppe
 
   // ---------- Kollision, Knopf ----------
-  // Kreise (für Dorfbewohner und spätere Bauplätze) liegen innerhalb der Mauern; die Mauern selbst sind Kästen (collide), damit man nicht durch Ecken schaut
-  for (const [lx, lz, r] of [[0, 3.0, 1.75], [0, 0.2, 2.45], [0, -2.3, 2.45], [0, -4.0, 1.5]]) { const p = wx(lx, lz); playerBlockers.push({ x: p.x, z: p.z, r }); figBlockers?.push({ x: p.x, z: p.z, r: r + 0.6 }); }
-  { const p = wx(0, FACE + 0.3); playerBlockers.push({ x: p.x, z: p.z, r: 0.9 }); }   // Grundfläche von Nische und Balkon
-  const M = 0.4, RECTS = [[-TH - M, TH + M, 1.6, FACE + M], [-BWD / 2 - M, BWD / 2 + M, 1.6, BZ1 + M], [-HW - 0.2 - M, HW + 0.2 + M, NZ0 - M, 1.8], [-1.55 - M, 1.55 + M, NZ0 - 1.55 - M, NZ0]];   // [x0, x1, z0, z1] in Ortskoordinaten (2. = Balkon, reicht hinten in den Turm, damit man nur nach vorn/seitlich weggeschoben wird)
+  // Dorfbewohner weichen mit Kreisen aus (figBlockers); der Spieler stößt an Mauerkästen mit Lücken (Portal nur bei offener Tür, Durchgang zum Schiff), Bänke, Baum und Tisch.
+  // Ortskoordinaten [x0, x1, z0, z1], jeweils samt Abstand MG zur Kamera.
+  for (const [lx, lz, r] of [[0, 3.0, 1.75], [0, -0.2, 3.4], [0, -3.4, 3.5], [0, -6.2, 3.2], [0, NZ0 - 1, 2.0]]) { const p = wx(lx, lz); figBlockers?.push({ x: p.x, z: p.z, r: (r + 0.6) * K }); }
+  const HX = HW + 0.6, WALLS = [
+    [-HX, -IN + MG, NZ0 - MG, NZ1 + MG], [IN - MG, HX, NZ0 - MG, NZ1 + MG],   // Schiffswände
+    [-HX, HX, NZ0 - MG, NZ0 + WT + MG], [-APR - 0.4, APR + 0.4, NZ0 - APR - 0.5, NZ0],   // Rückwand samt Chorbogen und die Apsis (nicht begehbar)
+    [-HX, -0.8 + MG, NZ1 - WT - MG, NZ1 + MG], [0.8 - MG, HX, NZ1 - WT - MG, NZ1 + MG],   // Schiffsfront mit Durchgang (1,6 m)
+    [-TH - MG, -TI + MG, NZ1, 4.3 + MG], [TI - MG, TH + MG, NZ1, 4.3 + MG],   // Seiten der Turmhalle
+    [0.63, HX, -4.25, 1.4], [-HX, -0.63, -4.25, 1.4], [-3.1, -1.5, -3.33 + AZ, -1.87 + AZ], [1.7, 2.9, -3.2 + AZ, -2.3 + AZ], [0.34, 0.95, 2.1, 3.4], [-1.48, -0.42, -3.18 + AZ, -2.62 + AZ],   // Bänke, Baum, Kerzentisch, Bank in der Halle
+  ];
+  const FRONT_CLOSED = [[-TH - MG, TH + MG, 4.3 - WT - MG, 4.3 + MG]];
+  const FRONT_OPEN = [[-TH - MG, -PO.w / 2 + MG, 4.3 - WT - MG, 4.3 + MG], [PO.w / 2 - MG, TH + MG, 4.3 - WT - MG, 4.3 + MG]];
+  const local = () => { const dx = player.x - CX, dz = player.z - CZ; return { x: (dx * cR - dz * sR) / K, z: (dx * sR + dz * cR) / K }; };
+  const D = { open: false, k: 0 };   // Haupttür: Wunsch und Öffnungsgrad 0..1
   function collide() {
     if (!player) return;
-    for (const [x0, x1, z0, z1] of RECTS) {
-      const dx = player.x - CX, dz = player.z - CZ; let x = dx * cR - dz * sR, z = dx * sR + dz * cR;
+    const dx = player.x - CX, dz = player.z - CZ; if (dx * dx + dz * dz > 300) return;
+    let { x, z } = local();
+    for (const [x0, x1, z0, z1] of [...WALLS, ...(D.k > 0.45 ? FRONT_OPEN : FRONT_CLOSED)]) {
       if (x <= x0 || x >= x1 || z <= z0 || z >= z1) continue;
       const m = Math.min(x - x0, x1 - x, z - z0, z1 - z);
       if (m === x - x0) x = x0; else if (m === x1 - x) x = x1; else if (m === z - z0) z = z0; else z = z1;
-      player.x = CX + x * cR + z * sR; player.z = CZ - x * sR + z * cR;
     }
+    player.x = CX + (x * cR + z * sR) * K; player.z = CZ + (-x * sR + z * cR) * K;
   }
   const stand = wx(0, FACE + 4.0), see = wx(0, FACE + 0.4);   // etwas Abstand: Balkon und Sprechblase passen zugleich ins Bild
   const S = { on: false, t: 0, next: 0, n: 0, bell: 0, door: 0, turn: 0 };
-  const thing = { x: stand.x, z: stand.z, see: { x: see.x, z: see.z }, w: 1.4, up: 1.25, r: 3.4, label: '🎭 Puppenspiel ansehen', action: () => start() };
-  things.push(thing);
+  const thing = { x: stand.x, z: stand.z, see: { x: see.x, z: see.z }, w: 1.4, up: 1.25, r: 3.4 * K, label: '🎭 Puppenspiel ansehen', action: () => start() };
+  function toggleDoor() {
+    const p = local(); if (D.open && Math.abs(p.x) < PO.w / 2 && p.z > 4.3 - WT - 0.3 && p.z < 4.7) return;   // nicht in der Türöffnung zuschlagen
+    D.open = !D.open; audio?.door?.();
+  }
+  const dOut = wx(0, FACE + 1.0), dIn = wx(0, 3.0), dSee = wx(0, FACE - 0.1);   // zwei Knöpfe, einer für draußen, einer für die Halle; beide schauen auf die Tür
+  const doorOut = { x: dOut.x, z: dOut.z, see: { x: dSee.x, z: dSee.z }, w: 0.9, up: 1.1, r: 2.2 * K, label: '🚪 Tür öffnen', action: toggleDoor };
+  const doorIn = { x: dIn.x, z: dIn.z, see: { x: dSee.x, z: dSee.z }, w: 0.9, up: 1.1, r: 2.4 * K, label: '🚪 Tür öffnen', action: toggleDoor };
+  things.push(thing, doorOut, doorIn);
 
   function setDoors(k) { S.door = k; for (const d of doors) d.pv.rotation.y = d.s * k * DOOR_A; }   // k 0 = zu, 1 = ganz offen
   function start() {
@@ -269,6 +464,10 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   }
   function update(dt) {
     const t0 = performance.now() / 1000;
+    const to = D.open ? 1 : 0; if (D.k !== to) { D.k = clamp(D.k + clamp(to - D.k, -dt * 1.6, dt * 1.6), 0, 1); doorPivot.rotation.y = ease(D.k) * DOOR_OPEN; }
+    doorOut.label = doorIn.label = D.open ? '🚪 Tür schließen' : '🚪 Tür öffnen';
+    thing.x = local().z < FACE + 1.9 ? 1e5 : stand.x;   // direkt an der Tür gilt der Türknopf, das Puppenspiel erst ein Stück weiter vorn
+    for (const f of flames) f.material.opacity = f.userData.o * (0.82 + 0.14 * Math.sin(t0 * 9 + f.userData.ph) + 0.08 * Math.sin(t0 * 23 + f.userData.ph * 3));
     if (S.bell > 0) { S.bell = Math.max(0, S.bell - dt); bellPivot.rotation.x = Math.sin((4 - S.bell) * 4.2) * 0.42 * (S.bell / 4); }
     starGlow.material.opacity = 0.45 + Math.sin(t0 * 1.3) * 0.1;
     if (!S.on) return;
@@ -281,6 +480,6 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     table.rotation.y = S.turn;
   }
 
-  const place = { x: CX, z: CZ, y: CY, rot: ROT, front: { x: stand.x, z: stand.z }, tower: wx(0, TZ), h: SY + SH + 1 };
-  return { place, thing, update, collide, get on() { return S.on; }, start, info: () => ({ on: S.on, t: S.t, n: S.n, wait: Math.max(0, S.next - performance.now() / 1000), doors: S.door * DOOR_A, turn: S.turn }) };
+  const place = { x: CX, z: CZ, y: CY, rot: ROT, front: { x: stand.x, z: stand.z }, tower: wx(0, TZ), h: (SY + SH + 1) * K, door: { x: dOut.x, z: dOut.z }, in: wx(0, 2.9), nave: wx(0, NM) };
+  return { place, thing, update, collide, toggleDoor, inside: () => { const p = local(); return Math.abs(p.x) < IN + 0.1 && p.z > NZ0 - 1.4 && p.z < 4.3; }, get on() { return S.on; }, start, info: () => ({ on: S.on, t: S.t, n: S.n, wait: Math.max(0, S.next - performance.now() / 1000), doors: S.door * DOOR_A, turn: S.turn, door: { open: D.open, k: D.k, label: doorOut.label }, at: local() }) };
 }
