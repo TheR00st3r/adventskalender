@@ -2564,7 +2564,7 @@ export function createWorld(canvas, opts) {
       if (!sled) herd?.collide();  // nicht durch die Rentiere der Herde hindurch
       train?.collide(sled);  // Bahnhof (Bahnsteig nur über die Treppen), Tunnelberg, Viadukt-Pfeiler, stehender Zug
       rinkBoard();           // Bande der Eisstockbahn: nur vorne durch den Durchgang aufs Eis
-      for (const c of (colliders ||= treeObs.concat(playerBlockers))) {
+      if (!_bore) for (const c of (colliders ||= treeObs.concat(playerBlockers))) {   // in der Röhre gelten nur die Tunnelwände, nicht die Tannen oben auf dem Berg
         if (thingOff(c)) continue;   // Freischaltung: gesperrte Dinge sind weg, Hinweisschilder nur solange gesperrt
         const ox = player.x - c.x, oz = player.z - c.z, d = Math.hypot(ox, oz);
         if (d < c.r && d > 0.001) { player.x = c.x + (ox / d) * c.r; player.z = c.z + (oz / d) * c.r; }
