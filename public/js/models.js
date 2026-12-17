@@ -5,6 +5,16 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { grain } from './detail.js';
 
 const cache = {};
+// Metall (Gold, Silber, Chrom, Stahl, Glocken) als Standard-Material mit kleiner Umgebungskarte: spiegelt Nachthimmel und Laternenschein statt matt zu bleiben.
+const METAL = { gold: [1, 0.32], silver: [0.9, 0.3], chrome: [1, 0.18], steel: [0.85, 0.35], bell: [1, 0.3], strut: [0.7, 0.45], nut: [0.8, 0.4] };
+const metals = new Set(); let envTex = null;
+/** Einmal mit dem Renderer aufrufen: baut die Umgebungskarte (Farbverlauf: dunkler Himmel, warmer Horizont) und hängt sie an alle Metalle. */
+export function setModelEnv(renderer) {
+  const sc = new THREE.Scene(), sky = new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec3 p; void main(){ float h = normalize(p).y; vec3 c = mix(vec3(0.5, 0.36, 0.26), vec3(0.2, 0.26, 0.5), smoothstep(-0.1, 0.5, h)); c = mix(c, vec3(0.05, 0.07, 0.16), smoothstep(0.4, 1.0, h)); c = mix(vec3(0.3, 0.34, 0.45), c, smoothstep(-0.6, -0.05, h)); gl_FragColor = vec4(c, 1.0); }' }));
+  sc.add(sky); const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(sc, 0.02).texture; pm.dispose();
+  for (const mt of metals) { mt.envMap = envTex; mt.needsUpdate = true; }
+}
 // Neue Adresse = am Browser-Cache vorbei. Früher wurden Modelle bis zu einer Woche zwischengespeichert; seit Server-Header 'no-cache'
 // kommen Updates von selbst an – hochzählen ist nur nötig, falls je wieder lange gecacht wird (dann auch die Preload-Links in index.html).
 const MODEL_V = 2;
@@ -32,6 +42,7 @@ function prepare(scene) {
     const m = o.material; let nm = mats.get(m);
     if (!nm) {
       if (UNLIT.has(m.name)) nm = new THREE.MeshBasicMaterial({ color: m.name === 'eye' ? m.color.clone().multiplyScalar(1.15) : m.color });
+      else if (METAL[m.name]) { nm = new THREE.MeshStandardMaterial({ color: m.color, vertexColors: !!o.geometry.attributes.color, metalness: METAL[m.name][0], roughness: METAL[m.name][1], envMap: envTex, envMapIntensity: 0.9 }); metals.add(nm); }
       else nm = new THREE.MeshLambertMaterial({ color: m.color, map: m.map || null, vertexColors: !!o.geometry.attributes.color });
       nm.name = m.name; if (GRAIN[m.name] && !UNLIT.has(m.name)) grain(nm, GRAIN[m.name]); mats.set(m, nm);
     }

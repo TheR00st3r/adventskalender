@@ -53,7 +53,7 @@ import { cribNews } from './crib.js';
 import { createGreetings } from './nordgruss.js';
 import { lookScore } from './look.js';
 import { unlockDays, openMap, upToFromIso, makeSign, shortDate } from './unlocks.js';
-import { hasModel, instance } from './models.js';
+import { hasModel, instance, setModelEnv } from './models.js';
 import { buildVillager, buildSnowman, buildRabbit, buildBird, buildOwl, buildReindeer } from './characters.js';
 const _bc = new THREE.Color();
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;   // Wippen beim Gehen aus, wenn das System weniger Bewegung wünscht
@@ -296,8 +296,8 @@ export function doorPosition(n) {
 }
 
 // ---------- Texturen ----------
-function canvasTex(size, draw, srgb = true) {
-  const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size);
+function canvasTex(size, draw, srgb = true, k = 1) {   // k > 1: Zeichencode bleibt in size-Koordinaten, die Leinwand ist k-mal feiner (scharfe Fugen aus der Nähe)
+  const c = document.createElement('canvas'); c.width = c.height = size * k; const g = c.getContext('2d'); g.scale(k, k); draw(g, size);
   const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 let _glow, _soft, _flake, _smoke;
@@ -338,13 +338,13 @@ function plaqueTexture(n, state) {
 
 // Schindeldach und Holzwand als Texturen (Farbe kommt vom Material)
 let _shingle, _planks;
-const shingleTex = () => _shingle ||= (() => { const t = canvasTex(128, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let r = 0; r < 8; r++) for (let c = -1; c < 8; c++) { const x = c * 16 + (r % 2 ? 8 : 0), y = r * 16; g.fillStyle = `rgb(${225 + ((r * 7 + c * 13) % 30)},${225 + ((r * 5 + c * 11) % 30)},${230 + ((r + c) % 25)})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 15, y); g.lineTo(x + 15, y + 9); g.quadraticCurveTo(x + 8, y + 17, x, y + 9); g.closePath(); g.fill(); g.strokeStyle = 'rgba(40,30,50,.38)'; g.lineWidth = 1.5; g.stroke(); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 2); return t; })();
+const shingleTex = () => _shingle ||= (() => { const t = canvasTex(128, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let r = 0; r < 8; r++) for (let c = -1; c < 8; c++) { const x = c * 16 + (r % 2 ? 8 : 0), y = r * 16; g.fillStyle = `rgb(${225 + ((r * 7 + c * 13) % 30)},${225 + ((r * 5 + c * 11) % 30)},${230 + ((r + c) % 25)})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 15, y); g.lineTo(x + 15, y + 9); g.quadraticCurveTo(x + 8, y + 17, x, y + 9); g.closePath(); g.fill(); g.strokeStyle = 'rgba(40,30,50,.38)'; g.lineWidth = 1.5; g.stroke(); } }, true, 2); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 2); return t; })();
 // Ziegel: hell (Farbe kommt vom Material), versetzte Reihen mit Fugen und einzelnen dunklen Brandsteinen
 let _brick;
 const brickTex = () => _brick ||= canvasTex(128, (g, s) => {
   g.fillStyle = '#9a948c'; g.fillRect(0, 0, s, s); let sd = 31; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let row = 0; row < 12; row++) for (let c = -1; c < 3; c++) { const v = r() < 0.15 ? 150 : 215 + r() * 40; g.fillStyle = `rgb(${v},${v - 4},${v - 8})`; g.fillRect(c * 48 + (row % 2) * 24 + 2, row * (s / 12) + 1.5, 44, s / 12 - 3); }
-});
+}, true, 2);
 // Höhenkarte der Bretter (nur für den Bump): glatte Fugen und feine Maserung statt der Zufallsstriche der Farbtextur
 let _plankBump;
 const plankBump = () => _plankBump ||= (() => { const t = canvasTex(256, (g, s) => {
@@ -407,7 +407,7 @@ function windowTex(v) {
     if (v % 4 === 1) { g.fillStyle = '#f4ecd6'; g.fillRect(s * 0.47, s * 0.6, s * 0.06, s * 0.3); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(s * 0.5, s * 0.55, 5, 9, 0, 0, 7); g.fill(); }
     if (v % 4 === 2) { g.fillStyle = '#7a4a1c'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 9 : 22; g.lineTo(s * 0.5 + Math.cos(a) * r, s * 0.5 + Math.sin(a) * r); } g.closePath(); g.fill(); }
     if (v % 4 === 3) { g.fillStyle = '#2d6a45'; g.beginPath(); g.moveTo(s * 0.5, s * 0.4); g.lineTo(s * 0.62, s * 0.88); g.lineTo(s * 0.38, s * 0.88); g.closePath(); g.fill(); g.fillStyle = '#ffd84a'; g.fillRect(s * 0.48, s * 0.55, 4, 4); g.fillRect(s * 0.53, s * 0.7, 4, 4); }
-  });
+  }, true, 2);
 }
 
 // Katzen-Silhouette für die Fensterbank
@@ -782,6 +782,7 @@ export function createWorld(canvas, opts) {
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());   // Handy hat den Grafikspeicher zurückgefordert: nach Rückkehr neu aufbauen
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   { const an = Math.min(4, renderer.capabilities.getMaxAnisotropy()); for (const t of [cobbleTex(), trodTex(), plankTex()]) t.anisotropy = an; }   // Pflaster und Wege wirken im flachen Blickwinkel (Augenhöhe!) sonst verwaschen
+  setModelEnv(renderer);
   const scene = new THREE.Scene();
   let sprites = null;   // Lichtscheine/Rauch gebündelt (spritebatch.js), sobald die Kamera steht
   scene.fog = new THREE.Fog(HORIZON, 42, 115);
@@ -4059,7 +4060,7 @@ function takeTool(t) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: msaa0 }));
   const setMsaa = (n) => { for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== n) { rt.samples = n; rt.dispose(); } };
   const renderPass = new RenderPass(scene, camera); composer.addPass(renderPass);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.65, 0.55, 1.0);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 1.05);
   // Umgebungsverdeckung (nur auf „Hoch“): weiche Schatten in Ecken, unter Dächern, an Füßen. Zeichnet die Szene ein zweites Mal, gerechnet in halber Auflösung.
   const gtao = new GTAOPass(scene, camera, 2, 2, { depthTexture: new THREE.DepthTexture(1, 1) }); gtao.enabled = false; gtao.blendIntensity = 0.9;
   gtao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 12 });
@@ -4229,7 +4230,7 @@ function takeTool(t) {
   setGraphics(gfx);
   function degrade() {
     perf.level++;
-    if (perf.level === 1) { setShadows(false); setPointShadows(false); setDetail(false); setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.4; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
+    if (perf.level === 1) { setShadows(false); setPointShadows(false); setDetail(false); setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.3; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
     else if (perf.level === 2) { setMsaa(0); bloom.enabled = false; perf.cap = 1; perf.dpr = Math.min(perf.dpr, 1); snowGeo.setDrawRange(0, 900); }
     else return;
     applyDpr(); console.info('Qualität reduziert auf Stufe', perf.level);
