@@ -236,6 +236,8 @@ export function createNorthPole(opts) {
     const st = part('np_station') || fbStation(); put(st, 0, 0, PLAT.z1);
     for (const n of ['st_lamp_1', 'st_lamp_2', 'st_lamp_3']) { const e = st.getObjectByName(n); if (e) { const gl = glow(0xffd090, 0.6, 1.7); gl.position.copy(e.position); st.add(gl); lamps.push(gl); } }
     const ws = part('np_workshop') || fbWorkshop(); put(ws, 0, 0, -26);
+    { const anchors = []; ws.traverse((o) => { if (/^ws_toy_/.test(o.name)) anchors.push(o); });   // Lücken in den Regalen (nordpol.py): hier steht echtes Spielzeug statt Klötzen
+      anchors.forEach((e, i) => { const t = part('toy_' + e.name.split('_')[2]); if (!t) return; t.position.copy(e.position); t.rotation.y = Math.sin(i * 2.7) * 0.35; t.scale.setScalar(1.1); ws.add(t); }); }
     for (const n of ['ws_light_1', 'ws_light_2', 'ws_light_3']) { const e = ws.getObjectByName(n); if (e) { const gl = glow(0xffd9a0, 0.55, 2.2); gl.position.copy(e.position); ws.add(gl); } }
     { const p = part('np_pole') || fbPole(); put(p, 0, 0, 0); const top = glow(0xffd25a, 0.7, 2.2); top.position.set(OX, 5.62, 0); scene.add(top); lamps.push(top); }
     { const t = part('np_tree') || fbTree(); put(t, -17, 0, -2); const sg = glow(0xffe08a, 0.85, 4.2); sg.position.set(OX - 17, 11.05, -2); scene.add(sg); fairyGlows.push(sg); }

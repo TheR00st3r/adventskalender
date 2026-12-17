@@ -404,6 +404,7 @@ def workshop():
         ib.box((cx + 0.7, cy + 0.2, 1.02), (0.3, 0.2, 0.12), '#c0703e', ch=0.02)
         ib.ell((cx - 0.1, cy + 0.25, 1.02), (0.12, 0.12, 0.06), RED, seg=8, rings=4)
     # Regale an der Rückwand über dem Band, voller Spielzeug; Wunschzettel an der Wand
+    shelf_rng, n_toy = random.Random(41), 0
     for z in (2.1, 3.1):
         span_box(ib, -7.8, 7.8, Y - TH - 0.45, Y - TH, z, z + 0.06, '#8a5a32')
         x = -7.6
@@ -412,7 +413,10 @@ def workshop():
             if abs(x + w / 2 - 5.5) < 1.6 or abs(x + w / 2 + 5.5) < 1.6:
                 x += w + 0.1; continue
             c = random.choice([RED, '#2f6fb3', GOLD, '#2d8a5a', '#c2587a', '#c0703e', '#f4f1e8'])
-            if random.random() < 0.5: ib.box((x + w / 2, Y - TH - 0.22, z + 0.06 + w * 0.4), (w, 0.3, w * 0.8), c, ch=0.02)
+            as_box = random.random() < 0.5
+            if shelf_rng.random() < 0.42:   # Lücke: hier steht echtes Spielzeug (die Anker ws_toy_<Art>_<n> setzt northpole.js); eigener Zufall, damit der Rest des Modells gleich bleibt
+                empty('ws_toy_%s_%d' % (shelf_rng.choice(('teddy', 'train', 'drum', 'box', 'horse')), n_toy), (x + w / 2, Y - TH - 0.22, z + 0.06), ws); n_toy += 1
+            elif as_box: ib.box((x + w / 2, Y - TH - 0.22, z + 0.06 + w * 0.4), (w, 0.3, w * 0.8), c, ch=0.02)
             else: ib.cyl((x + w / 2, Y - TH - 0.22, z + 0.06 + w * 0.35), w * 0.4, w * 0.7, c, seg=8)
             x += w + 0.08
     for k in range(18):
