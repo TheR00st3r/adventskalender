@@ -250,14 +250,37 @@ export function createApreSki(env) {
     const g = new THREE.Group(); g.position.set(x, -0.3, z); g.rotation.set(lean, rnd() * 6, lean * 0.6); gears.add(g);
     for (const dx of kind === 'board' ? [0] : [-0.065, 0.065]) add(g, standGear(kind, set, dx), gearMat);   // Skipaar nebeneinander
   };
-  // Oben am Gipfel kann man Ski und Bretter nehmen wie unten am Verleih; man schaut von der Hütte aus die Piste hinunter (START)
-  const PISTE = plan.W(plan.START.s, 0);
+  // Oben am Gipfel kann man Ski und Bretter nehmen wie unten am Verleih; beim Anschnallen schaut man von der Hütte weg schräg talwärts
+  const away = () => { const l = toL(player.x, player.z); return toW((Math.sign(l.x) || 1) * 13, l.z + 14); };
   [[-6.4, -2.2], [-6.5, -3.6], [-6.3, -5.0], [6.4, -2.6], [6.5, -4.2], [-5.6, -5.9], [5.8, -5.8]].forEach(([x, z], i) => {
     const board = i === 2 || i === 5, kind = board ? 'board' : 'ski';
     stick(x, z, kind, board ? RENTAL.board[i % 3] : RENTAL.ski[i % 3], (rnd() - 0.5) * 0.2); blk(x, z, 0.25);
-    const p = toW(x, z); things.push({ x: p.x, z: p.z, r: 2.2, w: 0.9, label: (board ? '🏂 Snowboard' : '⛷️ Ski') + ' ausleihen', action: () => env.equip?.(kind, PISTE) });
+    const p = toW(x, z); things.push({ x: p.x, z: p.z, r: 2.2, w: 0.9, label: (board ? '🏂 Snowboard' : '⛷️ Ski') + ' ausleihen', action: () => env.equip?.(kind, away()) });
   });
   for (const [x, z] of [[-6.3, -1.4], [6.3, -1.6]]) for (const s of [-1, 1]) add(st, new THREE.CylinderGeometry(0.015, 0.015, 1.3, 5), lam(0x2a2e36), x + s * 0.1, 0.5, z, 0, 0, s * 0.15);   // Stöcke
+  // Ständer links und rechts der Hütte: hier stellt man Ski oder Brett ab (statt sie nur abzuschnallen) und nimmt sie später wieder
+  const NAME = { ski: '⛷️ Ski', board: '🏂 Snowboard' }, COL = { ski: [0xe5484d, 0xffffff, 0, 0x30343f], board: [0x2a62d6, 0xffc83d, 1, 0x20232c] };   // wie die Leihausrüstung an den Füßen
+  for (const side of [-1, 1]) {
+    const x = side * 7.6, z = -3.6, snow = lam(0xf4f8ff);
+    for (const dz of [-1.1, 1.1]) add(st, new THREE.BoxGeometry(0.12, 1.3, 0.12), darkM, x, 0.6, z + dz);
+    for (const y of [0.35, 1.15]) add(st, new THREE.BoxGeometry(0.09, 0.09, 2.4), logM, x, y, z);
+    add(st, snowBox(0.13, 0.06, 2.4), snow, x, 1.23, z);
+    for (const dz of [-0.8, 0, 0.8]) blk(x, z + dz, 0.3);
+    const p = toW(x, z), stored = [];
+    const thing = { x: p.x, z: p.z, r: 2.4, w: 1.2, label: '', action: () => {
+      const it = stored.pop(); if (!it) return; gears.remove(it.g); it.g.traverse((o) => o.geometry?.dispose()); paintThing();
+      env.equip?.(it.kind, away());
+    } };
+    const paintThing = () => { const i = things.indexOf(thing), top = stored.at(-1); if (top) { thing.label = NAME[top.kind] + ' vom Ständer nehmen'; if (i < 0) things.push(thing); } else if (i >= 0) things.splice(i, 1); };
+    env.addRack?.({ x: p.x, z: p.z, put: (kind) => {
+      if (stored.length >= 6) { const old = stored.shift(); gears.remove(old.g); }
+      const used = new Set(stored.map((q) => q.slot)); let slot = 0; while (used.has(slot)) slot++;
+      const g = new THREE.Group(); g.position.set(x - side * 0.14, 0, z - 0.95 + slot * 0.38); g.rotation.set(0, side * Math.PI / 2, 0); gears.add(g);
+      const lean = new THREE.Group(); lean.rotation.x = 0.1; g.add(lean);   // an die obere Latte gelehnt
+      for (const dx of kind === 'board' ? [0] : [-0.065, 0.065]) add(lean, standGear(kind, COL[kind], dx), gearMat);
+      stored.push({ kind, g, slot }); paintThing(); audio?.pop?.();
+    } });
+  }
   mergeStatic(st);
   for (let x = -3.6; x <= 3.61; x += 1.2) { blk(x, -2.75, 1.25); blk(x, -4.85, 1.25); }   // Hütte (zwei Reihen Kreise)
 

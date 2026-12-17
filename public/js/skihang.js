@@ -8,6 +8,7 @@
 // Lokale Koordinaten: s = Meter hangaufwärts ab der Talkante (z = ZB - s), w = Meter quer (x = XC + w). Talwärts = +z.
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt.
 import * as THREE from 'three';
+import { hasModel, instance } from './models.js';
 import { mergeStatic, drapeOnGrid, tierGeo, tierSnow, softSnow, snowBox } from './geom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
@@ -123,20 +124,27 @@ const GEAR = {
 };
 const G = 9.81, MU = 0.045, VMAX = 26;
 const BOOST = { acc: 3.0, vtop: 27, drag: 0.35, vmax: 29 };   // Shift bzw. 💨 halten: kräftiger Stockschub, windschnittiger, höheres Höchsttempo
-// Hindernisse: große Schanze an der Piste und der Funpark. Schanze: steigt talwärts von s0 bis zur Kante bei s0 - len. Box/Rail: kurze Auffahrt, dann eben (zum Gleiten)
+// Funpark: Rails und Boxen (Modelle aus assets/blender/funpark.py, dort dieselben Höhenkurven). a = Meter ab dem oberen Ende talwärts, top = Höhe über dem Schnee.
+// catch = so weit neben der Mitte landet man noch drauf, side = so nah kommt man seitlich heran, k/noise = wie schnell und wie unruhig die Balance kippt
+const RAMP = 2.6, BOX_K = 0.6 / 8.5;
+const ELEM = {
+  rail: { name: 'Rail-Grind', len: 12, catch: 0.65, side: 0.35, k: 7, noise: 2.2, pts: 300, top: (a) => (a < 11.4 ? 0.6 : 0.6 - 0.45 * ((a - 11.4) / 0.6) ** 2) },
+  box: { name: 'Box-Slide', len: 10, catch: 0.8, side: 0.75, k: 5.5, noise: 1.6, pts: 200, top: (a) => (a < 3 ? 0.95 - BOX_K * a * a / 6 : 0.95 - BOX_K * (a - 1.5)) },
+};
+const PARKEL = [['box', 104, -33.5], ['rail', 104, -40.5], ['rail', 70, -34.5], ['box', 70, -42]].map(([kind, s0, w]) => ({ kind, s0, w, ...ELEM[kind] }));
+// Hindernisse: große Schanze an der Piste, die Schanzen im Funpark und vor jeder Box und jedem Rail eine kleine Auffahrt. Alle steigen talwärts von s0 bis zur Kante bei s0 - len
 const OBST = [
   KICK,
   { s0: 118, len: 3.2, w: -37, half: 2.2, h: 0.9, pow: 1.5 },
-  { s0: 104, len: 9, w: -34, half: 0.9, h: 0.5, box: 'Box' },
   { s0: 86, len: 4.5, w: -39, half: 2.2, h: 1.5, pow: 1.6 },
-  { s0: 70, len: 9, w: -35, half: 0.45, h: 0.55, box: 'Rail' },
   { s0: 52, len: 6, w: -38, half: 2.6, h: 2.2, pow: 1.7 },
+  ...PARKEL.map((e) => ({ s0: e.s0 + RAMP, len: RAMP, w: e.w, half: 0.9, h: e.top(0), pow: 1.3, ramp: e.kind })),
 ];
 const obstAt = (x, z) => {
   const { s, w } = LOC(x, z);
   for (const o of OBST) {
     const a = o.s0 - s; if (a < 0 || a >= o.len || Math.abs(w - o.w) > o.half) continue;
-    return { o, h: o.h * (o.box ? ss(0, 1.6, a) : Math.pow(a / o.len, o.pow)) * ss(0, o.box ? 0.15 : 0.5, o.half - Math.abs(w - o.w)) };
+    return { o, h: o.h * Math.pow(a / o.len, o.pow) * ss(0, o.ramp ? 0.3 : 0.5, o.half - Math.abs(w - o.w)) };
   }
   return null;
 };
@@ -144,7 +152,7 @@ const rampH = (x, z) => obstAt(x, z)?.h || 0;
 
 export function planSki() {
   return {
-    XC, ZB, HB, W, LOC, wc, wr, wk, pw, ROUTE, PARK, OBST, HALF, LIFT, STOPS, ZONE, GATES, START, FINISH, KICK, HUT, rampH,
+    XC, ZB, HB, W, LOC, wc, wr, wk, pw, ROUTE, PARK, OBST, PARKEL, HALF, LIFT, STOPS, ZONE, GATES, START, FINISH, KICK, HUT, rampH,
     // Blickrichtung (hd, wie R.hd: Fahrt ist -sin/-cos) von (ax, az) nach (bx, bz)
     yawTo: (ax, az, bx, bz) => Math.atan2(-(bx - ax), -(bz - az)),
     inside: (x, z) => { const { s, w } = LOC(x, z); return w >= (s < 10 ? -30 : ZONE.w0) && w <= (s < 10 ? 90 : ZONE.w1) && s >= ZONE.s0 && s <= ZONE.s1; },
@@ -449,12 +457,13 @@ export function createSki(env) {
       }   // Torstangen sind Kippstangen: kein Hindernis, man fährt sie einfach um
     }
     mergeStatic(g3);
-    // Schanzen, Boxen und Rails: dem Boden folgende Körper mit farbiger Kante
+    // Schanzen und Auffahrten: dem Boden folgende Schneekörper
+    const humps = [];
     for (const o of OBST) {
-      const NA = o.box ? 18 : 12, NB = o.half < 1 ? 2 : 8, pos = [], cl = [], idx = [], grid = [];
-      const top = new THREE.Color(o.box === 'Rail' ? 0x9aa3b8 : o.box ? 0x2f7de0 : 0xf6f9ff), side = new THREE.Color(o.box ? 0x3a4052 : 0xc4d2f0), stripe = o.box ? new THREE.Color(0xffc83d) : top;
+      const NA = 12, NB = o.ramp ? 6 : 8, pos = [], cl = [], idx = [], grid = [];
+      const top = new THREE.Color(0xf6f9ff), side = new THREE.Color(0xc4d2f0), lip = o.ramp ? new THREE.Color(o.ramp === 'rail' ? 0xff8a2a : 0x1596e0) : null;   // farbige Kante: was kommt dahinter?
       const vert = (x, y, z, c) => { pos.push(x, y, z); cl.push(c.r, c.g, c.b); return pos.length / 3 - 1; };
-      for (let a = 0; a <= NA; a++) { const s = o.s0 - Math.min(o.len - 0.001, a / NA * o.len), row = []; for (let b = 0; b <= NB; b++) { const w = o.w + (b / NB * 2 - 1) * o.half * 0.999, p = W(s, w); row.push(vert(p.x, heightAt(p.x, p.z) + rampH(p.x, p.z) + 0.02, p.z, a >= NA - 1 ? stripe : b === 0 || b === NB ? (o.box ? stripe : side) : top)); } grid.push(row); }
+      for (let a = 0; a <= NA; a++) { const s = o.s0 - Math.min(o.len - 0.001, a / NA * o.len), row = []; for (let b = 0; b <= NB; b++) { const w = o.w + (b / NB * 2 - 1) * o.half * 0.999, p = W(s, w); row.push(vert(p.x, heightAt(p.x, p.z) + rampH(p.x, p.z) + 0.02, p.z, lip && a >= NA - 1 ? lip : b === 0 || b === NB ? side : top)); } grid.push(row); }
       for (let a = 0; a < NA; a++) for (let b = 0; b < NB; b++) idx.push(grid[a][b], grid[a + 1][b], grid[a][b + 1], grid[a][b + 1], grid[a + 1][b], grid[a + 1][b + 1]);
       // Flanken und Stirnseite bis in den Schnee
       for (const line of [grid[NA], grid.map((r) => r[0]), grid.map((r) => r[NB])]) {
@@ -462,7 +471,29 @@ export function createSki(env) {
         for (let i = 0; i < v.length - 1; i++) idx.push(v[i][0], v[i][1], v[i + 1][0], v[i + 1][0], v[i][1], v[i + 1][1]);
       }
       const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); kg.setIndex(idx); kg.computeVertexNormals();
-      grp.add(new THREE.Mesh(kg, lam(0xffffff, { vertexColors: true, side: THREE.DoubleSide, emissive: 0x2a3860 })));
+      humps.push(kg);
+    }
+    grp.add(new THREE.Mesh(mergeGeometries(humps), lam(0xffffff, { vertexColors: true, side: THREE.DoubleSide, emissive: 0x2a3860 })));   // alle zusammen: ein Zeichenaufruf
+    // Rails und Boxen: eben modelliert, hier Punkt für Punkt aufs Gelände gelegt
+    {
+      const src = hasModel('funpark') ? instance('funpark') : null; src?.updateMatrixWorld(true);
+      const parts = [];
+      for (const e of PARKEL) {
+        const at = W(e.s0, e.w);
+        src?.getObjectByName(e.kind)?.traverse((o) => {
+          if (!o.isMesh) return;
+          const g = o.geometry.clone().applyMatrix4(o.matrixWorld), p = g.attributes.position;
+          for (let i = 0; i < p.count; i++) { const x = p.getX(i) + at.x, z = p.getZ(i) + at.z; p.setXYZ(i, x, p.getY(i) + heightAt(x, z), z); }
+          g.computeVertexNormals();
+          // Materialfarbe in die Vertexfarben rechnen: dann genügt für alle Elemente ein Material (ein Zeichenaufruf)
+          const c = o.material.color, v = g.attributes.color, col = new Float32Array(p.count * 3);
+          for (let i = 0; i < p.count; i++) col.set([c.r * (v ? v.getX(i) : 1), c.g * (v ? v.getY(i) : 1), c.b * (v ? v.getZ(i) : 1)], i * 3);
+          for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n);
+          g.setAttribute('color', new THREE.BufferAttribute(col, 3)); parts.push(g);
+        });
+      }
+      const all = parts.length && mergeGeometries(parts.every((g) => g.index) ? parts : parts.map((g) => (g.index ? g.toNonIndexed() : g)));
+      if (all) grp.add(new THREE.Mesh(all, lam(0xffffff, { vertexColors: true, emissive: 0x1a2244 })));
     }
     // Die Abfahrten sind mit Stangen markiert (Umfahrung orange, Kamm grün); dem Ausstieg gegenüber zwei Wegweiser: links Torlauf und Funpark, rechts die Abfahrten
     const marks = new THREE.Group(); grp.add(marks);
@@ -572,7 +603,7 @@ export function createSki(env) {
   }
 
   // ---- Zustand des Spielers ----
-  const R = { state: 'off', gear: null, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, vyG: 0, hd: Math.PI, steer: 0, air: false, airT: 0, ax: 0, az: 0, maxAir: 0, eye: 1.45, chair: null, seat: 1, dir: 'up', ps: 0, pw: 0, run: null, top: false, lastYaw: 0, idleLook: 0, snd: 0, spray: 0, hitT: 0, forced: null, auto: null, hops: 0, airs: [], downs: 0, lifts: 0, waitT: 0, boost: 0, boostT: 0, vTop: 0, tricks: 0, lastTrick: null };
+  const R = { state: 'off', gear: null, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, vyG: 0, hd: Math.PI, steer: 0, air: false, airT: 0, ax: 0, az: 0, maxAir: 0, eye: 1.45, chair: null, seat: 1, dir: 'up', ps: 0, pw: 0, run: null, top: false, lastYaw: 0, idleLook: 0, snd: 0, spray: 0, hitT: 0, forced: null, auto: null, hops: 0, airs: [], downs: 0, lifts: 0, waitT: 0, boost: 0, boostT: 0, vTop: 0, tricks: 0, lastTrick: null, grind: null };
   const gearMesh = { ski: new THREE.Mesh(gearGeo('ski', 0xe5484d, 0xffffff, { boots: 0x2a3a6e }), lam(0xffffff, { vertexColors: true })), board: new THREE.Mesh(gearGeo('board', 0x2a62d6, 0xffc83d, { look: 1, boots: 0x3a3f4e }), lam(0xffffff, { vertexColors: true })) };
   for (const m of Object.values(gearMesh)) { m.visible = false; m.rotation.order = 'YXZ'; m.frustumCulled = false; scene.add(m); }
   // Spuren im Schnee (Ringpuffer): zwei Rillen für Ski, eine breite fürs Brett
@@ -582,7 +613,7 @@ export function createSki(env) {
 
   // ---- Knöpfe und Anzeige ----
   const $ = (id) => document.getElementById(id);
-  const hud = $('sk-hud'), elGear = $('sk-gear'), elSpeed = $('sk-speed'), elTime = $('sk-time'), elGates = $('sk-gates'), elStatus = $('sk-status'), btnExit = $('sk-exit'), btnBoost = $('act-boost');
+  const hud = $('sk-hud'), elGear = $('sk-gear'), elSpeed = $('sk-speed'), elTime = $('sk-time'), elGates = $('sk-gates'), elStatus = $('sk-status'), btnExit = $('sk-exit'), btnBoost = $('act-boost'), elBal = $('sk-bal'), elNeedle = elBal?.querySelector('i');
   btnExit?.addEventListener('click', () => { if (R.state === 'gear' || R.state === 'queue') stop(); });
   // 💨 (Handy): solange der Finger drauf ist, geht es schneller – wie Shift am Rechner
   let padBoost = false;
@@ -598,7 +629,7 @@ export function createSki(env) {
   const shown = {}, put = (el, k, t) => { if (el && shown[k] !== t) el.textContent = shown[k] = t; };
   let statusT = 0; const status = (t, hold = 2.6) => { put(elStatus, 'st', t); statusT = hold; };
   function paint() {
-    const on = R.state !== 'off'; document.body.classList.toggle('ski', on); document.body.classList.toggle('ski-lift', R.state === 'lift'); if (hud) hud.hidden = !on; if (!on) { if (btnBoost) btnBoost.hidden = true; padBoost = false; return; }
+    const on = R.state !== 'off'; document.body.classList.toggle('ski', on); document.body.classList.toggle('ski-lift', R.state === 'lift'); if (hud) hud.hidden = !on; paintBalance(); if (!on) { if (btnBoost) btnBoost.hidden = true; padBoost = false; return; }
     put(elGear, 'g', R.state === 'lift' ? '🚡 Sessellift' : R.gear ? GEAR[R.gear].icon + ' ' + GEAR[R.gear].name : '🚶 zu Fuß');
     const v = Math.hypot(R.vx, R.vz) * 3.6; put(elSpeed, 'v', R.state === 'gear' ? (R.boost > 0.5 ? '💨 ' : '') + Math.round(v) + ' km/h' : ''); if (elSpeed) elSpeed.hidden = R.state !== 'gear';
     if (btnBoost) btnBoost.hidden = R.state !== 'gear';
@@ -606,6 +637,13 @@ export function createSki(env) {
     if (elGates) { elGates.hidden = !R.run; if (R.run) put(elGates, 'gt', R.run.route ? { umf: '⛰️ Umfahrung', kamm: '🏔️ Kammweg' }[R.run.way] || '⛰️ Abfahrt' : '🚩 ' + R.run.ok + '/' + GATES.length); }
     if (btnExit) btnExit.hidden = !(R.state === 'gear' || R.state === 'queue');
   }
+
+  function paintBalance() {
+    const g = R.state === 'gear' ? R.grind : null; if (!elBal) return; elBal.hidden = !g;
+    if (g) { elNeedle.style.left = (50 + Math.max(-1, Math.min(1, g.bal)) * 46) + '%'; elBal.classList.toggle('warn', Math.abs(g.bal) > 0.6); }
+  }
+  // zu Fuß läuft man nicht durch Boxen und Rails (auf Ski regelt das bump(), damit man von der Rampe und aus der Luft draufkommt)
+  const elBlk = PARKEL.flatMap((e) => Array.from({ length: Math.floor(e.len / 0.8) }, (_, i) => { const p = W(e.s0 - 0.4 - i * 0.8, e.w), b = { x: p.x, z: p.z, r: e.kind === 'box' ? 0.5 : 0.2, hx: p.x }; playerBlockers.push(b); return b; }));
 
   // Dinge zu Fuß: Ski oder Snowboard ausleihen, Lift (Tal und Berg)
   const tLift = { x: W(-3.5, L.wU).x, z: W(-3.5, L.wU).z, r: 3.2, w: 1.4, label: '🚡 Sessellift fahren', action: () => queueUp('up') };
@@ -617,12 +655,19 @@ export function createSki(env) {
   const aBack = { label: '↩️ Ausrüstung zurückgeben', action: () => stop() }, aOff = { label: '🛑 Abschnallen', action: () => stop() };
   let prompt = null; const setP = (t) => { if (t !== prompt) { prompt = t; setPrompt(t); } };
 
+  // Ständer an der Gipfelhütte (apreski.js meldet sie an): bei wenig Tempo daneben gibt es „in den Ständer stellen“
+  const racks = [];
+  function addRack(rk) {
+    const act = (kind) => ({ label: GEAR[kind].icon + ' ' + GEAR[kind].name + ' in den Ständer stellen', action: () => { stop(); rk.put(kind); } });
+    racks.push({ x: rk.x, z: rk.z, ski: act('ski'), board: act('board') });
+  }
+
   // Ausrüstung nehmen: man steht auf den Brettern und schaut zum Punkt look (Lift unten, Piste oben), nicht zum Ständer
   function equip(kind, look = null) {
     if (R.state === 'off' && !canStart()) return;
     if (R.state === 'off') { onStart?.(); R.x = player.x; R.z = player.z; R.y = gH(R.x, R.z); R.vx = R.vz = R.vy = 0; R.air = false; R.hd = player.yaw; R.steer = 0; R.eye = 1.45; }
     if (look) { R.hd = plan.yawTo(R.x, R.z, look.x, look.z); player.yaw = R.hd; }
-    R.gear = kind; R.state = 'gear'; R.run = null; player.pitch = -0.3; R.lastYaw = player.yaw;
+    R.gear = kind; R.state = 'gear'; R.run = null; R.grind = null; player.pitch = -0.3; R.lastYaw = player.yaw;
     for (const [k, m] of Object.entries(gearMesh)) m.visible = k === kind;
     audio?.pop?.(); prompt = undefined; paint(); onThing?.('ski-gear', { kind });
   }
@@ -630,7 +675,7 @@ export function createSki(env) {
     if (R.state === 'off') return;
     if (R.state === 'lift') { if (!quiet) return; const p = W(-4, L.wU - 3); R.x = p.x; R.z = p.z; }   // vom Sessel springt man nicht ab (nur Abbruch von außen: Übersicht, Türchen)
     if (R.chair) leaveSeat();
-    const had = R.gear; R.state = 'off'; R.gear = null; R.run = null; for (const m of Object.values(gearMesh)) m.visible = false;
+    const had = R.gear; R.state = 'off'; R.gear = null; R.run = null; R.grind = null; for (const m of Object.values(gearMesh)) m.visible = false;
     player.x = R.x; player.z = R.z; player.vx = player.vz = 0; player.pitch = -0.05; collide();
     setP(null); paint(); if (!quiet && had) onThing?.('ski-off', { kind: had });
   }
@@ -639,7 +684,7 @@ export function createSki(env) {
     if (R.state === 'off' && !canStart()) return;
     if (R.state === 'off') { onStart?.(); R.x = player.x; R.z = player.z; R.y = gH(R.x, R.z); R.vx = R.vz = R.vy = 0; R.air = false; R.hd = player.yaw; }
     const sp = dir === 'up' ? W(-3.5, L.wU) : W(L.sOff, L.wD);
-    R.dir = dir; R.state = 'queue'; R.waitT = 0; R.x = sp.x + (dir === 'up' ? -0.38 : 0.38); R.z = sp.z; R.vx = R.vz = 0; R.y = gH(R.x, R.z); R.run = null;
+    R.dir = dir; R.state = 'queue'; R.waitT = 0; R.x = sp.x + (dir === 'up' ? -0.38 : 0.38); R.z = sp.z; R.vx = R.vz = 0; R.y = gH(R.x, R.z); R.run = null; R.grind = null;
     R.hd = dir === 'up' ? 0 : Math.PI; player.yaw = R.hd; player.pitch = 0.05; R.lastYaw = player.yaw; status(dir === 'up' ? 'Bleib auf der gelben Linie – der Sessel kommt von hinten.' : 'Der nächste Sessel nimmt dich mit ins Tal.', 4);
     paint();
   }
@@ -682,10 +727,10 @@ export function createSki(env) {
     if (player.yaw !== R.lastYaw) R.idleLook = 0; else R.idleLook += dt;   // Maus bewegt?
     look(dt, inp); if (inp.lx || inp.ly) R.idleLook = 0;
     const brake = inp.f < -0.2 ? Math.min(1, -inp.f * 1.2) : 0, tuck = inp.f > 0.2 ? Math.min(1, inp.f * 1.2) : 0;
-    R.steer += (Math.max(-1, Math.min(1, inp.s)) - R.steer) * Math.min(1, dt * 9);
+    R.steer += ((R.grind ? 0 : Math.max(-1, Math.min(1, inp.s))) - R.steer) * Math.min(1, dt * 9);
     const wantB = inp.boost && !brake ? 1 : 0; if (wantB && R.boost < 0.05) { R.boostT = 0; audio?.whoosh?.(); } R.boost += (wantB - R.boost) * Math.min(1, dt * 6); R.boostT += dt; R.boostIn = wantB;
     let ev = null;
-    for (let k = 0; k < sub; k++) ev = step(h, gr, brake, tuck, R.boost) || ev;
+    for (let k = 0; k < sub; k++) if (R.grind) grind(h, inp); else ev = step(h, gr, brake, tuck, R.boost) || ev;
     tricks(dt, inp); if (!R.air) T.spin *= Math.exp(-6 * dt);   // nach halben Drehungen dreht der Blick sanft zurück
     R.vTop = Math.max(R.vTop, Math.hypot(R.vx, R.vz));
     // Kamera: Blick folgt dem Kurs (Lenken dreht mit, Umschauen bleibt; ohne Umschauen dreht sie sanft zurück), Neigung mit dem Hang, Schräglage in der Kurve
@@ -695,7 +740,7 @@ export function createSki(env) {
     R.eye += ((tuck || R.boost > 0.5 ? 1.12 : brake ? 1.42 : 1.36) - R.eye) * Math.min(1, dt * 5);
     const shake = sp > 6 && !R.air ? Math.sin(performance.now() * 0.047) * (0.004 + 0.004 * R.boost) * Math.min(1, sp / 15) : 0;
     _cam.set(R.x, R.y + R.eye + shake, R.z);   // Augen über den Bindungen
-    camera.position.copy(_cam); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch + Math.atan(slope) * 0.45 + flipAngle(), player.yaw + T.spin, -R.steer * gr.roll * Math.min(1, sp / 6));
+    camera.position.copy(_cam); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch + Math.atan(slope) * 0.45 + flipAngle(), player.yaw + T.spin, R.grind ? -R.grind.bal * 0.14 : -R.steer * gr.roll * Math.min(1, sp / 6));
     R.lastYaw = player.yaw; player.x = R.x; player.z = R.z; player.y = camera.position.y;
     poseGear(dt, sp); tracks(sp);
     // Geräusche und Schneestaub
@@ -708,11 +753,12 @@ export function createSki(env) {
     afterMove();
     // Knopf: Lift, Rückgabe am Verleih, Abschnallen im Stand
     const d = (q) => Math.hypot(q.x - R.x, q.z - R.z);
-    setP(sp < 5 && d(tLift) < 3.2 ? aLift : sp < 5 && d(tDown) < 3.2 ? aDown : sp < 3 && d(rack.c) < 3.6 ? aBack : sp < 1.6 && !R.run ? aOff : null);
+    const rk = sp < 3 && !R.run && racks.find((q) => d(q) < 3);
+    setP(R.grind ? null : rk ? rk[R.gear] : sp < 5 && d(tLift) < 3.2 ? aLift : sp < 5 && d(tDown) < 3.2 ? aDown : sp < 3 && d(rack.c) < 3.6 ? aBack : sp < 1.6 && !R.run ? aOff : null);
   }
   // Tricks: in der Luft lenken = drehen, „zurück“ = Salto, ⤴️ bzw. Leertaste = Griff. Was beim Absprung schon gedrückt war, zählt erst nach dem Loslassen.
   const SPIN = 6.5, FLIP = 0.8, TAU = Math.PI * 2;
-  const T = { spin: 0, flip: 0, grab: false, armS: false, armB: false, slide: 0, box: null };
+  const T = { spin: 0, flip: 0, grab: false, armS: false, armB: false };
   function tricks(dt, inp) {
     if (!R.air || R.auto) { T.armS = T.armB = false; return; }
     if (Math.abs(R.steer) < 0.15 && !inp.s) T.armS = true; if (inp.f > -0.2) T.armB = true;
@@ -746,8 +792,7 @@ export function createSki(env) {
       // Kantengriff: Quergeschwindigkeit wird großteils in Fahrt umgelenkt (Carven); beim Bremsen rutschen die Kanten (Pflug/Driften)
       const grip = gr.grip * (1 - 0.72 * brake), nvr = vr * Math.exp(-grip * dt);
       vf = (vf >= 0 ? 1 : -1) * Math.sqrt(vf * vf + (vr * vr - nvr * nvr) * (0.93 - 0.6 * brake)); vr = nvr;   // Schwung bleibt (fast) erhalten, Rutschen kostet
-      const v2 = vf * vf + vr * vr, v = Math.sqrt(v2), on = obstAt(R.x, R.z)?.o.box || null, dec = (gr.drag * (1 - 0.48 * tuck) * (1 - BOOST.drag * boost)) * v2 + (on ? 0.1 : 1) * MU * G * k + brake * (3.2 + v * 0.45);
-      if (on) { T.box = on; T.slide += dt; } else if (T.slide) { if (T.slide > 0.35) { const pts = Math.round(T.slide * 200); R.tricks++; R.lastTrick = { name: T.box + '-Slide', pts }; status('🛹 ' + R.lastTrick.name + ' · ' + pts + ' Punkte', 2.4); onThing?.('ski-trick', { ...R.lastTrick, kind: R.gear }); } T.slide = 0; }
+      const v2 = vf * vf + vr * vr, v = Math.sqrt(v2), dec = (gr.drag * (1 - 0.48 * tuck) * (1 - BOOST.drag * boost)) * v2 + MU * G * k + brake * (3.2 + v * 0.45);
       const kk = v > 1e-5 ? Math.max(0, v - dec * dt) / v : 0; vf *= kk; vr *= kk;
       // Anschieben (Schlittschuhschritt): nur langsam und wo es kaum bergab geht; bergauf schafft man weniger Tempo, je steiler, desto weniger (Schwung von vorher bleibt)
       const down = -(gx * fx + gz * fz), pushMax = Math.max(1.4, 3.8 - Math.max(0, -down) * 14); if (tuck > 0 && vf < pushMax && down < 0.12) vf += 2.8 * tuck * dt;
@@ -757,6 +802,8 @@ export function createSki(env) {
     } else { R.vx *= Math.exp(-0.02 * dt); R.vz *= Math.exp(-0.02 * dt); }
     const vmax = VMAX + (BOOST.vmax - VMAX) * boost; sp = Math.hypot(R.vx, R.vz); if (sp > vmax) { const k = Math.max(vmax, sp - 4 * dt) / sp; R.vx *= k; R.vz *= k; }   // ohne Schub sanft zurück aufs Höchsttempo
     const ox = R.x, oz = R.z; R.x += R.vx * dt; R.z += R.vz * dt;
+    if (catchElem(dt, ox, oz)) return null;
+    bump();
     // Zusammenstöße (Bäume, Masten, Hütten, Tore …): Geschwindigkeit in die Wand hinein fällt weg
     { const bx = R.x, bz = R.z; player.x = R.x; player.z = R.z; collide(); R.x = player.x; R.z = player.z; const dx = R.x - bx, dz = R.z - bz, dl = Math.hypot(dx, dz);
       if (dl > 1e-4) { const nx = dx / dl, nz = dz / dl, vn = R.vx * nx + R.vz * nz; if (vn < 0) { R.vx -= nx * vn * 1.25; R.vz -= nz * vn * 1.25; R.hitT -= dt; if (-vn > 3.5 && R.hitT <= 0) { R.hitT = 0.7; audio?.splat?.(); puff(_v.set(R.x, R.y + 0.8, R.z), 12); status('Uff! 🌲 Aufpassen …', 1.6); } } } }
@@ -769,12 +816,62 @@ export function createSki(env) {
     } else {
       const vyG = (g1 - R.y) / dt;
       const AH = 0.3, flies = () => R.y + R.vyG * AH - G * AH * AH / 2 - gH(R.x + R.vx * AH, R.z + R.vz * AH) > 0.3;   // in 0,3 s noch 30 cm Luft unter den Brettern
-      if (R.vyG - vyG > G * dt * 1.7 && sp > 4 && R.vyG > -2 && !obstAt(R.x, R.z)?.o.box && flies()) { R.air = true; R.vy = R.vyG; R.y += R.vy * dt; R.airT = 0; R.ax = ox; R.az = oz; if (R.y <= g1) { R.y = g1; R.air = false; } }   // auf Box und Rail hebt man nicht ab
+      if (R.vyG - vyG > G * dt * 1.7 && sp > 4 && R.vyG > -2 && flies()) { R.air = true; R.vy = R.vyG; R.y += R.vy * dt; R.airT = 0; R.ax = ox; R.az = oz; if (R.y <= g1) { R.y = g1; R.air = false; } }   // auf Box und Rail hebt man nicht ab
       else { R.y = g1; R.vyG = vyG; }
     }
     return ev;
   }
+  // ---- Grinden und Sliden ----
+  const topY = (e, a) => { const p = W(e.s0 - a, e.w); return heightAt(p.x, p.z) + e.top(a); };
+  // Draufkommen: talwärts von der Auffahrt über das obere Ende oder aus der Luft von oben
+  function catchElem(dt, ox, oz) {
+    if (R.vz < 1.5) return false;
+    const { s, w } = LOC(R.x, R.z);
+    for (const e of PARKEL) {
+      const a = e.s0 - s; if (a < 0 || a > e.len - 1 || Math.abs(w - e.w) > e.catch) continue;
+      const y = topY(e, a);
+      if (R.air) { if (R.vy > 0 || R.y < y - 0.25 || R.y + (R.vy - G * dt) * dt > y) continue; }
+      else if (e.s0 - LOC(ox, oz).s >= 0 || R.y < y - 0.35) continue;
+      const n = R.tricks; if (R.air && landTricks(R.airT) && R.tricks === n) return false;   // verpatzt gelandet: kein Grind
+      const side = Math.random() < 0.5 ? -1 : 1;
+      R.grind = { e, a, v: Math.max(3, Math.min(6.5, R.vz)), bal: side * 0.3, bv: 0, t: 0, ph: Math.random() * 6 };
+      player.yaw += wrapA(Math.PI - R.hd); R.hd = Math.PI; R.air = false; R.vx = 0; R.y = y; R.vyG = 0; T.spin = 0;
+      audio?.thud?.(); status('⚖️ Balance halten: mit links/rechts gegenlenken!', 2.2);
+      return true;
+    }
+    return false;
+  }
+  // seitlich nicht durch Box und Rail hindurch
+  function bump() {
+    const { s, w } = LOC(R.x, R.z);
+    for (const e of PARKEL) {
+      const a = e.s0 - s; if (a < 0.2 || a > e.len || Math.abs(w - e.w) >= e.side || R.y > topY(e, a) - 0.2) continue;
+      R.x = W(s, e.w + (w < e.w ? -e.side : e.side)).x; R.vx *= -0.2;
+    }
+  }
+  function grind(dt, inp) {
+    const g = R.grind, e = g.e; g.t += dt;
+    const slope = (topY(e, Math.min(e.len, g.a + 0.3)) - topY(e, Math.max(0, g.a - 0.3))) / 0.6;
+    g.v = Math.max(3, Math.min(6.5, g.v + (-G * slope - 0.4) * dt)); g.a += g.v * dt;
+    // Balance wie ein Stab auf dem Finger: je schiefer, desto schneller kippt man, dazu unruhiges Wackeln; links/rechts hält dagegen (bal > 0 = nach rechts)
+    const wob = Math.sin(g.t * 2.3 + g.ph) * 0.65 + Math.sin(g.t * 5.3 + g.ph * 2) * 0.35;
+    g.bv = (g.bv + (g.bal * e.k + wob * e.noise + Math.max(-1, Math.min(1, inp.s)) * 9) * dt) * Math.exp(-2.2 * dt); g.bal += g.bv * dt;
+    const p = W(e.s0 - Math.min(g.a, e.len), e.w); R.x = p.x; R.z = p.z; R.y = topY(e, Math.min(g.a, e.len)); R.vx = 0; R.vz = g.v;
+    player.x = R.x; player.z = R.z;
+    if (Math.abs(g.bal) >= 1) {   // abgerutscht: neben das Element, Schwung weg (rechts = -w, man fährt nach +z)
+      R.grind = null; R.x = W(e.s0 - g.a, e.w - Math.sign(g.bal) * (e.side + 0.25)).x; R.y = gH(R.x, R.z); R.vz = g.v * 0.3;
+      audio?.splat?.(); puff(_v.set(R.x, R.y + 0.5, R.z), 12); status('💥 Abgerutscht!', 2);
+    } else if (g.a >= e.len) leaveElem(0.6, true);
+  }
+  // vom Element herunter (am Ende oder mit einem Sprung); Punkte gibt es, wenn man lange genug drauf war
+  function leaveElem(vy, done) {
+    const g = R.grind; R.grind = null; R.air = true; R.vy = vy; R.airT = 0; R.ax = R.x; R.az = R.z;
+    if (!done && g.t < 0.35) return;
+    const pts = Math.round(g.e.pts * Math.min(1, g.a / g.e.len)); R.tricks++; R.lastTrick = { name: g.e.name, pts };
+    status('🛹 ' + g.e.name + (done ? ' gestanden' : '') + ' · ' + pts + ' Punkte', 2.4); onThing?.('ski-trick', { ...R.lastTrick, kind: R.gear });
+  }
   function hop() {
+    if (R.state === 'gear' && R.grind) { leaveElem(GEAR[R.gear].hop, false); audio?.whoosh?.(); return true; }
     if (R.state === 'gear' && R.air && !R.auto) { if (!T.grab && R.airT > 0.12) { T.grab = true; audio?.pop?.(); } return true; }
     if (R.state === 'gear' && !R.air) { R.air = true; R.vy = Math.max(0, R.vyG) + GEAR[R.gear].hop; R.airT = 0; R.ax = R.x; R.az = R.z; R.hops++; audio?.whoosh?.(); return true; }
     return R.state !== 'off';
@@ -784,10 +881,11 @@ export function createSki(env) {
     const m = gearMesh[R.gear]; if (!m) return;
     if (R.state === 'lift' && R.chair) { seatPos(R.chair, R.seat, 0, -0.6, 0.5, _v); m.position.copy(_v); m.rotation.set(-0.35, R.chair.pos.yaw + Math.PI, 0); return; }
     const fx = -Math.sin(R.hd), fz = -Math.cos(R.hd), slope = (gH(R.x + fx * 0.6, R.z + fz * 0.6) - gH(R.x - fx * 0.6, R.z - fz * 0.6)) / 1.2;
-    m.position.set(R.x, R.y + (T.grab && R.air ? 0.35 : 0.01), R.z); m.rotation.set((R.air ? Math.atan(slope) * 0.5 + 0.15 : Math.atan(slope)) + flipAngle(), R.hd + T.spin, R.steer * 0.22 * Math.min(1, sp / 5));
+    m.position.set(R.x, R.y + (T.grab && R.air ? 0.35 : 0.01), R.z); if (R.grind) { m.rotation.set(Math.atan(slope) * 0.2, R.hd + (R.gear === 'board' ? Math.PI / 2 : 0), -R.grind.bal * 0.3); return; }   // Brett quer: Boardslide
+    m.rotation.set((R.air ? Math.atan(slope) * 0.5 + 0.15 : Math.atan(slope)) + flipAngle(), R.hd + T.spin, R.steer * 0.22 * Math.min(1, sp / 5));
   }
   function tracks(sp) {
-    if (R.air || sp < 0.5) { trkS.lx = R.x; trkS.lz = R.z; return; }
+    if (R.air || R.grind || sp < 0.5) { trkS.lx = R.x; trkS.lz = R.z; return; }
     let d = Math.hypot(R.x - trkS.lx, R.z - trkS.lz); if (d > 3) { trkS.lx = R.x; trkS.lz = R.z; return; }
     const fx = -Math.sin(R.hd), fz = -Math.cos(R.hd), o = trkS.o; let dirty = false;
     while (d >= 0.4) {
@@ -837,11 +935,14 @@ export function createSki(env) {
     }
     if (s < ZONE.s0 + 2 || !plan.inside(R.x, R.z) && Math.hypot(R.x, R.z) < 90) { stop(true); onThing?.('ski-leave'); }   // Richtung Dorf: Ausrüstung zurück zum Verleih
   }
-  function rideChair(dt, inp) {
-    const c = R.chair; look(dt, inp);
+  function rideChair(dt, inp) { look(dt, inp); sitOnChair(dt); setP(null); }
+  // Kamera und Bretter an den Sessel setzen. update() ruft das nach moveLift noch einmal auf: sonst hinge die Kamera ein Bild hinter dem Sessel
+  // und der eigene Bügel flackerte unten ins Bild. Die Augen sitzen über dem Bügel (z 0,32), so liegt er nicht quer am Bildrand.
+  function sitOnChair(dt) {
+    const c = R.chair;
     const dy = wrapA(c.pos.yaw - (R.chairYaw ?? c.pos.yaw)); player.yaw += dy; R.chairYaw = c.pos.yaw;
-    seatPos(c, R.seat, 0, 0.86, 0.06, _v); camera.position.copy(_v); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
-    player.x = _v.x; player.z = _v.z; player.y = _v.y; R.x = _v.x; R.z = _v.z; R.y = _v.y - 1.4; poseGear(dt, 0); setP(null);
+    seatPos(c, R.seat, 0, 0.9, 0.3, _v); camera.position.copy(_v); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
+    player.x = _v.x; player.z = _v.z; player.y = _v.y; R.x = _v.x; R.z = _v.z; R.y = _v.y - 1.4; poseGear(dt, 0);
   }
 
   // ---- Lift und Wintersportler bewegen ----
@@ -937,7 +1038,9 @@ export function createSki(env) {
     const vis = showOverride ?? (R.state !== 'off' || dc < (scene.fog ? scene.fog.far : 115) + 5); if (vis !== near) { near = vis; grp.visible = vis; }
     // Figuren sind je ~25 Teile: nur in Sichtweite zeichnen
     if (near) for (const n of npcs) n.g.visible = showOverride || Math.hypot(n.x - cx, n.z - cz) < 75;
+    for (const b of elBlk) b.x = R.state === 'off' ? b.hx : 1e5;
     moveLift(dt);
+    if (R.state === 'lift' && !blocked) sitOnChair(dt);
     if (near) for (const n of npcs) npcStep(n, dt);
     if (R.run) R.run.t += dt;
     if (R.state === 'queue' && blocked) { /* wartet */ }
@@ -947,6 +1050,7 @@ export function createSki(env) {
   // ---- Test-Autopilot: fährt durch die Tore (oder über die Schanze) ----
   function autoInput() {
     const A = R.auto, { s, w } = LOC(R.x, R.z); let tw = wc(s - 4);
+    if (R.grind) return { f: 0, s: A.fall ? 0 : Math.max(-1, Math.min(1, -(R.grind.bal * 3 + R.grind.bv))), lx: 0, ly: 0, boost: 0 };
     const look = Math.max(3, Math.min(A.lmax ?? 8, Math.hypot(R.vx, R.vz) * (A.la ?? 0.6)));
     if (A.gates) { const ks = [[START.s + 2, wc(START.s + 2)], ...GATES.map((g) => [g.s, g.c + (A.miss ? g.side * 6 : 0)]), [2, wc(2)]], q = s - look * (A.lq ?? 1), i = ks.findIndex((k) => k[0] <= q); tw = i <= 0 ? (i ? ks[ks.length - 1][1] : ks[0][1]) : ks[i - 1][1] + (ks[i][1] - ks[i - 1][1]) * (ks[i - 1][0] - q) / (ks[i - 1][0] - ks[i][0]); }
     if (A.kicker) tw = s > KICK.s0 - KICK.len + 0.5 ? KICK.w : wc(s - 4);
@@ -961,14 +1065,14 @@ export function createSki(env) {
   const band = (s0, s1, c, h) => Array.from({ length: 25 }, (_, i) => { const s = s1 - i * (s1 - s0) / 24; return [W(s, c(s) - h), W(s, c(s) + h)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); });
   const place = { extra: [band(-6, PARK.s1, pw, PARK.half), lane(wr, ROUTE[0][0], 6), lane(wk, RIDGE[0][0], 4.5)], x: XC, z: ZB - 70, base: W(-6, 0), lift: [W(L.sB, L.wC), W(L.sT, L.wC)], shop: W(shop.s, shop.w), hut: W(HUT.s, HUT.w), outline: [W(-9, wc(-9) - HALF), W(sTop, wc(sTop) - HALF), W(sTop, wc(sTop) + HALF), W(-9, wc(-9) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), piste: Array.from({ length: 31 }, (_, i) => { const s = sTop - i * (sTop + 8) / 30; return [W(s, wc(s) - HALF), W(s, wc(s) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); }) };
   return {
-    place, plan, update, drive, hop, stop, equip, queueUp,
+    place, plan, update, drive, hop, stop, equip, queueUp, addRack,
     get busy() { return R.state !== 'off'; }, get riding() { return R.state === 'lift'; },
     escape: () => { if (R.state === 'queue' && R.gear) { R.state = 'gear'; paint(); } else if (R.state === 'gear' || R.state === 'queue') stop(); else if (R.state === 'lift') status('Vom Sessel springt man nicht ab – oben steigst du aus. 🙂', 2.5); },
     pick: npcs.map((n) => n.g), figs: npcs.map((n) => n.fig),
-    info: () => { const { s, w } = LOC(R.x, R.z); return { state: R.state, gear: R.gear, x: R.x, z: R.z, y: R.y, s, w, v: Math.hypot(R.vx, R.vz), vx: R.vx, vz: R.vz, hd: R.hd, air: R.air, hops: R.hops, boost: R.boost, boostIn: !!R.boostIn, pad: padBoost, vTop: R.vTop, airs: R.airs.slice(), tricks: R.tricks, lastTrick: R.lastTrick, lastRoute: R.lastRoute, spin: T.spin, flip: T.flip, grab: T.grab, downs: R.downs, lifts: R.lifts, dir: R.dir, run: R.run && { ...R.run, gates: [...R.run.gates] }, last: R.lastRun || null, record: readRec(), seat: R.chair ? R.chair.i : -1, prompt: prompt?.label || null,
+    info: () => { const { s, w } = LOC(R.x, R.z); return { state: R.state, gear: R.gear, x: R.x, z: R.z, y: R.y, s, w, v: Math.hypot(R.vx, R.vz), vx: R.vx, vz: R.vz, hd: R.hd, air: R.air, hops: R.hops, boost: R.boost, boostIn: !!R.boostIn, pad: padBoost, vTop: R.vTop, airs: R.airs.slice(), tricks: R.tricks, lastTrick: R.lastTrick, grind: R.grind && { kind: R.grind.e.kind, a: R.grind.a, bal: R.grind.bal }, lastRoute: R.lastRoute, spin: T.spin, flip: T.flip, grab: T.grab, downs: R.downs, lifts: R.lifts, dir: R.dir, run: R.run && { ...R.run, gates: [...R.run.gates] }, last: R.lastRun || null, record: readRec(), seat: R.chair ? R.chair.i : -1, prompt: prompt?.label || null,
       npcs: npcs.map((n) => ({ name: n.name, kind: n.kind, state: n.state, x: n.x, z: n.z, y: n.y, s: LOC(n.x, n.z).s, w: LOC(n.x, n.z).w, air: n.air })), chairs: chairs.map((c) => ({ s: c.pos.s, w: c.pos.w, y: c.pos.y, seat: c.seat.map((q) => q === 'me' ? 'me' : q ? q.name : null) })), visible: grp.visible }; },
     // für Tests: an Stelle (s, w) setzen, Blick/Kurs hd, Tempo v talwärts entlang hd
-    at: (s, w, hd = Math.PI, v = 0) => { const p = W(s, w); R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.hd = hd; R.steer = 0; player.yaw = hd; R.lastYaw = hd; R.vx = -Math.sin(hd) * v; R.vz = -Math.cos(hd) * v; R.vy = 0; R.vyG = (gH(p.x + R.vx * 0.05, p.z + R.vz * 0.05) - R.y) / 0.05; R.air = false; R.ps = s; R.pw = w; R.run = null; R.top = s > START.s - 3; player.x = p.x; player.z = p.z; },
+    at: (s, w, hd = Math.PI, v = 0) => { const p = W(s, w); R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.hd = hd; R.steer = 0; player.yaw = hd; R.lastYaw = hd; R.vx = -Math.sin(hd) * v; R.vz = -Math.cos(hd) * v; R.vy = 0; R.vyG = (gH(p.x + R.vx * 0.05, p.z + R.vz * 0.05) - R.y) / 0.05; R.air = false; R.grind = null; R.ps = s; R.pw = w; R.run = null; R.top = s > START.s - 3; player.x = p.x; player.z = p.z; },
     force: (o) => { R.forced = o; }, setAuto: (o) => { R.auto = o; },
     groundAt: (s, w) => { const p = W(s, w); return gH(p.x, p.z); },
     cable: (s) => yc(s), show: (v) => { showOverride = v; update(0, true); },

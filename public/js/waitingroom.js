@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { pickLooked } from './look.js';
 import { mergeStatic } from './geom.js';
 import { buildVillager } from './characters.js';
+import { sonnwendNews } from './sonnwend.js';
 
 const EYE = 1.62, R = 0.28, FADE = 0.35;
 const DOOR = { lx: -2.16, lz: -3.0 };   // Tür des Stationshauses in Bahnhofskoordinaten (siehe assets/blender/trainscenery.py)
@@ -140,7 +141,7 @@ export function createWaitingRoom({ camera, player, audio, things, onDeck, onThi
   const say = (key, lines) => tell(lines[n[key]++ % lines.length]);
   const acts = {
     exit: { label: '🚪 Zum Bahnsteig', action: () => exit() },
-    clerk: { label: '🎫 Am Schalter fragen', action: () => { talk = 1.6; audio?.silverBell?.(0.2); say('clerk', L_.clerk); } },
+    clerk: { label: '🎫 Am Schalter fragen', action: () => { talk = 1.6; audio?.silverBell?.(0.2); const s = T.id === 'station' && sonnwendNews('bahnhof'); if (s) tell(s); else say('clerk', L_.clerk); } },
     board: { label: '🕰️ Abfahrtstafel lesen', action: () => say('board', L_.board) },
     bench: { label: '🪑 Auf der Bank warten', action: () => { seated = true; player.yaw = SEAT.yaw; player.pitch = -0.08; audio?.rustle?.(); } },
     stove: { label: '🔥 Am Ofen aufwärmen', action: () => { audio?.log?.(); say('stove', L_.stove); } },

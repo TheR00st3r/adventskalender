@@ -8,6 +8,7 @@ import { pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { buildVillager } from './characters.js';
 import { SONGS, hz } from './songs.js';
+import { sonnwendNews } from './sonnwend.js';
 
 const EYE = 1.62, R = 0.28, FADE = 0.35, SIPS = 5, BREW = 3.2;
 const DOOR_X = 1.6, CH = 1.05;
@@ -211,7 +212,7 @@ export function createCafe({ camera, player, audio, onThing, setPrompt, canStart
     onThing?.('cafe-sip', { n: S.sips, inside: true, drink: d.n, text: SIP_LINES[Math.min(SIP_LINES.length - 1, k - 1)] });
   }
   let sipT = 0;
-  function bell() { bellT = 0.35; audio?.silverBell?.(0.4); tell(BARISTA[bI++ % BARISTA.length]); K.barista && (K.barista.wave = 1.6); }
+  function bell() { bellT = 0.35; audio?.silverBell?.(0.4); tell(sonnwendNews('cafe') || BARISTA[bI++ % BARISTA.length]); K.barista && (K.barista.wave = 1.6); }
   function tip() { S.tips++; save(); audio?.cup?.(); setTimeout(() => audio?.cup?.(), 120); sparkle(new THREE.Vector3(1.85, CH + 0.35, -1.48), '❤️', 3); tell(TIP_LINES[tipI++ % TIP_LINES.length]); K.barista && (K.barista.wave = 1.6); }
   function music() {
     if (song) { song.stop(); song = null; songT = 0; tell('🎶 Die Spieluhr verstummt.'); return; }
@@ -225,7 +226,7 @@ export function createCafe({ camera, player, audio, onThing, setPrompt, canStart
   }
   function chat(who) {
     if (who === 'group') { laughT = 1.6; audio?.giggle?.(); tell(GROUP_LINES[groupI++ % GROUP_LINES.length]); sparkle(new THREE.Vector3(-2.7, 1.75, -0.8), '😄', 2); }
-    else if (who === 'reader') { audio?.rustle?.(); tell(READER_LINES[readI++ % READER_LINES.length]); K.reader.look = 1.8; }
+    else if (who === 'reader') { audio?.rustle?.(); tell(sonnwendNews('zeitung') || READER_LINES[readI++ % READER_LINES.length]); K.reader.look = 1.8; }
     else { tell(OLD_LINES[oldI++ % OLD_LINES.length]); K.old.look = 1.8; }
   }
   function warm() { warmT = 5; audio?.log?.(); tell(STOVE_LINES[stoveI++ % STOVE_LINES.length]); }
