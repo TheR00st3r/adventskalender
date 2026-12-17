@@ -45,7 +45,7 @@ import { createWeihnachtsladen } from './weihnachtsladen.js';
 import { createWaitingRoom } from './waitingroom.js';
 import { createChurch } from './church.js';
 import { createKicksleds } from './schlitten.js';
-import { createSki, planSki, skiShape, skiMask, spurShape } from './skihang.js';
+import { umfGrade, createSki, planSki, skiShape, skiMask, spurShape } from './skihang.js';
 import { WELT } from './plaetze.js';
 import { createApreSki } from './apreski.js';
 import { curveWay, buildWay } from './ways.js';
@@ -85,10 +85,12 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(boxGe
 // Das Dorf liegt auf ebenem Grund (r < 46), dahinter steigen sanfte Hügel an. Um den Teich bleibt der Boden eben (das Eis reicht hinten in den Hang).
 // Die Bahnstrecke (train.js) gleicht den Boden entlang des Gleises an (Damm, Einschnitt, Senke unter dem Viadukt): _track(x, z, h) -> neue Höhe
 let _track = null;
+let _run = null;     // Trasse der Umfahrung am Skihang (skihang.js umfGrade), nach der Bahn
 let _grade = null;   // geglättete Fahrbahn der Rennstrecke (race.js grade), wirkt vor den Einschnitten
 let _cut = null;     // Einschnitte der Rennstrecke unter dem Gleis (race.js cut), wirkt nach der Gleis-Angleichung
 const _fine = [];    // Kästen [x0, x1, z0, z1], in denen ein feines Bodenstück das grobe Gitter ersetzt (Einschnitte)
 const _waves = [];   // Schneewellen (siehe waveAt)
+let _cover = null, _bore = false;   // Berg über der Tunnelröhre (train.js cover): erst nach dem Aufbau, damit das Bodengitter die Portale freilässt; in der Röhre gilt der Boden darunter
 const _pads = [];    // ebene Bauplätze am Hang (Kota), ganz am Ende gesetzt: { x, z, y, r0, r1 } – bis r0 eben auf y, bis r1 sanft zurück ins Gelände
 export function heightAt(x, z) { return stitch(x, z, rawHeight(x, z)); }
 // Übergang feines Bodenstück -> grobes Gitter: draußen verläuft der Boden zwischen den Gitterpunkten gerade. Am Rand folgt das feine Stück genau dieser Kante
@@ -110,8 +112,9 @@ function stitch(x, z, h) {
   }
   return h;
 }
-function rawHeight(x, z) {
-  const h = naturalHeight(x, z), t0 = _track ? _track(x, z, h) : h, g = _grade ? _grade(x, z, t0) : t0, t = _cut ? _cut(x, z, g) : g, w = _waves.length ? t + waveAt(x, z) : t;
+function rawHeight(x, z) { const h = baseHeight(x, z); return _cover && !_bore ? _cover(x, z, h) : h; }
+function baseHeight(x, z) {
+  const h = naturalHeight(x, z), t0 = _track ? _track(x, z, h) : h, r0 = _run ? _run(x, z, t0) : t0, g = _grade ? _grade(x, z, r0) : r0, t = _cut ? _cut(x, z, g) : g, w = _waves.length ? t + waveAt(x, z) : t;
   if (!_pads.length) return w;
   let out = w; for (const p of _pads) {
     const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < p.r1) out += (p.y - out) * (1 - smooth(p.r0, p.r1, d));
@@ -2050,7 +2053,7 @@ export function createWorld(canvas, opts) {
       for (let i = 0; i < cnt; i++) {
         const a = ((i + 0.5) / cnt) * 6.283; let x = Math.cos(a) * (r + 1.9), z = Math.sin(a) * (r + 1.9);
         if (houseObstacles.some((hp) => Math.hypot(hp.x - x, hp.z - z) < 3.9) || blockers.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + 1.2) || keepClear.some((c) => c.r > 2 && Math.hypot(c.x - x, c.z - z) < c.r)) continue;   // nicht neben Feuer, Stand, Teich, Iglu
-        const plan = { x, z }, b = r === ROADS[1] && i === 14 ? a - 0.17 : r === ROADS[2] && i === 18 ? a + 0.062 : r === ROADS[2] && i === 20 ? a + 0.095 : a;   // drei Laternen stünden genau vor Krippe, Blockhaus bzw. Puppenspiel der Kirche: sie rücken zur Seite
+        const plan = { x, z }, b = r === ROADS[1] && i === 14 ? a - 0.17 : r === ROADS[2] && i === 18 ? a - 0.02 : r === ROADS[2] && i === 20 ? a + 0.095 : a;   // drei Laternen stünden genau vor Krippe, Blockhaus bzw. Puppenspiel der Kirche: sie rücken zur Seite
         x = Math.cos(b) * (r + 1.9); z = Math.sin(b) * (r + 1.9);
         const L = buildLamp(); L.position.set(x, 0, z); L.rotation.y = -b + Math.PI / 2 + (i % 2 ? Math.PI : 0); scene.add(L); lamps.push(L); lampSpots.push({ ...plan, ring: plan, to: { x, z } });   // Arm über den Weg; geplant wird noch mit dem alten Platz (sonst rückten Krippe und Loipe mit)
       }
@@ -2100,6 +2103,7 @@ export function createWorld(canvas, opts) {
   // werden wie bei Arena und Backstube erst nach dem Würfeln verworfen; was nur der Bahn weicht, merkt sich trainSite.dropped (Rodelhang und Schneemobil-Parkplatz rechnen damit wie bisher)
   const trainSite = planTrainSite({ natural: naturalHeight, spur: spurShape });
   _track = trainSite.ground;
+  _run = umfGrade(rawHeight);
   { const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals(); }
   // (der Weg zum Bahnhof entsteht weiter unten mit ways.js; nicht in pathSegs: sonst würden Felsen anders verworfen)
   // Schneemobil-Rennstrecke (race.js): Bäume, Felsen, Stümpfe und Gras weichen dem Streifen, ebenfalls erst nach dem Würfeln (raceSite.free, mit Radius); was nur der Strecke weicht, merkt sich raceSite.dropped (Rodelhang rechnet damit wie bisher)
@@ -2112,6 +2116,8 @@ export function createWorld(canvas, opts) {
     const boxes = raceSite.dig([{ x: P.x, z: P.z, hx: P.hx, hz: P.hz, floor: P.floor, flat: [14, 22], ramp: 0.3, wb: (P.open + 0.8) * 0.98,   /* Wand mitten im Pfeiler */ side: 1.1, wallQ: P.half - 0.6 },   // senkrecht nur gut innerhalb des Mauerwerks: die Dreiecke des feinen Bodens stechen nicht aus der Stirnseite
       { x: B.x, z: B.z, hx: B.hx, hz: B.hz, floor: B.floor, flat: [4.5, 4.5], ramp: 0.25, wb: 4.0, side: 0.55, wallQ: 5.5, walls: 0.6 }]);   // Mauerfläche 0,6 m innerhalb der Grabkante
     _cut = raceSite.cut; raceSite.digs = boxes;
+    _cover = trainSite.cover;   // Tunnelberg ab jetzt Teil des Bodens: an den Portalen springt die Höhe, deshalb dort ein feines Bodenstück mit Öffnung
+    { const c = [63, 99, -33, 54], k = (v) => gAxis.indexOf(v); _fine.push(Object.assign(c, { i0: k(c[0]), i1: k(c[1]) - 1, j0: k(c[2]), j1: k(c[3]) - 1, ax: gAxis, skip: trainSite.portal })); }
     const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals();
     // Kasten des feinen Stücks: wo der Einschnitt den Boden wirklich senkt, plus eine grobe Zelle Rand (dort stimmen grob und fein überein)
     const cell = (v) => { let i = 0; while (i < gAxis.length - 2 && gAxis[i + 1] <= v) i++; return i; };
@@ -2840,11 +2846,15 @@ export function createWorld(canvas, opts) {
     if (mode !== 'walk' || uiBlocked() || curl.on || indoor.on || train.on || np.active || village?.sitting) return;
     const b = balls.find((x) => !x.visible); if (!b || !snow.ready()) return; thrown++;
     if (dir?.isVector3) _fwd.copy(dir); else camera.getWorldDirection(_fwd); b.position.copy(camera.position).addScaledVector(_fwd, 0.7); b.position.y -= 0.18;
+    scene.updateMatrixWorld(); solids.length = 0;   // alles Feste, außer dem großen Boden (der hat die Höhenprüfung) und den Bällen
+    scene.traverseVisible((o) => { if (!o.isMesh || o.material.transparent || balls.includes(o)) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (o.isInstancedMesh || g.boundingSphere.radius < 60) solids.push(o); });
     b.userData.v.copy(_fwd).multiplyScalar(15); b.userData.v.y += 2.6; b.userData.life = 4; b.visible = true; audio?.whoosh?.(); snow.aim(b);
   }
+  const solids = [], ballRay = new THREE.Raycaster(), _from = new THREE.Vector3(), _step = new THREE.Vector3();
+  const wallHit = (from, to) => { const len = _step.subVectors(to, from).length(); if (len < 1e-4) return false; ballRay.set(from, _step.divideScalar(len)); ballRay.far = len + 0.1; return ballRay.intersectObjects(solids, false).length > 0; };
   function updateBalls(dt) {
     for (const b of balls) {
-      if (!b.visible) continue; const d = b.userData; d.life -= dt; d.v.y -= 12 * dt; b.position.addScaledVector(d.v, dt);
+      if (!b.visible) continue; const d = b.userData; d.life -= dt; d.v.y -= 12 * dt; _from.copy(b.position); b.position.addScaledVector(d.v, dt);
       const arenaHit = snow.playerBall(b, dt); if (arenaHit) { if (arenaHit === 'wall') { puff(b.position, 8); audio?.splat?.(); } b.visible = false; continue; }   // Schneeballschlacht: Kind oder Schneemauer
       if (griesgram.ball(b.position)) { puff(b.position, 12); b.visible = false; audio?.splat?.(); continue; }
       let hit = null;
@@ -2853,6 +2863,7 @@ export function createWorld(canvas, opts) {
       if (!hit && village.ball(b.position)) { puff(b.position, 14); b.visible = false; audio?.splat?.(); hits++; opts.onThing?.('snowhit'); if (hits === 7) opts.onThing?.('snowking'); continue; }
       const ground = heightAt(b.position.x, b.position.z) + 0.1;
       let blocked = false; for (let n = 1; n <= 24 && !blocked; n++) { const h = houses[n], u = h.userData, dx = b.position.x - h.position.x, dz = b.position.z - h.position.z; if (dx * dx + dz * dz > 12) continue; _v.set(dx, 0, dz).applyQuaternion(u.invQ); if (Math.abs(_v.x) < u.w / 2 && _v.z > -u.d / 2 && _v.z < u.d / 2 && b.position.y < u.h + 1) blocked = true; }
+      if (!hit && !blocked) blocked = wallHit(_from, b.position);
       if (hit || blocked || b.position.y < ground || d.life <= 0) {
         puff(b.position, hit ? 14 : 8); b.visible = false; audio?.splat?.();
         if (hit) { hit.hop = 1; hit.wave = 1.2; say(hit, pick(HIT_LINES)); hits++; opts.onThing?.('snowhit'); if (hits === 7) opts.onThing?.('snowking'); }
@@ -3614,7 +3625,7 @@ export function createWorld(canvas, opts) {
 
   // ---- PolarXpress: Bahnhof, Strecke, Zug, Fahrt rund ums Dorf (eigenes Modul) ----
   train = createTrain({
-    scene, camera, canvas, player, things, blockers: playerBlockers, figBlockers: blockers, avoid: treeObs.concat(rockSpots), trackFree: (x, z, r) => raceSite.free(x, z, r), audio, say, heightAt, site: trainSite, glowTex, softTex, touch: touchCapable,
+    scene, camera, canvas, player, things, blockers: playerBlockers, figBlockers: blockers, avoid: treeObs.concat(rockSpots), trackFree: (x, z, r) => raceSite.free(x, z, r), setBore: (b) => { _bore = b; }, groundMat: ground.material, rock: rockInst.rock[0], audio, say, heightAt, site: trainSite, glowTex, softTex, touch: touchCapable,
     hearts: (p, n) => spawnHearts(p, n), mode: () => mode, collide: () => collidePlayer(), isOpen: (k) => !shut(k),
     onThing: (id, v) => { np?.trainEvent(id, v); opts.onThing?.(id, v); },
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
@@ -4725,23 +4736,12 @@ function takeTool(t) {
     const solidAt = (x, z) => { const px = player.x, pz = player.z; player.x = x; player.z = z; collidePlayer(true); const hit = Math.hypot(player.x - x, player.z - z) > 0.02; player.x = px; player.z = pz; return hit; };
     const tun = train.feature.tunnel;
     _waves.push(...PLAETZE.schneewellen.map((w) => ({ ...w })));
-    // Boden darunter nachziehen (grobes Gitter) und darüber je Welle ein feines Stück Schnee, oben etwas heller
+    // Boden darunter nachziehen (grobes Gitter); gezeichnet wird er als feines Bodenstück (s. u., wie in den Einschnitten): ein Schneestück obendrauf
+    // ließ die 3-m-Dreiecke des groben Bodens eckig durchstechen. Die Kästen dürfen sich berühren, aber nicht überlappen (auch nicht den der Rennstrecke: x < -45, z > -54)
     { const P = gg.attributes.position; let dirty = false;
       for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (_waves.some((w) => Math.hypot(w.x - x, w.z - z) < w.R + 3.5)) { P.setY(i, heightAt(x, z)); dirty = true; } }
       if (dirty) { P.needsUpdate = true; gg.computeVertexNormals(); } }
-    const waveMat = lambert(0xdce6fa, { map: ground.material.map, vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-    for (const w of _waves) {
-      const NR = 16, NA = 48, RR = w.R + 1.2, pos = [], uv = [], col = [], idx = [];
-      for (let j = 0; j <= NR; j++) for (let i = 0; i < (j ? NA : 1); i++) {
-        const r = RR * j / NR, a = i / NA * Math.PI * 2, x = w.x + Math.cos(a) * r, z = w.z + Math.sin(a) * r, k = Math.max(0, 1 - r / w.R);
-        pos.push(x, heightAt(x, z) + 0.02, z); uv.push((x + 220) / 440, 1 - (z + 220) / 440); const c = 1 + 0.07 * k * k; col.push(c, c, c * 1.01);
-      }
-      const id = (j, i) => (j ? 1 + (j - 1) * NA + (i % NA) : 0);
-      for (let i = 0; i < NA; i++) idx.push(0, id(1, i + 1), id(1, i));
-      for (let j = 1; j < NR; j++) for (let i = 0; i < NA; i++) { const a = id(j, i), b = id(j, i + 1), c = id(j + 1, i), d = id(j + 1, i + 1); idx.push(a, b, c, b, d, c); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new THREE.Mesh(g, waveMat); m.name = 'schneewelle'; scene.add(m);
-    }
+    for (const [x0, x1, z0, z1] of PLAETZE.schneewellenBoden) _fine.push(Object.assign([x0, x1, z0, z1], { i0: gAxis.indexOf(x0), i1: gAxis.indexOf(x1) - 1, j0: gAxis.indexOf(z0), j1: gAxis.indexOf(z1) - 1, ax: gAxis }));
     features.waves = _waves.map((w) => ({ ...w }));
     // Sternschanze: der Stern von der höchsten Tanne (Nr. 1) hängt dort über einer eigenen Tanne hinter einer Rampe
     starJump = createStarJump({ scene, heightAt, site: PLAETZE.sternschanze, blockers: playerBlockers });
@@ -4850,7 +4850,7 @@ function takeTool(t) {
     for (let q = 0; q <= m; q++) for (let a = 0; a <= n; a++) { const x = b[0] + (b[1] - b[0]) * a / n, z = b[2] + (b[3] - b[2]) * q / m, y = heightAt(x, z); lo = Math.min(lo, y); pos.push(x, y, z); uv.push((x + 220) / 440, 1 - (z + 220) / 440); }
     for (let j = b.j0 + 1; j <= b.j1; j++) for (let i = b.i0 + 1; i <= b.i1; i++) GP.setY(j * NG + i, lo - 2);
     GP.needsUpdate = true;   // Normalen des groben Bodens bleiben (sonst kippen die Randpunkte zur Grube hin und zeichnen einen dunklen Saum)
-    for (let q = 0; q < m; q++) for (let a = 0; a < n; a++) { const k = q * (n + 1) + a; idx.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); }
+    for (let q = 0; q < m; q++) for (let a = 0; a < n; a++) { const k = q * (n + 1) + a; for (const t of [[k, k + n + 1, k + 1], [k + 1, k + n + 1, k + n + 2]]) if (!b.skip?.(t.map((v) => [pos[v * 3], pos[v * 3 + 2]]))) idx.push(...t); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     // am Rand die Normalen des groben Bodens übernehmen (gleiche Helligkeit beiderseits der Naht)
     const GN = gg.attributes.normal, FN = g.attributes.normal, va = new THREE.Vector3(), vc = new THREE.Vector3(), vt = new THREE.Vector3();
@@ -4927,6 +4927,11 @@ function takeTool(t) {
     features.ways = ways.map((w) => w.way.pts); features.skiWay = way.pts; colliders = null;
   }
   { // Jetzt stehen alle Wege: Steine am Rand der neuen Wege (Kota, Sauna) und Bäume auf der Rodel-Fahrlinie räumen
+    train.clearFirs((x, z, r) => ways.some(({ way }) => way.pts.some((p, i) => { const q = way.pts[i + 1] || p, dx = q.x - p.x, dz = q.z - p.z, t = Math.max(0, Math.min(1, ((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - p.x - dx * t, z - p.z - dz * t) < r + 1; })));
+    colliders = null;
+    { const m = trainSite.tun.world(0, 0), steep = (x, z) => { const y = heightAt(x, z); return [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([dx, dz]) => Math.abs(heightAt(x + dx, z + dz) - y) > 0.9); };
+      train.clearFirs((x, z) => Math.hypot(x - m.x, z - m.z) < 44 && steep(x, z));
+      for (const c of treeObs.filter((c) => c.r > 0 && Math.hypot(c.x - m.x, c.z - m.z) < 44 && steep(c.x, c.z))) clearArea(c.x, c.z, 0); }
     for (const c of rockSpots.filter((c) => onPath(c.x, c.z, c.r + 0.5))) clearArea(c.x, c.z, 0.01);
     const L = sled.lane, inLane = (c) => { const t = (c.x - L.x) * L.ux + (c.z - L.z) * L.uz; return t > -5 && t < L.L - 41 && Math.abs((c.z - L.z) * L.ux - (c.x - L.x) * L.uz) < c.r + 1.5; };
     for (const c of treeObs.filter((c) => c.r > 0 && inLane(c))) clearArea(c.x, c.z, 0);

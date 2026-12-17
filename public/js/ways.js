@@ -71,7 +71,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   const claim = (q, r, block = 0) => { taken.push({ x: q.x, z: q.z, r }); clearArea(q.x, q.z, r + 0.3); if (block) playerBlockers.push({ x: q.x, z: q.z, r: block }); };
   const glows = [];
   const glow = (x, y, z, s, o, color = 0xffb050) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(x, y, z); sp.scale.set(s, s, 1); sp.userData.o = o; root.add(sp); glows.push(sp); return sp; };
-  const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffa850, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffa850, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending });   // ohne polygonOffset: sonst liegt der Fleck auch ÜBER den Trittscheiben und lässt sie glühen
   const pools = [];   // Lichtflecken auf dem Schnee: am Ende ein gemeinsames Mesh
   const pool = (x, z, s) => pools.push(poolGeo.clone().scale(s, 1, s).translate(x, heightAt(x, z) + 0.06, z));
 

@@ -132,6 +132,10 @@ export function createSauna({ scene, site, things, figBlockers, player, audio, g
   // ---- außen: Fass, Bänder, Böcke, Stirnwände, Tür, Fenster, Vordach, Podest, Schnee, Ofenrohr ----
   const Z0 = -HALF - 0.08, Z1 = HALF + 0.32;   // Dauben stehen hinten etwas, vorn als kleines Vordach über
   { const g = new THREE.CylinderGeometry(R, R, Z1 - Z0, 32, 1, true); g.rotateX(Math.PI / 2); g.translate(0, AY, (Z0 + Z1) / 2); ext.add(new THREE.Mesh(g, wood)); }
+  // Dauben haben Stärke: an den überstehenden Enden eine Innenseite und die Stirnkante als Ring
+  { const edge = lam(0x9a6a40, { side: THREE.DoubleSide });
+    for (const [a, b] of [[Z0, -HALF], [HALF, Z1]]) { const g = new THREE.CylinderGeometry(RI, RI, b - a, 32, 1, true); g.rotateX(Math.PI / 2); g.translate(0, AY, (a + b) / 2); ext.add(new THREE.Mesh(g, wood)); }
+    for (const z of [Z0, Z1]) { const r = new THREE.Mesh(new THREE.RingGeometry(RI, R, 32), edge); r.position.set(0, AY, z); ext.add(r); } }
   for (const z of [Z0 + 0.12, -0.05, Z1 - 0.2]) { const b = new THREE.Mesh(new THREE.TorusGeometry(R + 0.012, 0.024, 6, 48), iron); b.position.set(0, AY, z); ext.add(b); }
   for (const z of [-1.0, 1.0]) { box(1.75, 0.34, 0.16, woodDark, 0, 0.17, z, ext); for (const s of [-1, 1]) box(0.16, 0.12, 0.2, woodDark, s * 0.8, 0.3, z, ext); }
   const wallShape = (hole) => {

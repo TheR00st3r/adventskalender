@@ -63,7 +63,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     p.position.copy(signAt); p.position.z += 0.006; house.add(p);
   }
   { const gl = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 4.2), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffb860, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending }));
-    gl.rotation.x = -Math.PI / 2; gl.position.set(0, 0.07, 4.3); house.add(gl);
+    gl.rotation.x = -Math.PI / 2; const p = wx(0, 4.3); gl.position.set(0, heightAt(p.x, p.z) + 0.05 - HY, 4.3); house.add(gl);   // unter der Oberkante der Trittscheiben (ways.js), sonst glühen sie
     for (const [x, y, z, s, o] of [[-1.6, 1.45, 2.4, 2.4, 0.28], [1.6, 1.45, 2.4, 2.4, 0.28], [0.78, 1.8, 2.4, 1.7, 0.38], [-2.9, 1.45, -0.6, 2.0, 0.22]]) { const sp = glowSprite(0xffc070, s, o); sp.position.set(x, y, z); house.add(sp); } }
   const smoke = []; for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe0ea, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 9; house.add(s); smoke.push(s); }
 
@@ -92,7 +92,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     const stick = put(new THREE.CylinderGeometry(0.016, 0.022, 0.5, 5), wood, -side * 0.27, 0.9, 0, g); stick.rotation.z = side * 1.15;   // die inneren Arme treffen sich
   }
   { const p = pair.position; playerBlockers.push({ x: p.x, z: p.z, r: 0.85 }); }
-  for (const [lx, lz, sc] of [[-6.2, -1.8, 1.25], [6.0, -2.6, 1.05], [-4.6, -4.6, 0.95], [3.4, -5.1, 1.35], [6.5, 2.4, 0.8], [0.2, -5.8, 1.1]]) {
+  for (const [lx, lz, sc] of [[-6.2, -1.8, 1.25], [-4.6, -4.6, 0.95], [0.2, -5.8, 1.1]]) {
     const p = local(lx, lz), t = new THREE.Group(); t.position.set(p.x, p.y - 0.05, p.z); t.scale.setScalar(sc); yard.add(t);
     put(new THREE.CylinderGeometry(0.16, 0.2, 0.6, 8), wood, 0, 0.3, 0, t);
     [[1.15, 1.2, 0.95], [0.93, 1.1, 1.6], [0.7, 0.95, 2.18], [0.46, 0.85, 2.72]].forEach(([r, h, y]) => { put(tierGeo(r, h, 9), greenA, 0, y, 0, t).rotation.y = y * 4; put(tierSnow(r, h, 9, Math.round(y * 3 + lx) & 1), snowM, 0, y, 0, t).rotation.y = y * 4; });

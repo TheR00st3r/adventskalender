@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { tierGeo, tierSnow } from './geom.js';
 
-const LEN = 5, W = 3.8, H = 1.5, TREE_AT = 7, TREE_H = 3, STAR_H = 4;   // Meter; TREE_AT ab der Absprungkante
+const FLANK = 1.1, LEN = 5, W = 3.8, H = 1.5, TREE_AT = 7, TREE_H = 3, STAR_H = 4;   // Meter; TREE_AT ab der Absprungkante
 const VY = 0.5, VY_MAX = 7.5, V_MIN = 3;                                 // Abflug nach oben aus dem Tempo
 const RUN = 20, LAND = 30;                                               // Anlauf und Auslauf, die frei sein müssen
 
@@ -14,22 +14,22 @@ export function createStarJump({ scene, heightAt, site, blockers }) {   // site:
 
   const grp = new THREE.Group(); scene.add(grp);
   const lam = (c, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e, side: THREE.DoubleSide });
-  { // Keil aus Schnee mit Seiten und Rückwand, orange Streifen an der Kante
-    const pos = [], idx = [], v = (al, ac, up) => { const [x, z] = P(al, ac); pos.push(x, heightAt(x, z) + up, z); return pos.length / 3 - 1; };
-    const quad = (a, b, c, d) => idx.push(a, b, c, a, c, d), N = 10;
-    for (let i = 0; i < N; i++) {
-      const a0 = i / N * LEN, a1 = (i + 1) / N * LEN, h0 = H * a0 / LEN, h1 = H * a1 / LEN;
-      quad(v(a0, -W / 2, h0 + 0.03), v(a0, W / 2, h0 + 0.03), v(a1, W / 2, h1 + 0.03), v(a1, -W / 2, h1 + 0.03));
-      for (const s of [-1, 1]) quad(v(a0, s * W / 2, -0.3), v(a1, s * W / 2, -0.3), v(a1, s * W / 2, h1), v(a0, s * W / 2, h0));
-    }
-    quad(v(LEN, -W / 2, -0.3), v(LEN, W / 2, -0.3), v(LEN, W / 2, H), v(LEN, -W / 2, H));
+  { // Keil aus Schnee mit runden Flanken, die weich im Boden auslaufen (gefahren wird nur auf der ebenen Breite W)
+    const pos = [], idx = [], N = 12;
+    const v = (al, ac, up) => { const [x, z] = P(al, ac); pos.push(x, heightAt(x, z) + up, z); return pos.length / 3 - 1; };
+    const acs = [], M = 7;   // Querschnitt: Flanke, ebene Fahrfläche, Flanke
+    for (let j = 0; j < M; j++) acs.push(-W / 2 - FLANK * (1 - j / M));
+    for (let j = 0; j <= 4; j++) acs.push(-W / 2 + W * j / 4);
+    for (let j = 1; j <= M; j++) acs.push(W / 2 + FLANK * j / M);
+    const top = (al, ac) => { const t = Math.max(0, Math.abs(ac) - W / 2) / FLANK; return H * al / LEN * (0.5 + 0.5 * Math.cos(Math.PI * t)) + 0.03 - 0.12 * t; };
+    const grid = (vert) => { const at = pos.length / 3, K = acs.length; for (let i = 0; i <= (vert ? 1 : N); i++) for (const ac of acs) vert ? v(LEN, ac, i ? top(LEN, ac) : -0.3) : v(i / N * LEN, ac, top(i / N * LEN, ac));
+      for (let i = 0; i < (vert ? 1 : N); i++) for (let j = 0; j < K - 1; j++) { const p = at + i * K + j, q = p + K; idx.push(p, p + 1, q + 1, p, q + 1, q); } };
+    grid(false); grid(true);   // Rückwand mit eigenen Punkten: die Absprungkante bleibt scharf
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     grp.add(new THREE.Mesh(g, lam(0xe6eeff, 0x2a3860)));
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, W), lam(0xff8a1a, 0x7a3000)), [lx, lz] = P(LEN - 0.1, 0);
-    lip.position.set(lx, heightAt(lx, lz) + H + 0.02, lz); lip.rotation.y = Math.atan2(-dz, dx); grp.add(lip);
     for (const s of [-1, 1]) {   // Fähnchen an der Kante und zwei Reihen Richtung Anlauf
       for (const al of [LEN, -3, -8, -13]) {
-        const [x, z] = P(al, s * (W / 2 + 0.35)), y = heightAt(x, z), h = al === LEN ? H + 0.9 : 0.9;
+        const [x, z] = P(al, s * (W / 2 + (al === LEN ? 0.35 : FLANK + 0.2))), y = heightAt(x, z), h = al === LEN ? H + 0.9 : 0.9;
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, h, 6), lam(0xf4f4f8)); pole.position.set(x, y + h / 2, z); grp.add(pole);
         const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.28), new THREE.MeshBasicMaterial({ color: 0xffd24a, side: THREE.DoubleSide })); flag.position.set(x + dx * 0.22, y + h - 0.14, z + dz * 0.22); flag.rotation.y = Math.atan2(-dz, dx); grp.add(flag);
       }

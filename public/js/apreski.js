@@ -10,6 +10,8 @@ import * as THREE from 'three';
 import { mergeStatic, snowRoof, softSnow, snowBox } from './geom.js';
 import { buildVillager } from './characters.js';
 import { gearGeo, RENTAL } from './skihang.js';
+import { woodMats } from './props.js';
+import { bumped, grain } from './detail.js';
 
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 const bas = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
@@ -143,13 +145,23 @@ export function createApreSki(env) {
   const plankTex = cvs(256, 256, (g, w, h) => { g.fillStyle = '#9a6a3e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? 'rgba(80,45,20,.25)' : 'rgba(255,220,170,.08)'; g.fillRect(0, i * 32, w, 32); g.fillStyle = 'rgba(40,20,8,.55)'; g.fillRect(0, i * 32, w, 2); for (let k = 0; k < 4; k++) { g.fillStyle = 'rgba(60,30,10,.25)'; g.fillRect(Math.random() * w, i * 32 + 6 + Math.random() * 20, 30 + Math.random() * 60, 1.2); } } });
   plankTex.wrapS = plankTex.wrapT = THREE.RepeatWrapping; plankTex.repeat.set(3, 3);
   const st = new THREE.Group(); site.add(st);
-  const logM = lam(0x7a4c2a), logM2 = lam(0x6a4024), darkM = lam(0x3e2716), roofM = lam(0x4a3426), snowM = softSnow(lam(0xf4f8ff)), stoneM = lam(0x8a8a92), redM = lam(0xb3242c), whiteM = lam(0xf3ead8);
+  // Maserung fast weiß (die Holzfarbe kommt vom Material), dieselbe Zeichnung dient als Relief
+  const woodTex = cvs(256, 256, (g, s) => { const r = mulberry(93); g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 260; i++) { const y = r() * s, v = r() < 0.6 ? 150 + r() * 50 : 245; g.fillStyle = `rgba(${v},${v},${v},.55)`; g.fillRect(r() * s - 40, y, 30 + r() * 150, 1 + r() * 2); }
+    for (let i = 0; i < 4; i++) { g.fillStyle = 'rgba(60,50,40,.55)'; g.fillRect(0, i * 64, s, 3); }
+    for (let i = 0; i < 6; i++) { g.strokeStyle = 'rgba(90,80,70,.5)'; g.lineWidth = 2; g.beginPath(); g.ellipse(r() * s, r() * s, 9, 4, 0, 0, 7); g.stroke(); } });
+  woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
+  const wood = (c) => bumped(lam(c, { map: woodTex, emissive: 0x160b04 }), woodTex, 1.4);
+  const stoneTex = cvs(128, 256, (g, w, h) => { const r = mulberry(17); g.fillStyle = '#5c5c64'; g.fillRect(0, 0, w, h);
+    for (let row = 0; row < 10; row++) for (let c = -1; c < 3; c++) { const v = 170 + r() * 70; g.fillStyle = `rgb(${v},${v},${v + 6})`; g.fillRect(c * 56 + (row % 2) * 28 + 2, row * 25.6 + 2, 52, 22); } });
+  const logM = wood(0xa8713f), logM2 = wood(0x8c5a32), darkM = wood(0x6a4428), roofM = wood(0x6a4a36), snowM = softSnow(grain(lam(0xf4f8ff), { scale: 12, amount: 0.7 })), stoneM = bumped(lam(0xb4b4be, { map: stoneTex }), stoneTex, 2.0), redM = wood(0xc22a33), whiteM = lam(0xf3ead8);
+  const [barkM, endM] = woodMats(), cloth = (c, o = {}) => grain(lam(c, o), { scale: 45, amount: 0.5 });
   const HX = 4.6, HZ0 = -6.0, HZ1 = -1.6, HH = 2.7, hzc = (HZ0 + HZ1) / 2, hd = HZ1 - HZ0;
   // Blockwände aus liegenden Stämmen, an den Ecken überstehend
   for (let i = 0; i < 10; i++) {
-    const y = 0.14 + i * 0.27, m = i % 2 ? logM : logM2;
-    for (const z of [HZ0, HZ1]) add(st, new THREE.CylinderGeometry(0.15, 0.15, 2 * HX + 0.5, 8), m, 0, y, z, 0, 0, Math.PI / 2);
-    for (const x of [-HX, HX]) add(st, new THREE.CylinderGeometry(0.15, 0.15, hd + 0.5, 8), m, x, y + 0.135, hzc, Math.PI / 2);
+    const y = 0.14 + i * 0.27;
+    for (const z of [HZ0, HZ1]) { add(st, new THREE.CylinderGeometry(0.15, 0.15, 2 * HX + 0.5, 12, 1, true), barkM, 0, y, z, 0, 0, Math.PI / 2); for (const s of [-1, 1]) add(st, new THREE.CircleGeometry(0.15, 12), endM, s * (HX + 0.25), y, z, 0, s * Math.PI / 2); }
+    for (const x of [-HX, HX]) { add(st, new THREE.CylinderGeometry(0.15, 0.15, hd + 0.5, 12, 1, true), barkM, x, y + 0.135, hzc, Math.PI / 2); for (const [z, ry] of [[HZ0 - 0.25, Math.PI], [HZ1 + 0.25, 0]]) add(st, new THREE.CircleGeometry(0.15, 12), endM, x, y + 0.135, z, 0, ry); }
   }
   // Giebel (Dach läuft quer, First entlang x) und Dachflächen mit Schnee
   const pitch = 0.6, run = hd / 2 + 0.8, rise = Math.tan(pitch) * (hd / 2);
@@ -171,9 +183,9 @@ export function createApreSki(env) {
   for (const x of [-2.9, 1.5, 3.4]) add(st, new THREE.BoxGeometry(1.1, 0.9, 0.06), winM, x, 1.5, HZ0 - 0.18);   // auch hinten Licht
   // Schild über der Tür
   const sign = cvs(512, 160, (c, w, h) => { c.fillStyle = '#3a2414'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd25a'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#ffeec2'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 66px Georgia, serif'; c.fillText('Gipfelgaudi', w / 2, 66); c.font = '30px system-ui, sans-serif'; c.fillStyle = '#ffd25a'; c.fillText('🎉 Après-Ski-Hütte · 2100 m 🎿', w / 2, 122); });
-  add(site, new THREE.PlaneGeometry(2.9, 0.9), bas(0xffffff, { map: sign }), -0.4, 2.55, HZ1 + 0.24);
+  add(site, new THREE.PlaneGeometry(2.2, 0.69), bas(0xffffff, { map: sign }), -0.4, 2.52, HZ1 + 0.92);   // vor der Traufe, dahinter würde das Dach es verdecken
   // Terrasse: Dielen, Rand, Geländer an den Seiten
-  const deckM = lam(0xffffff, { map: plankTex });
+  const deckM = bumped(lam(0xffffff, { map: plankTex, emissive: 0x140b05 }), plankTex, 1.2);
   add(st, new THREE.BoxGeometry(2 * HUT.halfW - 0.4, 0.9, HUT.halfD - HZ1 - 0.3), deckM, 0, DECK - 0.45, (HZ1 + HUT.halfD - 0.3) / 2);
   for (const s of [-1, 1]) { const x = s * (HUT.halfW - 0.25); for (let z = HZ1 + 0.4; z < HUT.halfD - 0.4; z += 1.3) add(st, new THREE.BoxGeometry(0.1, 0.9, 0.1), darkM, x, DECK + 0.45, z); add(st, new THREE.BoxGeometry(0.12, 0.1, HUT.halfD - HZ1 - 0.7), logM, x, DECK + 0.92, (HZ1 + HUT.halfD - 0.3) / 2); add(st, snowBox(0.16, 0.08, HUT.halfD - HZ1 - 0.6), snowM, x, DECK + 1.0, (HZ1 + HUT.halfD - 0.3) / 2); }
 
@@ -183,7 +195,7 @@ export function createApreSki(env) {
   add(st, new THREE.BoxGeometry(0.7, 1.1, 1.6), logM, BAR.x - 1.45, DECK + 0.55, BAR.z - 1.05); add(st, new THREE.BoxGeometry(0.9, 0.08, 1.8), darkM, BAR.x - 1.45, DECK + 1.14, BAR.z - 1.05);
   add(st, new THREE.BoxGeometry(2.6, 1.5, 0.4), darkM, BAR.x + 0.2, DECK + 0.75, BAR.z - 1.75);   // Regal hinten mit Flaschen (Säfte) und Kesseln
   for (let i = 0; i < 9; i++) add(st, new THREE.CylinderGeometry(0.05, 0.05, 0.28, 6), lam([0xff9a1a, 0x7dcf4a, 0xd9364a, 0xffe14a][i % 4]), BAR.x - 0.8 + i * 0.23, DECK + 1.64, BAR.z - 1.75);
-  add(st, new THREE.CylinderGeometry(0.26, 0.22, 0.4, 12), lam(0x8a5a2a), BAR.x - 0.9, DECK + 1.38, BAR.z + 0.05);   // Kakaokessel (Kupfer)
+  add(st, new THREE.CylinderGeometry(0.26, 0.22, 0.4, 12), lam(0xc47a3a, { emissive: 0x2a1608 }), BAR.x - 0.9, DECK + 1.38, BAR.z + 0.05);   // Kakaokessel (Kupfer)
   add(st, new THREE.CylinderGeometry(0.26, 0.22, 0.4, 12), lam(0x2a2e36), BAR.x + 0.8, DECK + 1.38, BAR.z + 0.05);   // Punschkessel
   for (let i = 0; i < 5; i++) add(st, new THREE.CylinderGeometry(0.05, 0.042, 0.11, 8), i % 2 ? redM : whiteM, BAR.x - 0.3 + i * 0.16, DECK + 1.24, BAR.z + 0.25);
   const barSign = cvs(512, 128, (c, w, h) => { c.fillStyle = '#b3242c'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 46px system-ui, sans-serif'; c.fillText('☕ Kakao · 🍹 Kinderpunsch', w / 2, h / 2 + 2); });
@@ -193,14 +205,14 @@ export function createApreSki(env) {
   { const cone = new THREE.ConeGeometry(3.0, 1.0, 12, 1, true).toNonIndexed(), p = cone.attributes.position, col = new Float32Array(p.count * 3), a = new THREE.Color(0xc8262e), b = new THREE.Color(0xf6f1e6);
     for (let i = 0; i < p.count; i += 3) { const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3, k = Math.floor(((Math.atan2(cx, cz) + Math.PI) / (2 * Math.PI)) * 12) % 2, c = k ? a : b; for (let j = 0; j < 3; j++) col.set([c.r, c.g, c.b], (i + j) * 3); }
     cone.setAttribute('color', new THREE.BufferAttribute(col, 3)); cone.deleteAttribute('uv');
-    add(site, cone, lam(0xffffff, { vertexColors: true, side: THREE.DoubleSide }), BAR.x - 0.2, DECK + 3.25, BAR.z - 0.7);
+    add(site, cone, cloth(0xffffff, { vertexColors: true, side: THREE.DoubleSide, emissive: 0x1c0d0d }), BAR.x - 0.2, DECK + 3.25, BAR.z - 0.7);
     add(st, new THREE.ConeGeometry(2.4, 0.66, 12, 1, true), snowM, BAR.x - 0.2, DECK + 3.5, BAR.z - 0.7); }
   blk(BAR.x - 1.2, BAR.z, 0.5); blk(BAR.x, BAR.z, 0.5); blk(BAR.x + 1.2, BAR.z, 0.5); blk(BAR.x - 1.45, BAR.z - 1.1, 0.55); blk(BAR.x + 0.2, BAR.z - 1.75, 0.4); blk(BAR.x + 1.2, BAR.z - 1.75, 0.4);
 
   // ---------------- Bühne mit Boxen und Lichttraverse (rechts) ----------------
   const STAGE = { x: 4.6, z: -0.2 };
-  add(st, new THREE.BoxGeometry(3.4, 0.35, 2.2), darkM, STAGE.x, DECK + 0.17, STAGE.z); add(st, new THREE.BoxGeometry(3.5, 0.05, 2.3), lam(0x6a1a2a), STAGE.x, DECK + 0.36, STAGE.z);
-  for (const s of [-1, 1]) { const x = STAGE.x + s * 1.45; add(st, new THREE.BoxGeometry(0.6, 1.2, 0.55), lam(0x1a1a22), x, DECK + 0.95, STAGE.z + 0.6); for (const [y, r] of [[1.2, 0.2], [0.75, 0.13]]) add(st, new THREE.CylinderGeometry(r, r, 0.04, 14), lam(0x3a3a48), x, DECK + y, STAGE.z + 0.89, Math.PI / 2); }
+  add(st, new THREE.BoxGeometry(3.4, 0.35, 2.2), darkM, STAGE.x, DECK + 0.17, STAGE.z); add(st, new THREE.BoxGeometry(3.5, 0.05, 2.3), cloth(0x8a2436), STAGE.x, DECK + 0.36, STAGE.z);
+  for (const s of [-1, 1]) { const x = STAGE.x + s * 1.45; add(st, new THREE.BoxGeometry(0.6, 1.2, 0.55), cloth(0x34343f), x, DECK + 0.95, STAGE.z + 0.6); for (const [y, r] of [[1.2, 0.2], [0.75, 0.13]]) add(st, new THREE.CylinderGeometry(r, r, 0.04, 14), cloth(0x6a6a7c), x, DECK + y, STAGE.z + 0.89, Math.PI / 2); }
   blk(STAGE.x - 1, STAGE.z, 1.1); blk(STAGE.x + 0.8, STAGE.z, 1.1);
   const TR = { z: 5.3, y: 3.6, x0: -2.3, x1: 3.9 };   // Traverse vorn über der Tanzfläche
   for (const x of [TR.x0, TR.x1]) { add(st, new THREE.BoxGeometry(0.18, TR.y, 0.18), lam(0x8a93a8), x, DECK + TR.y / 2, TR.z); add(st, new THREE.BoxGeometry(0.5, 0.06, 0.5), darkM, x, DECK + 0.03, TR.z); blk(x, TR.z, 0.25); }
@@ -225,8 +237,8 @@ export function createApreSki(env) {
     // Holzrahmen: Sitz leicht geneigt, Lehne weit nach hinten gekippt, Beine; Stoff in Streifen (sitzt man drin, schaut man nach +z ins Tal)
     for (const s of [-1, 1]) { add(g, new THREE.BoxGeometry(0.05, 0.05, 0.8), logM, s * 0.31, 0.32, 0.2, -0.15); add(g, new THREE.BoxGeometry(0.05, 0.05, 0.85), logM, s * 0.31, 0.62, -0.38, 0.95);
       for (const [z, h] of [[0.55, 0.3], [-0.12, 0.38], [-0.62, 0.9]]) add(g, new THREE.BoxGeometry(0.05, h, 0.05), logM, s * 0.31, h / 2, z); }
-    for (let k = 0; k < 4; k++) add(g, new THREE.BoxGeometry(0.56, 0.025, 0.2), lam(k % 2 ? 0xf6f1e6 : col), 0, 0.38 - k * 0.03, 0.5 - k * 0.2, -0.15);
-    for (let k = 0; k < 4; k++) add(g, new THREE.BoxGeometry(0.56, 0.025, 0.21), lam(k % 2 ? 0xf6f1e6 : col), 0, 0.42 + k * 0.17, -0.12 - k * 0.12, 0.95);
+    for (let k = 0; k < 4; k++) add(g, new THREE.BoxGeometry(0.56, 0.025, 0.2), cloth(k % 2 ? 0xf6f1e6 : col), 0, 0.38 - k * 0.03, 0.5 - k * 0.2, -0.15);
+    for (let k = 0; k < 4; k++) add(g, new THREE.BoxGeometry(0.56, 0.025, 0.21), cloth(k % 2 ? 0xf6f1e6 : col), 0, 0.42 + k * 0.17, -0.12 - k * 0.12, 0.95);
   }
   // Ski bzw. Brett senkrecht in den Schnee gesteckt, Spitze nach oben: dasselbe Modell wie im Verleih unten am Lift (skihang.js gearGeo, RENTAL)
   const gearMat = lam(0xffffff, { vertexColors: true }), gears = new THREE.Group(); site.add(gears);   // eigene Gruppe, nicht in mergeStatic(st): das würde die Vertexfarben glätten
