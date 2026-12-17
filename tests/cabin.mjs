@@ -41,61 +41,78 @@ try {
   const r1 = await follow(rail); check('Bahnhofsweg frei begehbar', r1 < 0.8, r1.toFixed(2));
   const rest = Math.max(await follow(home), await walkTo(pl.door.x, pl.door.z, 8));
   check('Zu Fuß vom Ringweg bis zur Tür', rest < 0.8, rest.toFixed(2));
-  await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [pl.x, pl.z]); await sleep(500);
-  const pushed = await W(([x, z]) => { const q = window.__advent.world.getPlayer(); return Math.hypot(q.x - x, q.z - z); }, [pl.x, pl.z]);
-  check('Durch die Wände geht niemand', pushed > 2.4, pushed.toFixed(1));
+  { const k = Math.cos(s.rot), n = Math.sin(s.rot), w0 = { x: s.x + 3.5 * k, z: s.z - 3.5 * n }; await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [w0.x, w0.z]); await sleep(500);   // mitten in der Seitenwand
+    const q = await W(() => window.__advent.world.getPlayer()), lx = (q.x - s.x) * k - (q.z - s.z) * n; check('Aus der Wand geschoben', Math.abs(lx) < 3.25 || Math.abs(lx) > 4.0, lx.toFixed(2)); }
   await W(([d, c]) => window.__advent.world.setPlayer(d.x + (d.x - c.x) * 1.6, d.z + (d.z - c.z) * 1.6, Math.atan2(-(c.x - d.x), -(c.z - d.z)), 0.08), [pl.door, pl]); await sleep(1200);
   await p.screenshot({ path: path.join(out, 'cabin-aussen.png') });
 
-  // ---- hinein
-  await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [pl.door.x, pl.door.z]); await sleep(900);
-  check('Knopf an der Tür', (await p.locator('#interact').textContent()).includes('Häuschen'));
-  await p.keyboard.press('KeyE'); await p.waitForFunction(() => window.__advent.world.cabinInfo().inside && !window.__advent.world.cabinInfo().fading, null, { timeout: 60000 }); await sleep(800);
-  check('Drinnen, Innenraum-Modell geladen', (await info()).models.room);
-  await p.screenshot({ path: path.join(out, 'cabin-stube.png') });
-  const at = async (x, z, tx, tz, pitch = -0.2) => { await W(([x, z, yaw, pitch]) => window.__advent.world.cabinAt(x, z, yaw, pitch), [x, z, Math.atan2(-(tx - x), -(tz - z)), pitch]); await sleep(600); return (await info()).prompt || ''; };
-  const spot = async (name, args, word) => { const l = await at(...args); check('Knopf: ' + name, l.includes(word), l); };
-
-  await spot('Küche', [1.7, 1.5, 3.4, 1.3], 'Kakao');
+  // ---- Tür zu: man kommt nicht hinein; Tür auf: zu Fuß hinein, ohne Abblenden und ohne Sprung
+  const c0 = Math.cos(s.rot), s0 = Math.sin(s.rot), wx = (lx, lz) => ({ x: s.x + lx * c0 + lz * s0, z: s.z - lx * s0 + lz * c0 });
+  const loc = (q) => { const dx = q.x - s.x, dz = q.z - s.z; return { x: dx * c0 - dz * s0, z: dx * s0 + dz * c0 }; };
+  const put = async (lx, lz, tx, tz, pitch = -0.1) => { const o = wx(lx, lz), t2 = wx(tx, tz); await W(([x, z, yaw, pitch]) => { const w = window.__advent.world; w.setMode('walk'); w.setPlayer(x, z, yaw, pitch); }, [o.x, o.z, Math.atan2(-(t2.x - o.x), -(t2.z - o.z)), pitch]); await sleep(500); };
+  const here = async () => loc(await W(() => window.__advent.world.getPlayer()));
+  const hold = async (secs, key = 'KeyW') => { const track = []; await p.keyboard.down(key); for (let k = 0; k < secs; k += 0.25) { await sleep(250); track.push(await here()); } await p.keyboard.up(key); return track; };
+  const shot = async (n) => { await p.screenshot({ path: path.join(out, 'cabin-' + n + '.png') }); };
+  await put(0, 6.6, 0, 3.2, 0.0); await shot('aussen-zu');
+  check('Knopf an der Tür', (await p.locator('#interact').textContent()).includes('Tür öffnen'), await p.locator('#interact').textContent());
+  let tr = await hold(3);
+  check('Tür zu sperrt den Weg', tr.at(-1).z > 3.5, 'z ' + tr.at(-1).z.toFixed(2));
+  await p.keyboard.press('KeyE'); await sleep(2200);
+  let c = await info(); check('Tür steht offen', c.door.open && c.door.k === 1 && c.door.label.includes('schließen'), JSON.stringify(c.door));
+  await shot('aussen-offen');
+  await W(() => window.__advent.world.cabinEnsure()); await p.waitForFunction(() => window.__advent.world.cabinInfo().loaded, null, { timeout: 60000 }); await sleep(800);
+  check('Stube geladen', (await info()).models.room);
+  await put(0, 8.5, 0, 0); const fade = []; const all = [];
+  await p.keyboard.down('KeyW'); for (let k = 0; k < 9; k += 0.25) { await sleep(250); all.push(await here()); fade.push(await W(() => { const e = document.getElementById('bk-fade'); return !!e && !e.hidden && +e.style.opacity > 0; })); } await p.keyboard.up('KeyW');
+  const end = all.at(-1);
+  check('Durch die offene Tür in die Stube gelaufen', end.z < 2.6 && Math.abs(end.x) < 1.6, `x ${end.x.toFixed(2)} z ${end.z.toFixed(2)}`);
+  check('Unterwegs kein Abblenden', !fade.some(Boolean));
+  const step = Math.max(...all.slice(1).map((q, k) => Math.hypot(q.x - all[k].x, q.z - all[k].z)));
+  check('Unterwegs kein Sprung (größter Schritt je 0,25 s)', step < 1.6, step.toFixed(2));
+  check('Drinnen gemeldet', (await info()).here);
+  await shot('stube');
+  const spot = async (name, lx, lz, tx, tz, pitch, word) => { await put(lx, lz, tx, tz, pitch); const l = await p.locator('#interact').isVisible() ? await p.locator('#interact').textContent() : ''; check('Knopf: ' + name, l.includes(word), l); };
+  await spot('Küche', 1.7, 1.5, 3.4, 1.3, -0.2, 'Kakao');
   await p.keyboard.press('KeyE'); await sleep(4200);
-  let c = await info(); check('Kakao gekocht, Becher stehen da', c.sips === 5 && c.mugs === true, 'Schlücke ' + c.sips);
-  await spot('Katze', [1.65, -1.55, 1.65, -2.45, -0.6], 'Katze');
+  c = await info(); check('Kakao gekocht, Becher stehen da', c.sips === 5 && c.mugs === true, 'Schlücke ' + c.sips);
+  await spot('Katze', 1.65, -1.55, 1.65, -2.45, -0.6, 'Katze');
   await p.keyboard.press('KeyE'); await sleep(400); check('Katze wacht auf', (await info()).cat > 0);
-  await spot('Christbaum', [-1.5, -0.7, -2.72, -2.2], 'Baumlichter');
+  await spot('Christbaum', -1.5, -0.7, -2.72, -2.2, -0.2, 'Baumlichter');
   const l0 = (await info()).lights; await p.keyboard.press('KeyE'); await sleep(400); check('Baumlichter schalten um', (await info()).lights !== l0);
-  await spot('Kamin', [0.85, -1.55, 0, -2.8, -0.35], 'Holz');
+  await spot('Kamin', 0.85, -1.55, 0, -2.8, -0.35, 'Holz');
   await p.keyboard.press('KeyE'); await sleep(700); check('Feuer lodert auf', (await info()).boost > 5);
-  await p.screenshot({ path: path.join(out, 'cabin-kamin.png') });
-  await spot('Fenster', [-2.1, -0.4, -3.5, -0.3], 'Fenster');
-  await spot('Grammophon', [-2.2, 1.7, -3.1, 1.15], 'Schallplatte');
+  await shot('kamin');
+  await spot('Fenster', -2.1, -0.4, -3.5, -0.3, -0.1, 'Fenster'); await shot('fenster-innen');
+  await spot('Grammophon', -2.2, 1.7, -3.1, 1.15, -0.2, 'Schallplatte');
   await p.keyboard.press('KeyE'); await sleep(800); check('Platte spielt', (await info()).music);
   await p.keyboard.press('KeyE'); await sleep(400); check('Platte hält an', !(await info()).music);
-  await spot('Regal', [-2.55, 2.25, -3.4, 2.25], 'Regal');
-  await at(0, -0.4, 0, 0.4); let q = (await info()).pos; check('Das Sofa ist kein Durchgang', q.z < -0.2 || q.z > 1.1 || Math.abs(q.x) > 1.4, `${q.x.toFixed(2)} ${q.z.toFixed(2)}`);
-  await spot('Sofa', [1.8, 0.4, 0, 0.4, -0.3], 'Sofa');
-  await p.keyboard.press('KeyE'); await sleep(1400); c = await info(); check('Sitzt auf dem Sofa', c.seated && (c.prompt || '').includes('Schluck'), c.prompt || '');
-  await p.screenshot({ path: path.join(out, 'cabin-sofa.png') });
+  await spot('Regal', -2.55, 2.25, -3.4, 2.25, -0.1, 'Regal');
+  await put(0, -0.4, 0, 0.4); const q = (await hold(2, 'KeyS')).at(-1); check('Das Sofa ist kein Durchgang', q.z < -0.2 || q.z > 1.1 || Math.abs(q.x) > 1.4, `${q.x.toFixed(2)} ${q.z.toFixed(2)}`);
+  await spot('Sofa', 1.8, 0.4, 0, 0.4, -0.3, 'Sofa');
+  await p.keyboard.press('KeyE'); await sleep(1400); c = await info(); check('Sitzt auf dem Sofa', c.seated && (await p.locator('#interact').textContent()).includes('Schluck'));
+  await shot('sofa');
   await p.keyboard.press('KeyE'); await sleep(500); check('Ein Schluck weniger', (await info()).sips === 4);
   await p.keyboard.press('Escape'); await sleep(500); check('Esc steht auf', !(await info()).seated);
   const album = await W(() => Object.keys(JSON.parse(localStorage.getItem('album') || '{}')));
   check('Sammelheft merkt sich Häuschen, Katze und Sofa', ['home', 'cat', 'sofa'].every((k) => album.includes(k)), album.join(', '));
-  await spot('Tür', [0.2, 2.4, 0, 3], 'draußen');
-  await p.keyboard.press('KeyE'); await p.waitForFunction(() => !window.__advent.world.cabinInfo().on, null, { timeout: 20000 }); await sleep(600);
-  check('Wieder draußen, Blick vom Haus weg: kein Knopf', await p.locator('#interact').isHidden());
-  await W(() => window.__advent.world.lookAtThing('Häuschen', -0.05)); await sleep(500);
-  check('Wieder draußen vor der Tür (umgedreht)', (await p.locator('#interact').textContent()).includes('Häuschen'));
+  // Durch das Fenster: von innen nach draußen und von außen hinein
+  await put(-2.0, -0.3, -4.5, -0.3, 0.0); await shot('durchs-fenster-hinaus');
+  await put(-6.5, -0.3, -2.5, -0.3, -0.05); await shot('durchs-fenster-hinein');
+  await put(-1.8, 7.0, -1.85, 3.2, -0.05); await shot('fenster-vorn');
+  for (const [n, x, z, tx, tz, pt] of [['ecke-hl', 1.5, 1.0, -3.4, -2.9, 0.1], ['ecke-hr', -1.5, 1.0, 3.4, -2.9, 0.1], ['ecke-vl', 1.5, -1.0, -3.4, 2.9, 0.1], ['ecke-vr', -1.5, -1.0, 3.4, 2.9, 0.1], ['decke', 0, 0, 0, -3, 0.9], ['wand-links', 2.5, 0, -3.5, 0, 0.0], ['wand-rechts', -2.5, 0, 3.5, 0, 0.0], ['wand-vorn', 0, -2, -1.8, 3.1, 0.0]]) { await put(x, z, tx, tz, pt); await shot(n); }
+  // Tür von innen schließen
+  await put(0.1, 2.0, 0, 3.2, 0.0); check('Knopf zum Schließen von innen', (await p.locator('#interact').textContent()).includes('Tür schließen'), await p.locator('#interact').textContent());
+  await p.keyboard.press('KeyE'); await sleep(2200); check('Tür ist wieder zu', !(await info()).door.open);
+  await shot('tuer-innen');
 
-  // ---- Zustand bleibt; „Türchen ansteuern“ holt sauber heraus
+  // ---- Zustand bleibt
   const lights = (await info()).lights;
   await boot(); c = await info(); check('Kakao und Baumlichter bleiben gespeichert', c.sips === 4 && c.lights === lights, `Schlücke ${c.sips}`);
-  await W(() => window.__advent.world.cabinEnter()); await p.waitForFunction(() => window.__advent.world.cabinInfo().inside, null, { timeout: 60000 }); await sleep(900);
-  await W(() => window.__advent.world.focusDoor(1, 0.4)); await sleep(1200);
-  check('Zum Türchen springen verlässt das Häuschen', !(await info()).on && await W(() => !document.body.classList.contains('cabin')));
 
   // ---- Handy hochkant
   const m = await open({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
-  await m.W(() => window.__advent.world.cabinEnter()); await m.p.waitForFunction(() => window.__advent.world.cabinInfo().inside && !window.__advent.world.cabinInfo().fading, null, { timeout: 60000 });
-  await m.W(() => window.__advent.world.cabinAt(1.8, 0.4, Math.PI / 2, -0.3)); await sleep(900);
+  await m.W(() => window.__advent.world.cabinEnsure()); await m.p.waitForFunction(() => window.__advent.world.cabinInfo().loaded, null, { timeout: 60000 });
+  await m.W(([x, z, yaw]) => { const w = window.__advent.world; w.setMode('walk'); w.setPlayer(x, z, yaw, -0.3); }, [wx(1.8, 0.4).x, wx(1.8, 0.4).z, Math.atan2(-(wx(0, 0.4).x - wx(1.8, 0.4).x), -(wx(0, 0.4).z - wx(1.8, 0.4).z))]); await sleep(900);
   const box = await m.p.locator('#interact').boundingBox();
   check('Handy: Knopf passt ins Bild', !!box && box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 760);
   await m.p.locator('#interact').tap(); await sleep(1500); check('Handy: Antippen setzt aufs Sofa', (await m.info()).seated);

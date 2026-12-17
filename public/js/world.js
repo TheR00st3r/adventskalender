@@ -2174,6 +2174,7 @@ export function createWorld(canvas, opts) {
   const spotBlocked = (x, z, rr, m = 0.5) => onPath(x, z, rr + m) || Math.hypot(x, z) < 7.5 + rr + m || pondSd(x, z) < rr + m
     || lampSpots.some((l) => Math.hypot(l.x - x, l.z - z) < rr + m + 0.4) || blockers.concat(extraBlockers).some((b) => Math.hypot(b.x - x, b.z - z) < b.r + rr + m);
   // Unterholz: Grasbüschel, Baumstümpfe mit Schneehaube, Stechpalmen (alles instanziert)
+  let grassMesh = null;   // Grasbüschel: clearArea räumt sie mit weg
   const hollies = [];   // Stechpalmen merken: gestaltete Wege räumen sie später aus dem Weg
   {
     const GN = 1500, grass = new THREE.InstancedMesh(grassTuft(), sprigMaterial(), GN), o = new THREE.Object3D(); let k = 0;
@@ -2184,7 +2185,7 @@ export function createWorld(canvas, opts) {
       const keep = trainSite.grass(x, z) && raceSite.free(x, z, 0.1);
       for (let j = 0; j < 3; j++) { o.position.set(x + (rng() - 0.5) * 0.25, heightAt(x, z) + 0.15, z + (rng() - 0.5) * 0.25); o.rotation.set((rng() - 0.5) * 1.1, rng() * 6, (rng() - 0.5) * 1.1); o.scale.setScalar(0.7 + rng() * 0.8); o.updateMatrix(); k++; if (keep) grass.setMatrixAt(kk++, o.matrix); }
     }
-    grass.count = kk; grass.userData.noCast = true; scene.add(grass);
+    grass.count = kk; grass.userData.noCast = true; scene.add(grass); grassMesh = grass;
     const SN = 16, stump = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.37, 0.45, 14), woodMats(), SN), cap = new THREE.InstancedMesh(snowLump(0).clone().scale(0.24, 0.13, 0.2).translate(-0.06, -0.015, 0.04), lambert(0xffffff), SN); let q = 0, qa = 0;   // qa: Versuchszähler wie bisher (hält den rng-Verlauf), q: wirklich gesetzte Stümpfe
     for (let t = 0; t < 200 && qa < SN; t++) {
       const a = rng() * 6.283, r = 12 + rng() * 60, x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -2695,6 +2696,7 @@ export function createWorld(canvas, opts) {
       if (lookPad.x || lookPad.y) { player.yaw -= lookPad.x * Math.abs(lookPad.x) * 2.6 * dt; player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch + lookPad.y * Math.abs(lookPad.y) * 1.5 * dt)); }
     }
     const mag = Math.min(1, Math.hypot(kf + joy.x * 0, ks) + Math.hypot(joy.x, joy.y));
+    if (cabin?.seated) { cabin.walk(dt, kf, ks, run, joy, blocked); return; }   // auf dem Sofa im Blockhaus: Kamera ruht, Loslaufen steht auf
     if (indoor.inside) { indoor.walk(dt, kf, ks, run, joy, blocked); return; }   // in Backstube oder Blockhaus: eigener Raum, eigene Kollision, eigene Knöpfe
     if (train.riding) { train.walk(dt, kf, ks, run, joy, blocked); return; }   // im Zug: Wagen-Koordinaten, Sitzplätze, Theke
     if (np.here) { np.walk(dt, kf, ks, run, joy, blocked); return; }          // am Nordpol: eigene Welt, eigene Kollision und Knöpfe
@@ -4358,7 +4360,7 @@ function takeTool(t) {
     advent.candles.forEach((c, i) => { if (c.flame.visible) { const k = 1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 27 + i) * 0.08; c.flame.scale.set(1, k, 1); c.gl.material.opacity = 0.7 * k; } });
     camera.getWorldDirection(_shv); const fl = Math.hypot(_shv.x, _shv.z) || 1, mk = village.place.market || stall;
     audio?.murmur?.(mk.x, mk.z);
-    audio?.update({ gust, fireDist: Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), fireAt: fire, listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / fl, fz: _shv.z / fl }, sleighDist: fly.bellDist() });   // der Schlitten am Himmel fliegt lautlos
+    audio?.update({ gust, fireDist: Math.min(Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), cabin?.fireDist() ?? 99), fireAt: fire, listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / fl, fz: _shv.z / fl }, sleighDist: fly.bellDist() });   // der Schlitten am Himmel fliegt lautlos
     for (const c of clouds) { const u = c.userData; u.a += u.sp * dt * (0.5 + gust); c.position.set(Math.cos(u.a) * u.R, u.y, Math.sin(u.a) * u.R); }
     if (drunk.out()) shoot.next = Math.max(shoot.next, t + 8);   // hinter der Blackout-Blende keine Sternschnuppe, und ihre Meldung nicht über „Ausgeschlafen“
     if (shoot.t < 0 && t > shoot.next) launchShoot();   // Sternschnuppe
@@ -4450,14 +4452,14 @@ function takeTool(t) {
     const arr = snowGeo.attributes.position.array, cx = camera.position.x, cz = camera.position.z;
     for (let i = 0; i < SNOW; i++) {
       let y = arr[i * 3 + 1] - sSpeed[i] * dt * (0.7 + weather.cur * 0.5); arr[i * 3] += Math.sin(t + i) * 0.003 + gust * dt * 1.6;
-      if (y < 0) { y += SY; arr[i * 3] = cx + (rng() - 0.5) * SX; arr[i * 3 + 2] = cz + (rng() - 0.5) * SX; }
+      if (y < 0 || (y < 7 && cabin?.covers(arr[i * 3], arr[i * 3 + 2]))) { y += SY; arr[i * 3] = cx + (rng() - 0.5) * SX; arr[i * 3 + 2] = cz + (rng() - 0.5) * SX; }   // im Blockhaus (unterm Dach) schneit es nicht
       arr[i * 3 + 1] = y;
     }
     snowGeo.attributes.position.needsUpdate = true; snowPts.visible = fSnow.visible = !church?.inside();   // in der Kirche schneit es nicht durchs Dach
     { const fa = fGeo.attributes.position.array, gx = camera.position.x, gy = Math.max(0, camera.position.y - 5), gz = camera.position.z;
       for (let i = 0; i < FSN; i++) {
         let y = fa[i * 3 + 1] - fSpd[i] * dt; fa[i * 3] += Math.sin(t * 0.8 + i) * 0.006;
-        if (y < gy) { y += FY; fa[i * 3] = gx + (rng() - 0.5) * FX; fa[i * 3 + 2] = gz + (rng() - 0.5) * FX; }
+        if (y < gy || (y < 7 && cabin?.covers(fa[i * 3], fa[i * 3 + 2]))) { y += FY; fa[i * 3] = gx + (rng() - 0.5) * FX; fa[i * 3 + 2] = gz + (rng() - 0.5) * FX; }
         else if (y > gy + FY) y -= FY;
         fa[i * 3 + 1] = y;
       }
@@ -4558,6 +4560,7 @@ function takeTool(t) {
     for (let i = treeObs.length - 1; i >= 0; i--) { const c = treeObs[i]; if (Math.hypot(c.x - x, c.z - z) >= c.r + rad + 0.4 || keepTree(c)) continue;
       const k = trees.findIndex((t) => t.position.x === c.x && t.position.z === c.z); if (k >= 0) { scene.remove(trees[k]); trees.splice(k, 1); } treeObs.splice(i, 1); colliders = null;
       for (let b = 0; b < bulbInst.count; b++) { bulbInst.getMatrixAt(b, m); p.setFromMatrixPosition(m); if (Math.hypot(p.x - c.x, p.z - c.z) < 1.9) { bulbInst.setMatrixAt(b, zero); bulbInst.instanceMatrix.needsUpdate = true; } } }
+    if (grassMesh) { for (let i = 0; i < grassMesh.count; i++) { grassMesh.getMatrixAt(i, m); p.setFromMatrixPosition(m); if (Math.hypot(p.x - x, p.z - z) < rad) grassMesh.setMatrixAt(i, zero); } grassMesh.instanceMatrix.needsUpdate = true; }
     for (let n = rockSpots.length - 1; n >= 0; n--) { const c = rockSpots[n]; if (Math.hypot(c.x - x, c.z - z) >= c.r + rad) continue;
       for (const im of rockInst[c.set]) { im.setMatrixAt(c.i, zero); im.instanceMatrix.needsUpdate = true; }
       rockSpots.splice(n, 1); const bi = playerBlockers.findIndex((q) => q.x === c.x && q.z === c.z); if (bi >= 0) playerBlockers.splice(bi, 1); colliders = null; }
@@ -5040,7 +5043,7 @@ function takeTool(t) {
     flyMug: (on = true) => { mug.carry = !!on; }, flyLook: (dyaw, pitch) => { player.yaw += dyaw; player.pitch = pitch; }, flyGive: (i) => giveMug(mounts()[i]),   // für Tests
     npInfo: () => np.info(), npAct: (k, v) => np.act(k, v), npSpeed: (k) => { np.speed = Math.max(1, Math.round(k)); }, ringBell: () => np.ring(),
     trainInfo: () => train.info(), trainAct: (k, v) => train.act(k, v), trainSpeed: (k) => { train.speed = Math.max(1, Math.round(k)); }, trainEnvelope: (h) => train.envelope(h), trainScreen: (x, y, z) => train.screen(x, y, z), trainPos: () => train.pos(), trainEnsure: () => train.ensure(), trainBoard: () => train.boardInfo(),
-    decorInfo: () => ({ lamps: lampSpots, hollies: hollies.map((h) => ({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +h.r.toFixed(2), gone: !!h.gone })), owl: owlFig.g.position.clone(), rocks: rockSpots.map((c) => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), r: +c.r.toFixed(2), stump: !!c.stump })) }), waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, churchInfo: () => church?.info() || null, churchDoor: () => church?.toggleDoor(), cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinAt: (x, z, yaw, pitch) => cabin.at(x, z, yaw, pitch), cabinPlace: () => cabin?.place,
+    decorInfo: () => ({ lamps: lampSpots, hollies: hollies.map((h) => ({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +h.r.toFixed(2), gone: !!h.gone })), owl: owlFig.g.position.clone(), rocks: rockSpots.map((c) => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), r: +c.r.toFixed(2), stump: !!c.stump })) }), waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, churchInfo: () => church?.info() || null, churchDoor: () => church?.toggleDoor(), cabinEnsure: () => cabin.ensure(), cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinAt: (x, z, yaw, pitch) => cabin.at(x, z, yaw, pitch), cabinPlace: () => cabin?.place, cabinHouse: () => cabin?.house,
     npHallInfo: () => npHall?.info() || null, npHallExit: (q) => npHall.exit(q), hallInfo: () => hall?.info() || null, hallEnter: () => hall.enter(), hallExit: (q) => hall.exit(q), hallAt: (x, z, yaw, pitch) => hall.at(x, z, yaw, pitch),
     cafeInfo: () => cafeIn?.info() || null, cafeEnter: () => cafeIn.enter(), cafeExit: (q) => cafeIn.exit(q), cafeAct: (k) => cafeIn.act(k), ladenInfo: () => laden.info(), ladenEnter: () => laden.enter(), ladenExit: (q) => laden.exit(q), ladenAct: (k) => laden.act(k), ladenAt: (x, z, yaw, pitch) => laden.at(x, z, yaw, pitch), sonnwendInfo: () => sonn?.info(), sonnwendAct: (k) => sonn?.act(k), sonnwendHints: () => sonn?.hints() || [], ladenGoto: (x, z) => laden.goto(x, z), cafeAt: (x, z, yaw, pitch) => cafeIn.at(x, z, yaw, pitch), cafePlace: () => cafeIn?.place, cafeReset: () => cafeIn?.reset(),
     booksInfo: () => books?.info() || null, booksEnter: () => books.enter(), booksExit: (q) => books.exit(q), booksAct: (k) => books.act(k), booksAt: (x, z, yaw, pitch) => books.at(x, z, yaw, pitch), booksPlace: () => books?.place,

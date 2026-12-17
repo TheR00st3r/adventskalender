@@ -1,6 +1,5 @@
 // Rentierflug (deerfly.js): Tasse am Glühweinstand mitnehmen (nicht beschwipst), einem Rentier geben (Herde, Komet/Tänzer, Rudolf & Co.), trinken,
 // aufsteigen, selbst steuern (Tempo, lenken, Höhe), Funken, Geschenke abwerfen (begrenzt), Rand, Pause bei Fenstern, landen, Heimflug; kein anderer
-// Schlitten am Himmel; Übersicht/Versetzen/Neuladen; mit Schwips kein Flug; Tasse drinnen verstaut; Sticker; Handy hoch und quer ohne Überlappungen
 //   node tests/deerfly.mjs        (Screenshots landen in ../screenshots)
 import { GL } from './gl.mjs';
 import { chromium, devices } from 'playwright';
@@ -50,9 +49,6 @@ try {
     await shot('tasse');
     await p.keyboard.press('KeyE'); await sleep(400); f = await fi(p); check('zurückgeben geht', !f.mug && !f.hand, JSON.stringify({ mug: f.mug }));
     await p.keyboard.press('KeyE'); await sleep(400);
-    // --- Tasse drinnen verstaut ---
-    await W(p, () => window.__advent.world.cabinEnter()); await p.waitForFunction(() => window.__advent.world.cabinInfo().inside, null, { timeout: 60000 }); await sleep(500); f = await fi(p); check('im Blockhaus verstaut', f.mug && !f.hand, JSON.stringify({ mug: f.mug, hand: f.hand }));
-    await W(p, () => window.__advent.world.cabinExit(true)); await p.waitForFunction(() => !window.__advent.world.cabinInfo().inside, null, { timeout: 20000 }); await sleep(800); f = await fi(p); check('draußen wieder in der Hand', f.mug && f.hand);
     // --- Herdentier: Knopf, trinken, aufsteigen ---
     check('Kälber nehmen keine Tasse, Erwachsene schon', f.mounts.filter((m) => /Wildes/.test(m.name)).length === 5 && f.mounts.some((m) => m.name === 'Komet') && f.mounts.some((m) => m.name === 'Rudolf'), f.mounts.map((m) => m.name).join());
     const home = await nearHerd(p, 1); await sleep(700);

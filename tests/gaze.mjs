@@ -55,7 +55,7 @@ try {
 
   // ---- Unser Häuschen (innen)
   { const c = F.cabin, dx = c.door.x - c.x, dz = c.door.z - c.z, l = Math.hypot(dx, dz);
-    await both('Häuschen-Tür', /Häuschen/, c.door.x, c.door.z, c.x, c.z); }
+    await both('Häuschen-Tür', /Tür/, c.door.x, c.door.z, c.x, c.z); }
   check('Keine Fehler auf der Seite', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { check('Ablauf ohne Abbruch', false, e.message); }
 finally { await b?.close(); srv.kill(); }

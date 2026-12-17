@@ -18,15 +18,16 @@ END, END_IN = '#c99a63', '#a97b48'
 WOOD, WOOD_D, CREAM, SNOW, IRON = '#8a5a32', '#4e3019', '#f0e2c2', '#f4f8ff', '#2a2a33'
 STONE = ['#8d929f', '#7b808e', '#9ea3ae', '#6f7482', '#8a8590']
 GREEN, RED = '#2f6e52', '#b8333a'
-W, D = 2.6, 2.0                  # halbe Breite, halbe Tiefe (Stammachsen)
+W, D = 3.64, 3.14                # halbe Breite, halbe Tiefe (Stammachsen); innen 7 x 6 m, die Stube steht darin (blockstube.py)
 F = 0.2                          # Fußbodenhöhe (Steinsockel)
-LR, LS, NL = 0.14, 0.245, 10     # Stammradius, Lagenhöhe, Lagen
+LR, LS, NL = 0.14, 0.245, 13     # Stammradius, Lagenhöhe, Lagen
 H = F + NL * LS + 0.02           # Wandoberkante
-XE, ZE, ZR = 3.1, 2.55, 4.55     # Dach: Traufe (x, z), First
+XE, ZE = W + 0.5, H - 0.12       # Dach: Traufe (x, z)
+ZR = ZE + 0.645 * XE             # First
 SL = (ZR - ZE) / XE
 YF, YB = -D - 1.35, D + 0.35     # Dach vorn (über der Veranda) und hinten
 DW, DH = 1.0, 1.9                # Tür
-WX, WZ, WW, WH = 1.6, 1.42, 0.82, 0.78   # Fenster vorn
+WX, WZ, WW, WH = -1.85, F + 1.575, 0.82, 0.75   # Fenster vorn (links der Tür; Höhe: Stubenfenster + Sockel)
 
 house = B(noise=0.03)
 
@@ -58,9 +59,9 @@ def spans(lo, hi, z, holes):
     return [(p, q) for p, q in out if q - p > 0.05]
 
 
-FRONT = [(-DW / 2 - 0.06, DW / 2 + 0.06, 0, F + DH + 0.04), (-WX - WW / 2, -WX + WW / 2, WZ - WH / 2, WZ + WH / 2), (WX - WW / 2, WX + WW / 2, WZ - WH / 2, WZ + WH / 2)]
-SIDE = [(-0.95, -0.25, WZ - WH / 2, WZ + WH / 2)]   # linke Wand: Fenster (y)
-BACK = [(-0.45, 0.45, WZ - WH / 2, WZ + WH / 2)]
+FRONT = [(-DW / 2 - 0.06, DW / 2 + 0.06, 0, F + DH + 0.04), (WX - WW / 2, WX + WW / 2, WZ - WH / 2, WZ + WH / 2)]
+SIDE = [(-0.32, 0.92, WZ - 0.475, WZ + 0.475)]   # linke Wand: Fensterplatz der Stube (y)
+BACK = []
 for i in range(NL):
     z = F + LR + i * LS
     for y, holes in ((-D, FRONT), (D, BACK)):
@@ -72,8 +73,6 @@ for i in range(NL):
         for x, holes in ((-W, SIDE), (W, [])):
             for p, q in spans(-D - 0.3, D + 0.3, zz, holes):
                 log((x, p, zz), (x, q, zz), LR * 0.97, random.choice(LOG), (p < -D, q > D))
-# dunkle Fugen hinter den Stämmen (Öffnungen bleiben hinter Tür und Scheiben verborgen)
-house.box((0, 0.03, (F + H) / 2), (2 * W - 0.12, 2 * D - 0.1, H - F - 0.04), '#2e1c10')
 
 # ---------- Steinsockel ----------
 def stones(x0, y0, x1, y1, z0, z1, n):
@@ -140,7 +139,7 @@ TILE = ['#5a3524', '#66402b', '#4d2c1e', '#6f4831']
 for s in (-1, 1):
     Mx = T(0, 0, ZR) @ R(s * ang, 'Y')
     house.box((0, 0, 0), (SLEN, YB - YF, 0.1), '#43261a', M=Mx @ T(s * SLEN / 2, (YF + YB) / 2, -0.05))
-    rows, cols = 10, 17
+    rows, cols = 13, 22
     for r in range(rows):
         x = SLEN - (r + 0.5) * SLEN / rows
         for c in range(cols + 1):
@@ -186,15 +185,14 @@ for s in (-1, 1):
         house.box((0, 0, 0), (SLEN + 0.06, 0.09, 0.18), WOOD_D, M=Mx @ T(s * SLEN / 2, y, -0.06))
         house.tube([tuple(Mx @ Vector((s * x, y, 0.07))) for x in (0.0, SLEN * 0.35, SLEN * 0.7, SLEN)], 0.06, SNOW, seg=7)
     # Wulst an der Traufe und Eiszapfen
-    for k in range(26):
-        y = YF + 0.1 + (YB - YF - 0.2) * k / 25
+    for k in range(36):
+        y = YF + 0.1 + (YB - YF - 0.2) * k / 35
         p = Mx @ Vector((s * (SLEN - 0.05), y, -0.1))
         L = random.uniform(0.07, 0.24)
         house.cyl((p.x, p.y, p.z - L / 2), 0.004, L, '#d8ecff', seg=5, r2=0.022)
 house.tube([(0, YF - 0.02, ZR + 0.14), (0, 0, ZR + 0.2), (0, YB + 0.02, ZR + 0.14)], 0.12, SNOW, seg=10)
 
-# ---------- Steinkamin rechts ----------
-CX, CY = W + 0.32, 0.55
+# ---------- Steinkamin an der Rückwand (hinter dem Kamin der Stube) ----------
 def face(org, u, n, width, z, h):
     """Eine Steinreihe auf einer Kaminseite: ungleich breite, leicht vorstehende Steine auf dem Mörtelkern."""
     s = 0.0
@@ -207,24 +205,30 @@ def face(org, u, n, width, z, h):
         s += w
 
 
+def course(cx, cy, wx, wy, z, h, back=True):
+    house.box((cx, cy, z + h / 2), (wx - 0.05, wy - 0.05, h + 0.002), '#5d5a63')
+    face((cx - wx / 2, cy + wy / 2 - 0.04, 0), (1, 0, 0), (0, 1, 0), wx, z, h)
+    face((cx - wx / 2, cy - wy / 2 + 0.04, 0), (1, 0, 0), (0, -1, 0), wx, z, h)
+    face((cx + wx / 2 - 0.04, cy - wy / 2, 0), (0, 1, 0), (1, 0, 0), wy, z, h)
+    face((cx - wx / 2 + 0.04, cy - wy / 2, 0), (0, 1, 0), (-1, 0, 0), wy, z, h)
+
+
+CX = 0.0
 z = -0.2
-while z < 4.85:
-    wide = 1.05 if z < 1.8 else (0.82 if z < 2.4 else 0.64)
-    deep = 0.5 if z < 2.4 else 0.56
+while z < 6.55:
+    low = z < 2.5   # unten ein breiter Sockel an der Wand, darüber der schlanke Schacht neben dem Dachende
+    wx, wy, cy = (1.7, 0.8, D + 0.47) if low else (0.72, 0.5, D + 0.62)
     h = random.uniform(0.19, 0.27)
-    house.box((CX, CY, z + h / 2), (deep - 0.05, wide - 0.05, h + 0.002), '#5d5a63')
-    face((CX + deep / 2 - 0.04, CY - wide / 2, 0), (0, 1, 0), (1, 0, 0), wide, z, h)
-    face((CX - deep / 2, CY - wide / 2 + 0.04, 0), (1, 0, 0), (0, -1, 0), deep, z, h)
-    face((CX - deep / 2, CY + wide / 2 - 0.04, 0), (1, 0, 0), (0, 1, 0), deep, z, h)
-    if z > 2.3: face((CX - deep / 2 + 0.04, CY - wide / 2, 0), (0, 1, 0), (-1, 0, 0), wide, z, h)
-    if wide < 1.0 and z < 2.05: house.box((CX, CY, z + 0.01), (0.56, 0.9, 0.07), SNOW, ch=0.03)
+    course(CX, cy, wx, wy, z, h)
+    if low and z + h >= 2.5: house.box((CX, cy, z + h + 0.015), (wx + 0.06, wy + 0.06, 0.07), SNOW, ch=0.03)
     z += h
-house.box((CX, CY, z + 0.05), (0.72, 0.8, 0.12), '#6a6f7c', ch=0.03)
-house.box((CX, CY, z + 0.15), (0.68, 0.76, 0.1), SNOW, ch=0.045)
-for dy in (-0.17, 0.17):
-    house.cyl((CX, CY + dy, z + 0.3), 0.1, 0.24, '#8a3f2c', seg=10)
-    house.cyl((CX, CY + dy, z + 0.425), 0.075, 0.02, '#1a1210', seg=10)
-empty('smokeAnchor', (CX, CY + 0.17, z + 0.5))
+CY = D + 0.62
+house.box((CX, CY, z + 0.05), (0.88, 0.66, 0.12), '#6a6f7c', ch=0.03)
+house.box((CX, CY, z + 0.15), (0.84, 0.62, 0.1), SNOW, ch=0.045)
+for dx in (-0.2, 0.2):
+    house.cyl((CX + dx, CY, z + 0.3), 0.1, 0.24, '#8a3f2c', seg=10)
+    house.cyl((CX + dx, CY, z + 0.425), 0.075, 0.02, '#1a1210', seg=10)
+empty('smokeAnchor', (CX, CY, z + 0.5))
 
 # ---------- Fenster mit Läden und Blumenkasten ----------
 glass = B()
@@ -233,7 +237,6 @@ heart = [(0.16 * math.sin(t) ** 3 * 0.34, (13 * math.cos(t) - 5 * math.cos(2 * t
 
 def window(c, rot, w=WW, h=WH, shutters=True, box=True):
     M = T(*c) @ R(rot, 'Z')
-    glass.box((0, 0, 0), (w - 0.02, 0.012, h - 0.02), (1, 0.97, 0.9), 'window', M=M @ T(0, 0.03, 0))
     for s in (-1, 1):
         house.box((0, 0, 0), (0.09, 0.14, h + 0.16), CREAM, ch=0.015, M=M @ T(s * (w / 2 + 0.02), -0.09, 0))
         house.box((0, 0, 0), (w + 0.14, 0.14, 0.09), CREAM, ch=0.015, M=M @ T(0, -0.09, s * (h / 2 + 0.02)))
@@ -244,8 +247,7 @@ def window(c, rot, w=WW, h=WH, shutters=True, box=True):
             for zz in (-0.27, 0.27):
                 house.box((x, -0.2, zz), (0.31, 0.025, 0.06), '#1f4a38', ch=0.006, M=M)
             house.prism(heart, 0, 0.02, CREAM, M=M @ T(x, -0.195, 0.07) @ XZ)
-    house.box((0, 0, 0), (0.035, 0.04, h), CREAM, M=M @ T(0, 0.0, 0))
-    house.box((0, 0, 0), (w, 0.04, 0.035), CREAM, M=M @ T(0, 0.0, 0.04))
+    # Sprossenkreuz sitzt nur im Innenmodell (blockstube.py), sonst doppelt
     house.box((0, 0, 0), (w + 0.24, 0.22, 0.07), WOOD, ch=0.015, M=M @ T(0, -0.13, -h / 2 - 0.08))
     if box:
         house.box((0, 0, 0), (w + 0.1, 0.18, 0.15), RED, ch=0.02, M=M @ T(0, -0.15, -h / 2 - 0.19))
@@ -260,14 +262,12 @@ def window(c, rot, w=WW, h=WH, shutters=True, box=True):
         house.box((0, 0, 0), (w + 0.2, 0.2, 0.055), SNOW, ch=0.025, M=M @ T(0, -0.13, -h / 2 - 0.02))
 
 
-window((-WX, -D - 0.02, WZ), 0)
 window((WX, -D - 0.02, WZ), 0)
-window((-W - 0.02, -0.6, WZ), -90, w=0.7, shutters=False)
-window((0.0, D + 0.02, WZ), 180, w=0.9)
+window((-W - 0.02, 0.3, WZ), -90, w=1.24, h=0.95, shutters=False)
 # rundes Giebelfenster
 circ = [(math.cos(2 * math.pi * i / 24) * 0.3, math.sin(2 * math.pi * i / 24) * 0.3) for i in range(24)]
 for sy in (-1, 1):
-    M = T(0, sy * (D + 0.08), 3.5) @ R(0 if sy < 0 else 180, 'Z')
+    M = T(0, sy * (D + 0.08), 4.3) @ R(0 if sy < 0 else 180, 'Z')
     glass.prism(circ, 0, 0.012, (1, 0.97, 0.9), 'window', M=M @ XZ)
     house.tube([(x * 1.08, -0.03, z * 1.08) for x, z in circ], 0.055, CREAM, seg=7, cyclic=True, M=M)
     house.box((0, 0, 0), (0.035, 0.035, 0.6), CREAM, M=M @ T(0, -0.025, 0))
@@ -276,13 +276,12 @@ glass.obj('windows')
 
 # ---------- Tür ----------
 for sx in (-1, 1):
-    house.box((sx * (DW / 2 + 0.08), -D - 0.08, F + DH / 2), (0.13, 0.2, DH), WOOD_D, ch=0.02)
+    house.box((sx * (DW / 2 + 0.085), -D - 0.08, F + DH / 2), (0.15, 0.2, DH), WOOD_D, ch=0.02)
 house.box((0, -D - 0.08, F + DH + 0.08), (DW + 0.42, 0.24, 0.15), WOOD_D, ch=0.03)
-house.box((0, -D + 0.07, F + DH / 2), (DW, 0.012, DH), '#2a180c')
 door = B(noise=0.03)
 yd = -D - 0.07
 for i in range(5):
-    door.box((-DW / 2 + (i + 0.5) * DW / 5, yd, F + DH / 2), (DW / 5 - 0.008, 0.07, DH - 0.02), ['#a5703f', '#98653a'][i % 2], ch=0.014)
+    door.box((-DW / 2 + (i + 0.5) * DW / 5, yd - (i % 2) * 0.004, F + DH / 2), (DW / 5 + 0.004, 0.07, DH - 0.01), ['#a5703f', '#98653a'][i % 2], ch=0.014)
 for z in (F + 0.35, F + 1.55):
     door.box((-0.1, yd - 0.042, z), (DW - 0.24, 0.016, 0.065), IRON, ch=0.006)
     door.ell((0.27, yd - 0.046, z), (0.05, 0.012, 0.05), IRON, seg=8, rings=4)
@@ -315,7 +314,7 @@ sg.obj('sign')
 empty('signAnchor', (0, -D - 0.222, sz))
 
 # ---------- Bank mit Decke (links auf der Veranda) ----------
-bx, by = -1.65, -D - 0.5
+bx, by = -2.85, -D - 0.5
 for k in range(3):
     house.box((bx, by - 0.14 + k * 0.13, F + 0.38), (1.05, 0.115, 0.05), WOOD, ch=0.012)
 for k in range(2):
@@ -347,18 +346,18 @@ hx = -W - 0.48
 ny = [6, 5, 6, 5, 4]
 for lvl, n in enumerate(ny):
     for i in range(n):
-        y = 0.3 + i * 0.235 + (0.117 if n < 6 else 0) + (0.117 if n == 4 else 0)
+        y = 1.6 + i * 0.235 + (0.117 if n < 6 else 0) + (0.117 if n == 4 else 0)
         z = 0.12 + lvl * 0.205
         r = random.uniform(0.095, 0.118)
         house.tube([(hx - 0.24, y, z), (hx + 0.2, y, z)], r, random.choice(['#6b4526', '#5e3b20', '#77502e']), seg=9, caps=False)
         house.cyl((0, 0, 0), r * 0.98, 0.014, END, seg=9, smooth=False, M=T(hx - 0.245, y, z) @ R(90, 'Y'))
         house.cyl((0, 0, 0), r * 0.45, 0.02, END_IN, seg=7, smooth=False, M=T(hx - 0.25, y, z) @ R(90, 'Y'))
-for y in (0.12, 1.72):
+for y in (1.42, 3.02):
     house.box((hx - 0.2, y, 0.65), (0.08, 0.08, 1.5), WOOD_D, ch=0.015)
-house.box((0, 0, 0), (0.78, 1.86, 0.07), '#43261a', M=T(hx + 0.02, 0.92, 1.42) @ R(-14, 'Y'))
-house.box((0, 0, 0), (0.72, 1.8, 0.1), SNOW, ch=0.045, M=T(hx + 0.02, 0.92, 1.5) @ R(-14, 'Y'))
+house.box((0, 0, 0), (0.78, 1.86, 0.07), '#43261a', M=T(hx + 0.02, 2.22, 1.42) @ R(-14, 'Y'))
+house.box((0, 0, 0), (0.72, 1.8, 0.1), SNOW, ch=0.045, M=T(hx + 0.02, 2.22, 1.5) @ R(-14, 'Y'))
 # Hackklotz mit Axt
-kx, ky = -W - 0.55, -0.45
+kx, ky = -W - 0.55, -1.2
 house.cyl((kx, ky, 0.2), 0.23, 0.4, '#6b4526', seg=14)
 house.cyl((kx, ky, 0.405), 0.2, 0.012, END, seg=14)
 house.tube([(kx + 0.02, ky, 0.46), (kx - 0.3, ky - 0.04, 0.83)], 0.026, '#b88450', seg=7)

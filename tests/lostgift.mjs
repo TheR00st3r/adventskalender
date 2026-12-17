@@ -69,9 +69,7 @@ try {
     check(name + ': Meldung nennt den Namen vom Anhänger', (await toast()).includes('„Gehört ' + g.to + '“'), await toast());
     await W(() => window.__advent.world.setPlayer(0, 14, 0, -0.05)); await sleep(700); await shot('getragen');
 
-    await W(() => window.__advent.world.cabinEnter()); await sleep(1500);
-    check(name + ': drinnen verstaut', !(await info()).held && (await info()).state === 'carry');
-    await W(() => window.__advent.world.cabinExit()); await W(() => window.__advent.world.setPlayer(0, 14, 0, -0.05)); await sleep(600);
+    await W(() => window.__advent.world.setPlayer(0, 14, 0, -0.05)); await sleep(600);
     await W(() => window.__advent.world.setMode('orbit')); await sleep(500);
     check(name + ': in der Übersicht verstaut', !(await info()).held && !(await info()).runner);
     await W(() => window.__advent.world.setMode('walk'));

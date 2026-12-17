@@ -1,4 +1,4 @@
-"""Die Stube im eigenen Blockhaus -> public/models/blockstube.glb. Raum 7 x 6 x 3 m: Blockwände, Dielen, Balkendecke, Steinkamin mit
+"""Die Stube im eigenen Blockhaus -> public/models/blockstube.glb. Raum 7 x 6 x 3 m (die Blockwände, Fensteröffnungen und die Tür liefert das Außenmodell blockhaus.py), Dielen, Balkendecke, Steinkamin mit
 Strümpfen, Sofa davor, Tischchen, Flickenteppich, Katze im Korb, Christbaum, Bett mit Flickendecke, Küchenecke mit Herd und Kessel,
 Fensterplatz, Bücherregal, Grammophon, Garderobe. Vorne (Eingang) -Y, Kamin an der Rückwand +Y, Ursprung Bodenmitte.
 Bewegliche/leuchtende Knoten: 'exitDoor', 'cat', 'catHead', 'mugs', 'kettle', 'record', 'treeLights', 'candles', 'embers', 'view'.
@@ -35,6 +35,7 @@ for i in range(n):
         room.box((x0 + w / 2, y + L / 2, -0.03), (w - 0.012, L - 0.012, 0.06), random.choice(['#8f6038', '#855830', '#9a693f', '#7d5230']))
         y += L
 room.box((0, 0, -0.08), (2 * X, 2 * Y, 0.03), '#3a2414')
+room.box((0, 0, -0.0125), (2 * X + 0.34, 2 * Y + 0.34, 0.015), '#7d5230')   # Randstreifen unter den Wandstämmen, damit zwischen Dielen und Wand nichts durchscheint
 
 # ---------- Blockwände (Rundstämme mit heller Fuge) ----------
 LR, LS = 0.15, 0.255
@@ -64,15 +65,14 @@ def wall(a, b, z0, holes, off):
 
 # Rückwand (+Y), Vorderwand (-Y), links (-X), rechts (+X); Stammachsen 0.1 außerhalb der Wandfläche
 O = 0.09
-wall((-X, Y + O), (X, Y + O), 0.0, [], 0.12)
-wall((-X, -Y - O), (X, -Y - O), 0.0, [(X + DX - DW / 2 - 0.05, X + DX + DW / 2 + 0.05, 0, DH + 0.05), (X - 2.3, X - 1.4, 1.15, 2.0)], 0.12)
-wall((-X - O, -Y), (-X - O, Y), 0.0, [(Y - 0.35, Y + 0.95, 1.05, 2.1)], 0.25)
-wall((X + O, -Y), (X + O, Y), 0.0, [], 0.25)
 for sx in (-1, 1):
-    room.box((sx * (X + 0.27), 0, H / 2), (0.06, 2 * Y + 0.5, H + 0.1), '#d6c3a0')
-    room.box((0, sx * (Y + 0.27), H / 2), (2 * X + 0.5, 0.06, H + 0.1), '#d6c3a0')
     for sy in (-1, 1):
         room.box((sx * (X - 0.02), sy * (Y - 0.02), H / 2), (0.2, 0.2, H), WOOD_D, ch=0.04)
+
+# Fußleisten an allen vier Wänden (verdecken die Fuge zwischen Dielen und Stämmen)
+for sx in (-1, 1):
+    room.box((sx * (X - 0.09), 0, 0.07), (0.2, 2 * Y, 0.14), '#5a381e', ch=0.01)
+    room.box((0, sx * (Y - 0.09), 0.07), (2 * X, 0.2, 0.14), '#5a381e', ch=0.01)
 
 # ---------- Decke mit Balken ----------
 room.box((0, 0, H + 0.12), (2 * X + 0.4, 2 * Y + 0.4, 0.06), '#7a5232')
@@ -445,16 +445,18 @@ def night(cx, cz, w, h, M, moon=True, seed=3):
 
 def window(M, w, h, curtain=True, seed=3):
     """Fenster in lokalen Koordinaten: Wandfläche bei y = 0, +y zeigt in den Raum."""
-    night(0, 0, w, h, M @ T(0, -0.02, 0), seed=seed)
     for s in (-1, 1):
         room.box((s * (w / 2 + 0.04), 0.07, 0), (0.1, 0.2, h + 0.18), CREAM, ch=0.015, M=M)
         room.box((0, 0.07, s * (h / 2 + 0.04)), (w + 0.18, 0.2, 0.1), CREAM, ch=0.015, M=M)
-    room.box((0, 0.025, 0), (0.04, 0.035, h), CREAM, M=M)
-    room.box((0, 0.025, 0.04), (w, 0.035, 0.04), CREAM, M=M)
+    # Laibung: Holzfutter zwischen Innen- und Außenrahmen; darin ein Flügelrahmen mit Kreuz mittig in der Wandstärke
+    for s in (-1, 1):
+        room.box((s * (w / 2 + 0.01), -0.14, 0), (0.035, 0.32, h + 0.04), WOOD_L, ch=0.008, M=M)
+        room.box((0, -0.14, s * (h / 2 + 0.01)), (w + 0.04, 0.32, 0.035), WOOD_L, ch=0.008, M=M)
+        room.box((s * (w / 2 - 0.035), -0.12, 0), (0.05, 0.045, h), CREAM, M=M)
+        room.box((0, -0.12, s * (h / 2 - 0.035)), (w, 0.045, 0.05), CREAM, M=M)
+    room.box((0, -0.12, 0), (0.035, 0.04, h - 0.04), CREAM, M=M)
+    room.box((0, -0.12, 0.02), (w - 0.04, 0.04, 0.035), CREAM, M=M)
     room.box((0, 0.17, -h / 2 - 0.08), (w + 0.32, 0.26, 0.065), WOOD_L, ch=0.015, M=M)
-    for s in (-1, 1):   # Schnee in den Ecken der Scheibe
-        for k in range(3):
-            room.ell((s * (w / 2 - 0.05 - k * 0.07), 0.0, -h / 2 + 0.03 - k * 0.006), (0.075, 0.015, 0.05 - k * 0.012), SNOW, seg=8, rings=4, M=M)
     if curtain:
         room.tube([(-w / 2 - 0.34, 0.2, h / 2 + 0.19), (w / 2 + 0.34, 0.2, h / 2 + 0.19)], 0.018, GOLD, seg=6, M=M)
         for s in (-1, 1):
@@ -468,7 +470,6 @@ def window(M, w, h, curtain=True, seed=3):
 WIN = T(-X, 0.3, 1.57) @ R(-90, 'Z')
 window(WIN, 1.24, 0.95, True, 5)
 window(T(-1.85, -Y, 1.57) @ Matrix.Identity(4), 0.82, 0.75, True, 11)
-view.obj('view')
 empty('windowAnchor', (-X + 0.06, 0.3, 1.57))
 candle(-X + 0.2, -0.12, 1.0, 0.12, 0.028, RED)
 room.cyl((-X + 0.2, 0.72, 1.06), 0.055, 0.09, '#a8503a', seg=10, r2=0.07)
@@ -523,20 +524,10 @@ empty('hornAnchor', tuple(HM @ Vector((0, 0, 0.3))))
 for sx in (-1, 1):
     room.box((DX + sx * (DW / 2 + 0.07), -Y + 0.07, DH / 2), (0.13, 0.2, DH + 0.02), WOOD_D, ch=0.025)
 room.box((DX, -Y + 0.07, DH + 0.09), (DW + 0.4, 0.24, 0.17), WOOD_D, ch=0.03)
-room.box((DX, -Y - 0.2, DH / 2), (DW + 0.1, 0.05, DH), '#101a38')
-door = B(noise=0.03)
-for i in range(5):
-    door.box((DX - DW / 2 + (i + 0.5) * DW / 5, -Y + 0.01, DH / 2), (DW / 5 - 0.008, 0.07, DH - 0.02), ['#a5703f', '#98653a'][i % 2], ch=0.014)
-for z in (0.4, 1.7):
-    door.box((DX - 0.1, -Y + 0.052, z), (DW - 0.24, 0.016, 0.07), IRON, ch=0.006)
-door.ell((DX + DW / 2 - 0.13, -Y + 0.08, 1.0), (0.045, 0.045, 0.045), GOLD, seg=10, rings=7)
-for i in range(20):
-    a = i / 20 * 6.283
-    door.ell((DX + math.cos(a) * 0.17, -Y + 0.075, 1.52 + math.sin(a) * 0.17), (0.055, 0.035, 0.055), random.choice(['#2d7a4a', '#37895a', '#246640']), seg=7, rings=4)
-for i in range(6):
-    a = i / 6 * 6.283
-    door.ell((DX + math.cos(a) * 0.17, -Y + 0.11, 1.52 + math.sin(a) * 0.17), (0.024, 0.024, 0.024), '#e0353a', seg=7, rings=4)
-door.obj('exitDoor', pivot=(DX - DW / 2, -Y + 0.01, 0))
+# Türlaibung: Holzfutter zwischen Innenrahmen und Türblatt, sonst sieht man in die abgesägten Balkenenden
+for sx in (-1, 1):
+    room.box((DX + sx * 0.545, -Y - 0.11, 1.0), (0.06, 0.26, 2.0), WOOD_D, ch=0.008)   # Maße bewusst nicht bündig mit den Schnittflächen der Außenwand (sonst flackert es)
+room.box((DX, -Y - 0.11, 2.02), (1.16, 0.26, 0.13), WOOD_D, ch=0.008)
 room.box((DX, -Y + 0.5, 0.012), (1.0, 0.55, 0.022), '#7a2e2e', ch=0.008)
 room.box((DX, -Y + 0.5, 0.027), (0.82, 0.38, 0.01), '#b98d55', ch=0.004)
 room.box((1.5, -Y + 0.07, 1.72), (1.1, 0.05, 0.13), WOOD_D, ch=0.015)
