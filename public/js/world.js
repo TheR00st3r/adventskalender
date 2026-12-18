@@ -4660,12 +4660,13 @@ function takeTool(t) {
     const a = trainSite.access, fork = { x: 8, z: -37.5 }, trunk = curveWay({ x: 5.2, z: -28.2 }, fork, { s: 0.7 });
     const back = trunk.at(trunk.len - 1.2);   // die Zweige beginnen ein Stück im Stamm, damit der Belag ohne Naht anschließt
     skiWay = kotaWay([back, fork, { x: 8.6, z: -46 }, { x: 6, z: -52 }, { x: 2.6, z: -57 }, { x: 0.8, z: -62 }, { x: 6.5, z: -66.8 }, { x: 14, z: -71 }, { x: 22.5, z: -76.5 }, { x: 27, z: -84.5 }]);
-    const branches = [trunk, curveWay(back, { x: a.ax, z: a.az }, { s: -0.6, bow: -1.5 }), cabin && curveWay(back, cabin.place.door, { s: 1.6 }), skiWay];
+    const branches = [trunk, curveWay(back, { x: a.ax, z: a.az }, { s: -0.6, bow: -1.5 }), cabin && kotaWay([back, cabin.place.at(5, 11.8), cabin.place.at(1.2, 9.6), cabin.place.door]), cabin && kotaWay([cabin.place.at(0.1, 8.4), cabin.place.at(1.5, 6.6), cabin.place.at(4.6, 5.4), cabin.place.at(5.8, 3.9), cabin.place.klo]), skiWay];
     // Schneewälle und Schmuck eines Zweigs liegen nicht quer über den anderen
     const clear = (me) => { const other = branches.filter((w) => w && w !== me).flatMap((w) => Array.from({ length: Math.ceil(w.len / 0.5) + 1 }, (_, i) => w.at(i * 0.5))); return (x, z, r) => free(x, z, r) && other.every((q) => Math.hypot(q.x - x, q.z - z) >= r + 1.05); };
     add('stamm', trunk, clear(trunk));
     add('station', branches[1], clear(branches[1]));
     if (cabin) add('cabin', branches[2], clear(branches[2]));
+    if (cabin) add('stamm', branches[3], clear(branches[3]));
     skiFree = clear(skiWay);
     for (let i = 0; i < ways.length; i++) { const pts = ways[i].way.pts; for (let j = 1; j < pts.length; j++) pathSegs.push({ ax: pts[j - 1].x, az: pts[j - 1].z, bx: pts[j].x, bz: pts[j].z, hw: 0.95 }); }
     { const d = laden.place.door, a = Math.atan2(d.z, d.x), r = ROADS[2] + ringOff(ROADS[2], a) + 0.9;   // vom äußeren Ringweg zur Ladentür

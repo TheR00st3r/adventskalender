@@ -386,7 +386,7 @@ house.tube([(kx + 0.02, ky, 0.46), (kx - 0.3, ky - 0.04, 0.83)], 0.026, '#b88450
 house.box((0, 0, 0), (0.17, 0.045, 0.13), '#9aa0ad', ch=0.012, M=T(kx + 0.02, ky, 0.47) @ R(40, 'Y'))
 
 # ---------- Klohäuschen hinten rechts (begehbar): Brettertür mit Herz steht offen, innen Sitzbank mit Herzloch ----------
-OX, OY, OW, OD, OH = 5.1, 4.3, 1.6, 2.0, 2.2   # Mitte, Breite (x), Tiefe (y), Wandhöhe; Eingang vorn (-y), cabin.js kennt dieselben Maße
+OX, OY, OW, OD, OH = 5.8, -1.5, 1.6, 2.0, 2.2   # Mitte, Breite (x), Tiefe (y), Wandhöhe; Eingang vorn (-y), cabin.js kennt dieselben Maße
 OPL = ['#c28a55', '#b87f4c', '#cf9560']
 NB = 12
 for i in range(NB):   # Rückwand und Front (mit Türöffnung) aus senkrechten Brettern
@@ -402,13 +402,16 @@ house.box((OX, OY - OD / 2, 2.2), (OW + 0.1, 0.07, 0.12), WOOD_D, ch=0.015)   # 
 for sx in (-1, 1): house.box((OX + sx * 0.47, OY - OD / 2 - 0.01, 0.95), (0.06, 0.07, 1.9), WOOD_D, ch=0.012)   # Türpfosten
 house.box((OX, OY, 0.03), (OW - 0.08, OD - 0.08, 0.08), '#7a5230', ch=0.01)   # Dielenboden
 for i in range(5): house.box((OX - OW / 2 + 0.2 + i * 0.3, OY, 0.075), (0.012, OD - 0.1, 0.01), WOOD_D)
-# Tür: links angeschlagen, nach außen offen (an die Wand geklappt); Herz als Loch-Optik durch beide Seiten
+# Tür: links angeschlagen, schließbar (eigener Knoten 'kloDoor', Angel links wie bei der Haustür); das Herz leuchtet (Licht im Häuschen)
 hp = [(0.07 * 16 * math.sin(t) ** 3 / 16 * 2.6, 0.07 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16 * 2.6) for t in [i * 2 * math.pi / 28 for i in range(28)]]
-Md = T(OX - 0.47, OY - OD / 2 - 0.045, 0) @ R(-100, 'Z')
-house.box((0, 0, 0), (0.94, 0.045, 1.85), '#a5703f', ch=0.01, M=Md @ T(0.47, 0, 0.95))
-for z in (0.35, 1.5): house.box((0, 0, 0), (0.94, 0.06, 0.07), IRON, M=Md @ T(0.47, 0, z))
-house.prism(hp, -0.03, 0.03, '#1a120c', M=Md @ T(0.47, 0, 1.4) @ XZ)
-house.box((0, 0, 0), (0.05, 0.07, 0.14), IRON, M=Md @ T(0.85, 0, 0.95))   # Riegel
+kd = B(noise=0.03)
+ky = OY - OD / 2 - 0.075
+for i in range(4):
+    kd.box((OX - 0.47 + (i + 0.5) * 0.235, ky - (i % 2) * 0.004, 0.95), (0.239, 0.045, 1.85), ['#a5703f', '#98653a'][i % 2], ch=0.01)
+for z in (0.35, 1.5): kd.box((OX, ky - 0.03, z), (0.94, 0.02, 0.07), IRON, ch=0.005)
+kd.prism(hp, 0, 0.01, (1, 0.93, 0.78), 'window', M=T(OX, ky - 0.0235, 1.4) @ XZ)
+kd.box((OX + 0.34, ky - 0.04, 0.95), (0.05, 0.03, 0.14), IRON)   # Riegel
+kd.obj('kloDoor', pivot=(OX - 0.47, ky, 0))
 # Innen: Sitzbank mit Herzloch, Klopapier, Haken, Laterne
 house.box((OX, OY + OD / 2 - 0.3, 0.4), (0.9, 0.5, 0.8), '#8b5e38', ch=0.02)
 house.box((OX, OY + OD / 2 - 0.3, 0.83), (0.96, 0.56, 0.06), '#a47247', ch=0.02)

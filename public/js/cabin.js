@@ -16,8 +16,9 @@ const BOXES = [[-1.2, 1.2, -3, -2.15], [1.2, 1.98, -2.82, -2.08], [-1.75, -1.15,
 // Wände und Außenhindernisse [x0, x1, z0, z1] (Stammwand 0.28 dick plus Abstand zur Kamera): Rückwand, Kamin, Seitenwände, Vorderwand beidseits der Tür, Veranda, Holzstapel, Klotz
 const OUTER = [[-4.2, 4.2, -3.56, -2.72], [-0.95 - MG, 0.95 + MG, -4.3, -3.0], [-4.06, -3.22, -3.5, 3.5], [3.22, 4.06, -3.5, 3.5],
   [-4.2, -0.38, 2.72, 3.56], [0.38, 4.2, 2.72, 3.56], [-3.8, -3.24, 3.3, 4.52], [3.24, 3.8, 3.3, 4.52], [0.9, 3.8, 3.96, 4.52], [-3.8, -0.9, 3.96, 4.52], [-3.7, -2.0, 3.56, 4.25], [-4.64, -3.64, -3.0, -1.2], [-4.5, -3.9, 0.9, 1.5],
-  // Klohäuschen hinten rechts (blockhaus.py, Mitte 5,1 / -4,3): Rück-, Seiten- und Frontwände mit Türlücke, die offene Tür, die Sitzbank
-  [4.1, 6.1, -5.5, -5.1], [4.1, 4.5, -5.5, -3.1], [5.7, 6.1, -5.5, -3.1], [4.1, 4.77, -3.5, -3.1], [5.43, 6.1, -3.5, -3.1], [4.43, 4.83, -3.35, -2.3], [4.55, 5.65, -5.5, -4.55]];
+  // Klohäuschen hinten rechts (blockhaus.py, Mitte 5,8 / 1,5): Rück-, Seiten- und Frontwände mit Türlücke, die offene Tür, die Sitzbank
+  [4.8, 6.8, 0.3, 0.7], [4.8, 5.2, 0.3, 2.7], [6.4, 6.8, 0.3, 2.7], [4.8, 5.47, 2.3, 2.7], [6.13, 6.8, 2.3, 2.7], [5.25, 6.35, 0.3, 1.25]];
+const KLO_GAP = [5.47, 6.13, 2.3, 2.7], KLO_PANEL = [5.13, 5.53, 2.45, 3.5];   // geschlossene Tür / offene Tür des Klohäuschens
 const DOOR_GAP = [-0.4, 0.4, 2.72, 3.56];   // solange die Tür zu ist
 // Galerie über der hinteren Hälfte (Boden auf 2,45 m) mit steiler Treppe links; Raumkoordinaten wie oben (Galerie: z < -0.3)
 const LOFT_H = 2.65, ST = { x0: -2.1, x1: -1.4, zb: 1.5, zt: -0.3 }, LOFT_X = 1.45, LOFT_Z0 = -2.72;   // LOFT_X: weiter außen stößt man mit dem Kopf ans Dach
@@ -74,11 +75,11 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
   const glowSprite = (color, size, opacity) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(size, size, 1); return s; };
   const house = new THREE.Group(); house.position.set(HX, HY, HZ); house.rotation.y = ROT; scene.add(house);
   const shine = new THREE.MeshBasicMaterial({ color: hot(0xffd98a, 2.0) }), pane = new THREE.MeshBasicMaterial({ color: hot(0xffc46a, 1.45), vertexColors: true });
-  let extDoor = null, houseModel = null; const smokeAt = new THREE.Vector3(0, 6.9, -D - 0.62), signAt = new THREE.Vector3(0, 2.9, D + 0.222);
+  let extDoor = null, kDoor = null, houseModel = null; const smokeAt = new THREE.Vector3(0, 6.9, -D - 0.62), signAt = new THREE.Vector3(0, 2.9, D + 0.222);
   if (hasModel('blockhaus')) {
     const m = houseModel = instance('blockhaus'); house.add(m); m.updateMatrixWorld(true);
     m.traverse((o) => { if (!o.isMesh) return; if (o.material.name === 'window') o.material = pane; else if (o.material.name === 'shine') o.material = shine; });
-    extDoor = m.getObjectByName('door');
+    extDoor = m.getObjectByName('door'); kDoor = m.getObjectByName('kloDoor');
     for (const [n, v] of [['smokeAnchor', smokeAt], ['signAnchor', signAt]]) { const o = m.getObjectByName(n); if (o) v.copy(o.position); }
   } else {   // Rückfall ohne Modell: schlichte Hütte
     const add = (g, mat, x, y, z) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); house.add(o); return o; };
@@ -96,7 +97,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
   }
   { const gl = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 4.2), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffb860, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending }));
     gl.rotation.x = -Math.PI / 2; const p = wx(0, D + 2.3); gl.position.set(0, heightAt(p.x, p.z) + 0.05 - HY, D + 2.3); house.add(gl);   // unter der Oberkante der Trittscheiben (ways.js), sonst glühen sie
-    for (const [x, y, z, s, o] of [[-1.85, 1.8, D + 0.5, 2.4, 0.28], [0.78, 1.8, D + 0.5, 1.7, 0.38], [-W - 0.5, 1.8, -0.3, 2.4, 0.22], [5.1, 1.7, -4.5, 3.0, 0.4]]) { const sp = glowSprite(0xffc070, s, o); sp.position.set(x, y, z); house.add(sp); } }
+    for (const [x, y, z, s, o] of [[-1.85, 1.8, D + 0.5, 2.4, 0.28], [0.78, 1.8, D + 0.5, 1.7, 0.38], [-W - 0.5, 1.8, -0.3, 2.4, 0.22], [5.8, 1.7, 1.2, 3.4, 0.5]]) { const sp = glowSprite(0xffc070, s, o); sp.position.set(x, y, z); house.add(sp); } }
   const smoke = []; for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe0ea, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 9; house.add(s); smoke.push(s); }
 
   // Vorgarten (den Weg samt Laternen baut ways.js): Lattenzaun, zwei Schneemänner, die zusammengehören, und ein paar Tannen
@@ -139,6 +140,10 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
   const doorW = wx(0, D + 0.1), doorOut = { x: DOOR.x, z: DOOR.z, see: { x: doorW.x, z: doorW.z }, w: 0.9, up: 1.1, r: 3.0, label: '🚪 Tür öffnen', action: toggleDoor };
   const dIn = wx(0, D - 0.9), doorIn = { x: dIn.x, z: dIn.z, see: { x: doorW.x, z: doorW.z }, w: 0.9, up: 1.1, r: 2.0, label: '🚪 Tür öffnen', action: toggleDoor };
   doorOut.lvl = doorIn.lvl = 0; things.push(doorOut, doorIn);
+  const Kd = { open: false, k: 0 }, toggleKlo = () => { if (!canStart()) return; Kd.open = !Kd.open; audio?.door?.(); };   // Klohäuschen: Tür schließbar
+  const kW = wx(5.8, 2.5), kOut = wx(5.9, 3.5), kIn = wx(5.8, 1.7);
+  const kloOut = { x: kOut.x, z: kOut.z, see: { x: kW.x, z: kW.z }, w: 0.9, up: 1.1, r: 2.4, label: '🚪 Tür öffnen', action: toggleKlo, lvl: 0 }, kloIn = { x: kIn.x, z: kIn.z, see: { x: kW.x, z: kW.z }, w: 0.9, up: 1.1, r: 1.6, label: '🚪 Tür öffnen', action: toggleKlo, lvl: 0 };
+  things.push(kloOut, kloIn);
   // Galerie: lvl 0 unten, 1 oben; auf der Treppe (onSt) steigt die Höhe stetig. Die Treppe ist nur unten (zb) und oben (zt) zu betreten.
   let lvl = 0, onSt = false, liftV = 0;
   const gapX = (x) => x > ST.x0 + 0.15 && x < ST.x1 - 0.15;
@@ -156,7 +161,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
       for (const [x0, x1, z0, z1] of LOFT_BOXES) [x, z] = push(x, z, x0 - MG, x1 + MG, z0 - MG, z1 + MG);
       liftV = LOFT_H;
     } else {
-      for (const [x0, x1, z0, z1] of [...OUTER, ...(Dr.k > 0.45 ? [] : [DOOR_GAP]), ...BOXES.map(([a, b, c, d]) => [a - MG, b + MG, c - MG, d + MG]), [ST.x0 - MG, ST.x1 + MG, ST.zt - MG, ST.zb - 0.5]]) [x, z] = push(x, z, x0, x1, z0, z1);
+      for (const [x0, x1, z0, z1] of [...OUTER, ...(Dr.k > 0.45 ? [] : [DOOR_GAP]), ...(Kd.k > 0.45 ? [KLO_PANEL] : [KLO_GAP]), ...BOXES.map(([a, b, c, d]) => [a - MG, b + MG, c - MG, d + MG]), [ST.x0 - MG, ST.x1 + MG, ST.zt - MG, ST.zb - 0.5]]) [x, z] = push(x, z, x0, x1, z0, z1);
       liftV = 0;
     }
     const p = wx(x, z); player.x = p.x; player.z = p.z;
@@ -348,6 +353,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     // Tür: sanft auf und zu, Knopf je nach Seite und Zustand
     const to = Dr.open ? 1 : 0; if (Dr.k !== to) Dr.k = clamp(Dr.k + clamp(to - Dr.k, -dt * 1.6, dt * 1.6), 0, 1);
     if (extDoor) extDoor.rotation.y = -ease(Dr.k) * DOOR_OPEN;
+    { const to2 = Kd.open ? 1 : 0; if (Kd.k !== to2) Kd.k = clamp(Kd.k + clamp(to2 - Kd.k, -dt * 1.6, dt * 1.6), 0, 1); if (kDoor) kDoor.rotation.y = -ease(Kd.k) * 1.7; kloOut.label = kloIn.label = Kd.open ? '🚪 Tür schließen' : '🚪 Tür öffnen'; }
     doorOut.label = doorIn.label = Dr.open ? '🚪 Tür schließen' : '🚪 Tür öffnen';
     const l = local(), was = here; here = Math.abs(l.x) < 3.3 && Math.abs(l.z) < 2.9;
     if (here && !was) paintWall();
@@ -381,12 +387,12 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   }
   const api = {
     get on() { return seated; }, get inside() { return false; }, get seated() { return seated; }, interior: null, enter: () => {}, exit: () => { if (seated) standUp(); lvl = 0; onSt = false; liftV = 0; }, get here() { return here; }, get level() { return lvl; }, get lift() { return liftV; }, walk, update, collide, escape: () => standUp(), covers: (x, z) => { const dx = x - HX, dz = z - HZ; if (dx * dx + dz * dz > 64) return false; const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR; return Math.abs(lx) < W + 0.3 && Math.abs(lz) < D + 0.3; }, tap: () => false, station: () => null, toggleDoor,
-    place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW, from: site.from }, house,
+    place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW, from: site.from, at: wx, klo: kW }, house,
     outsidePose: () => ({ x: DOOR.x, z: DOOR.z, yaw: OUT_YAW, pitch: -0.05 }),
     fireDist: () => (here ? Math.hypot(player.x - fireW.x, player.z - fireW.z) * 2.2 : 99),
     // Hilfen für automatische Tests
-    info: () => ({ here, seated, lying, lvl, onSt, lift: liftV, door: { open: Dr.open, k: Dr.k, label: doorOut.label }, sips: S.sips, lights: S.lights, brew, boost, music: !!song, cat: catT, at: local(), loaded: ready, models: { house: hasModel('blockhaus'), room: hasModel('blockstube') }, mugs: K.mugs ? K.mugs.visible : null, floorY: FLOOR_Y, site: { x: HX, z: HZ, y: site.y, rot: ROT, deg: site.deg, r: site.r, clear: site.clear, bumps: site.bumps, pass: site.pass } }),
-    act: (k) => ({ sit, lie, stand: standUp, fire: addLog, cocoa: makeCocoa, sip, cat: petCat, lights, music, door: toggleDoor })[k]?.(),
+    info: () => ({ here, seated, lying, lvl, onSt, lift: liftV, door: { open: Dr.open, k: Dr.k, label: doorOut.label }, klo: { open: Kd.open, k: Kd.k }, sips: S.sips, lights: S.lights, brew, boost, music: !!song, cat: catT, at: local(), loaded: ready, models: { house: hasModel('blockhaus'), room: hasModel('blockstube') }, mugs: K.mugs ? K.mugs.visible : null, floorY: FLOOR_Y, site: { x: HX, z: HZ, y: site.y, rot: ROT, deg: site.deg, r: site.r, clear: site.clear, bumps: site.bumps, pass: site.pass } }),
+    act: (k) => ({ sit, lie, stand: standUp, fire: addLog, cocoa: makeCocoa, sip, cat: petCat, lights, music, door: toggleDoor, klo: toggleKlo })[k]?.(),
     at: (x, z, yaw = 0, pitch = -0.13, up = 0) => { lvl = up ? 1 : 0; onSt = false; liftV = lvl * LOFT_H; const p = wx(x, z); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = yaw + ROT; player.pitch = pitch; return { x, z }; },
     ensure: ensureInterior, setMapPainter: (fn) => { mapPainter = fn; paintWall(); },
   };
