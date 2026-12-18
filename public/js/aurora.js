@@ -33,7 +33,7 @@ void main(){
   vFace = abs(dot(normalize(mat3(modelMatrix)*vec3(nn.x, 0.0, nn.y)), normalize(cameraPosition - wp.xyz)));
   gl_Position = projectionMatrix*viewMatrix*wp;
 }`;
-const FS = `uniform float t, act, gain, blur; uniform vec4 C; varying vec2 vUv; varying float vFace;
+const FS = `uniform float t, act, gain, blur, vio; uniform vec4 C; varying vec2 vUv; varying float vFace;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
 void main(){
@@ -48,12 +48,14 @@ void main(){
   float rays = mix(0.2 + 1.3*pow(r, 1.8), 0.55 + 0.7*r, blur);
   float reach = 0.4 + 0.9*n2(vec2(s*150.0 + k*9.0, t*0.08));
   float up = yy < 0.0 ? exp(-yy*yy/mix(0.12, 0.32, blur)) : exp(-yy*mix(1.3, 0.8, blur))*(1.0 - 0.8*smoothstep(reach*0.4, reach*mix(1.0, 1.6, blur), yy));
-  float fold = clamp(0.3/max(vFace, 0.1), 0.6, 1.7);
+  float fold = 0.15 + 0.5*smoothstep(0.02, 0.6, vFace);   // zur Kante einer Falte hin ausblenden: dort lagen zwei Schichten übereinander und gaben eine harte Seitenkante
   float spot = mix(1.0, 0.4 + 0.6*smoothstep(0.2, 0.8, n2(vec2(s*7.0 + k*2.0, t*0.05))), C.z);
   float halo = blur*0.35*exp(-pow(yy - 0.25, 2.0)/0.5)*(0.6 + 0.4*r);   // weiches Leuchten, in dem die Strahlen und Bänder ineinander übergehen
   float I = (up*rays + halo)*seg*spot*ends*fold*(1.0 - smoothstep(0.4, 0.97, y))*(0.3 + 1.7*act*act)*(1.0 - 0.1*blur)*C.y*gain*smoothstep(0.0, 0.3, vUv.y);   // zum unteren Rand der Fläche hin ganz auf null, damit dort keine Stufe bleibt
-  vec3 c = mix(vec3(0.15, 1.0, 0.45), vec3(0.12, 0.9, 0.6), smoothstep(0.2, 0.6, yy));
-  c = mix(c, vec3(0.8, 0.12, 0.5), smoothstep(0.35, 0.9, yy)*(0.3 + 0.8*act)*(0.6 + 0.4*n2(vec2(s*4.0 + k, t*0.02))));
+  I = 0.9*I/(1.0 + 0.8*I);   // weich begrenzen: dort, wo sich Bänder überlagern, brennt es sonst weiß aus
+  // Farbverlauf in drei Stufen, über die ganze Höhe gedehnt: grün -> türkis/blau -> violett (kein abgesetzter Fleck)
+  float g = clamp(yy*1.3, 0.0, 1.2)*(0.8 + 0.2*n2(vec2(s*3.0 + k, t*0.02)))*vio;
+  vec3 c = mix(vec3(0.15, 1.0, 0.45), vec3(0.78, 0.22, 0.88), smoothstep(0.2, 0.95, g)*0.95);   // direkt grün -> violett, kein Blau dazwischen; vio (Welle je Band) bestimmt, wie viel Violett
   gl_FragColor = vec4(c*I*0.95, 1.0);
 }`;
 
@@ -87,7 +89,7 @@ export function createAurora(parent, { north = 0 } = {}) {
   const common = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, fog: false, vertexShader: VS, fragmentShader: FS };
   const bands = [];
   for (let i = 0; i < NB; i++) {
-    const mat = new THREE.ShaderMaterial({ ...common, uniforms: { t: { value: 0 }, act: { value: 0.5 }, gain: { value: 1 }, blur: { value: 0.3 }, A: { value: new THREE.Vector4() }, B: { value: new THREE.Vector4() }, C: { value: new THREE.Vector4() } } });
+    const mat = new THREE.ShaderMaterial({ ...common, uniforms: { t: { value: 0 }, act: { value: 0.5 }, gain: { value: 1 }, blur: { value: 0.3 }, vio: { value: 1 }, A: { value: new THREE.Vector4() }, B: { value: new THREE.Vector4() }, C: { value: new THREE.Vector4() } } });
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; root.add(mesh); bands.push({ mesh, mat, cur: SCENES[0].bands[i].slice(), seed: i * 1.7 + 0.5 });
   }
   let act = SCENES[0].act, clock = 0, last = null, forced = null, scene = 0, blurFix = null;
@@ -104,7 +106,7 @@ export function createAurora(parent, { north = 0 } = {}) {
       act = sampleAct(pos); apply();
     }
     // Verschwimmen: immer deutlich verschmolzen (0,55), dazu eine langsame Welle je Band (Periode ~80 s, zeitversetzt) bis ~0,95
-    bands.forEach((b, i) => { const w = 0.5 + 0.5 * Math.sin(clock * 2 * Math.PI / 80 + i * 1.9) * (0.7 + 0.3 * Math.sin(clock * 2 * Math.PI / 193 + i)); b.blur = blurFix !== null ? blurFix : 0.55 + 0.3 * Math.max(0, Math.min(1, w)); b.mat.uniforms.blur.value = b.blur; });
+    bands.forEach((b, i) => { const w = 0.5 + 0.5 * Math.sin(clock * 2 * Math.PI / 80 + i * 1.9) * (0.7 + 0.3 * Math.sin(clock * 2 * Math.PI / 193 + i)); b.blur = blurFix !== null ? blurFix : 0.55 + 0.3 * Math.max(0, Math.min(1, w)); b.mat.uniforms.blur.value = b.blur; b.mat.uniforms.vio.value = 0.45 + 1.6 * (0.5 + 0.5 * Math.sin(clock * 2 * Math.PI / 130 + i * 2.3 + 1.0)); });   // Violett: mal mehr, mal weniger, je Band zeitversetzt (Periode ~130 s)
     for (const b of bands) b.mat.uniforms.t.value = t;
   }
   return {
