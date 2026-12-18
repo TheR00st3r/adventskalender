@@ -385,6 +385,34 @@ house.cyl((kx, ky, 0.405), 0.2, 0.012, END, seg=14)
 house.tube([(kx + 0.02, ky, 0.46), (kx - 0.3, ky - 0.04, 0.83)], 0.026, '#b88450', seg=7)
 house.box((0, 0, 0), (0.17, 0.045, 0.13), '#9aa0ad', ch=0.012, M=T(kx + 0.02, ky, 0.47) @ R(40, 'Y'))
 
+# ---------- Klohäuschen hinten rechts: Brettertür mit Herz, Pultdach mit Schnee ----------
+OX, OY, OW, OD, OH = 5.2, 3.6, 1.2, 1.3, 2.0   # Mitte, Breite (x), Tiefe (y), Wandhöhe; Tür nach vorn (-y)
+OPL = ['#9a6a40', '#8b5e38', '#a47247']
+for i in range(10):   # Rückwand, Seitenwände und Front aus senkrechten Brettern (Front lässt die Tür frei)
+    x = OX - OW / 2 + (i + 0.5) * OW / 10
+    house.box((x, OY + OD / 2, OH / 2 - 0.1), (OW / 10 - 0.012, 0.05, OH + 0.2), random.choice(OPL), ch=0.008)
+    if abs(x - OX) > 0.38: house.box((x, OY - OD / 2, OH / 2 - 0.1), (OW / 10 - 0.012, 0.05, OH + 0.2), random.choice(OPL), ch=0.008)
+for sx in (-1, 1):
+    for i in range(10):
+        y = OY - OD / 2 + (i + 0.5) * OD / 10
+        house.box((OX + sx * OW / 2, y, OH / 2 - 0.1), (0.05, OD / 10 - 0.012, OH + 0.2), random.choice(OPL), ch=0.008)
+house.box((OX, OY - OD / 2, OH + 0.1), (OW + 0.1, 0.07, 0.12), WOOD_D, ch=0.015)   # Sturz über der Tür
+for sx in (-1, 1): house.box((OX + sx * 0.4, OY - OD / 2 - 0.01, 0.9), (0.06, 0.07, 1.9), WOOD_D, ch=0.012)   # Türpfosten
+house.box((OX, OY - OD / 2 - 0.02, 0.9), (0.7, 0.05, 1.8), '#a5703f', ch=0.01)   # Tür
+for z in (0.35, 1.5): house.box((OX, OY - OD / 2 - 0.055, z), (0.7, 0.025, 0.07), IRON)   # Bänder
+hp = [(0.0 * 0.07, -1.0 * 0.07)] + [(0.07 * (16 * math.sin(t) ** 3) / 16 * 1.0, 0.07 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16) for t in [i * 2 * math.pi / 28 for i in range(28)]]
+hp = [(x * 2.6, z * 2.6) for x, z in hp[1:]]
+house.prism(hp, -(OY - OD / 2) + 0.045, -(OY - OD / 2) + 0.06, '#1a120c', M=T(OX, 0, 1.45) @ XZ)   # Herz in der Tür
+house.box((OX + 0.24, OY - OD / 2 - 0.06, 0.95), (0.05, 0.03, 0.14), IRON)   # Riegel
+oa = math.degrees(math.atan(0.5 / 0.75)); OL = math.hypot(0.5, 0.75) + 0.12
+for sg in (-1, 1):   # Satteldach
+    Mo = T(OX, OY, OH + 0.5) @ R(sg * oa, 'Y')
+    house.box((0, 0, 0), (OL, OD + 0.3, 0.07), '#43261a', M=Mo @ T(sg * OL / 2, 0, -0.035))
+    house.box((0, 0, 0), (OL - 0.08, OD + 0.26, 0.07), SNOW, ch=0.03, M=Mo @ T(sg * (OL / 2 - 0.02), 0, 0.045))
+for sy in (-1, 1): house.prism([(-0.62, OH), (0.62, OH), (0.0, OH + 0.5)], -(OY + sy * OD / 2) - 0.03, -(OY + sy * OD / 2) + 0.03, '#8b5e38', M=T(OX, 0, 0) @ XZ)   # Giebeldreieck
+house.ell((OX + 0.1, OY - OD / 2 - 0.45, -0.02), (0.7, 0.4, 0.14), SNOW, seg=14, rings=7, noise=0)
+house.cyl((OX, OY, -0.15), 0.8, 0.25, '#7b808e', seg=10)   # Fundamentstein, damit es auf Hanglage nicht schwebt
+
 # ---------- Schneewehen am Sockel ----------
 for x, y, rx, ry, rz in [(-W - 0.15, D - 0.1, 0.6, 0.5, 0.22), (W + 0.5, D, 0.6, 0.55, 0.25), (W + 0.55, -0.35, 0.45, 0.5, 0.18), (0.4, D + 0.25, 1.1, 0.4, 0.2),
                          (-1.8, D + 0.2, 0.7, 0.4, 0.24), (-W - 0.2, -D - 1.15, 0.5, 0.35, 0.16), (W + 0.25, -D - 1.1, 0.55, 0.4, 0.18), (-W - 0.75, 1.9, 0.5, 0.4, 0.17)]:

@@ -99,6 +99,7 @@ try {
   await put(-2.0, -0.3, -4.5, -0.3, 0.0); await shot('durchs-fenster-hinaus');
   await put(-6.5, -0.3, -2.5, -0.3, -0.05); await shot('durchs-fenster-hinein');
   await put(-1.8, 7.0, -1.85, 3.2, -0.05); await shot('fenster-vorn');
+  await put(5.2, -0.4, 5.2, -3.6, -0.02); await shot('klo');
   for (const [n, x, z, tx, tz, pt] of [['ecke-hl', 1.5, 1.0, -3.4, -2.9, 0.1], ['ecke-hr', -1.5, 1.0, 3.4, -2.9, 0.1], ['ecke-vl', 1.5, -1.0, -3.4, 2.9, 0.1], ['ecke-vr', -1.5, -1.0, 3.4, 2.9, 0.1], ['decke', 0, 0, 0, -3, 0.9], ['wand-links', 2.5, 0, -3.5, 0, 0.0], ['wand-rechts', -2.5, 0, 3.5, 0, 0.0], ['wand-vorn', 0, -2, -1.8, 3.1, 0.0]]) { await put(x, z, tx, tz, pt); await shot(n); }
   // Tür von innen schließen
   // ---- Galerie: steile Treppe hinauf, oben umsehen, am Rand gestoppt, wieder hinunter

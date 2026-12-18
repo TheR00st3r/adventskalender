@@ -122,6 +122,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     const stick = put(new THREE.CylinderGeometry(0.016, 0.022, 0.5, 5), wood, -side * 0.27, 0.9, 0, g); stick.rotation.z = side * 1.15;   // die inneren Arme treffen sich
   }
   { const p = pair.position; playerBlockers.push({ x: p.x, z: p.z, r: 0.85 }); }
+  for (const lx of [4.85, 5.55]) { const p = wx(lx, -3.6); playerBlockers.push({ x: p.x, z: p.z, r: 0.6 }); }   // Klohäuschen hinten rechts (blockhaus.py)
   for (const [lx, lz, sc] of [[-7.6, -1.8, 1.25], [-6.2, -5.6, 0.95], [0.2, -7.4, 1.1], [7.4, -3.2, 1.0]]) {
     const p = ground(lx, lz), t = new THREE.Group(); t.position.set(p.x, p.y - 0.05, p.z); t.scale.setScalar(sc); yard.add(t);
     put(new THREE.CylinderGeometry(0.16, 0.2, 0.6, 8), wood, 0, 0.3, 0, t);
