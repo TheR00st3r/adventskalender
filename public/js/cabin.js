@@ -323,7 +323,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if (seated || lvl !== 1 || !canStart()) return; onStart(); seated = true; lying = true; spot0 = BEDSPOT; spotW = bedW; player.vx = player.vz = 0;
     cam = { t: 0, dur: 1.4, p0: camera.position.clone(), q0: camera.quaternion.clone(), pos: seatPos(), q: seatQ(BEDSPOT.pitch, ROT + BEDSPOT.yaw) }; player.yaw = ROT + BEDSPOT.yaw; player.pitch = BEDSPOT.pitch; document.exitPointerLock?.(); onThing?.('cabin-hint', '🌠 Durchs Dachfenster funkeln die Sterne. Loslaufen = aufstehen.');
   }
-  function standUp() { if (!seated) return false; seated = false; cam = null; const st = loo ? [k2h(5.8, 1.95).x, k2h(5.8, 1.95).z] : lying ? BEDSPOT.stand : SEAT.stand, p = wx(st[0], st[1]); lying = loo = false; player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = ROT + Math.PI * 0.32; player.pitch = -0.2; setP(null); return true; }
+  function standUp() { if (!seated) return false; seated = false; cam = null; const st = loo ? [k2h(5.8, 1.95).x, k2h(5.8, 1.95).z] : lying ? BEDSPOT.stand : SEAT.stand, p = wx(st[0], st[1]); const wasLoo = loo; lying = loo = false; player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = wasLoo ? looD : ROT + Math.PI * 0.32; player.pitch = wasLoo ? 0 : -0.2; setP(null); return true; }
 
   const acts = {
     sofa: { label: '🛋️ Aufs Sofa kuscheln', action: () => sit() },
