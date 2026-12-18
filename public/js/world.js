@@ -10,6 +10,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox, solidParts, farMesh } from './geom.js';
+import { curtainMaterial } from './aurora.js';
 import { createSpriteBatches } from './spritebatch.js';
 import { firFrond, frondMaterial, firGarland, snowDrift, snowRoll, snowLump } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial, woodMats, logGeometry } from './props.js';
@@ -933,13 +934,9 @@ export function createWorld(canvas, opts) {
   }
 
   // Nordlicht
-  const auroraMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, uniforms: { t: { value: 0 } },
-    vertexShader: 'varying vec2 vUv; uniform float t; void main(){ vUv = uv; vec3 p = position; p.z += sin(p.x*0.025 + t*0.25)*18.0; p.y += sin(p.x*0.05 + t*0.4)*5.0*uv.y; gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.0); }',
-    fragmentShader: 'varying vec2 vUv; uniform float t; void main(){ float yy = clamp(vUv.y,0.0,1.0); float v = smoothstep(0.0,0.18,yy)*pow(max(1.0-yy,0.0001),1.4); float b = 0.55+0.45*sin(vUv.x*38.0 + t*0.6 + sin(vUv.x*9.0 + t*0.8)*2.5); float e = smoothstep(0.0,0.12,vUv.x)*(1.0-smoothstep(0.88,1.0,vUv.x)); vec3 c = mix(vec3(0.15,1.0,0.55), vec3(0.45,0.3,1.0), yy); gl_FragColor = vec4(clamp(c*v*b*e*0.55, 0.0, 4.0), 1.0); }',
-  });
+  const auroraMat = curtainMaterial(0.7);   // Shader in aurora.js (derselbe Vorhang wie am Nordpol)
   [[0, 125, -330, 0, 1.35], [240, 85, 20, -Math.PI / 2, 0.8], [-200, 90, 130, Math.PI / 2 + 0.6, 0.7]].forEach(([x, y, z, ry, sc]) => {
-    const a = new THREE.Mesh(new THREE.PlaneGeometry(320 * sc, 90, 80, 1), auroraMat); a.position.set(x, y, z); a.rotation.y = ry; scene.add(a);
+    const a = new THREE.Mesh(new THREE.PlaneGeometry(320 * sc, 110, 110, 1), auroraMat); a.position.set(x, y, z); a.rotation.y = ry; scene.add(a);
   });
 
   // Licht
