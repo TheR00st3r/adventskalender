@@ -3059,11 +3059,7 @@ export function createWorld(canvas, opts) {
   { let best = { m: -1, a: 0 };
     for (let a = 0; a < 6.283; a += 0.07) { if (a < 4.3 || a > 4.4) continue;   // fest bei 249° (Raster 0,07): die Bahnstrecke führt genau dort außen um den Start herum (train.js)
       let m = 99; for (let r = 86; r >= 44; r -= 2) { const x = Math.cos(a) * r, z = Math.sin(a) * r; for (const c of sledObs) m = Math.min(m, Math.hypot(c.x - x, c.z - z) - c.r); m = Math.min(m, pondSd(x, z) - 1); /* Abfahrt endet nicht auf dem Teich */ } if (m > best.m) best = { m, a }; }
-    const sx = Math.cos(best.a) * 84, sz = Math.sin(best.a) * 84, sg = new THREE.Group(); sg.position.set(sx, heightAt(sx, sz), sz); sg.rotation.y = Math.atan2(-sx, -sz); scene.add(sg);
-    const wd = lambert(0x8a5a2a), rd = lambert(0xc4262e);
-    for (const k of [-1, 1]) { sg.add(box(0.07, 0.07, 1.7, lambert(0x4a4f66), k * 0.32, 0.12, 0)); sg.add(box(0.07, 0.3, 0.07, wd, k * 0.32, 0.27, 0.5)); sg.add(box(0.07, 0.3, 0.07, wd, k * 0.32, 0.27, -0.4)); }
-    sg.add(box(0.8, 0.07, 1.3, rd, 0, 0.43, 0.05)); for (let i = 0; i < 4; i++) sg.add(box(0.8, 0.02, 0.1, lambert(0xffffff), 0, 0.48, -0.4 + i * 0.3));
-    const sgl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff6a5a, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending })); sgl.scale.set(2.6, 2.6, 1); sgl.position.y = 0.7; sg.add(sgl);
+    const sx = Math.cos(best.a) * 84, sz = Math.sin(best.a) * 84;
     sled.x = sx; sled.z = sz; sled.yaw = Math.atan2(sx, sz);
     { const L = Math.hypot(sx, sz), ux = -sx / L, uz = -sz / L, zero = new THREE.Matrix4().makeScale(0, 0, 0);   // Fahrlinie (Start bis r = 43) mit Rand: keine Felsen und Stümpfe, auch nachträglich
       for (let n = rockSpots.length - 1; n >= 0; n--) { const c = rockSpots[n], t = (c.x - sx) * ux + (c.z - sz) * uz, d = Math.abs(-(c.x - sx) * uz + (c.z - sz) * ux);
