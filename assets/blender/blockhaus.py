@@ -385,33 +385,45 @@ house.cyl((kx, ky, 0.405), 0.2, 0.012, END, seg=14)
 house.tube([(kx + 0.02, ky, 0.46), (kx - 0.3, ky - 0.04, 0.83)], 0.026, '#b88450', seg=7)
 house.box((0, 0, 0), (0.17, 0.045, 0.13), '#9aa0ad', ch=0.012, M=T(kx + 0.02, ky, 0.47) @ R(40, 'Y'))
 
-# ---------- Klohäuschen hinten rechts: Brettertür mit Herz, Pultdach mit Schnee ----------
-OX, OY, OW, OD, OH = 5.2, 3.6, 1.2, 1.3, 2.0   # Mitte, Breite (x), Tiefe (y), Wandhöhe; Tür nach vorn (-y)
-OPL = ['#9a6a40', '#8b5e38', '#a47247']
-for i in range(10):   # Rückwand, Seitenwände und Front aus senkrechten Brettern (Front lässt die Tür frei)
-    x = OX - OW / 2 + (i + 0.5) * OW / 10
-    house.box((x, OY + OD / 2, OH / 2 - 0.1), (OW / 10 - 0.012, 0.05, OH + 0.2), random.choice(OPL), ch=0.008)
-    if abs(x - OX) > 0.38: house.box((x, OY - OD / 2, OH / 2 - 0.1), (OW / 10 - 0.012, 0.05, OH + 0.2), random.choice(OPL), ch=0.008)
+# ---------- Klohäuschen hinten rechts (begehbar): Brettertür mit Herz steht offen, innen Sitzbank mit Herzloch ----------
+OX, OY, OW, OD, OH = 5.1, 4.3, 1.6, 2.0, 2.2   # Mitte, Breite (x), Tiefe (y), Wandhöhe; Eingang vorn (-y), cabin.js kennt dieselben Maße
+OPL = ['#c28a55', '#b87f4c', '#cf9560']
+NB = 12
+for i in range(NB):   # Rückwand und Front (mit Türöffnung) aus senkrechten Brettern
+    x = OX - OW / 2 + (i + 0.5) * OW / NB
+    house.box((x, OY + OD / 2, OH / 2 - 0.1), (OW / NB + 0.004, 0.05, OH + 0.2), random.choice(OPL), ch=0.008)
+    if abs(x - OX) > 0.45: house.box((x, OY - OD / 2, OH / 2 - 0.1), (OW / NB + 0.004, 0.05, OH + 0.2), random.choice(OPL), ch=0.008)
 for sx in (-1, 1):
-    for i in range(10):
-        y = OY - OD / 2 + (i + 0.5) * OD / 10
-        house.box((OX + sx * OW / 2, y, OH / 2 - 0.1), (0.05, OD / 10 - 0.012, OH + 0.2), random.choice(OPL), ch=0.008)
-house.box((OX, OY - OD / 2, OH + 0.1), (OW + 0.1, 0.07, 0.12), WOOD_D, ch=0.015)   # Sturz über der Tür
-for sx in (-1, 1): house.box((OX + sx * 0.4, OY - OD / 2 - 0.01, 0.9), (0.06, 0.07, 1.9), WOOD_D, ch=0.012)   # Türpfosten
-house.box((OX, OY - OD / 2 - 0.02, 0.9), (0.7, 0.05, 1.8), '#a5703f', ch=0.01)   # Tür
-for z in (0.35, 1.5): house.box((OX, OY - OD / 2 - 0.055, z), (0.7, 0.025, 0.07), IRON)   # Bänder
-hp = [(0.0 * 0.07, -1.0 * 0.07)] + [(0.07 * (16 * math.sin(t) ** 3) / 16 * 1.0, 0.07 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16) for t in [i * 2 * math.pi / 28 for i in range(28)]]
-hp = [(x * 2.6, z * 2.6) for x, z in hp[1:]]
-house.prism(hp, -(OY - OD / 2) + 0.045, -(OY - OD / 2) + 0.06, '#1a120c', M=T(OX, 0, 1.45) @ XZ)   # Herz in der Tür
-house.box((OX + 0.24, OY - OD / 2 - 0.06, 0.95), (0.05, 0.03, 0.14), IRON)   # Riegel
-oa = math.degrees(math.atan(0.5 / 0.75)); OL = math.hypot(0.5, 0.75) + 0.12
+    for i in range(14):
+        y = OY - OD / 2 + (i + 0.5) * OD / 14
+        house.box((OX + sx * OW / 2, y, OH / 2 - 0.1), (0.05, OD / 14 + 0.004, OH + 0.2), random.choice(OPL), ch=0.008)
+house.box((OX, OY - OD / 2, 1.95), (0.98, 0.06, 0.4), random.choice(OPL), ch=0.008)   # Feld über der Tür
+house.box((OX, OY - OD / 2, 2.2), (OW + 0.1, 0.07, 0.12), WOOD_D, ch=0.015)   # Sturz
+for sx in (-1, 1): house.box((OX + sx * 0.47, OY - OD / 2 - 0.01, 0.95), (0.06, 0.07, 1.9), WOOD_D, ch=0.012)   # Türpfosten
+house.box((OX, OY, 0.03), (OW - 0.08, OD - 0.08, 0.08), '#7a5230', ch=0.01)   # Dielenboden
+for i in range(5): house.box((OX - OW / 2 + 0.2 + i * 0.3, OY, 0.075), (0.012, OD - 0.1, 0.01), WOOD_D)
+# Tür: links angeschlagen, nach außen offen (an die Wand geklappt); Herz als Loch-Optik durch beide Seiten
+hp = [(0.07 * 16 * math.sin(t) ** 3 / 16 * 2.6, 0.07 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16 * 2.6) for t in [i * 2 * math.pi / 28 for i in range(28)]]
+Md = T(OX - 0.47, OY - OD / 2 - 0.045, 0) @ R(-100, 'Z')
+house.box((0, 0, 0), (0.94, 0.045, 1.85), '#a5703f', ch=0.01, M=Md @ T(0.47, 0, 0.95))
+for z in (0.35, 1.5): house.box((0, 0, 0), (0.94, 0.06, 0.07), IRON, M=Md @ T(0.47, 0, z))
+house.prism(hp, -0.03, 0.03, '#1a120c', M=Md @ T(0.47, 0, 1.4) @ XZ)
+house.box((0, 0, 0), (0.05, 0.07, 0.14), IRON, M=Md @ T(0.85, 0, 0.95))   # Riegel
+# Innen: Sitzbank mit Herzloch, Klopapier, Haken, Laterne
+house.box((OX, OY + OD / 2 - 0.3, 0.4), (0.9, 0.5, 0.8), '#8b5e38', ch=0.02)
+house.box((OX, OY + OD / 2 - 0.3, 0.83), (0.96, 0.56, 0.06), '#a47247', ch=0.02)
+house.cyl((OX, OY + OD / 2 - 0.3, 0.865), 0.1, 0.012, '#1a120c', seg=12)   # Loch
+house.cyl((OX - 0.6, OY + OD / 2 - 0.1, 1.2), 0.07, 0.12, CREAM, seg=10)   # Klopapierrolle
+house.tube([(OX + 0.7, OY + OD / 2 - 0.05, 1.7), (OX + 0.7, OY + OD / 2 - 0.12, 1.7)], 0.02, IRON, seg=5)   # Haken
+oa = math.degrees(math.atan(0.55 / 0.95)); OL = math.hypot(0.55, 0.95) + 0.12
 for sg in (-1, 1):   # Satteldach
-    Mo = T(OX, OY, OH + 0.5) @ R(sg * oa, 'Y')
+    Mo = T(OX, OY, OH + 0.55) @ R(sg * oa, 'Y')
     house.box((0, 0, 0), (OL, OD + 0.3, 0.07), '#43261a', M=Mo @ T(sg * OL / 2, 0, -0.035))
     house.box((0, 0, 0), (OL - 0.08, OD + 0.26, 0.07), SNOW, ch=0.03, M=Mo @ T(sg * (OL / 2 - 0.02), 0, 0.045))
-for sy in (-1, 1): house.prism([(-0.62, OH), (0.62, OH), (0.0, OH + 0.5)], -(OY + sy * OD / 2) - 0.03, -(OY + sy * OD / 2) + 0.03, '#8b5e38', M=T(OX, 0, 0) @ XZ)   # Giebeldreieck
-house.ell((OX + 0.1, OY - OD / 2 - 0.45, -0.02), (0.7, 0.4, 0.14), SNOW, seg=14, rings=7, noise=0)
-house.cyl((OX, OY, -0.15), 0.8, 0.25, '#7b808e', seg=10)   # Fundamentstein, damit es auf Hanglage nicht schwebt
+for sy in (-1, 1): house.prism([(-0.8, OH), (0.8, OH), (0.0, OH + 0.55)], -(OY + sy * OD / 2) - 0.03, -(OY + sy * OD / 2) + 0.03, '#8b5e38', M=T(OX, 0, 0) @ XZ)   # Giebeldreieck
+house.ell((OX + 0.15, OY - OD / 2 - 0.5, -0.02), (0.8, 0.45, 0.14), SNOW, seg=14, rings=7, noise=0)
+house.cyl((OX, OY, -0.15), 0.95, 0.25, '#7b808e', seg=10)   # Fundamentstein
+# Laterne am Dachbalken (leuchtet, Material shine)
 
 # ---------- Schneewehen am Sockel ----------
 for x, y, rx, ry, rz in [(-W - 0.15, D - 0.1, 0.6, 0.5, 0.22), (W + 0.5, D, 0.6, 0.55, 0.25), (W + 0.55, -0.35, 0.45, 0.5, 0.18), (0.4, D + 0.25, 1.1, 0.4, 0.2),
@@ -427,6 +439,8 @@ house.cyl((lx, ly, lz - 0.12), 0.065, 0.03, IRON, seg=8)
 for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
     house.box((lx + dx * 0.055, ly + dy * 0.055, lz), (0.012, 0.012, 0.22), IRON)
 lt.box((lx, ly, lz), (0.095, 0.095, 0.19), (1, 1, 1), 'shine', ch=0.012)
+lt.box((OX, OY + 0.2, 1.95), (0.1, 0.1, 0.2), (1, 1, 1), 'shine', ch=0.012)   # Laterne im Klohäuschen
+house.tube([(OX, OY + 0.2, 2.05), (OX, OY + 0.2, 2.6)], 0.01, IRON, seg=4)
 wire = []
 for i in range(49):
     t = i / 48 * 2 - 1

@@ -15,7 +15,9 @@ const BOXES = [[-1.2, 1.2, -3, -2.15], [1.2, 1.98, -2.82, -2.08], [-1.75, -1.15,
   [-3.5, -3.0, -1.05, 0.45], [-3.5, -3.1, -2.82, -1.75], [-3.45, -2.75, 0.8, 1.5], [-1.36, 1.36, -0.05, 0.88], [-0.52, 0.52, -1.1, -0.54], [0.85, 2.15, 2.62, 3]];
 // Wände und Außenhindernisse [x0, x1, z0, z1] (Stammwand 0.28 dick plus Abstand zur Kamera): Rückwand, Kamin, Seitenwände, Vorderwand beidseits der Tür, Veranda, Holzstapel, Klotz
 const OUTER = [[-4.2, 4.2, -3.56, -2.72], [-0.95 - MG, 0.95 + MG, -4.3, -3.0], [-4.06, -3.22, -3.5, 3.5], [3.22, 4.06, -3.5, 3.5],
-  [-4.2, -0.38, 2.72, 3.56], [0.38, 4.2, 2.72, 3.56], [-3.8, -3.24, 3.3, 4.52], [3.24, 3.8, 3.3, 4.52], [0.9, 3.8, 3.96, 4.52], [-3.8, -0.9, 3.96, 4.52], [-3.7, -2.0, 3.56, 4.25], [-4.64, -3.64, -3.0, -1.2], [-4.5, -3.9, 0.9, 1.5]];
+  [-4.2, -0.38, 2.72, 3.56], [0.38, 4.2, 2.72, 3.56], [-3.8, -3.24, 3.3, 4.52], [3.24, 3.8, 3.3, 4.52], [0.9, 3.8, 3.96, 4.52], [-3.8, -0.9, 3.96, 4.52], [-3.7, -2.0, 3.56, 4.25], [-4.64, -3.64, -3.0, -1.2], [-4.5, -3.9, 0.9, 1.5],
+  // Klohäuschen hinten rechts (blockhaus.py, Mitte 5,1 / -4,3): Rück-, Seiten- und Frontwände mit Türlücke, die offene Tür, die Sitzbank
+  [4.1, 6.1, -5.5, -5.1], [4.1, 4.5, -5.5, -3.1], [5.7, 6.1, -5.5, -3.1], [4.1, 4.77, -3.5, -3.1], [5.43, 6.1, -3.5, -3.1], [4.43, 4.83, -3.35, -2.3], [4.55, 5.65, -5.5, -4.55]];
 const DOOR_GAP = [-0.4, 0.4, 2.72, 3.56];   // solange die Tür zu ist
 // Galerie über der hinteren Hälfte (Boden auf 2,45 m) mit steiler Treppe links; Raumkoordinaten wie oben (Galerie: z < -0.3)
 const LOFT_H = 2.65, ST = { x0: -2.1, x1: -1.4, zb: 1.5, zt: -0.3 }, LOFT_X = 1.45, LOFT_Z0 = -2.72;   // LOFT_X: weiter außen stößt man mit dem Kopf ans Dach
@@ -94,7 +96,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
   }
   { const gl = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 4.2), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffb860, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending }));
     gl.rotation.x = -Math.PI / 2; const p = wx(0, D + 2.3); gl.position.set(0, heightAt(p.x, p.z) + 0.05 - HY, D + 2.3); house.add(gl);   // unter der Oberkante der Trittscheiben (ways.js), sonst glühen sie
-    for (const [x, y, z, s, o] of [[-1.85, 1.8, D + 0.5, 2.4, 0.28], [0.78, 1.8, D + 0.5, 1.7, 0.38], [-W - 0.5, 1.8, -0.3, 2.4, 0.22]]) { const sp = glowSprite(0xffc070, s, o); sp.position.set(x, y, z); house.add(sp); } }
+    for (const [x, y, z, s, o] of [[-1.85, 1.8, D + 0.5, 2.4, 0.28], [0.78, 1.8, D + 0.5, 1.7, 0.38], [-W - 0.5, 1.8, -0.3, 2.4, 0.22], [5.1, 1.7, -4.5, 3.0, 0.4]]) { const sp = glowSprite(0xffc070, s, o); sp.position.set(x, y, z); house.add(sp); } }
   const smoke = []; for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe0ea, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 9; house.add(s); smoke.push(s); }
 
   // Vorgarten (den Weg samt Laternen baut ways.js): Lattenzaun, zwei Schneemänner, die zusammengehören, und ein paar Tannen
@@ -122,7 +124,6 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     const stick = put(new THREE.CylinderGeometry(0.016, 0.022, 0.5, 5), wood, -side * 0.27, 0.9, 0, g); stick.rotation.z = side * 1.15;   // die inneren Arme treffen sich
   }
   { const p = pair.position; playerBlockers.push({ x: p.x, z: p.z, r: 0.85 }); }
-  for (const lx of [4.85, 5.55]) { const p = wx(lx, -3.6); playerBlockers.push({ x: p.x, z: p.z, r: 0.6 }); }   // Klohäuschen hinten rechts (blockhaus.py)
   for (const [lx, lz, sc] of [[-7.6, -1.8, 1.25], [-6.2, -5.6, 0.95], [0.2, -7.4, 1.1], [7.4, -3.2, 1.0]]) {
     const p = ground(lx, lz), t = new THREE.Group(); t.position.set(p.x, p.y - 0.05, p.z); t.scale.setScalar(sc); yard.add(t);
     put(new THREE.CylinderGeometry(0.16, 0.2, 0.6, 8), wood, 0, 0.3, 0, t);

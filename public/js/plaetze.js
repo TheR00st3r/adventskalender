@@ -86,7 +86,7 @@ export const PLAETZE = {
   cafe: { x: 10.7649, z: -6.3535, r: 12.5, a: 5.75, fx: 7.8369, fz: -4.6253 },
   buchhandlung: { x: -10.919, z: -6.0848, r: 12.5, a: 3.65, fx: -7.949, fz: -4.4298 },
   // Eigenes Blockhaus (cabin.js): y = Bodenhöhe, door = vor der Tür, from = Start des Pfads am äußeren Ringweg, clear / bumps = freier Abstand und Unebenheit dort
-  blockhaus: { x: 1.6752, z: -47.9708, y: 0.0485, r: 48, deg: 272, rot: -0.0349, door: { x: 1.5321, z: -43.8733 }, from: { x: 0.9737, z: -27.883 }, clear: 7.165, bumps: 0.0971, pass: 0 },
+  blockhaus: { x: -5.3, z: -47.9708, y: 0.0485, r: 48, deg: 262, rot: -0.0349, door: { x: -5.4431, z: -43.8733 }, from: { x: 0.9737, z: -27.883 }, clear: 7.165, bumps: 0.0971, pass: 0 },
   // Dorfkirche (church.js)
   kirche: { x: 21.1603, z: -29.1246, r: 36, deg: 306, rot: -0.6283, y: 0 },
   // Kota (kota.js) in der Senke vor dem Viadukt
