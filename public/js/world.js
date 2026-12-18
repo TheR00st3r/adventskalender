@@ -4660,7 +4660,7 @@ function takeTool(t) {
     const a = trainSite.access, fork = { x: 8, z: -37.5 }, trunk = curveWay({ x: 5.2, z: -28.2 }, fork, { s: 0.7 });
     const back = trunk.at(trunk.len - 1.2);   // die Zweige beginnen ein Stück im Stamm, damit der Belag ohne Naht anschließt
     skiWay = kotaWay([back, fork, { x: 8.6, z: -46 }, { x: 6, z: -52 }, { x: 2.6, z: -57 }, { x: 0.8, z: -62 }, { x: 6.5, z: -66.8 }, { x: 14, z: -71 }, { x: 22.5, z: -76.5 }, { x: 27, z: -84.5 }]);
-    const branches = [trunk, curveWay(back, { x: a.ax, z: a.az }, { s: -0.6, bow: -1.5 }), cabin && kotaWay([back, cabin.place.at(5, 11.8), cabin.place.at(1.2, 9.6), cabin.place.door]), cabin && kotaWay([cabin.place.at(0.1, 8.4), cabin.place.at(1.5, 6.6), cabin.place.at(4.6, 5.4), cabin.place.at(5.8, 3.9), cabin.place.klo]), skiWay];
+    const branches = [trunk, curveWay(back, { x: a.ax, z: a.az }, { s: -0.6, bow: -1.5 }), cabin && kotaWay([back, cabin.place.at(5, 11.8), cabin.place.at(1.2, 9.6), cabin.place.door]), cabin && kotaWay([cabin.place.at(0.1, 8.4), cabin.place.at(1.5, 6.6), cabin.place.at(3.2, 6.4), cabin.place.kat(5.8, 4.5), cabin.place.klo]), skiWay];
     // Schneewälle und Schmuck eines Zweigs liegen nicht quer über den anderen
     const clear = (me) => { const other = branches.filter((w) => w && w !== me).flatMap((w) => Array.from({ length: Math.ceil(w.len / 0.5) + 1 }, (_, i) => w.at(i * 0.5))); return (x, z, r) => free(x, z, r) && other.every((q) => Math.hypot(q.x - x, q.z - z) >= r + 1.05); };
     add('stamm', trunk, clear(trunk));

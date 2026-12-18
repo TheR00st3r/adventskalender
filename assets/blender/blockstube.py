@@ -710,7 +710,7 @@ room.box((3.27, 1.9, 0.62), (0.07, 0.62, 0.5), '#a8303a', ch=0.04, smooth=True)
 for x, y in ((2.7, 1.6), (2.7, 2.2), (3.3, 1.6), (3.3, 2.2)): room.cyl((x, y, 0.025), 0.03, 0.05, WOOD_D, seg=6)
 room.box((2.95, 1.65, 0.62), (0.5, 0.05, 0.3), '#2f6e52', ch=0.01, rot=R(-8, 'Z'))
 for p in room.v[CHAIR0:]:   # um 90° drehen (Blick nach vorn, Rücken zur Rückwand) und in die Ecke setzen
-    dx, dy = p.x - 3.02, p.y - 1.9; p.x, p.y = -2.55 - dy, 2.5 + dx
+    dx, dy = p.x - 3.02, p.y - 1.9; rx, ry = -dy, dx; p.x, p.y = -2.6 + rx * math.cos(0.44) - ry * math.sin(0.44), 2.45 + rx * math.sin(0.44) + ry * math.cos(0.44)   # und etwa 25° zum Raum gedreht
 room.cyl((-2.0, 2.8, 0.03), 0.14, 0.06, IRON, seg=12); room.cyl((-2.0, 2.8, 0.78), 0.016, 1.5, IRON, seg=6)
 room.cyl((-2.0, 2.8, 1.62), 0.17, 0.26, '#ffd98a', 'shine', seg=12, r2=0.1)
 room.box((-2.5, 2.15, 0.008), (1.3, 1.5, 0.014), '#2f6e52', ch=0.005)

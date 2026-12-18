@@ -100,15 +100,23 @@ try {
   await put(-6.5, -0.3, -2.5, -0.3, -0.05); await shot('durchs-fenster-hinein');
   await put(-1.8, 7.0, -1.85, 3.2, -0.05); await shot('fenster-vorn');
   const walkW = async (ms) => { await p.keyboard.down('KeyW'); await sleep(ms); await p.keyboard.up('KeyW'); await sleep(300); };
-  await put(5.8, 4.6, 5.8, 1.5, -0.02); await shot('klo-zu'); await walkW(2200);
-  { const q = (await info()).at; check('Klohäuschen: bei geschlossener Tür kommt man nicht hinein', q.z > 2.5, `x ${q.x.toFixed(2)} z ${q.z.toFixed(2)}`); }
+  const KA = 25 * Math.PI / 180, kat = (fx, fz) => { const dx = fx - 5.8, dy = -(fz - 1.5); return [5.8 + dx * Math.cos(KA) + dy * Math.sin(KA), 1.5 - (-dx * Math.sin(KA) + dy * Math.cos(KA))]; };   // Rahmen des gedrehten Klohäuschens -> Haus
+  const inK = async () => { const q = (await info()).at, dx = q.x - 5.8, dy = -(q.z - 1.5); return { x: 5.8 + dx * Math.cos(KA) - dy * Math.sin(KA), z: 1.5 - (dx * Math.sin(KA) + dy * Math.cos(KA)) }; };
+  const putK = (a, b, pitch) => put(...kat(...a), ...kat(...b), pitch);
+  await putK([5.8, 4.6], [5.8, 1.5], -0.02); await shot('klo-zu'); await walkW(2200);
+  { const q = await inK(); check('Klohäuschen: bei geschlossener Tür kommt man nicht hinein', q.z > 2.5, `x ${q.x.toFixed(2)} z ${q.z.toFixed(2)}`); }
   await W(() => window.__advent.world.cabinAct('klo')); await sleep(1500); await shot('klo');
   await walkW(2500);
-  { const q = (await info()).at; check('Klohäuschen: bei offener Tür läuft man hinein und bleibt vor der Bank', q.x > 5.2 && q.x < 6.4 && q.z < 2.3 && q.z > 1.2, `x ${q.x.toFixed(2)} z ${q.z.toFixed(2)}`); }
-  await put(5.8, 2.0, 5.8, 4.5, -0.25); await shot('klo-innen-tuer'); await put(5.8, 2.0, 5.8, 0.2, -0.55); await shot('klo-innen-bank');
+  { const q = await inK(); check('Klohäuschen: bei offener Tür läuft man hinein und bleibt vor der Bank', q.x > 5.2 && q.x < 6.4 && q.z < 2.3 && q.z > 1.2, `x ${q.x.toFixed(2)} z ${q.z.toFixed(2)}`); }
+  await putK([5.8, 1.8], [5.8, 4.5], -0.05); await W(() => window.__advent.world.cabinAct('klo')); await sleep(1500); await W(() => window.__advent.world.cabinAct('loo')); await sleep(1800);
+  { const i2 = await info(); check('Klohäuschen: man kann sich hinsetzen', i2.seated); }
+  await shot('klo-sitzen'); await walkW(600);
+  { const i3 = await info(); check('Klohäuschen: Loslaufen steht wieder auf', !i3.seated); }
   await W(() => window.__advent.world.cabinAct('klo')); await sleep(1500);
-  await put(4.3, 1.5, 6.0, 1.5, -0.02); await walkW(900);
-  { const q = (await info()).at; check('Klohäuschen: durch die Seitenwand geht es nicht', q.x < 4.9, `x ${q.x.toFixed(2)} z ${q.z.toFixed(2)} Tür ${JSON.stringify((await info()).klo)}`); }
+  await putK([5.8, 2.0], [5.8, 4.5], -0.25); await shot('klo-innen-tuer'); await putK([5.8, 2.0], [5.8, 0.2], -0.55); await shot('klo-innen-bank');
+  await W(() => window.__advent.world.cabinAct('klo')); await sleep(1500);
+  await putK([4.3, 1.5], [6.0, 1.5], -0.02); await walkW(900);
+  { const q = await inK(); check('Klohäuschen: durch die Seitenwand geht es nicht', q.x < 4.9, `x ${q.x.toFixed(2)} z ${q.z.toFixed(2)} Tür ${JSON.stringify((await info()).klo)}`); }
   await put(5.8, 7.5, 0.5, 8.5, -0.1); await shot('klo-weg');
   for (const [n, x, z, tx, tz, pt] of [['ecke-hl', 1.5, 1.0, -3.4, -2.9, 0.1], ['ecke-hr', -1.5, 1.0, 3.4, -2.9, 0.1], ['ecke-vl', 1.5, -1.0, -3.4, 2.9, 0.1], ['ecke-vr', -1.5, -1.0, 3.4, 2.9, 0.1], ['decke', 0, 0, 0, -3, 0.9], ['wand-links', 2.5, 0, -3.5, 0, 0.0], ['wand-rechts', -2.5, 0, 3.5, 0, 0.0], ['wand-vorn', 0, -2, -1.8, 3.1, 0.0]]) { await put(x, z, tx, tz, pt); await shot(n); }
   // Tür von innen schließen

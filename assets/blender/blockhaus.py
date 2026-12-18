@@ -388,6 +388,9 @@ house.box((0, 0, 0), (0.17, 0.045, 0.13), '#9aa0ad', ch=0.012, M=T(kx + 0.02, ky
 # ---------- Klohäuschen hinten rechts (begehbar): Brettertür mit Herz steht offen, innen Sitzbank mit Herzloch ----------
 OX, OY, OW, OD, OH = 5.8, -1.5, 1.6, 2.0, 2.2   # Mitte, Breite (x), Tiefe (y), Wandhöhe; Eingang vorn (-y), cabin.js kennt dieselben Maße
 OPL = ['#c28a55', '#b87f4c', '#cf9560']
+KA = math.radians(-25)   # das Häuschen steht um 25° zum Haus gedreht (Tür schaut zur Veranda), cabin.js kennt denselben Winkel
+def krot(x, y): return (OX + (x - OX) * math.cos(KA) - (y - OY) * math.sin(KA), OY + (x - OX) * math.sin(KA) + (y - OY) * math.cos(KA))
+K0 = len(house.v)
 NB = 12
 for i in range(NB):   # Rückwand und Front (mit Türöffnung) aus senkrechten Brettern
     x = OX - OW / 2 + (i + 0.5) * OW / NB
@@ -406,12 +409,31 @@ for i in range(5): house.box((OX - OW / 2 + 0.2 + i * 0.3, OY, 0.075), (0.012, O
 hp = [(0.07 * 16 * math.sin(t) ** 3 / 16 * 2.6, 0.07 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16 * 2.6) for t in [i * 2 * math.pi / 28 for i in range(28)]]
 kd = B(noise=0.03)
 ky = OY - OD / 2 - 0.075
-for i in range(4):
-    kd.box((OX - 0.47 + (i + 0.5) * 0.235, ky - (i % 2) * 0.004, 0.95), (0.239, 0.045, 1.85), ['#a5703f', '#98653a'][i % 2], ch=0.01)
-for z in (0.35, 1.5): kd.box((OX, ky - 0.03, z), (0.94, 0.02, 0.07), IRON, ch=0.005)
-kd.prism(hp, 0, 0.01, (1, 0.93, 0.78), 'window', M=T(OX, ky - 0.0235, 1.4) @ XZ)
+def in_heart(x, z):   # Punkt im Herzumriss (Mitte der Tür, Höhe 1,4)
+    px, pz, hit = x - OX, z - 1.4, False
+    for i in range(len(hp)):
+        (x1, z1), (x2, z2) = hp[i], hp[(i + 1) % len(hp)]
+        if (z1 > pz) != (z2 > pz) and px < (x2 - x1) * (pz - z1) / (z2 - z1) + x1: hit = not hit
+    return hit
+HZ0, HZ1 = 1.4 + min(q[1] for q in hp) - 0.02, 1.4 + max(q[1] for q in hp) + 0.02
+for i in range(4):   # vier Bretter; im Herzbereich in kleine Zellen zerlegt, die im Herzumriss fehlen (echter Ausschnitt)
+    bx0, bx1, col = OX - 0.47 + i * 0.235, OX - 0.47 + (i + 1) * 0.235, ['#a5703f', '#98653a'][i % 2]
+    for z0, z1 in ((0.025, HZ0), (HZ1, 1.875)): kd.box(((bx0 + bx1) / 2, ky - (i % 2) * 0.004, (z0 + z1) / 2), (0.239, 0.045, z1 - z0), col, ch=0.01)
+    nc = 14
+    for c in range(nc):
+        cx0, cx1 = bx0 + (bx1 - bx0) * c / nc, bx0 + (bx1 - bx0) * (c + 1) / nc
+        run = None
+        for r in range(int((HZ1 - HZ0) / 0.015) + 1):
+            za, zb = HZ0 + r * 0.015, min(HZ1, HZ0 + (r + 1) * 0.015)
+            solid = not in_heart((cx0 + cx1) / 2, (za + zb) / 2)
+            if solid and run is None: run = za
+            if (not solid or zb >= HZ1) and run is not None:
+                ze = zb if solid else za
+                kd.box(((cx0 + cx1) / 2, ky - (i % 2) * 0.004, (run + ze) / 2), ((cx1 - cx0) + 0.002, 0.045, ze - run), col, ch=0.002); run = None
+for z in (0.35, 1.78): kd.box((OX, ky - 0.03, z), (0.94, 0.02, 0.07), IRON, ch=0.005)
 kd.box((OX + 0.34, ky - 0.04, 0.95), (0.05, 0.03, 0.14), IRON)   # Riegel
-kd.obj('kloDoor', pivot=(OX - 0.47, ky, 0))
+for p in kd.v: p.x, p.y = krot(p.x, p.y)
+kd.obj('kloDoor', pivot=krot(OX - 0.47, ky) + (0,))
 # Innen: Sitzbank mit Herzloch, Klopapier, Haken, Laterne
 house.box((OX, OY + OD / 2 - 0.3, 0.4), (0.9, 0.5, 0.8), '#8b5e38', ch=0.02)
 house.box((OX, OY + OD / 2 - 0.3, 0.83), (0.96, 0.56, 0.06), '#a47247', ch=0.02)
@@ -426,6 +448,7 @@ for sg in (-1, 1):   # Satteldach
 for sy in (-1, 1): house.prism([(-0.8, OH), (0.8, OH), (0.0, OH + 0.55)], -(OY + sy * OD / 2) - 0.03, -(OY + sy * OD / 2) + 0.03, '#8b5e38', M=T(OX, 0, 0) @ XZ)   # Giebeldreieck
 house.ell((OX + 0.15, OY - OD / 2 - 0.5, -0.02), (0.8, 0.45, 0.14), SNOW, seg=14, rings=7, noise=0)
 house.cyl((OX, OY, -0.15), 0.95, 0.25, '#7b808e', seg=10)   # Fundamentstein
+for p in house.v[K0:]: p.x, p.y = krot(p.x, p.y)
 # Laterne am Dachbalken (leuchtet, Material shine)
 
 # ---------- Schneewehen am Sockel ----------
@@ -442,8 +465,9 @@ house.cyl((lx, ly, lz - 0.12), 0.065, 0.03, IRON, seg=8)
 for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
     house.box((lx + dx * 0.055, ly + dy * 0.055, lz), (0.012, 0.012, 0.22), IRON)
 lt.box((lx, ly, lz), (0.095, 0.095, 0.19), (1, 1, 1), 'shine', ch=0.012)
-lt.box((OX, OY + 0.2, 1.95), (0.1, 0.1, 0.2), (1, 1, 1), 'shine', ch=0.012)   # Laterne im Klohäuschen
-house.tube([(OX, OY + 0.2, 2.05), (OX, OY + 0.2, 2.6)], 0.01, IRON, seg=4)
+lt.box(krot(OX, OY + 0.2) + (1.95,), (0.1, 0.1, 0.2), (1, 0.78, 0.42), 'shine', ch=0.012)   # Laterne im Klohäuschen (warm, nicht weiß)
+for zc, hh in ((2.07, 0.03), (1.83, 0.03)): house.box(krot(OX, OY + 0.2) + (zc,), (0.14, 0.14, hh), IRON, ch=0.008)
+house.tube([krot(OX, OY + 0.2) + (2.05,), krot(OX, OY + 0.2) + (2.6,)], 0.01, IRON, seg=4)
 wire = []
 for i in range(49):
     t = i / 48 * 2 - 1
