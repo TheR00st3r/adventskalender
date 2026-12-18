@@ -1,4 +1,4 @@
-// Eisstockschießen: Start am Gestell, zielen und werfen (E halten), Reibung, Stöße, ganze Runde mit Wertung, Beenden, Bestwert, Touch
+// Eisstockschießen: Start am Gestell, Startplatz verschieben, Richtung und Kraft stoppen, Reibung, Stöße, ganze Runde mit Wertung, Stufen und Freischaltung, Beenden, Bestwert, Touch
 //   node tests/curling.mjs        (Screenshots landen in ../screenshots)
 import { GL } from './gl.mjs';
 import { chromium, devices } from 'playwright';
@@ -37,19 +37,28 @@ try {
   check('Knopf „Eisstockschießen“ erscheint', await poll(async () => (await p.locator('#interact').isVisible()) && /Eisstockschießen/.test(await p.locator('#interact').innerText()), 15000));
   const before = await getP();
   await p.keyboard.press('KeyE'); check('Start über das Ding (E)', await phase('aim', 10000));
-  await wait(0.2); check('Spielstand sichtbar, Karte ausgeblendet', await p.locator('#curl-hud').isVisible() && await p.locator('#curl-power').isVisible() && !(await p.locator('#compass').isVisible()));
-  await wait(1.2); await shot('C2-zielen');
-  // Zielen mit A/D: Winkel ändert sich und bleibt begrenzt
-  await p.keyboard.down('KeyD'); await wait(0.5); await p.keyboard.up('KeyD'); const a1 = (await info()).aim;
-  await p.keyboard.down('KeyA'); await wait(3); await p.keyboard.up('KeyA'); const a2 = (await info()).aim;
-  check('Zielen mit A/D, Winkel bleibt begrenzt', a1 < -0.02 && a2 > 0.19 && a2 <= 0.2001, a1.toFixed(3) + ' / ' + a2.toFixed(3));
-  await p.keyboard.down('KeyD'); await wait(1.25); await p.keyboard.up('KeyD');
+  await wait(0.2); check('Ohne Sieg keine Stufenwahl: es geht gleich auf Leicht los', (await info()).level === 'easy' && (await info()).step === 'place' && !(await p.locator('#curl-levels').isVisible()));
+  check('Spielstand und Startplatz-Knöpfe sichtbar, Karte ausgeblendet', await p.locator('#curl-hud').isVisible() && await p.locator('#curl-move').isVisible() && !(await p.locator('#curl-power').isVisible()) && !(await p.locator('#compass').isVisible()));
+  await wait(1.2); await shot('C2-startplatz');
+  // Startplatz mit A/D: verschiebt sich und bleibt auf der Bahn
+  await p.keyboard.down('KeyD'); await wait(0.5); await p.keyboard.up('KeyD'); const q1 = (await info()).q0;
+  await p.keyboard.down('KeyA'); await wait(5); await p.keyboard.up('KeyA'); const q2 = (await info()).q0;
+  check('Startplatz mit A/D, bleibt auf der Bahn', q1 > 0.4 && q2 < -cu.halfWidth + 0.5 && q2 >= -cu.halfWidth + 0.19, q1.toFixed(2) + ' / ' + q2.toFixed(2));
+  await p.locator('#curl-right').hover(); await p.mouse.down(); await wait(0.6); await p.mouse.up(); const q3 = (await info()).q0;
+  check('Startplatz mit dem Knopf ▶', q3 > q2 + 0.5, q3.toFixed(2));
+  { const st = (await info()).stocks[0]; check('Stock steht am Startplatz', Math.abs(st.q - q3) < 0.01, st.q.toFixed(2)); }
   await W(() => window.__advent.world.jump()); await W(() => window.__advent.world.throwBall()); await W(() => window.__advent.world.angel()); await wait(0.2);
   { const d = await W(() => window.__advent.world.debug()); check('Während des Spiels kein Hüpfen, Schneeball oder Schneeengel', d.jy === 0 && d.balls === 0 && d.lay === 0); }
-  // Antippen wirft nicht, Halten baut Kraft auf, Loslassen wirft
-  await p.keyboard.press('KeyE'); await wait(0.3); check('Kurzes Antippen wirft nicht', (await info()).phase === 'aim');
-  await p.keyboard.down('KeyE'); await poll(async () => (await info()).power > 0.3, 60000); await shot('C3-kraft'); const pw = (await info()).power;
-  await p.keyboard.up('KeyE'); check('E halten und loslassen wirft', await phase('roll', 10000), 'Kraft ' + pw.toFixed(2));
+  // E = abwerfen → Richtungszeiger pendelt → E stoppt ihn → Kraftbalken pendelt → E wirft
+  await p.keyboard.press('KeyE'); check('E: weiter zur Richtung', await poll(async () => (await info()).step === 'dir', 5000) && await p.locator('#curl-dir').isVisible() && !(await p.locator('#curl-move').isVisible()));
+  const d1 = (await info()).dirX; await wait(0.6); const d2 = (await info()).dirX; await shot('C3-richtung');
+  check('Richtungszeiger wandert', Math.abs(d2 - d1) > 0.3, d1.toFixed(2) + ' → ' + d2.toFixed(2));
+  await p.keyboard.press('KeyE'); check('E stoppt die Richtung', await poll(async () => (await info()).step === 'power', 5000) && await p.locator('#curl-power').isVisible());
+  const dStop = (await info()).dirX, aStop = (await info()).aim; await wait(0.5);
+  check('Richtung bleibt danach stehen', (await info()).dirX === dStop && (await info()).aim === aStop, dStop.toFixed(2));
+  const pw1 = (await info()).power; await wait(0.4); const pw = (await info()).power; await shot('C3-kraft');
+  check('Kraftbalken pendelt von selbst', Math.abs(pw - pw1) > 0.1, pw1.toFixed(2) + ' → ' + pw.toFixed(2));
+  await p.keyboard.press('KeyE'); check('E stoppt die Kraft und wirft', await phase('roll', 10000));
   await wait(1.0); const r1 = (await info()).stocks.find((s) => s.team === 0); await shot('C4-rollt');
   check('Stock gleitet', r1.s > 2 && r1.v > 0.5, 's ' + r1.s.toFixed(2) + ', v ' + r1.v.toFixed(2));
   check('Stock kommt zum Stehen', await phase('look', 120000));
@@ -90,9 +99,36 @@ try {
   console.log('Spielzeit der Runde ohne Zielen: ca. ' + (3 * ((await W(() => window.__advent.world.simTime())) - t0)).toFixed(0) + ' s');
   await wait(1.2); await shot('C6-ergebnis');
   const rec = await W(() => JSON.parse(localStorage.getItem('curling')));
-  check('Ergebnis im Browser gespeichert', rec && rec.games === 1 && rec.wins === (end.result.winner === 'you' ? 1 : 0), JSON.stringify(rec));
-  await p.keyboard.press('KeyE'); check('Nochmal spielen mit E', await poll(async () => { const i = await info(); return i.phase === 'aim' && i.n === 0 && i.stocks.length === 1; }, 10000));
+  const won = end.result.winner === 'you';
+  check('Ergebnis im Browser gespeichert', rec && rec.games === 1 && rec.wins === (won ? 1 : 0) && rec.won.easy === (won ? 1 : 0), JSON.stringify(rec));
+  check('Sieg auf Leicht schaltet Mittel frei', won ? end.result.unlocked === 'Mittel' : end.result.unlocked === null, String(end.result.unlocked));
+  await p.keyboard.press('KeyE');
+  if (won) { check('Nochmal spielen mit E: Stufenwahl, Mittel vorgewählt', await poll(async () => { const i = await info(); return i.phase === 'choose' && i.pick === 1; }, 10000) && await p.locator('#curl-levels').isVisible()); await p.keyboard.press('KeyE'); }
+  check('Nochmal spielen mit E', await poll(async () => { const i = await info(); return i.phase === 'aim' && i.n === 0 && i.stocks.length === 1 && i.level === (won ? 'mid' : 'easy'); }, 10000));
   await p.click('#curl-exit'); check('Knopf ✕ beendet das Spiel', !(await info()).on);
+
+  // Stufen: Freischaltung, Wahl per Taste und Knopf, alte Spielstände
+  const startWith = async (rec) => { await W(() => window.__advent.world.curlingStop()); await toStand(g); await W((r) => r ? localStorage.setItem('curling', JSON.stringify(r)) : localStorage.removeItem('curling'), rec); await W(() => window.__advent.world.curlingStart()); await wait(0.4); return info(); };
+  { const i = await startWith({ games: 3, wins: 1, best: 2 });
+    const dis = await p.locator('#curl-levels button').evaluateAll((bs) => bs.map((b) => b.disabled));
+    check('Alter Spielstand mit Sieg: Leicht und Mittel frei, Schwer gesperrt', i.phase === 'choose' && dis.join() === 'false,false,true', dis.join());
+    await shot('C5b-stufenwahl');
+    await p.keyboard.press('Digit3'); await wait(0.3); check('Gesperrte Stufe lässt sich nicht wählen', (await info()).phase === 'choose');
+    await p.keyboard.press('Digit2'); check('Taste 2 wählt Mittel', await poll(async () => { const j = await info(); return j.phase === 'aim' && j.level === 'mid'; }, 5000));
+    check('HUD zeigt die Stufe', /Mittel/.test(await p.locator('#curl-cpu-name').innerText())); }
+  { await startWith({ games: 5, wins: 2, best: 2, won: { easy: 1, mid: 1, hard: 0 }, lv: 2 });
+    check('Zuletzt gewählte Stufe ist vorgewählt', (await info()).pick === 2);
+    await p.locator('#curl-levels button[data-lv="easy"]').click(); check('Klick wählt die Stufe', await poll(async () => { const j = await info(); return j.phase === 'aim' && j.level === 'easy'; }, 5000));
+    check('Wahl wird gespeichert', (await W(() => JSON.parse(localStorage.getItem('curling')))).lv === 0); }
+  { // Schwer trifft im Schnitt deutlich näher als Leicht (nur der Schneemann wird besser)
+    const avg = async (lv) => {   // nur der jeweils erste Wurf des Schneemanns (später spielt er auf Schwer auch mal taktisch einen Wächter)
+      const ds = []; for (let n = 0; n < 4; n++) { await startWith({ games: 9, wins: 2, best: 2, won: { easy: 1, mid: 1, hard: 0 } }); await W((k) => window.__advent.world.curlingLevel(k), lv); await speed(4);
+        await phase('aim', 120000); await W(() => window.__advent.world.curlingThrow(0.2, 0.15)); await phase('cpu', 120000); await phase('look', 120000);
+        const i = await info(), s = i.stocks.find((x) => x.team === 1); ds.push(s.out ? 8 : Math.hypot(s.s - i.daube.s, s.q - i.daube.q)); await speed(1); }
+      return ds.reduce((a, b) => a + b, 0) / ds.length; };
+    const easy = await avg(0), hard = await avg(2);
+    check('Schwer wirft genauer als Leicht', hard < easy, 'Leicht ' + easy.toFixed(2) + ' m, Schwer ' + hard.toFixed(2) + ' m'); }
+  await W(() => window.__advent.world.curlingStop()); await W(() => localStorage.removeItem('curling'));
   // Ansicht wechseln und „Zum Haus gehen“ beenden das Spiel
   await toStand(g); await W(() => window.__advent.world.curlingStart()); await W(() => window.__advent.world.setMode('orbit')); check('Übersicht beendet das Spiel', !(await info()).on);
   await W(() => window.__advent.world.setMode('walk')); await toStand(g); await W(() => window.__advent.world.curlingStart()); await W(() => window.__advent.world.focusDoor(3, 0.2)); check('Hingehen zu einem Türchen beendet das Spiel', !(await info()).on);
@@ -106,12 +142,14 @@ try {
     await poll(() => m.p.locator('#interact').isVisible(), 15000); await m.p.locator('#interact').tap(); check(name + ': Start per Antippen', await m.phase('aim', 10000));
     await m.wait(1.2); await m.shot('C7-handy-' + name);
     const cdp = await m.p.context().newCDPSession(m.p), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
-    const vw = m.p.viewportSize();
-    await touch('touchStart', vw.width * 0.3, vw.height * 0.45); for (let i = 1; i <= 5; i++) { await touch('touchMove', vw.width * 0.3 + i * 8, vw.height * 0.45); await sleep(60); } await touch('touchEnd'); await m.wait(0.3);
-    const am = (await m.info()).aim; check(name + ': Wischen zielt (auch links)', Math.abs(am) > 0.02, am.toFixed(3));
-    const box = await m.p.locator('#interact').boundingBox();
-    await touch('touchStart', box.x + box.width / 2, box.y + box.height / 2); const charged = await poll(async () => (await m.info()).power > 0.35, 60000); await m.shot('C8-handy-' + name + '-kraft'); await touch('touchEnd');
-    check(name + ': Knopf halten lädt, loslassen wirft', charged && await m.phase('roll', 10000));
+    const lb = await m.p.locator('#curl-left').boundingBox();
+    await touch('touchStart', lb.x + lb.width / 2, lb.y + lb.height / 2); await m.wait(0.5); await touch('touchEnd'); await m.wait(0.1);
+    const qm = (await m.info()).q0; check(name + ': Knopf ◀ halten schiebt den Startplatz nach links', qm < -0.3, qm.toFixed(2));
+    const tapBtn = async () => { await m.p.locator('#interact').tap(); await m.wait(0.35); };
+    await m.wait(0.3); await tapBtn(); check(name + ': Antippen → Richtung', (await m.info()).step === 'dir' && await m.p.locator('#curl-dir').isVisible());
+    await m.wait(0.4); await tapBtn(); check(name + ': Antippen → Kraft', (await m.info()).step === 'power');
+    await m.wait(0.3); await m.shot('C8-handy-' + name + '-kraft'); await m.p.locator('#interact').tap();
+    check(name + ': Antippen wirft', await m.phase('roll', 10000));
     await m.speed(3); await m.phase('aim', 180000); await m.speed(1); await m.wait(1.0); await m.shot('C9-handy-' + name + '-stand');
     check(name + ': Keine Skriptfehler', m.errs.length === 0, m.errs.join(' | '));
     await m.p.context().close();
