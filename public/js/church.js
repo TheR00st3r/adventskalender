@@ -98,9 +98,10 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   { const arch = roundArch(0, 0, 1.6, 1.55);   // Durchgang Schiff <-> Turmhalle (Turmhallenseite nur so breit wie die Halle)
     wallSlab({ ax: 'x', c: NZ1 - WT / 2, a0: -IN, a1: IN, holes: [arch] }, -1);
     add(g, slabGeo({ ax: 'x', c: NZ1 + 0.005, t: 0.01, a0: -TI, a1: TI, y1: CEIL_V, holes: [arch] }), plaster, 0, 0, 0); }
-  wallSlab({ ax: 'z', c: -(TH - WT / 2), a0: NZ1, a1: 4.3, y1: CEIL_V }, 1);   // Turmhalle: Seiten und Front mit Portal
-  wallSlab({ ax: 'z', c: TH - WT / 2, a0: NZ1, a1: 4.3, y1: CEIL_V }, -1);
-  wallSlab({ ax: 'x', c: 4.3 - WT / 2, a0: -TI, a1: TI, y1: CEIL_V, holes: [roundArch(0, PO.yb, PO.w, PO.hs)] }, -1);
+  wallSlab({ ax: 'z', c: -(TH - WT / 2), a0: NZ1, a1: 4.3, y1: TB + 0.25 }, 1);   // Turmhalle: Seiten und Front mit Portal
+  wallSlab({ ax: 'z', c: TH - WT / 2, a0: NZ1, a1: 4.3, y1: TB + 0.25 }, -1);
+  wallSlab({ ax: 'x', c: NZ1 + WT / 2, a0: -TI, a1: TI, y0: 2.3, y1: TB + 0.25 }, 1);   // Rückwand des Schafts (über dem Durchgang zum Schiff); Halle und Schaft sind ein Raum bis zur Glockenstube
+  wallSlab({ ax: 'x', c: 4.3 - WT / 2, a0: -TI, a1: TI, y1: TB + 0.25, holes: [roundArch(0, PO.yb, PO.w, PO.hs)] }, -1);
   { // Apse: Außenschale wie bisher (oben offen, die Schneehaube schließt), innen eine Putzschale, oben eine Halbscheibe als Decke
     const apse = new THREE.CylinderGeometry(APR, APR, WH + 1.0, 14, 1, true, Math.PI / 2, Math.PI), au = apse.attributes.uv; for (let i = 0; i < au.count; i++) au.setXY(i, au.getX(i) * Math.PI * APR / TILE, au.getY(i) * (WH + 1.0) / TILE);
     add(g, apse, wall, 0, (WH + 1.0) / 2 - 1.35, NZ0);   // halbrund nach hinten (-z)
@@ -154,13 +155,12 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     for (const s of [-1, 1]) for (const z of WINZ) add(g, ringGeo.clone().rotateY(-s * Math.PI / 2).translate(s * (HW + 0.1), 0, z), stone, 0, 0, 0); }
 
   // ---------- Turm: Schaft, Gesims, offene Glockenstube, Spitzhelm mit Stern ----------
-  stoneBox(TH * 2, TB + 0.25 - CEIL_V, TH * 2, 0, (TB + 0.25 + CEIL_V) / 2, TZ);   // Schaft über der Turmhalle (die Halle selbst: Mauerscheiben oben)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.22, TB + 0.55, 0.22, stone, sx * TH, (TB + 0.25 + Y0) / 2, TZ + sz * TH);   // Eckquader
   for (const y of [5.2, 7.9]) box(g, TH * 2 + 0.16, 0.14, TH * 2 + 0.16, stone, 0, y, TZ);   // Gesimsbänder am Turm
-  box(g, TH * 2 + 0.3, 0.25, TH * 2 + 0.3, stone, 0, TB + 0.3, TZ); box(g, TH * 2 + 0.34, 0.08, TH * 2 + 0.34, snow, 0, TB + 0.46, TZ);
+  const frame = (W, h, mat, y) => { const a = (W - 2 * TI) / 2, o = TI + a / 2; for (const s of [-1, 1]) { box(g, W, h, a, mat, 0, y, TZ + s * o); box(g, a, h, 2 * TI, mat, s * o, y, TZ); } };   // Rahmen um den offenen Schacht
+  frame(TH * 2 + 0.3, 0.25, stone, TB + 0.3); frame(TH * 2 + 0.34, 0.08, snow, TB + 0.46);
   const BY0 = TB + 0.42, BY1 = BY0 + 2.2;   // Glockenstube
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) stoneBox(0.48, BY1 - BY0, 0.48, sx * (TH - 0.24), (BY0 + BY1) / 2, TZ + sz * (TH - 0.24));
-  box(g, TH * 2 - 0.4, 0.06, TH * 2 - 0.4, dark, 0, BY0 + 0.05, TZ);   // Boden der Glockenstube
   for (const sz of [-1, 1]) box(g, TH * 2 - 0.9, 0.08, 0.12, wood, 0, BY0 + 0.55, TZ + sz * (TH - 0.24));   // Brüstung
   for (const sx of [-1, 1]) box(g, 0.12, 0.08, TH * 2 - 0.9, wood, sx * (TH - 0.24), BY0 + 0.55, TZ);
   box(g, TH * 2 + 0.3, 0.3, TH * 2 + 0.3, stone, 0, BY1 + 0.15, TZ); box(g, 0.14, 0.14, TH * 2 - 0.5, wood, 0, BY1 - 0.15, TZ);   // Deckel und Glockenbalken
@@ -223,7 +223,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     c.fillStyle = '#2c2620'; for (const y of [h * 0.22, h * 0.62]) { c.fillRect(0, y, w, 12); for (let x = 10; x < w; x += 26) { c.beginPath(); c.arc(x, y + 6, 3, 0, 7); c.fill(); } }
     c.strokeStyle = '#d9a640'; c.lineWidth = 5; c.strokeRect(14, h * 0.32, w - 28, h * 0.22); });
   const portalMat = new THREE.MeshLambertMaterial({ map: portalTex, side: THREE.DoubleSide });
-  const doorPivot = new THREE.Group(); doorPivot.position.set(-DR, DY, FACE - WT / 2); doorPivot.userData.dyn = true; g.add(doorPivot);   // Scharnier links; Blatt liegt mittig in der Mauerstärke
+  const doorPivot = new THREE.Group(); doorPivot.position.set(DR, DY, FACE - WT / 2); doorPivot.scale.x = -1; doorPivot.userData.dyn = true; g.add(doorPivot);   // Scharnier rechts (Blatt gespiegelt), schwingt nach innen an die rechte Wand, die Leiter steht links; Blatt liegt mittig in der Mauerstärke
   { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(DW, 0); sh.lineTo(DW, DHS); sh.absarc(DR, DHS, DR, 0, Math.PI, false); sh.lineTo(0, 0);
     const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false, curveSegments: 10 }), p = geo.attributes.position, uv = geo.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / DW, p.getY(i) / (DHS + DR));
@@ -357,8 +357,6 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
       for (const s of [-1, 1]) { const px = s * (IN - 0.1);   // Wandvorlage: Sockel, Säule, Kapitell
         ibox(0.3, 0.3, 0.3, 0xb9a688, px, FLOOR + 0.15, z); ishape(new THREE.CylinderGeometry(0.1, 0.11, WALL_TOP - 0.5 - FLOOR, 8), 0xcdbb9b, px, (FLOOR + WALL_TOP - 0.35) / 2 + 0.05, z);
         ishape(new THREE.CylinderGeometry(0.2, 0.11, 0.22, 8), 0xb9a688, px, WALL_TOP - 0.3, z); ibox(0.34, 0.08, 0.34, 0xa8957a, px, WALL_TOP - 0.15, z); } } }
-  add(g, new THREE.PlaneGeometry(TI * 2, 2.35).rotateX(Math.PI / 2).translate(0, CEIL_V - 0.03, 3.125), basic({ map: boardTex, color: 0xc4a07a, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), 0, 0, 0);
-  ibox(TI * 2, 0.12, 0.14, 0x4a2f1c, 0, CEIL_V - 0.1, 2.5); ibox(TI * 2, 0.12, 0.14, 0x4a2f1c, 0, CEIL_V - 0.1, 3.5);
   for (const s of [-1, 1]) { ibox(0.06, 0.95, NL - 2 * WT - 0.2, 0x7a4e2c, s * (IN - 0.04), FLOOR + 0.475, NM); ibox(0.1, 0.05, NL - 2 * WT - 0.2, 0x5a381e, s * (IN - 0.05), FLOOR + 0.97, NM); }   // Holzvertäfelung an den Schiffswänden
   const CL = NZ1 - WT - (NZ0 + 0.6), CM = (NZ1 - WT + NZ0 + 0.6) / 2;
   ibox(0.9, 0.03, CL, 0x8a2a2e, 0, FLOOR + 0.02, CM); for (const s of [-1, 1]) ibox(0.04, 0.032, CL, 0xd9a640, s * 0.43, FLOOR + 0.02, CM); ibox(0.8, 0.03, 0.6, 0x6a3a2a, 0, FLOOR + 0.02, 3.5);   // Läufer mit Goldkante, Fußmatte in der Halle
@@ -409,8 +407,23 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     glow(g, 0xffb860, 0.2, 3.2, 2.6, 0, wy + 0.3, wz); }
   for (const [x, y, z] of [...RIBZ.flatMap((z) => [[-IN + 0.26, 2.2, z], [IN - 0.26, 2.2, z]]), [TI - 0.1, 1.9, 3.2]]) {   // Wandlaternen an den Vorlagen
     ibox(0.04, 0.04, 0.12, 0x4a2f1c, x, y + 0.16, z); ibox(0.12, 0.26, 0.12, 0xffc66a, x, y, z, 1.3); flame(x, y, z, 0.5, 0.45); }
-  ibox(0.4, 0.07, 1.2, 0x8a5c36, 0.72, 0.45, 2.75); for (const z of [2.25, 3.25]) ibox(0.36, 0.4, 0.06, 0x6a4326, 0.72, 0.22, z);   // Bank in der Turmhalle
   glow(g, 0xffb860, 0.16, 3.0, 2.2, 0, 1.8, 2.8); glow(g, 0xffb860, 0.12, 3.4, 3.0, 0, 4.4, NM);
+  // ---------- Turm begehbar: schräge Leiter in der Halle -> Podest -> Wendeltreppe (1,5 Umläufe, im Uhrzeigersinn) -> Boden der Glockenstube ----------
+  // Die Treppe läuft um den offenen Schacht (Mitte ±0,5 frei, Gehband 0,55..0,8); die Höhe folgt dem Winkel um die Turmmitte (s = Fortschritt, wie bei der Hüttentreppe stetig).
+  const PLAT = 4.3, FL = BY0 + 0.08, LX = [-0.95, -0.5], LZ = [2.1, 3.7];   // Podesthöhe, Boden der Glockenstube, Leiter: x-Bereich, z am Fuß und oben (die Luke im Podest liegt über z 3,0..3,7)
+  const TH_S = 2.1, TURN = 3 * Math.PI, NT = 24, DTH = TURN / NT, TH_F = 2.6;   // Winkel am Treppenanfang (neben der Luke), Gesamtdrehung, Stufen, Winkel des Bodens hinter dem Treppenende
+  const sq = (r, a) => { const c = Math.cos(a), sn = Math.sin(a), m = Math.max(Math.abs(c), Math.abs(sn)); return [r * c / m, r * sn / m]; };   // Punkt auf dem Quadrat mit Halbseite r in Richtung a (u = x, v = z - TZ)
+  { const rise = PLAT - FLOOR, run = LZ[1] - LZ[0], L = Math.hypot(rise, run), xm = (LX[0] + LX[1]) / 2;
+    for (const x of [LX[0] + 0.06, LX[1] - 0.06]) ibox(0.05, 0.06, L + 0.2, 0x6a4326, x, (FLOOR + PLAT) / 2, (LZ[0] + LZ[1]) / 2).rotation.x = -Math.atan2(rise, run);
+    for (let i = 0; i < 13; i++) { const t = (i + 0.5) / 13; ibox(LX[1] - LX[0] - 0.08, 0.04, 0.04, 0x8a5c36, xm, FLOOR + t * rise, LZ[0] + t * run); }
+    ibox(1.45, 0.08, 1.9, 0x6a4326, 0.225, PLAT - 0.04, TZ); ibox(0.45, 0.08, 0.95, 0x6a4326, -0.725, PLAT - 0.04, 2.525); ibox(0.45, 0.08, 0.25, 0x6a4326, -0.725, PLAT - 0.04, 3.825);   // Podest mit Luke
+    for (let i = 0; i < NT; i++) { const a = TH_S - (i + 0.5) * DTH, [u0, v0] = sq(0.5, a), [u1, v1] = sq(0.95, a), r = Math.hypot((u0 + u1) / 2, (v0 + v1) / 2);
+      ibox(Math.hypot(u1 - u0, v1 - v0), 0.05, r * DTH * 1.15, 0x8a5c36, (u0 + u1) / 2, PLAT + (i + 0.5) / NT * (FL - PLAT) - 0.025, TZ + (v0 + v1) / 2).rotation.y = -a; }
+    { const a0 = TH_S - TURN, N = 40, sh = new THREE.Shape(), pts = [];   // Bodenstück der Glockenstube hinter dem Treppenende (Rest des Schachts bleibt offen für die Treppe)
+      for (let k = 0; k <= N; k++) pts.push(sq(0.95, a0 - TH_F * k / N)); for (let k = N; k >= 0; k--) pts.push(sq(0.5, a0 - TH_F * k / N));
+      pts.forEach(([u, v], i) => i ? sh.lineTo(u, -v) : sh.moveTo(u, -v));
+      ishape(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }).rotateX(-Math.PI / 2), 0x8a5c36, 0, FL - 0.06, TZ); }
+    for (const [x, y, z] of [[0.88, 7.1, TZ], [-0.88, 6.4, 2.6]]) { ibox(0.04, 0.04, 0.12, 0x4a2f1c, x, y + 0.16, z); ibox(0.12, 0.26, 0.12, 0xffc66a, x, y, z, 1.3); flame(x, y, z, 0.5, 0.45); } }
   mergeStatic(g); g.updateMatrixWorld(true); mergeStatic(table);   // Drehteller samt Figuren: wenige Meshes, eine Gruppe
 
   // ---------- Kollision, Knopf ----------
@@ -422,22 +435,45 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     [-HX, HX, NZ0 - MG, NZ0 + WT + MG], [-APR - 0.4, APR + 0.4, NZ0 - APR - 0.5, NZ0],   // Rückwand samt Chorbogen und die Apsis (nicht begehbar)
     [-HX, -0.8 + MG, NZ1 - WT - MG, NZ1 + MG], [0.8 - MG, HX, NZ1 - WT - MG, NZ1 + MG],   // Schiffsfront mit Durchgang (1,6 m)
     [-TH - MG, -TI + MG, NZ1, 4.3 + MG], [TI - MG, TH + MG, NZ1, 4.3 + MG],   // Seiten der Turmhalle
-    [0.63, HX, -4.25, 1.4], [-HX, -0.63, -4.25, 1.4], [-3.1, -1.5, -3.33 + AZ, -1.87 + AZ], [1.7, 2.9, -3.2 + AZ, -2.3 + AZ], [0.34, 0.95, 2.1, 3.4], [-1.48, -0.42, -3.18 + AZ, -2.62 + AZ],   // Bänke, Baum, Kerzentisch, Bank in der Halle
+    [0.63, HX, -4.25, 1.4], [-HX, -0.63, -4.25, 1.4], [-3.1, -1.5, -3.33 + AZ, -1.87 + AZ], [1.7, 2.9, -3.2 + AZ, -2.3 + AZ], [-1.48, -0.42, -3.18 + AZ, -2.62 + AZ],   // Bänke, Baum, Kerzentisch
+    [-TH - MG, LX[1] + MG, LZ[0] + 0.35, 3.95],   // Leiter: nur vom Fuß her zu betreten (Knopf), nicht von der Seite
   ];
   const FRONT_CLOSED = [[-TH - MG, TH + MG, 4.3 - WT - MG, 4.3 + MG]];
   const FRONT_OPEN = [[-TH - MG, -PO.w / 2 + MG, 4.3 - WT - MG, 4.3 + MG], [PO.w / 2 - MG, TH + MG, 4.3 - WT - MG, 4.3 + MG]];
   const local = () => { const dx = player.x - CX, dz = player.z - CZ; return { x: (dx * cR - dz * sR) / K, z: (dx * sR + dz * cR) / K }; };
   const D = { open: false, k: 0 };   // Haupttür: Wunsch und Öffnungsgrad 0..1
+  // Leiter und Treppe: T.mode 0 unten, 1 Leiter, 2 Treppe/Boden der Glockenstube; T.lift = Höhe über dem Hallenboden (Ortsmaß), T.s = Treppenfortschritt (Bogenmaß)
+  const T = { mode: 0, lift: 0, s: 0 }, wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  function tower(x, z) {
+    if (T.mode === 1) {
+      if (z < LZ[0]) { T.mode = 0; T.lift = 0; return [x, z]; }   // unten wieder hinaus
+      const top = z >= LZ[1] - 0.05;
+      if (top && x > LX[1] - 0.02) T.mode = 2, T.s = TH_S - Math.atan2(z - TZ, x);   // oben seitlich aufs Podest treten
+      else { x = clamp(x, LX[0] + 0.17, top ? 9 : LX[1] - 0.17); z = Math.min(z, LZ[1]); T.lift = (PLAT - FLOOR) * (z - LZ[0]) / (LZ[1] - LZ[0]); return [x, z]; }
+    }
+    let u = clamp(x, -0.8, 0.8), v = clamp(z - TZ, -0.8, 0.8);
+    if (Math.max(Math.abs(u), Math.abs(v)) < 0.55) { if (Math.abs(u) > Math.abs(v)) u = Math.sign(u || 1) * 0.55; else v = Math.sign(v || 1) * 0.55; }   // der offene Schacht in der Mitte
+    T.s += wrapPi(TH_S - Math.atan2(v, u) - T.s);
+    if (T.s < -0.25) { T.mode = 1; T.lift = PLAT - FLOOR; return [LX[0] + 0.23, LZ[1]]; }   // am Treppenanfang zurück zur Luke: wieder auf die Leiter
+    const smax = TURN + TH_F; if (T.s > smax) { T.s = smax; [u, v] = sq(clamp(Math.max(Math.abs(u), Math.abs(v)), 0.55, 0.8), TH_S - smax); }   // hinter dem Boden-Stück Schluss
+    T.lift = (PLAT - FLOOR) + clamp(T.s / TURN, 0, 1) * (FL - PLAT);
+    return [u, TZ + v];
+  }
+  function climb() {   // wer am Fuß der Leiter auf sie zuläuft, steigt hinauf
+    const p = wx(LX[0] + 0.23, LZ[0] + 0.05); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = ROT + Math.PI; player.pitch = 0.45; T.mode = 1; T.lift = 0; T.s = 0; audio?.step?.(0.6);
+  }
   function collide() {
     if (!player) return;
-    const dx = player.x - CX, dz = player.z - CZ; if (dx * dx + dz * dz > 300) return;
+    const dx = player.x - CX, dz = player.z - CZ; if (dx * dx + dz * dz > 300) { T.mode = 0; T.lift = 0; return; }
     let { x, z } = local();
+    if (T.mode) { [x, z] = tower(x, z); player.x = CX + (x * cR + z * sR) * K; player.z = CZ + (-x * sR + z * cR) * K; return; }
     for (const [x0, x1, z0, z1] of [...WALLS, ...(D.k > 0.45 ? FRONT_OPEN : FRONT_CLOSED)]) {
       if (x <= x0 || x >= x1 || z <= z0 || z >= z1) continue;
       const m = Math.min(x - x0, x1 - x, z - z0, z1 - z);
       if (m === x - x0) x = x0; else if (m === x1 - x) x = x1; else if (m === z - z0) z = z0; else z = z1;
     }
     player.x = CX + (x * cR + z * sR) * K; player.z = CZ + (-x * sR + z * cR) * K;
+    if (x < LX[1] && z < LZ[0] + 0.4 && z > LZ[0] - 0.1 && player.vx * sR + player.vz * cR > 0.3) climb();   // am Leiterfuß in Richtung Leiter laufen
   }
   const stand = wx(0, FACE + 4.0), see = wx(0, FACE + 0.4);   // etwas Abstand: Balkon und Sprechblase passen zugleich ins Bild
   const S = { on: false, t: 0, next: 0, n: 0, bell: 0, door: 0, turn: 0 };
@@ -464,9 +500,10 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   }
   function update(dt) {
     const t0 = performance.now() / 1000;
-    const to = D.open ? 1 : 0; if (D.k !== to) { D.k = clamp(D.k + clamp(to - D.k, -dt * 1.6, dt * 1.6), 0, 1); doorPivot.rotation.y = ease(D.k) * DOOR_OPEN; }
+    const to = D.open ? 1 : 0; if (D.k !== to) { D.k = clamp(D.k + clamp(to - D.k, -dt * 1.6, dt * 1.6), 0, 1); doorPivot.rotation.y = -ease(D.k) * DOOR_OPEN; }
     doorOut.label = doorIn.label = D.open ? '🚪 Tür schließen' : '🚪 Tür öffnen';
-    thing.x = local().z < FACE + 1.9 ? 1e5 : stand.x;   // direkt an der Tür gilt der Türknopf, das Puppenspiel erst ein Stück weiter vorn
+    const hi = T.mode > 0; doorOut.x = hi ? 1e5 : dOut.x; doorIn.x = hi ? 1e5 : dIn.x;   // oben gelten die Knöpfe unten nicht
+    thing.x = hi || local().z < FACE + 1.9 ? 1e5 : stand.x;   // direkt an der Tür gilt der Türknopf, das Puppenspiel erst ein Stück weiter vorn
     for (const f of flames) f.material.opacity = f.userData.o * (0.82 + 0.14 * Math.sin(t0 * 9 + f.userData.ph) + 0.08 * Math.sin(t0 * 23 + f.userData.ph * 3));
     if (S.bell > 0) { S.bell = Math.max(0, S.bell - dt); bellPivot.rotation.x = Math.sin((4 - S.bell) * 4.2) * 0.42 * (S.bell / 4); }
     starGlow.material.opacity = 0.45 + Math.sin(t0 * 1.3) * 0.1;
@@ -475,11 +512,12 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     if (t >= SHOW) { stop(); return; }
     const open = ease(ramp(t, DOOR_T[0], DOOR_T[1])) * (1 - ease(ramp(t, DOOR_T[2], DOOR_T[3])));
     setDoors(open); nicheGlow.material.opacity = 0.35 * open;
-    table.visible = open > 0.02;   // bei geschlossenen Türen steht der Teller hinter der Wand still
+    table.visible = open > 0.02 && !inside();   // bei geschlossenen Türen steht der Teller hinter der Wand still; sein hinterer Halbkreis ragt in den Turm, drinnen soll man ihn nicht sehen
     S.turn = TURNS * Math.PI * 2 * ramp(t, DOOR_T[0], DOOR_T[3]);   // gleichmäßig, eine starre Drehung für alle Figuren
     table.rotation.y = S.turn;
   }
 
+  function inside() { const p = local(); return Math.abs(p.x) < IN + 0.1 && p.z > NZ0 - 1.4 && p.z < 4.3 && T.lift < 8; }   // oben in der Glockenstube schneit es herein
   const place = { x: CX, z: CZ, y: CY, rot: ROT, front: { x: stand.x, z: stand.z }, tower: wx(0, TZ), h: (SY + SH + 1) * K, door: { x: dOut.x, z: dOut.z }, in: wx(0, 2.9), nave: wx(0, NM) };
-  return { place, thing, update, collide, toggleDoor, inside: () => { const p = local(); return Math.abs(p.x) < IN + 0.1 && p.z > NZ0 - 1.4 && p.z < 4.3; }, get on() { return S.on; }, start, info: () => ({ on: S.on, t: S.t, n: S.n, wait: Math.max(0, S.next - performance.now() / 1000), doors: S.door * DOOR_A, turn: S.turn, door: { open: D.open, k: D.k, label: doorOut.label }, at: local() }) };
+  return { place, thing, update, collide, toggleDoor, get lift() { return T.lift * K; }, get tower() { return T; }, climb, inside, get on() { return S.on; }, start, info: () => ({ on: S.on, t: S.t, n: S.n, wait: Math.max(0, S.next - performance.now() / 1000), tower: { ...T }, doors: S.door * DOOR_A, turn: S.turn, door: { open: D.open, k: D.k, label: doorOut.label }, at: local() }) };
 }
