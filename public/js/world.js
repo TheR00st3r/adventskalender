@@ -37,6 +37,7 @@ import { STEPS as SNOWMAN_STEPS, stageOf as snowmanStage, labelOf as snowmanLabe
 // igloo.js (zweites Iglu zum Selberbauen) ist vorerst nicht eingebunden, weil es noch nicht fertig ist.
 import { createSauna } from './sauna.js';
 import { createKota, kotaWay } from './kota.js';
+import { createGlacier, glacierShape } from './gletscher.js';
 import { createDeerFly } from './deerfly.js';
 import { createCabin } from './cabin.js';
 import { createBookshop } from './bookshop.js';
@@ -117,7 +118,7 @@ function stitch(x, z, h) {
 }
 function rawHeight(x, z) { const h = baseHeight(x, z); return _cover && !_bore ? _cover(x, z, h) : h; }
 function baseHeight(x, z) {
-  const h = naturalHeight(x, z), t0 = _track ? _track(x, z, h) : h, r0 = _run ? _run(x, z, t0) : t0, g = _grade ? _grade(x, z, r0) : r0, t = _cut ? _cut(x, z, g) : g, w = _waves.length ? t + waveAt(x, z) : t;
+  const h = naturalHeight(x, z), t0 = _track ? _track(x, z, h) : h, r0 = glacierShape(x, z, _run ? _run(x, z, t0) : t0), g = _grade ? _grade(x, z, r0) : r0, t = _cut ? _cut(x, z, g) : g, w = _waves.length ? t + waveAt(x, z) : t;
   if (!_pads.length) return w;
   let out = w; for (const p of _pads) {
     const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < p.r1) out += (p.y - out) * (1 - smooth(p.r0, p.r1, d));
@@ -2746,7 +2747,7 @@ export function createWorld(canvas, opts) {
     if (player.jy > 0 || player.vy > 0) { player.vy -= 15 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; player.vy = 0; audio?.step(0.8); } }
     if (player.lay > 0) player.lay = Math.max(0, player.lay - dt);
     const layDip = player.lay > 0 ? Math.sin(Math.PI * Math.min(1, (1.6 - player.lay) / 1.6)) * 0.95 : 0;
-    player.y = ground + EYE + (cabin?.lift || 0) + (church?.lift || 0) + player.jy - layDip - grove.dip - (sauna?.dip || 0) + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
+    player.y = ground + EYE + (cabin?.lift || 0) + (church?.lift || 0) + (glacier?.lift || 0) + player.jy - layDip - grove.dip - (sauna?.dip || 0) + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
     if (wtween) walkIce.roll = 0;
     const near = (cabin?.lift || 0) > 0.3 || (church?.lift || 0) > 0.3 ? 0.06 : 0.25; if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }   // auf der Galerie dicht unter der Dachschräge: sonst sieht man durch sie hindurch
     camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, walkIce.roll);
@@ -4350,7 +4351,7 @@ function takeTool(t) {
     twinkle.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.3);
     sky.mat.uniforms.t.value = t; sky.mat.uniforms.pr.value = renderer.getPixelRatio();
     { camera.getWorldDirection(_shv); sky.lineK = Math.max(0, Math.min(1, sky.lineK + (_shv.y > 0.3 ? dt * 0.35 : -dt * 0.8))); sky.lineMat.opacity = 0.02 + 0.05 * smooth(0.35, 1, sky.lineK); }   // Sternbild-Linien: kaum sichtbar, erst bei längerem Blick nach oben deutlicher
-    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); carve.tick(t, dt); chimes?.tick(t, dt); cans?.tick(t, dt); village.update(t, dt); greet?.update(t, dt); fly.tick(dt); herd.update(t, dt); updateDisco(t, dt); sauna?.tick(t, dt); kota?.tick(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
+    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); carve.tick(t, dt); glacier?.tick(t, dt); chimes?.tick(t, dt); cans?.tick(t, dt); village.update(t, dt); greet?.update(t, dt); fly.tick(dt); herd.update(t, dt); updateDisco(t, dt); sauna?.tick(t, dt); kota?.tick(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
     for (let pi = 0; pi < 3; pi++) { const m = snowmanBuild.parts[pi]; if (!m) break; const g = m.userData.grow; if (g !== undefined) m.scale.setScalar(m.scale.x + (g - m.scale.x) * Math.min(1, dt * 7) + (g && m.scale.x < 0.99 ? 0.001 : 0)); }
     if (moonWink > 0) { moonWink = Math.max(0, moonWink - dt * 0.9); const k = 1 + Math.sin(moonWink * Math.PI) * 0.18; moon.scale.setScalar(34 * k); moonGlow.material.opacity = 0.22 + Math.sin(moonWink * Math.PI) * 0.4; }
     if (!heartDone && mode === 'walk') { camera.getWorldDirection(_fwd); heartLook = _fwd.dot(d0) > 0.95 ? heartLook + dt : Math.max(0, heartLook - dt); if (heartLook > 2.5) { heartDone = true; shoot.next = t; opts.onThing?.('heart', special); } }
@@ -4709,6 +4710,7 @@ function takeTool(t) {
   }
   // meadowSled: der Schiebeschlitten auf der Dorfseite der Kota-Senke; er zieht nach dem Kota-Bau an die Hütte (sein Platz zählt für die Kota nicht)
   let meadowSled = null;
+  let glacier = null;   // Gletscherpfad mit Bach, Trittsteinen und Höhle (gletscher.js), gleich nach dem Skiweg
   let kota = null;   // Kota (kota.js): erst nach Sternschanze und Schiebeschlitten gebaut (s. u.), damit deren Plätze unverändert bleiben
   { // Orte mit eigenem Haus, durch die niemand schleichen soll
     const spots = [village.place.cafe, village.place.bookshop, cabin?.place, bake.place].filter(Boolean);
@@ -4971,6 +4973,16 @@ function takeTool(t) {
       playerBlockers.push({ x, z, r: 0.2 }); clearArea(x, z, 1.2); }
     features.ways = ways.map((w) => w.way.pts); features.skiWay = way.pts; colliders = null;
   }
+  { // ---- Gletscherpfad (gletscher.js): vom Ende des Skiwegs außen um den Ostkamm hinauf zu Bach und Höhle (ohne rng()) ----
+    const G = meshH || heightAt, far = (list, x, z, d) => list.every((p) => Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= d);
+    glacier = createGlacier({ scene, player, playerBlockers, ground: G, clearArea, puff, hearts: (p, n) => spawnHearts(p, n), audio, glowTex, keys, joy });
+    train.clearFirs((x, z, r) => glacier.blocked(x, z, r)); for (const c of treeObs.filter((c) => c.r > 0 && glacier.blocked(c.x, c.z, c.r))) clearArea(c.x, c.z, 0);
+    for (const way of [glacier.wayA, glacier.wayA2, glacier.wayB, glacier.wayC]) {
+      ways.push(buildWay({ scene, heightAt: G, way, style: 'glacier', glowTex, playerBlockers, clearArea, free: (x, z, r) => glacier.free(x, z, r) && skiFree(x, z, r) && far(lampSpots, x, z, r + 0.6) }));
+      for (let i = 1; i < way.pts.length; i++) pathSegs.push({ ax: way.pts[i - 1].x, az: way.pts[i - 1].z, bx: way.pts[i].x, bz: way.pts[i].z, hw: 0.95 });
+    }
+    features.glacier = { ...glacier.place, way: glacier.wayA.pts.concat(glacier.wayA2.pts, glacier.wayB.pts, glacier.wayC.pts) }; features.things.push({ x: glacier.place.x, z: glacier.place.z, label: '🧊 Gletscherhöhle' }); colliders = null;
+  }
   { // Jetzt stehen alle Wege: Steine am Rand der neuen Wege (Kota, Sauna) und Bäume auf der Rodel-Fahrlinie räumen
     train.clearFirs((x, z, r) => ways.some(({ way }) => way.pts.some((p, i) => { const q = way.pts[i + 1] || p, dx = q.x - p.x, dz = q.z - p.z, t = Math.max(0, Math.min(1, ((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - p.x - dx * t, z - p.z - dz * t) < r + 1; })));
     colliders = null;
@@ -5057,7 +5069,7 @@ function takeTool(t) {
     spriteBatch: (v) => sprites.set(v), spriteBatches: () => sprites.info(),
     setLod: (d) => { lodDist = d; }, farHouses: () => Object.values(houses).filter((h) => h.userData.far).length,
     skiInfo: () => ski.info(), skiHop: () => ski.hop(), skiEquip: (k) => ski.equip(k), skiStop: () => ski.stop(), skiQueue: (d) => ski.queueUp(d), skiAt: (s, w, hd, v) => ski.at(s, w, hd, v), skiForce: (o) => ski.force(o), skiAuto: (o) => ski.setAuto(o), skiPlan: () => ({ ...ski.plan, place: ski.place }), skiGround: (s, w) => ski.groundAt(s, w), skiCable: (s) => ski.cable(s), skiShow: (v) => ski.show(v), skiMeshes: () => ski.stats(), bully: () => bully,
-    apresInfo: () => apres?.info(), apresAct: (k, ...a) => apres?.[k]?.(...a), apresShow: (v) => apres?.show(v), apresMeshes: () => apres?.stats(), apresPlace: () => apres?.place,
+    apresInfo: () => apres?.info(), glacierInfo: () => glacier?.info(), glacier: () => glacier, groundAt: (x, z) => (meshH || heightAt)(x, z), apresAct: (k, ...a) => apres?.[k]?.(...a), apresShow: (v) => apres?.show(v), apresMeshes: () => apres?.stats(), apresPlace: () => apres?.place,
     skiSim: (sec, step = 1 / 60) => { for (let t = 0; t < sec; t += step) { updateWalk(step); ski.update(step, false); } return ski.info(); },
     raceInfo: () => race.info(), raceBegin: () => race.begin(), raceStop: () => race.stop(), raceAuto: (o) => race.setAuto(o), raceAgain: () => race.again(), raceSite: () => ({ N: raceSite.N, L: raceSite.L, S: raceSite.S, T: raceSite.T, pts: raceSite.pts, cps: raceSite.cps, gates: raceSite.gates, jump: raceSite.jump, line: raceSite.line, slots: raceSite.slots, poles: raceSite.poles.length, dropped: { trees: raceSite.dropped.trees.length, rocks: raceSite.dropped.rocks.length } }),
     raceSim: (sec, step = 1 / 60) => { for (let t = 0; t < sec; t += step) { updateWalk(step); race.update(step, false); } return race.info(); }, smSpeed: (v) => { sm.v = v; },

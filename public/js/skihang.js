@@ -1,5 +1,5 @@
 // Skihang im Norden, hinter Bahnhof und Häuschen (jenseits der Gleisrunde): eigener Hügel mit präparierter Piste und Flutlicht, Zweier-Sessellift,
-// Ski- und Snowboardverleih, lange Abfahrt (~140 m) mit Torlauf und Zeitmessung (10 Tore), große Schanze am linken Pistenrand auf halber Höhe,
+// Ski- und Snowboardverleih, lange Abfahrt (~220 m) mit Torlauf und Zeitmessung (10 Tore), große Schanze am linken Pistenrand auf halber Höhe,
 // Gipfelplateau mit Platz für die Après-Ski-Hütte (HUT, gebaut in apreski.js), vier Wintersportler (zwei auf Ski, zwei auf dem Snowboard), die anstehen, Lift fahren
 // und abfahren. Shift bzw. 💨 (Handy) halten = schneller.
 // skiShape() formt das Gelände (world.js: naturalHeight) – rein rechnerisch, auf dem Gleis und um das Dorf bleibt der Boden unverändert.
@@ -12,6 +12,7 @@ import { hasModel, instance } from './models.js';
 import { mergeStatic, drapeOnGrid, tierGeo, tierSnow, softSnow, snowBox } from './geom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
+import { glacierKeep } from './gletscher.js';
 
 const XC = 28, ZB = -92, HB = 4.5;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -21,9 +22,10 @@ const W = (s, w) => ({ x: XC + w, z: ZB - s }), LOC = (x, z) => ({ s: ZB - z, w:
 export const wc = (s) => -6 + 8 * ss(10, 45, s) * Math.sin((s - 8) * 2 * Math.PI / 90);   // Mittellinie der Piste: weite Kurven (Radius ab ~15 m), unten gerade
 const HALF = 11;                                            // halbe Pistenbreite
 // Höhenprofil hangaufwärts: Neigung (dh/ds) an Stützstellen, dazwischen weich; oben ein Plateau, dahinter der Gipfel
-// Lange Abfahrt (Start s 140, Ziel s 3): flacher Auslauf, Mittelteil, steiler Hang unter der Schanze (Landezone), Gipfelplateau s 144–166 mit Après-Ski-Hütte (HUT)
-const GRADE = [[0, 0], [10, 0.22], [22, 0.3], [40, 0.3], [50, 0.24], [62, 0.42], [80, 0.5], [94, 0.5], [101, 0.27], [118, 0.3], [132, 0.34], [138, 0.2], [144, 0], [166, 0], [176, 0.75], [196, 0.75], [208, 0]];
-const P0 = -30, PS = 0.5, PROF = [], PMAX = 236;
+// Lange Abfahrt (Start s 220, Ziel s 3): flacher Auslauf, Mittelteil, steiler Hang unter der Schanze (Landezone), Gipfelplateau s 224–246 mit Après-Ski-Hütte (HUT)
+// Obere Verlängerung: ab s 138 liegen UP = 80 m mehr Hang (Mittelstück s 138–224, Neigung ~0,3), Plateau, Hütte, Start und Lift sitzen entsprechend höher (Plateau s 224–246)
+const GRADE = [[0, 0], [10, 0.22], [22, 0.3], [40, 0.3], [50, 0.24], [62, 0.42], [80, 0.5], [94, 0.5], [101, 0.27], [118, 0.3], [132, 0.34], [138, 0.2], [152, 0.3], [180, 0.34], [200, 0.3], [216, 0.2], [224, 0], [246, 0], [256, 0.75], [276, 0.75], [288, 0]];
+const P0 = -30, PS = 0.5, PROF = [], PMAX = 316;
 { const grade = (s) => { if (s <= 0) return 0; for (let i = 1; i < GRADE.length; i++) if (s <= GRADE[i][0]) { const [a, ga] = GRADE[i - 1], [b, gb] = GRADE[i], t = (s - a) / (b - a); return ga + (gb - ga) * t * t * (3 - 2 * t); } return GRADE.at(-1)[1]; };
   let h = 0; for (let s = P0; s <= PMAX + 1; s += PS) { PROF.push(h); h += grade(s + PS / 2) * PS; } }
 const prof = (s) => { const f = (Math.max(P0, Math.min(PMAX, s)) - P0) / PS, i = Math.floor(f), t = f - i; return PROF[i] + (PROF[i + 1] - PROF[i]) * t; };
@@ -37,8 +39,8 @@ const spline = (pts) => {
     return w0 * (2 * t3 - 3 * t2 + 1) + w1 * (3 * t2 - 2 * t3) + h * (slope(i) * (t3 - 2 * t2 + t) + slope(i + 1) * (t3 - t2));
   };
 };
-const ROUTE = [[-14.5, 20], [-13, 30], [-10.5, 40], [-6.5, 50], [0, 60], [14, 70], [28, 81], [42, 95], [56, 103], [72, 107], [90, 108], [106, 106], [120, 101], [132, 86], [141, 66], [149, 44]];
-const RIDGE = [[14, -5], [24, 16], [34, 38], [46, 54], [60, 61], [76, 58], [92, 62], [108, 59], [122, 60], [134, 56], [142, 50], [149, 44]];
+const ROUTE = [[-14.5, 20], [-13, 30], [-10.5, 40], [-6.5, 50], [0, 60], [14, 70], [28, 81], [42, 95], [56, 103], [72, 107], [90, 108], [106, 106], [120, 101], [140, 103], [160, 105], [180, 103], [196, 98], [212, 86], [221, 66], [229, 44]];
+const RIDGE = [[14, -5], [24, 16], [34, 38], [46, 54], [60, 61], [76, 58], [92, 62], [108, 59], [122, 60], [140, 61], [160, 60], [180, 62], [200, 59], [214, 56], [222, 50], [229, 44]];
 export const wr = spline(ROUTE), wk = spline(RIDGE);
 // Punkte entlang einer Abfahrt im gleichmäßigen Abstand, mit Quernormale (ns, nw): unten läuft die Umfahrung quer zum Hang, "w ± Breite" gäbe dort keinen Streifen
 const along = (f, s0, s1, step = 1) => { const out = []; for (let s = s0; ; ) { const k = (f(s + 0.05) - f(s - 0.05)) / 0.1, len = Math.hypot(1, k); out.push({ s, w: f(s), ns: -k / len, nw: 1 / len }); if (s >= s1) return out; s = Math.min(s1, s + step / len); } };
@@ -73,9 +75,9 @@ export const pw = (s) => PARK.w + 20 * (1 - ss(0, 34, s));   // Mittellinie samt
 const parkK = (s) => ss(30, 46, s) * (1 - ss(132, 148, s));
 // Gewicht des Geländes (0 = natürlicher Boden): unten schmal (Gleis und Rodelhang bleiben unberührt), nach oben so breit, dass beide Kämme darauf stehen; je höher, desto breiter läuft die Außenflanke aus
 export function skiMask(x, z) {
-  const w = x - XC, s = ZB - z; if (s < -20 || s > 220 || w < -110 || w > 136) return 0;
-  const along = ss(-20, -12, s) * (1 - ss(200, 218, s)); if (along <= 0) return 0;
-  const Wm = w < 0 ? 20 + Math.min(30, Math.max(0, s + 12)) * 0.8 + 16 * ss(30, 60, s) + 18 * parkK(s) : 20 + 24 * ss(-20, -6, s) + 20 * ss(10, 40, s) + 46 * ss(20, 36, s) * (1 - ss(170, 192, s));
+  const w = x - XC, s = ZB - z; if (s < -20 || s > 300 || w < -110 || w > 136) return 0;
+  const along = ss(-20, -12, s) * (1 - ss(280, 298, s)); if (along <= 0) return 0;
+  const Wm = w < 0 ? 20 + Math.min(30, Math.max(0, s + 12)) * 0.8 + 16 * ss(30, 60, s) + 18 * parkK(s) : 20 + 24 * ss(-20, -6, s) + 20 * ss(10, 40, s) + 46 * ss(20, 36, s) * (1 - ss(250, 272, s));
   return along * (1 - ss(Wm, Wm + 8 + 0.35 * Math.max(0, prof(s)), Math.abs(w)));
 }
 // Kessel: die Piste liegt im Talboden, West- und Ostkamm steigen daneben an (Grat leicht gezackt); der Westkamm beginnt erst weiter oben (Abstand zum Gleis)
@@ -85,9 +87,9 @@ export function skiShape(x, z, h) {
   // Westkamm: innen am Funpark vorbei. Ostkamm: oben ein befahrbarer Grat (Kammabfahrt, w 54..66), der nach oben flach ausläuft, sodass es auf ihm
   // durchgehend bergab geht; seine Zacken sitzen nur an den Flanken
   const foot = 30 + 18 * parkK(s);
-  const wall = w < 0 ? 15 * ss(foot, foot + 24, -w) * ss(30, 60, s) : 15 * ss(38, 54, w) * (1 - ss(66, 80, w)) * ss(42, 88, s) * (1 - ss(60, 142, s));
+  const wall = w < 0 ? 15 * ss(foot, foot + 24, -w) * ss(30, 60, s) : 15 * ss(38, 54, w) * (1 - ss(66, 80, w)) * ss(42, 88, s) * (1 - ss(60, 222, s));
   const crest = 1 + rough * (w > 0 ? ss(6, 16, Math.abs(w - 60)) : 1);
-  const ramp = ss(137, 145, s) * (1 - ss(146, 154, s)) * (1 - ss(2.5, 6, Math.abs(w - LIFT.wU)));   // Schneerampe am Ausstieg oben
+  const ramp = ss(217, 225, s) * (1 - ss(226, 234, s)) * (1 - ss(2.5, 6, Math.abs(w - LIFT.wU)));   // Schneerampe am Ausstieg oben
   const H = HB + prof(s) + ramp + wall * crest + 0.45 * ss(12, 24, Math.abs(w - wc(s))) * Math.sin(x * 0.23 + z * 0.11) * Math.sin(z * 0.19 - x * 0.07);   // abseits der Piste leicht gewellt
   return h + (H - h) * m;
 }
@@ -105,18 +107,18 @@ export function spurShape(x, z, h) {
 }
 
 // Lift: Bergfahrt auf wU, Talfahrt auf wD, Seilscheiben bei sB (Tal) und sT (Berg); Einstieg/Ausstieg je Richtung
-const LIFT = { wU: 29, wD: 32.2, wC: 30.6, R: 1.6, sB: -6, sT: 147, v: 4.5, n: 30, hang: 3.25 };
+const LIFT = { wU: 29, wD: 32.2, wC: 30.6, R: 1.6, sB: -6, sT: 227, v: 4.5, n: 30, hang: 3.25 };
 LIFT.LUP = LIFT.sT - LIFT.sB; LIFT.ARC = Math.PI * LIFT.R; LIFT.LOOP = 2 * LIFT.LUP + 2 * LIFT.ARC; LIFT.gap = LIFT.LOOP / LIFT.n;
 LIFT.sOff = LIFT.sT - 2.5;   // Ausstieg oben (bergauf) bzw. Einstieg oben (talwärts)
 const STOPS = { up: { on: -3.5 - LIFT.sB, off: LIFT.sOff - LIFT.sB }, down: { on: LIFT.LUP + LIFT.ARC + (LIFT.sT - LIFT.sOff), off: LIFT.LUP + LIFT.ARC + (LIFT.sT + 3.5) } };
-const ZONE = { w0: -62, w1: 116, s0: -34, s1: 188 };   // Skigebiet (unten schmaler, siehe inside)
+const ZONE = { w0: -62, w1: 116, s0: -34, s1: 268 };   // Skigebiet (unten schmaler, siehe inside)
 // Après-Ski-Hütte auf dem Gipfelplateau (gebaut in apreski.js): Mitte (s, w), yaw = Drehung um die Hochachse in Weltkoordinaten (0 = Front talwärts, also +z),
-// halfW quer (x/w), halfD längs (z/s). Der Platz ist eben (Plateau s 144–166), frei von Bäumen, Felsen, Lift, Masten und Start; vom Liftausstieg (s 144,5, w 27) zu Fuß
-// oder auf Ski erreichbar, von der Front fährt man talwärts zur Startlinie (s 140).
-const HUT = { s: 157, w: -6, yaw: 0, halfW: 7, halfD: 6 };
+// halfW quer (x/w), halfD längs (z/s). Der Platz ist eben (Plateau s 224–246), frei von Bäumen, Felsen, Lift, Masten und Start; vom Liftausstieg (s 224,5, w 27) zu Fuß
+// oder auf Ski erreichbar, von der Front fährt man talwärts zur Startlinie (s 220).
+const HUT = { s: 237, w: -6, yaw: 0, halfW: 7, halfD: 6 };
 // Tore: 13 m auseinander, 5 m breit, Mitte nur 1,2 m links/rechts der Pistenmitte – die Bögen gibt schon die Piste vor
 const GATES = [132, 119, 106, 93, 80, 67, 54, 41, 28, 15].map((s, i) => { const side = i % 2 ? 1 : -1, c = wc(s) + side * 1.2; return { n: i + 1, s, side, c, w0: c - 2.5, w1: c + 2.5, red: i % 2 === 0 }; });
-const START = { s: 140, half: 8 }, FINISH = { s: 3, half: 9 }, PEN = 2;
+const START = { s: 220, half: 8 }, FINISH = { s: 3, half: 9 }, PEN = 2;
 const KICK = { s0: 104, len: 5.5, w: wc(101) - 7.5, half: 2.0, h: 1.9, pow: 1.6 };   // Schanze: steigt talwärts von s0 bis zur Kante bei s0 - len, nach vorn steiler (Absprungwinkel)
 const GEAR = {
   ski: { name: 'Ski', icon: '⛷️', turn: 2.4, grip: 7.5, drag: 0.0125, hop: 3.0, roll: 0.1 },
@@ -250,10 +252,10 @@ export function createSki(env) {
   const way = [];   // Funpark samt Auslauf und beide Abfahrten: [s, w, freier Umkreis]
   for (let s = -8; s <= PARK.s1 + 6; s += 2) way.push([s, pw(s), PARK.half + 2]);
   for (const [f, from, r] of [[wr, ROUTE[0][0], 8], [wk, RIDGE[0][0], 7]]) for (const p of along(f, from, ROUTE.at(-1)[0] + 4, 2)) way.push([p.s, p.w, r]);
-  const free = (s, w, m = 0) => way.some(([ws, ww, r]) => Math.hypot(ws - s, ww - w) < r + m);
+  const free = (s, w, m = 0) => way.some(([ws, ww, r]) => Math.hypot(ws - s, ww - w) < r + m) || glacierKeep(XC + w, ZB - s, m);   // auch der Gletscherpfad mit Bach und Höhle (gletscher.js) bleibt frei
   for (const [s, w, r] of way) for (let d = -r + 2; d <= r - 2; d += 3) { const p = W(s, w + d); clearArea(p.x, p.z, 2.4); }
   // ---- Platz schaffen: Bäume und Felsen der Welt auf Piste, Lift und Talstation weichen (die Flanken bleiben, dort wächst der eigene Wald) ----
-  for (let s = -14; s <= 170; s += 3) for (let w = -30; w <= 39; w += 3) { if (s < -2 ? w < -18 || w > 38 : Math.abs(w - wc(s)) > HALF + 9 && (w < LIFT.wU - 4 || w > LIFT.wD + 7)) continue; const p = W(s, w); clearArea(p.x, p.z, 2.4); }
+  for (let s = -14; s <= 250; s += 3) for (let w = -30; w <= 39; w += 3) { if (s < -2 ? w < -18 || w > 38 : Math.abs(w - wc(s)) > HALF + 9 && (w < LIFT.wU - 4 || w > LIFT.wD + 7)) continue; const p = W(s, w); clearArea(p.x, p.z, 2.4); }
 
   // ---- Piste: präparierter Schnee (Rillen der Pistenraupe), deckungsgleich auf dem Boden, weich auslaufende Ränder ----
   {
@@ -287,8 +289,8 @@ export function createSki(env) {
     [[1.25, 1.8, 1.35], [0.92, 1.7, 2.45], [0.58, 1.5, 3.5]].forEach(([r, h, y], i) => { parts.push([tierGeo(r, h, 6, 12).clone().translate(0, y, 0), 0x1d5a40]); parts.push([tierSnow(r, h, 6, i, 12, 3).clone().translate(0, y, 0), 0xf2f6ff]); });
     const geo = bake(parts), spots = [];
     const near = (x, z, d) => spots.some((q) => Math.hypot(q.x - x, q.z - z) < d) || trees.some((t) => t.r > 0 && Math.hypot(t.x - x, t.z - z) < t.r + 1.4);
-    for (let tries = 0; tries < 22000 && spots.length < 820; tries++) {
-      const s = -10 + rnd() * 215, w = -82 + rnd() * 200;
+    for (let tries = 0; tries < 22000 && spots.length < 1150; tries++) {
+      const s = -10 + rnd() * 295, w = -82 + rnd() * 200;
       if (free(s, w, 1.5)) continue;
       if (s < LIFT.sT + 4 && (Math.abs(w - wc(s)) < HALF + 9 || (w > LIFT.wU - 4 && w < LIFT.wD + 7))) continue;   // Piste und Lift
       if (s < -2 && w > -30 && w < 42) continue;                                           // Talstation, Verleih, Zugang
@@ -321,7 +323,7 @@ export function createSki(env) {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const spots = [];
     for (let tries = 0; tries < 2000 && spots.length < 110; tries++) {
-      const s = 25 + rnd() * 180, w = rnd() < 0.5 ? -(38 + rnd() * 40) : 46 + rnd() * 24, p = W(s, w);
+      const s = 25 + rnd() * 260, w = rnd() < 0.5 ? -(38 + rnd() * 40) : 46 + rnd() * 24, p = W(s, w);
       if (skiMask(p.x, p.z) > 0.5 && !free(s, w, 2)) spots.push({ x: p.x, z: p.z, k: 0.7 + rnd() * rnd() * 2.6, a: rnd() * 6.28, b: rnd() });
     }
     const inst = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true, flatShading: true }), spots.length), o = new THREE.Object3D();
@@ -498,7 +500,7 @@ export function createSki(env) {
     // Die Abfahrten sind mit Stangen markiert (Umfahrung orange, Kamm grün); dem Ausstieg gegenüber zwei Wegweiser: links Torlauf und Funpark, rechts die Abfahrten
     const marks = new THREE.Group(); grp.add(marks);
     const schild = cvs(1024, 512, (c) => { c.font = 'bold 64px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; }), tafel = bas(0xffffff, { map: schild }); let n = 0;   // alle Schildseiten in einer Textur: ein Zeichenaufruf
-    for (const [s, w, dir, boards] of [[155.5, 25, -1, [['Torlauf', '#7a1820'], ['Funpark', '#4a2a6e']]], [155.5, 32.5, 1, [['Umfahrung', '#1d5a40'], ['Kammweg', '#1d4a6e']]]]) {
+    for (const [s, w, dir, boards] of [[235.5, 25, -1, [['Torlauf', '#7a1820'], ['Funpark', '#4a2a6e']]], [235.5, 32.5, 1, [['Umfahrung', '#1d5a40'], ['Kammweg', '#1d4a6e']]]]) {
       const p = W(s, w), y = H(s, w), post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.6, 0.14), lam(0x6a4326)); post.position.set(p.x, y + 1.3, p.z); marks.add(post); playerBlockers.push({ x: p.x, z: p.z, r: 0.2 });
       const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.22), lam(0xf4f8ff)); cap.position.set(p.x, y + 2.65, p.z); marks.add(cap);
       boards.forEach(([txt, col], i) => {
@@ -528,7 +530,7 @@ export function createSki(env) {
     for (let s = -2; s <= START.s + 2; s += 16) for (const side of [-19.5, 19.5]) if (!free(s, wc(s) + side, -2)) masts.push([s, wc(s) + side, side]);
     for (let s = 40; s <= 140; s += 20) masts.push([s, PARK.w - PARK.half - 2, -1]);
     // Masten der Abfahrten stehen quer zur Spur (Außenseite bzw. links vom Kamm) und nirgends, wo eine Spur vorbeikommt
-    for (const [f, side, from, to, step] of [[wr, 1, 40, 140, 20], [wk, -1, 56, 128, 24]]) for (let s = from; s <= to; s += step) {
+    for (const [f, side, from, to, step] of [[wr, 1, 40, 220, 20], [wk, -1, 56, 208, 24]]) for (let s = from; s <= to; s += step) {
       const k = f(s + 0.5) - f(s - 0.5), len = Math.hypot(1, k), ms = s - side * k / len * 9, mw = f(s) + side / len * 9;
       if (!free(ms, mw, -0.5)) masts.push([ms, mw, side]);
     }
@@ -1034,7 +1036,7 @@ export function createSki(env) {
   function update(dt, blocked) {
     if (statusT > 0 && (statusT -= dt) <= 0) put(elStatus, 'st', '');
     // weit weg (im Dorf hinter dem Nebel): nichts zeichnen, nur der Lift läuft weiter
-    const cx = camera.position.x, cz = camera.position.z, dc = Math.hypot(Math.max(0, Math.abs(cx - (XC + 18)) - 90), Math.max(0, Math.abs(cz - (ZB - 76)) - 98));   // Kasten um Hang, Lift und Gipfel (s -22 … 174)
+    const cx = camera.position.x, cz = camera.position.z, dc = Math.hypot(Math.max(0, Math.abs(cx - (XC + 18)) - 90), Math.max(0, Math.abs(cz - (ZB - 116)) - 138));   // Kasten um Hang, Lift und Gipfel (s -22 … 254)
     const vis = showOverride ?? (R.state !== 'off' || dc < (scene.fog ? scene.fog.far : 115) + 5); if (vis !== near) { near = vis; grp.visible = vis; }
     // Figuren sind je ~25 Teile: nur in Sichtweite zeichnen
     if (near) for (const n of npcs) n.g.visible = showOverride || Math.hypot(n.x - cx, n.z - cz) < 75;

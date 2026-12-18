@@ -7,11 +7,29 @@ export const WELT = {
   radius: 96,
   gebiete: [
     // Skikessel und Ausläufer: Rand auf den Innenflanken der Kämme, man kommt nicht dahinter
-    [[-2, -72], [-8, -112], [-38, -134], [-38, -236], [-22, -262], [3, -282], [56, -282], [80, -262], [142, -234], [142, -130], [112, -106], [101, -96], [101, -68], [94, -32], [90, -8], [60, -40], [30, -72]],
+    [[-2, -72], [-36, -80], [-56, -98], [-56, -126], [-44.5, -134], [-44.5, -316], [-22, -342], [3, -362], [56, -362], [80, -342], [142, -314], [142, -130], [112, -106], [101, -96], [101, -68], [94, -32], [90, -8], [60, -40], [30, -72]],
   ],
 };
 
 export const PLAETZE = {
+  // Gletscherpfad (gletscher.js) an der Westflanke des Skigebiets: vom Ring im Dorf in Kehren hinauf (Höhenlinien-Rechnung), ein Bergbach quert den Weg auf einer Terrasse
+  // (Furt mit Trittsteinen bei cross), oben die Höhle (Portal x / z, Achse dx / dz ins Innere, y = Boden am Portal, Länge, seitlicher Bogen, Anstieg).
+  // abgrund: Kapseln [ax, az, bx, bz, r, D], die das Gelände außen neben den Kehren um D Meter absenken (Lippe bei Abstand r zur Achse); lip = Seite der Pfosten
+  gletscher: {
+    way: [[-32, -37], [-36, -54], [-41, -72], [-44, -92], [-43, -110], [-36, -113], [-28, -115], [-22, -114.5], [-19.5, -118], [-19.5, -126], [-19.5, -134], [-21, -142], [-22, -151],
+      [-23, -160], [-27, -166], [-33, -168], [-39, -168.5], [-42, -169], [-37.3, -173.1], [-33.9, -179.2], [-32.6, -186.1], [-31.9, -193], [-31.6, -197.2]],
+    after: [[-30.6, -203.4], [-30.1, -207], [-29.4, -214], [-28.4, -220.8], [-26, -225.5], [-30, -226.6], [-35.5, -226.8]],
+    top: [[-26, -225.5], [-28, -231], [-21.5, -235], [-28, -241], [-21.5, -245.5], [-28, -251], [-22, -256], [-27, -263], [-25, -274], [-22, -284], [-23, -294], [-19, -303], [-12, -312], [-6, -322], [0, -334], [10, -340], [25, -342], [40, -340], [52, -334], [56, -326]],   // weiter hinauf zur Bergstation
+    topY: [55.2, 55.9, 56.9, 58, 59, 60, 61, 62.4, 63.7, 65.1, 66.4, 67.8, 68.9, 70.1, 71.3, 72.3, 73.3, 74.3, 75.5, 76.3, 76.4, 75.8, 75.1, 74.7, 74.8, 75.6, 76.8, 78.1, 79.4, 80.8, 81.9, 82.5, 82.6, 82.4, 82.1, 81.3, 80.3, 79, 77.8, 76.6, 75.7, 74.9, 74.3, 73.9, 73.7, 73.6, 73.4, 73.3, 73.2, 73.3, 73.4, 73.4, 73.4, 73.4, 73.4, 73.4, 73.4, 73.4, 73.4, 73.4, 73.3, 73.2, 73, 73.1, 73.4, 73.8, 74],   // Bretthöhe des oberen Wegs alle 3 m (Steigung höchstens 0,45, Einschnitt in den Hang bis 7 m)
+    bridge: { x: -43.3, z: -84.1, dx: -0.1396, dz: -0.9902, h: 5.2 },   // Fußgängerbrücke über das Gleis (PolarXpress) an der Kreuzung mit dem Weg
+    creek: [[-43, -197.5], [-38, -198.9], [-34.5, -199.6], [-31.4, -200.3], [-28, -201.2], [-26.2, -201.8]],
+    cross: { x: -31.4, z: -200.3 }, wall: { x: -38, z: -131.5, h: 14 },   // Kletterwand an der natürlichen Felsstufe am Fuß des Westkamms, der Weg führt außen herum
+     pond: { x: -23.2, z: -203.2, y: 42.4, r: 4 },
+    // Trasse mit gleichmäßigem Gefälle: Höhe am Start, an der Furt (natürliches Gelände dort) und am Portal (cave.y); dazwischen linear nach Weglänge
+    y0: 0, yCross: 47.4,
+    cave: { x: -34, z: -229.5, y: 58.5, dx: 0, dz: -1, len: 24, bend: 2.4, rise: 4 },
+    abgrund: [[-49.6, -140.6, -49.6, -128.6, 5, 10], [-49.6, -174, -49.6, -162, 5, 10]],
+  },
   // Lebende Krippe (crib.js): Stall bei x / z (Abstand r und Winkel a zur Mitte), fx / fz = Platz davor, rot = Drehung
   krippe: { x: 15.2364, z: -15.1691, r: 21.5, a: 5.5, fx: 12.1183, fz: -12.0647, rot: -0.7876 },
   // Dorfwegweiser, in der Reihenfolge der Schildergruppen (village.js teilt die Ziele nach ihrer Richtung auf)

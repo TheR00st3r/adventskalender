@@ -101,8 +101,9 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     }) });
     for (let d = 1.1, k = 0; d < len - 0.5; d += 0.66, k++) {
       const q = side(d, (k % 2 ? 0.17 : -0.17) + (rnd() - 0.5) * 0.1), r = 0.2 + rnd() * 0.075, turn = rnd() * 6;
-      put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r).rotation.y = turn; put(top, face, q.x, q.y + 0.077, q.z, r, 1, r).rotation.y = turn;
-      if (rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snow, q.x + Math.cos(a) * r * 0.72, q.y + 0.07, q.z + Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34).rotation.y = -a + Math.PI / 2; }
+      const sparse = style !== 'cabin' && (k * 7919) % 100 > 6;   // Baumstämme als Trittscheiben nur vor der eigenen Hütte, sonst vereinzelt
+      if (!sparse) { put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r).rotation.y = turn; put(top, face, q.x, q.y + 0.077, q.z, r, 1, r).rotation.y = turn; }
+      if (!sparse && rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snow, q.x + Math.cos(a) * r * 0.72, q.y + 0.07, q.z + Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34).rotation.y = -a + Math.PI / 2; }
     }
   } else {   // Bordsteine
     const stone = [lam(0x7d7f94), lam(0x91909f), lam(0x6c6f88)];
