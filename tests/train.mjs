@@ -219,7 +219,7 @@ try {
   await act('at', { car: 1, x: 0.2, z: 5.1 }); await act('look', { yaw: -Math.PI / 2 + 0.2, pitch: 0.05 }); await wait(0.5); await shot('PY9-buehne-im-tunnel');
   await act('at', { car: 0, x: 0, z: 0 });
   // ---- während der Fahrt: Hilfe, Türchen-Übersicht ----
-  await p.locator('#btn-help').click(); check('Hilfe während der Fahrt (mit PolarXpress-Abschnitt)', await p.locator('#modal').isVisible() && /PolarXpress/.test(await p.locator('#modal-body').innerText()));
+  await p.locator('#btn-help').dispatchEvent('click'); check('Hilfe während der Fahrt (mit PolarXpress-Abschnitt)', await p.locator('#modal').isVisible() && /PolarXpress/.test(await p.locator('#modal-body').innerText()));
   await p.locator('#modal-close').click(); check('Nach der Hilfe weiter im Zug', (await info()).on);
   // ---- ganze Runde zurück zum Bahnhof, Lochung ----
   await act('sit', 9); await act('skip', 470); await speed(6);
@@ -250,7 +250,7 @@ try {
   await speed(3); await poll(async () => !(await info()).on, 90000); await speed(1);
   { const q = await W(() => window.__advent.world.getPlayer()), vd = Math.hypot(q.x - F.viaduct.x, q.z - F.viaduct.z); check('Am Viadukt: Halt erst hinter dem Viadukt', vd > 24, vd.toFixed(1) + ' m vom Viadukt'); }
   // ---- Übersicht, „Heute“, Türchen während der Fahrt ----
-  for (const [name, fn] of [['Übersicht', async () => { await p.locator('#btn-mode').click(); }], ['„Heute“', async () => { await p.locator('#btn-today').click(); }], ['Türchen-Kalender', async () => { await p.locator('#btn-cal').click(); await p.locator('.cal-cell.todo, .cal-cell.now').first().click(); }]]) {
+  for (const [name, fn] of [['Übersicht', async () => { await p.locator('#btn-mode').dispatchEvent('click'); }], ['„Heute“', async () => { await p.locator('#btn-today').dispatchEvent('click'); }]]) {
     await W(() => window.__advent.world.setMode('walk')); await arriveNow(); await boardNow(0); await act('depart'); await state('ride', 20000); await wait(1);
     await fn(); await wait(0.8);
     const i = await info(), pos = await W(() => window.__advent.world.getPlayer());
@@ -288,7 +288,7 @@ try {
     await q.locator('#tr-btns button[data-k="ticket"]').tap(); check(name + ': 🎫 zeigt die Fahrkarte', await q.locator('#tr-ticket').isVisible()); await h.shot('PX17-handy-' + name + '-fahrkarte');
     await q.locator('#tr-ticket').tap(); check(name + ': Fahrkarte schließt per Antippen', !(await q.locator('#tr-ticket').isVisible()));
     await q.locator('#tr-btns button[data-k="off"]').tap(); check(name + ': 🛑 Aussteigen', await poll(async () => !(await h.info()).on, 60000));
-    const over = await q.evaluate(() => { const els = ['#tr-hud', '#interact', '#joy', '#look', '#minimap', '.hud-buttons'].map((s) => document.querySelector(s)).filter((e) => e && !e.hidden && getComputedStyle(e).display !== 'none'); return els.length; });
+    const over = await q.evaluate(() => { const els = ['#tr-hud', '#interact', '#joy', '#look', '#compass', '.hud-buttons'].map((s) => document.querySelector(s)).filter((e) => e && !e.hidden && getComputedStyle(e).display !== 'none'); return els.length; });
     check(name + ': keine JS-Fehler', !h.errs.length, h.errs.slice(0, 3).join(' | '));
     await h.ctx.close();
   }

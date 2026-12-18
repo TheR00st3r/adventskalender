@@ -32,7 +32,7 @@ const nearHerd = (p, id) => W(p, (id) => { const w = window.__advent.world, d = 
 const box = (p, sels) => W(p, (sels) => { const out = {}; for (const s of sels) { const e = document.querySelector(s); if (!e || e.hidden || getComputedStyle(e).display === 'none') continue; const r = e.getBoundingClientRect(); if (r.width >= 1) out[s] = { l: r.left, r: r.right, t: r.top, b: r.bottom }; } return { els: out, vw: innerWidth, vh: innerHeight }; }, sels);
 function overlaps(m) { const n = Object.keys(m.els), bad = []; for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) { const a = m.els[n[i]], c = m.els[n[j]], ox = Math.min(a.r, c.r) - Math.max(a.l, c.l), oy = Math.min(a.b, c.b) - Math.max(a.t, c.t); if (ox > 3 && oy > 3) bad.push(`${n[i]} × ${n[j]} (${Math.round(ox)}×${Math.round(oy)})`); } return bad; }
 const offscreen = (m) => Object.keys(m.els).filter((s) => { const e = m.els[s]; return e.l < -1 || e.t < -1 || e.r > m.vw + 1 || e.b > m.vh + 1; });
-const UI = ['.hud-buttons', '#fl-hud', '#fl-pad', '#joy', '#minimap', '#toast', '#album-chip', '#stars', '#look', '#actions', '#interact', '#bell'];
+const UI = ['.hud-buttons', '#fl-hud', '#fl-pad', '#joy', '#compass', '#toast', '#album-chip', '#stars', '#look', '#actions', '#interact', '#bell'];
 
 try {
   // ================= Rechner =================
@@ -93,8 +93,8 @@ try {
     await W(p, () => { const w = window.__advent.world; w.fly.at(104, 0, 20, Math.PI / 2); }); await sleep(2500);
     f1 = await fi(p); check('am Rand dreht es um', f1.edge && Math.hypot(f1.x, f1.z) < 120 && /zu kalt/.test(await toast(p)), Math.hypot(f1.x, f1.z).toFixed(1) + ' ' + f1.h.toFixed(2));
     // --- Fenster offen: Flug ruht ---
-    await p.locator('#btn-cal').click(); await sleep(400); const pa = await fi(p); await sleep(1200); const pb = await fi(p);
-    check('Türchen-Übersicht offen: Flug ruht', Math.hypot(pa.x - pb.x, pa.z - pb.z) < 0.01 && pb.on, (Math.hypot(pa.x - pb.x, pa.z - pb.z)).toFixed(3));
+    await p.locator('#btn-help').dispatchEvent('click'); await sleep(400); const pa = await fi(p); await sleep(1200); const pb = await fi(p);
+    check('Hilfe offen: Flug ruht', Math.hypot(pa.x - pb.x, pa.z - pb.z) < 0.01 && pb.on, (Math.hypot(pa.x - pb.x, pa.z - pb.z)).toFixed(3));
     await p.locator('#modal-close').click(); await sleep(600); check('danach geht es weiter', Math.hypot((await fi(p)).x - pb.x, (await fi(p)).z - pb.z) > 1);
     // --- landen (L), absteigen, Heimflug ---
     await W(p, () => window.__advent.world.fly.at(-20, 20, 18, 0)); await sleep(200);

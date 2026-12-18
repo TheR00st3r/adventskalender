@@ -229,7 +229,16 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     const noteTex = canvasTex(64, 64, (g) => { g.fillStyle = '#ffe6a0'; g.font = 'bold 50px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('♪', 32, 34); });
     notes = [...Array(6)].map((_, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: noteTex, transparent: true, opacity: 0, depthWrite: false })); s.scale.set(0.16, 0.16, 1); s.userData.ph = i / 6; roomG.add(s); return s; });
     if (K.mugs) K.mugs.visible = S.sips > 0;
+    // Dorfkarte im Holzrahmen an der rechten Wand
+    mapCv = document.createElement('canvas'); mapCv.width = mapCv.height = 256; mapTex = new THREE.CanvasTexture(mapCv); mapTex.colorSpace = THREE.SRGBColorSpace; mapTex.anisotropy = 4;
+    const mg = new THREE.Group(), fr = lam(0x6a4326), M = 0.7; mg.position.set(MAP_AT.x, MAP_AT.y, MAP_AT.z); mg.rotation.y = -Math.PI / 2;
+    mg.add(new THREE.Mesh(new THREE.PlaneGeometry(2 * M, 2 * M), new THREE.MeshBasicMaterial({ map: mapTex, color: 0xd0d0d0 })));
+    for (const [x, y, w, h] of [[0, M + 0.04, 2 * M + 0.16, 0.08], [0, -M - 0.04, 2 * M + 0.16, 0.08], [-M - 0.04, 0, 0.08, 2 * M], [M + 0.04, 0, 0.08, 2 * M]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), fr); b.position.set(x, y, 0.01); mg.add(b); }
+    roomG.add(mg); paintWall();
   }
+  const MAP_AT = { x: 3.3, y: 1.75, z: -0.55 };
+  let mapCv = null, mapTex = null, mapPainter = null;
+  function paintWall() { if (!mapCv || !mapPainter) return; mapPainter(mapCv.getContext('2d'), mapCv.width); mapTex.needsUpdate = true; }
   const TREE_MODES = [['Warmes Goldlicht', [0xffd98a]], ['Kunterbunt', [0xff5a4a, 0x5ad06a, 0x5a9aff, 0xffd24a, 0xff7ad0]], ['Rot und Weiß', [0xff4a40, 0xfff4e0]]];
   function paintTree() {
     const cols = TREE_MODES[S.lights][1], c = new THREE.Color();
@@ -283,6 +292,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     cocoa: { label: '☕ Kakao für zwei kochen', action: () => makeCocoa() },
     play: { label: '🎶 Schallplatte auflegen', action: () => music() },
     window: { label: '🪟 Aus dem Fenster schauen', action: () => tell(WINDOW_LINES[windowI++ % WINDOW_LINES.length]) },
+    map: { label: '🗺️ Dorfkarte ansehen', action: () => onThing?.('cabin-map') },
     shelf: { label: '📖 Im Regal stöbern', action: () => tell(SHELF_LINES[shelfI++ % SHELF_LINES.length]) },
     sip: { label: '☕ Einen Schluck Kakao', action: () => sip() },
     seatFire: { label: '🔥 Holz nachlegen', action: () => addLog() },
@@ -290,7 +300,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   // Knöpfe in der Stube (x, z in Raumkoordinaten · see: Blickziel · w: halbe Breite · r: Reichweite)
   const spot = (a, x, z, w, r, see = [x, z]) => { const p = wx(x, z), s = wx(see[0], see[1]); const t = { x: p.x, z: p.z, see: { x: s.x, z: s.z }, w, up: 0.9, r, label: a.label, action: a.action }; things.push(t); return t; };
   spot(acts.sofa, 0.8, 0.5, 1.4, 1.9, [0, 0.45]); spot(acts.fire, 0, -1.6, 1.0, 1.4, [0, -2.4]); spot(acts.cat, 1.2, -1.4, 0.5, 1.2, [1.65, -1.95]); spot(acts.tree, -1.6, -0.9, 0.8, 1.5, [-2.3, -1.75]);
-  spot(acts.cocoa, 2.2, 1.2, 0.9, 1.3, [3.15, 1.2]); const tPlay = spot(acts.play, -2.1, 1.15, 0.6, 1.3, [-3.1, 1.15]); spot(acts.window, -2.6, -0.35, 0.8, 1.4, [-3.5, -0.35]); spot(acts.shelf, -2.5, 2.2, 0.7, 1.3, [-3.3, 2.35]);
+  spot(acts.cocoa, 2.2, 1.2, 0.9, 1.3, [3.15, 1.2]); const tPlay = spot(acts.play, -2.1, 1.15, 0.6, 1.3, [-3.1, 1.15]); spot(acts.window, -2.6, -0.35, 0.8, 1.4, [-3.5, -0.35]); spot(acts.map, 2.5, -0.55, 0.9, 1.5, [MAP_AT.x, MAP_AT.z]); spot(acts.shelf, -2.5, 2.2, 0.7, 1.3, [-3.3, 2.35]);
   function setP(a) { if (a === prompt) return; prompt = a; setPrompt(a); }
 
   // ---------- jedes Bild ----------
@@ -311,6 +321,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if (extDoor) extDoor.rotation.y = -ease(Dr.k) * DOOR_OPEN;
     doorOut.label = doorIn.label = Dr.open ? '🚪 Tür schließen' : '🚪 Tür öffnen';
     const l = local(), was = here; here = Math.abs(l.x) < 3.3 && Math.abs(l.z) < 2.9;
+    if (here && !was) paintWall();
     if (here && !was) { const first = !S.visited; S.visited = true; save(); onThing?.('cabin-enter', { first, cocoa: S.sips > 0 }); }
     if (near < 70 && !built) ensureInterior();
     if (!ready || near > 25) return;
@@ -347,7 +358,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     info: () => ({ here, seated, door: { open: Dr.open, k: Dr.k, label: doorOut.label }, sips: S.sips, lights: S.lights, brew, boost, music: !!song, cat: catT, at: local(), loaded: ready, models: { house: hasModel('blockhaus'), room: hasModel('blockstube') }, mugs: K.mugs ? K.mugs.visible : null, floorY: FLOOR_Y, site: { x: HX, z: HZ, y: site.y, rot: ROT, deg: site.deg, r: site.r, clear: site.clear, bumps: site.bumps, pass: site.pass } }),
     act: (k) => ({ sit, stand: standUp, fire: addLog, cocoa: makeCocoa, sip, cat: petCat, lights, music, door: toggleDoor })[k]?.(),
     at: (x, z, yaw = 0, pitch = -0.13) => { const p = wx(x, z); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = yaw + ROT; player.pitch = pitch; return { x, z }; },
-    ensure: ensureInterior,
+    ensure: ensureInterior, setMapPainter: (fn) => { mapPainter = fn; paintWall(); },
   };
   return api;
 }

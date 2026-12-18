@@ -24,7 +24,7 @@ for (const [name, dev] of [['hoch', devices['Pixel 7']], ['quer', devices['Pixel
   check(`${name}: Joystick springt zurück`, !(await p.evaluate(() => document.getElementById('joy').classList.contains('active'))));
   const y0 = (await P()).yaw; await touch('touchStart', vw * 0.75, vh * 0.5, 2); await touch('touchMove', vw * 0.75 - 90, vh * 0.5, 2); await touch('touchEnd'); await sleep(300);
   const dy = (await P()).yaw - y0; check(`${name}: rechts wischen dreht den Blick`, Math.abs(dy) > 0.3, `(${dy.toFixed(2)} rad)`);
-  check(`${name}: Vollbild-Knopf sichtbar`, await p.evaluate(() => { const r = document.getElementById('btn-full').getBoundingClientRect(); return r.width > 20 && r.right <= innerWidth && r.left >= 0; }));
+  check(`${name}: Menü-Knopf sichtbar`, await p.evaluate(() => { const r = document.getElementById('btn-menu').getBoundingClientRect(); return r.width > 20 && r.right <= innerWidth && r.left >= 0; }));
   await p.screenshot({ path: path.join(out, `ui-touch-${name}.png`) });
   check(`${name}: keine JS-Fehler`, errs.length === 0, errs.join('|'));
   await ctx.close();

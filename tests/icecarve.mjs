@@ -14,7 +14,7 @@ for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) bre
 await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-token': 't', 'Content-Type': 'application/json' }, body: '{"date":"2026-12-12"}' });
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const poll = raffen(async (fn, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(100); } return false; });
-const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#album-chip', '#minimap', '#joy', '#look', '#actions', '#interact', '#bell', '#ic-hud', '#ic-spot', '#toast'];
+const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#album-chip', '#compass', '#joy', '#look', '#actions', '#interact', '#bell', '#ic-hud', '#ic-spot', '#toast'];
 const SCREENS = [['desktop', { viewport: { width: 1280, height: 800 } }, false], ['hoch', { ...devices['Pixel 7'] }, true], ['quer', { ...devices['Pixel 7 landscape'] }, true], ['klein', { ...devices['iPhone SE'] }, true], ['klein-quer', { ...devices['iPhone SE landscape'] }, true]];
 
 const b = zeitraffer(await chromium.launch({ args: GL }));

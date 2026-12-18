@@ -37,7 +37,7 @@ try {
   check('Knopf „Eisstockschießen“ erscheint', await poll(async () => (await p.locator('#interact').isVisible()) && /Eisstockschießen/.test(await p.locator('#interact').innerText()), 15000));
   const before = await getP();
   await p.keyboard.press('KeyE'); check('Start über das Ding (E)', await phase('aim', 10000));
-  await wait(0.2); check('Spielstand sichtbar, Karte ausgeblendet', await p.locator('#curl-hud').isVisible() && await p.locator('#curl-power').isVisible() && !(await p.locator('#minimap').isVisible()));
+  await wait(0.2); check('Spielstand sichtbar, Karte ausgeblendet', await p.locator('#curl-hud').isVisible() && await p.locator('#curl-power').isVisible() && !(await p.locator('#compass').isVisible()));
   await wait(1.2); await shot('C2-zielen');
   // Zielen mit A/D: Winkel ändert sich und bleibt begrenzt
   await p.keyboard.down('KeyD'); await wait(0.5); await p.keyboard.up('KeyD'); const a1 = (await info()).aim;
@@ -58,7 +58,7 @@ try {
   await p.keyboard.press('Escape'); check('Esc beendet das Spiel', await poll(async () => !(await info()).on, 10000));
   await W(() => window.__advent.world.curlingStart()); await phase('aim', 10000); await p.keyboard.press('KeyB'); check('B beendet das Spiel', await poll(async () => !(await info()).on, 10000));
   const after = await getP(); check('Spieler steht wieder wie vorher', Math.hypot(after.x - before.x, after.z - before.z) < 0.1 && Math.abs(after.yaw - before.yaw) < 0.01);
-  check('Oberfläche wieder normal', !(await p.locator('#curl-hud').isVisible()) && await p.locator('#minimap').isVisible());
+  check('Oberfläche wieder normal', !(await p.locator('#curl-hud').isVisible()) && await p.locator('#compass').isVisible());
   await p.keyboard.down('KeyS'); await wait(0.7); await p.keyboard.up('KeyS'); const w2 = await getP(); check('Zu Fuß geht es wieder normal weiter', Math.hypot(w2.x - after.x, w2.z - after.z) > 0.8);
 
   // Härterer Wurf geht weiter

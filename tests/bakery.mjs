@@ -53,7 +53,7 @@ try {
   await toDoor();
   check('Knopf „Backstube betreten“ an der Tür', await poll(async () => /Backstube betreten/.test(await label()), 15000));
   await p.keyboard.press('KeyE'); check('E führt hinein (mit Überblendung)', await inside(), JSON.stringify(await info()));
-  check('Drinnen: Schritt-Anzeige, keine Karte', await p.locator('#bk-hud').isVisible() && !(await p.locator('#minimap').isVisible()));
+  check('Drinnen: Schritt-Anzeige, keine Karte', await p.locator('#bk-hud').isVisible() && !(await p.locator('#compass').isVisible()));
   await wait(0.5); await shot('BK2-backstube-innen');
   await sleep(2300);
   { const pos = await W(() => JSON.parse(localStorage.getItem('pos'))); check('Gemerkte Position bleibt die Haustür', pos && Math.hypot(pos.x - B.door.x, pos.z - B.door.z) < 0.5, JSON.stringify(pos)); }
@@ -136,12 +136,12 @@ try {
   await W(() => window.__advent.world.setMode('orbit')); check('Übersicht: Backstube verlassen', !(await info()).on && await W(() => window.__advent.world.getMode()) === 'orbit');
   check('Übersicht: Oberfläche wieder normal', !(await W(() => document.body.classList.contains('bakery'))) && !(await p.locator('#bk-hud').isVisible()));
   await W(() => window.__advent.world.setMode('walk')); await toDoor(); await W(() => window.__advent.world.bakeryEnter()); await inside();
-  await p.click('#btn-help'); await sleep(400); check('Hilfe geht drinnen auf', await p.locator('#modal').isVisible() && (await info()).inside && /Backstube/.test(await p.locator('#modal-body').innerText()));
+  await p.locator('#btn-help').dispatchEvent('click'); await sleep(400); check('Hilfe geht drinnen auf', await p.locator('#modal').isVisible() && (await info()).inside && /Backstube/.test(await p.locator('#modal-body').innerText()));
   await p.click('#modal-close'); await sleep(300);
-  await p.click('#btn-cal'); await sleep(400); check('Türchen-Übersicht geht drinnen auf', await p.locator('#modal').isVisible());
-  await p.click('.cal-cell[data-n="3"]'); check('Türchen antippen: hinaus und hin zum Haus', await poll(async () => !(await info()).on, 10000));
+  await p.locator('#btn-menu').click(); await sleep(400); check('Menü geht drinnen auf', await p.locator('#modal').isVisible());
+  await p.click('#modal-close'); await W(() => window.__advent.world.focusDoor(3, 1.2));   // früher: Türchen 3 in der Übersicht antippen
   await wait(2); { const pos = await W(() => window.__advent.world.getPlayer()), h = await W(() => window.__advent.world.houseInfo(3)); check('Steht beim Haus 3', Math.hypot(pos.x - h.x, pos.z - h.z) < 6, JSON.stringify(pos)); }
-  await toDoor(); await W(() => window.__advent.world.bakeryEnter()); await inside(); await p.click('#btn-today'); check('„Heute“ führt hinaus', await poll(async () => !(await info()).on, 10000));
+  await toDoor(); await W(() => window.__advent.world.bakeryEnter()); await inside(); await p.locator('#btn-today').dispatchEvent('click'); check('„Heute“ führt hinaus', await poll(async () => !(await info()).on, 10000));
 
   // ---- Plätzchen verschenken ----
   let gifted = false;

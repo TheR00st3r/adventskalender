@@ -8,8 +8,8 @@ await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-toke
 const b = await chromium.launch({ args: GL });
 const d = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
 await d.goto(BASE + '/?skipintro'); await sleep(3500); await d.evaluate(() => document.getElementById('admin')?.remove());
-await d.click('#btn-cal'); await sleep(500); await d.screenshot({ path: path.join(out, 'ui-kalender.png') });
-await d.click('.cal-cell.todo >> nth=0'); await sleep(2500); console.log('Modal zu:', await d.evaluate(() => document.getElementById('modal').hidden), 'Spieler:', JSON.stringify(await d.evaluate(() => window.__advent.world.getPlayer())));
+await d.click('#btn-menu'); await sleep(500); await d.screenshot({ path: path.join(out, 'ui-menue.png') });
+await d.click('#modal-close'); await sleep(2500); console.log('Modal zu:', await d.evaluate(() => document.getElementById('modal').hidden), 'Spieler:', JSON.stringify(await d.evaluate(() => window.__advent.world.getPlayer())));
 const m = await (await b.newContext({ ...devices['Pixel 7'] })).newPage();
 await m.goto(BASE + '/?skipintro'); await sleep(3500); await m.evaluate(() => document.getElementById('admin')?.remove()); await sleep(800); await m.screenshot({ path: path.join(out, 'ui-handy.png') });
 await b.close(); srv.kill();

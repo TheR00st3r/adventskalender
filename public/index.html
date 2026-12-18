@@ -40,19 +40,21 @@
   <div id="hud">
     <h1 id="title">Adventskalender</h1>
     <div class="hud-buttons">
-      <button id="btn-today" title="Zum heutigen Türchen">🏠<span class="l"> Heute</span></button>
-      <button id="btn-cal" title="Alle Türchen (T)">📅<span class="l"> Türchen</span></button>
-      <button id="btn-help" title="Hilfe">❓</button>
-      <button id="btn-photo" title="Foto machen (P)">📷</button>
-      <button id="btn-mode" title="Ansicht wechseln">🦅<span class="l"> Übersicht</span></button>
-      <button id="btn-full" title="Vollbild">⛶</button>
-      <button id="btn-sound" title="Ton aus">🔊</button>
-      <button id="btn-music" title="Musik an/aus" hidden>🔈</button>
+      <button id="btn-menu" title="Menü" aria-haspopup="dialog">☰</button>
+      <div id="hud-menu" hidden>
+        <button id="btn-today" title="Zum heutigen Türchen">🏠<span class="l"> Heute</span></button>
+        <button id="btn-help" title="Hilfe">❓</button>
+        <button id="btn-photo" title="Foto machen (P)">📷</button>
+        <button id="btn-mode" title="Ansicht wechseln">🦅<span class="l"> Übersicht</span></button>
+        <button id="btn-full" title="Vollbild">⛶</button>
+        <button id="btn-sound" title="Ton aus">🔊</button>
+        <button id="btn-music" title="Musik an/aus" hidden>🔈</button>
+      </div>
     </div>
   </div>
 
-  <div id="chips"><div id="stars" hidden></div><button id="album-chip" title="Sammelheft (J)" aria-label="Sammelheft" hidden><i>📔</i> <span></span></button><button id="map-chip" title="Karte einblenden (M)" aria-label="Karte einblenden" hidden>🗺️ Karte</button></div>
-  <canvas id="minimap" width="320" height="320" title="Karte (M)"></canvas>
+  <div id="chips"><div id="stars" hidden></div><button id="album-chip" title="Sammelheft (J)" aria-label="Sammelheft" hidden><i>📔</i> <span></span></button></div>
+  <canvas id="compass" width="340" height="52" role="img" aria-label="Kompass"></canvas>
   <div id="cross" hidden></div>
   <div id="flash"></div>
   
@@ -149,6 +151,7 @@
     </div>
   </div>
 
+  <div id="mapview" hidden><div class="mv-frame"><canvas id="bigmap" width="1200" height="1200" role="img" aria-label="Karte des Dorfes"></canvas></div></div>
   <div id="modal" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <button id="modal-close" class="close" aria-label="Schließen">✕</button>

@@ -3,6 +3,7 @@ import { showGreeting, SENDER } from './gruesse.js';
 import { showGoldenBook } from './npbook.js';
 import { showPostOffice } from './nppost.js';
 import { api } from './api.js';
+import { openBigMap, closeBigMap, isMapOpen, drawMap } from './bigmap.js';
 import { createWorld } from './world.js';
 import * as ui from './ui.js';
 import { createAudio } from './audio.js';
@@ -105,11 +106,12 @@ function adventInfo() {
   const fourth = Date.UTC(year, 11, 24 - (dow === 0 ? 0 : dow)), sundays = [0, 1, 2, 3].map((i) => fourth - (3 - i) * 7 * 86400000);
   return { candles: sundays.filter((t) => t <= today).length, days: Math.round((xmas.getTime() - today) / 86400000) };
 }
-function paintStars(v) { const el = document.getElementById('stars'); el.hidden = v.found === 0; el.textContent = '★'.repeat(v.found) + '☆'.repeat(Math.max(0, v.total - v.found)); el.title = v.found + ' von ' + v.total + ' goldenen Sternen gefunden'; el.setAttribute('role', 'img'); el.setAttribute('aria-label', el.title); }
+let starsInfo = null;
+function paintStars(v) { starsInfo = v; const el = document.getElementById('stars'); el.hidden = v.found === 0; el.textContent = '★'.repeat(v.found) + '☆'.repeat(Math.max(0, v.total - v.found)); el.title = v.found + ' von ' + v.total + ' goldenen Sternen gefunden'; el.setAttribute('role', 'img'); el.setAttribute('aria-label', el.title); }
 // ---------- Sammelheft (album.js): Sticker für alles Erlebte; Knopf oben links, Taste J ----------
 let album = null, stickerTimer = 0;
 const stickerQueue = [];
-function paintAlbum() { const el = $('album-chip'); el.hidden = !album; if (!album || stickerTimer) return; el.classList.remove('neu'); el.title = 'Sammelheft (J)'; el.querySelector('i').textContent = '📔'; el.querySelector('span').textContent = album.count() + '/' + album.total; el.style.setProperty('--p', (album.count() / album.total * 100).toFixed(0) + '%'); }
+function paintAlbum() { const el = $('album-chip'); if (!stickerTimer) $('btn-menu')?.classList.remove('neu'); el.hidden = !album; if (!album || stickerTimer) return; el.classList.remove('neu'); el.title = 'Sammelheft (J)'; el.querySelector('i').textContent = '📔'; el.querySelector('span').textContent = album.count() + '/' + album.total; el.style.setProperty('--p', (album.count() / album.total * 100).toFixed(0) + '%'); }
 function showAlbum() {
   $('modal-icon').textContent = '📔'; $('modal-day').textContent = 'Sammelheft'; $('modal-title').textContent = 'Winter-Erinnerungen';
   $('modal-body').innerHTML = album.html(); $('modal-body').scrollTop = 0; $('modal').hidden = false;
@@ -121,7 +123,7 @@ function nextSticker() {
   const q = stickerQueue.shift();
   if (!q) { stickerTimer = 0; paintAlbum(); return; }
   const { s, info } = q, el = $('album-chip');
-  el.classList.remove('neu'); void el.offsetWidth; el.classList.add('neu');
+  el.classList.remove('neu'); void el.offsetWidth; el.classList.add('neu'); $('btn-menu').classList.add('neu');   // Chip ist im Menü versteckt: der Menü-Knopf leuchtet
   el.title = 'Neuer Sticker: ' + s.title + (info.page ? ' – Seite voll: ' + info.page : '');
   el.querySelector('i').textContent = s.emoji; el.querySelector('span').textContent = (info.count === info.total ? 'Heft voll! ❤️ ' : info.page ? 'Seite voll! ' : 'Neu! ') + info.count + '/' + info.total;
   if (info.page || info.count === info.total) { ui.confetti(); ui.chime(); } else audio.pop();
@@ -342,6 +344,7 @@ function onThing(id, v) {
   else if (id === 'ways') ui.toast('🧭 ' + v.map((b) => b.name + ' ' + b.dist + ' m').join(' · '), 7000);
   else if (id === 'cabin-enter') ui.toast(v.first ? '🏡 Willkommen zu Hause! Hier darf man einfach bleiben: Holz nachlegen, aufs Sofa kuscheln, Kakao für zwei kochen, die Katze kraulen …' : v.cocoa ? '🏡 Schön, wieder da zu sein. Der Kakao wartet noch. ☕' : '🏡 Schön, wieder da zu sein.', v.first ? 7000 : 3000);
   else if (id === 'cabin-hint') ui.toast(v, 4000);
+  else if (id === 'cabin-map') window.__openMap?.();
   else if (id === 'cabin-fire') ui.toast('🔥 Knacks – das neue Scheit fängt sofort Feuer.', 3000);
   else if (id === 'cabin-cocoa') ui.toast('☕☕ Zwei Becher Kakao stehen auf dem Tischchen. Ab aufs Sofa!', 4500);
   else if (id === 'cabin-sit') ui.toast(v.cocoa ? '🛋️ Gemütlich! Mit dem Knopf nimmst du einen Schluck. Loslaufen = aufstehen.' : '🛋️ Gemütlich! Das Feuer knistert. (Am Herd gibt es Kakao.) Loslaufen = aufstehen.', 4500);
@@ -496,7 +499,7 @@ async function boot() {
       + '<h3>So bewegst du dich</h3>'
       + '👀 <b>Knöpfe folgen deinem Blick:</b> Stell dich nah heran und schau an, was du benutzen möchtest. Ein Türchen öffnet sich, wenn du vor der Tür stehst und sie ansiehst.<br>'
       + (TOUCH ? '<b>Links</b> den Daumen auflegen und ziehen = laufen · <b>rechter Steuerknüppel</b> (oder wischen) = umschauen · <b>zwei Finger</b> = Ansicht weiter/näher · <b>Boden antippen</b> = dorthin gehen · ❄️ Schneeball · ⤴️ hüpfen · 👼 Schneeengel · Haus/Figur <b>antippen</b> · ⛶ Vollbild'
-               : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus = umschauen (Klick ins Leere fängt sie, <kbd>Esc</kbd> gibt sie frei) · <kbd>E</kbd> benutzen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>T</kbd> Türchen · <kbd>H</kbd> Hilfe · <kbd>P</kbd> Foto')
+               : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus = umschauen (Klick ins Leere fängt sie, <kbd>Esc</kbd> gibt sie frei) · <kbd>E</kbd> benutzen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>H</kbd> Hilfe · <kbd>P</kbd> Foto')
       + when('skate', '<h3 style="margin-top:14px">Schlittschuhlaufen</h3>Der ganze Teich ist Schlittschuhbahn. Zu Fuß schlitterst du dort hilflos herum (wie am Nordpol) – erst mit Schlittschuhen geht es kontrolliert. Die liegen am vorderen Ufer auf einer Bank. '
       + (TOUCH ? 'An der Bank den Knopf drücken = anziehen · Joystick = abstoßen · umschauen = lenken · ⤴️ Sprung · 👼 Pirouette · an der Bank wieder ausziehen'
                : '<kbd>E</kbd> an der Bank = anziehen · <kbd>W</kbd> abstoßen · <kbd>S</kbd> bremsen · Maus = lenken · <kbd>Shift</kbd> kräftiger · <kbd>Leertaste</kbd> Sprung · <kbd>X</kbd> Pirouette · <kbd>Q</kbd> Rückwärtssalto · <kbd>E</kbd> an der Bank oder <kbd>Esc</kbd> = ausziehen'))
@@ -546,9 +549,7 @@ async function boot() {
       + '<h3 style="margin-top:14px">Unser Häuschen 🏡</h3>Etwas außerhalb, hinter dem großen Baum, steht ein Blockhaus nur für euch (auf der Karte ein Häuschen, auch der Dorfwegweiser zeigt hin). An der Tür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = hinein. Drinnen: 🔥 Holz nachlegen · ☕ Kakao für zwei kochen und auf dem 🛋️ Sofa trinken (loslaufen' + (TOUCH ? '' : ' oder <kbd>Esc</kbd>') + ' = aufstehen) · 🐈 Katze kraulen · 🎄 Baumlichter umschalten · 🎶 Schallplatte auflegen · 🪟 aus dem Fenster schauen · 📖 im Regal stöbern.'
       + when('krippe', '<h3 style="margin-top:14px">Lebende Krippe ⭐</h3>Am Stall (auf der Karte ★) kommt alle paar Tage etwas dazu – bis an Heiligabend das Kind in der Krippe liegt. Tiere lassen sich streicheln, an der Krippe hörst du die Weihnachtsgeschichte.')
       + '<h3 style="margin-top:14px">Laternenumzug 🏮</h3>Alle paar Minuten ziehen Dorfbewohner mit Laternen singend durchs Dorf' + (on('krippe') ? ' zur Krippe' : ' zum Weihnachtsmarkt') + ' und wieder heim. Am Laternenständer beim Dorfplatz (auf der Karte 🏮) kannst du ihn jederzeit starten. Nimm dir eine Laterne (dort oder unterwegs), lauf mit und sing mit (' + (TOUCH ? '🎵' : '<kbd>L</kbd> oder 🎵') + ').'
-      + '<h3 style="margin-top:14px">Sammelheft 📔</h3>Für vieles, was du erlebst, gibt es einen Sticker. ' + (TOUCH ? 'Der 📔-Knopf' : '<kbd>J</kbd> oder der 📔-Knopf') + ' oben links öffnet das Heft.'
-      + '<h3 style="margin-top:14px">Grafik</h3><select id="gfx" aria-label="Grafikqualität" style="width:100%;padding:8px;border-radius:8px;font:inherit">' + [['auto', 'Automatisch (Schatten am Rechner, bei Ruckeln sparsamer)'], ['hoch', 'Hoch (Schatten und Feindetail)'], ['mittel', 'Mittel (ohne Schatten)'], ['niedrig', 'Niedrig (für schwache Geräte)']].map(([v, t]) => '<option value="' + v + '"' + (world.getGraphics() === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>'
-      + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d">'
+      + '<h3 style="margin-top:14px">Sammelheft 📔</h3>Für vieles, was du erlebst, gibt es einen Sticker. ' + (TOUCH ? 'Du findest es im Menü ☰.' : '<kbd>J</kbd> oder im Menü ☰ öffnet das Heft.')
       + '<h3 style="margin-top:14px">Türchen</h3>Nur das heutige und die vergangenen Türchen lassen sich öffnen. Auf der Karte leuchten sie gelb.'
       + '<h3 style="margin-top:14px">Geheimnisse</h3><ul style="margin:6px 0 0 18px;padding:0">'
       + '<li>Manches im Dorf glitzert – und manches nur am Himmel.</li><li>Nicht alle Bewohner tragen Mützen.</li><li>Der Weihnachtsmann fliegt öfter vorbei. Vielleicht hat er etwas dabei?</li>'
@@ -557,29 +558,28 @@ async function boot() {
     for (const h of $('modal-body').querySelectorAll('h3')) { const b = nav.appendChild(document.createElement('button')); b.textContent = h.textContent; b.onclick = () => h.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     $('modal-body').prepend(nav);
     $('modal').hidden = false;
-    $('gfx').addEventListener('change', (e) => world.setGraphics(e.target.value));
-    $('vol').addEventListener('input', (e) => { const v = e.target.value / 100; audio.start(); audio.setVolume(v); ui.setMusicVolume(v); });
   });
 
-  // Türchen-Übersicht: alle 24 auf einen Blick, Antippen führt zum Haus
-  const showCalendar = () => {
-    $('modal-icon').textContent = '📅'; $('modal-day').textContent = 'Übersicht'; $('modal-title').textContent = 'Alle Türchen';
-    const now = todayDoor(), openCount = state.doors.filter((d) => d.opened).length;
-    const cells = state.doors.map((d, i) => {
-      const cls = d.opened ? 'done' : d.unlocked ? 'todo' : 'locked', sub = d.opened ? '✓ offen' : !d.unlocked ? '🔒 ' + d.n + '.12.' : d.n === now ? '★ heute' : 'bereit';
-      const lab = 'Türchen ' + d.n + ', ' + (d.opened ? 'schon geöffnet' : d.unlocked ? 'bereit zum Öffnen' : 'noch verschlossen');
-      return '<button class="cal-cell ' + cls + (d.n === now && !d.opened ? ' now' : '') + '" data-n="' + d.n + '" style="--d:' + i * 15 + 'ms" aria-label="' + lab + '">' + d.n + '<small>' + sub + '</small></button>';
-    }).join('');
-    $('modal-body').innerHTML = '<div class="mg-intro">Tippe auf ein Türchen, dann gehst du zum Haus.</div><div class="cal-count">🎁 ' + openCount + ' von 24 Türchen geöffnet</div><div class="al-bar cal-bar"><i style="width:' + (openCount / 24 * 100).toFixed(1) + '%"></i></div><div class="cal-grid">' + cells + '</div>';
-    $('modal').hidden = false;
-    $('modal-body').querySelector('.cal-cell.now')?.scrollIntoView({ block: 'nearest' });
-    $('modal-body').querySelectorAll('.cal-cell').forEach((b) => b.addEventListener('click', () => {
-      const n = Number(b.dataset.n), d = state.doors.find((x) => x.n === n); $('modal').hidden = true;
-      if (d.unlocked) world.focusDoor(n, 1.2); else { world.shakeDoor(n); ui.toast(lockedMessage(n)); }
-    }));
+  // Menü: ein Dialog mit Hilfe und Einstellungen; die eigentlichen Knöpfe (#hud-menu, unsichtbar) bleiben die Quelle der Funktionen
+  const modalOpen = (icon, day, title, html) => { $('modal-icon').textContent = icon; $('modal-day').textContent = day; $('modal-title').textContent = title; $('modal-body').innerHTML = html; $('modal').hidden = false; };
+  const showSettings = () => {
+    modalOpen('⚙️', 'Menü', 'Einstellungen', '<div class="text-block" style="font-size:16px;line-height:1.6"><h3>Grafik</h3><select id="gfx" aria-label="Grafikqualität" style="width:100%;padding:8px;border-radius:8px;font:inherit">' + [['auto', 'Automatisch (Schatten am Rechner, bei Ruckeln sparsamer)'], ['hoch', 'Hoch (Schatten und Feindetail)'], ['mittel', 'Mittel (ohne Schatten)'], ['niedrig', 'Niedrig (für schwache Geräte)']].map(([v, t]) => '<option value="' + v + '"' + (world.getGraphics() === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>'
+      + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d"><div class="menu-list" id="set-list" style="margin-top:14px"></div></div>');
+    $('gfx').addEventListener('change', (e) => world.setGraphics(e.target.value));
+    $('vol').addEventListener('input', (e) => { const v = e.target.value / 100; audio.start(); audio.setVolume(v); ui.setMusicVolume(v); });
+    for (const id of ['btn-sound', 'btn-music']) proxy($('set-list'), id);
   };
-  $('btn-cal').addEventListener('click', showCalendar);
-  addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !e.target.closest?.('input, textarea') && $('modal').hidden && $('intro').hidden) showCalendar(); });
+  // Knopf im Menü, der den (unsichtbaren) HUD-Knopf auslöst und seine Beschriftung spiegelt
+  const proxy = (list, id) => { const src = $(id); if (src.hidden) return; const b = list.appendChild(document.createElement('button')), paint = () => { b.innerHTML = src.innerHTML + ' ' + (id === 'btn-mode' || id === 'btn-today' ? '' : src.title); };
+    paint(); b.onclick = () => { if (['btn-mode', 'btn-photo', 'btn-today'].includes(id)) $('modal').hidden = true; src.click(); setTimeout(paint, 50); }; };
+  $('btn-menu').addEventListener('click', () => {
+    modalOpen('☰', 'Adventskalender', 'Menü', '<div class="menu-list" id="mn-list"><button id="mn-help">❓ Hilfe</button><button id="mn-set">⚙️ Einstellungen</button></div>');
+    $('mn-help').onclick = () => $('btn-help').click(); $('mn-set').onclick = showSettings;
+    for (const id of ['btn-today', 'btn-mode', 'btn-photo', 'btn-full']) proxy($('mn-list'), id);
+    const li = $('mn-list');
+    if (album) { const b = li.insertBefore(document.createElement('button'), li.firstChild); b.textContent = '📔 Sammelheft ' + album.count() + '/' + album.total; b.onclick = showAlbum; }
+    if (starsInfo?.found) { const d = li.appendChild(document.createElement('div')); d.className = 'menu-info'; d.textContent = 'Goldene Sterne: ' + '★'.repeat(starsInfo.found) + '☆'.repeat(Math.max(0, starsInfo.total - starsInfo.found)); }
+  });
 
   // Vollbild: Knopf + beim ersten Tippen auf Handys (Browser erlauben es nur nach einer Berührung)
   { const de = document.documentElement, req = de.requestFullscreen || de.webkitRequestFullscreen, exit = document.exitFullscreen || document.webkitExitFullscreen;
@@ -596,65 +596,40 @@ async function boot() {
 
   // Beschriftungen für Screenreader und Tastatur: jeder Knopf bekommt seinen Titel als Namen, H öffnet die Hilfe
   document.querySelectorAll('.hud-buttons button, #actions button, #modal-close').forEach((b) => { if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', b.title || b.textContent.trim()); });
-  $('minimap').setAttribute('role', 'img'); $('minimap').setAttribute('aria-label', 'Karte des Dorfes');
   addEventListener('keydown', (e) => { if (e.code === 'KeyH' && !e.target.closest?.('input, textarea') && $('modal').hidden && $('intro').hidden) $('btn-help').click(); });
 
   // Foto
   const takePhoto = async () => { const b = await world.photo(); const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'adventsdorf-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); ui.toast('📷 Foto gespeichert!', 2500); };
   $('btn-photo').addEventListener('click', takePhoto);
   addEventListener('keydown', (e) => { if (e.code === 'KeyP' && !e.target.closest?.('input, textarea') && $('modal').hidden && $('intro').hidden) takePhoto(); });
-  // Minikarte (M): zeigt Häuser mit Nummern, Platz, Teich und dich
-  { const mm = $('minimap'), g = mm.getContext('2d'), S = mm.width, C = S / 2; let on = true; const feat = world.features;
+  // Kompassstreifen oben: Himmelsrichtungen, Häuschen, heutige Hütte und der eigene Punkt (Karte: M)
+  const PIN_KEY = 'mapPin';
+  let pin = null; try { pin = JSON.parse(localStorage.getItem(PIN_KEY) || 'null'); } catch { /* egal */ }
+  const setPin = (p) => { pin = p; try { if (p) localStorage.setItem(PIN_KEY, JSON.stringify(p)); else localStorage.removeItem(PIN_KEY); } catch { /* egal */ } };
+  const openMap = () => openBigMap({ world, state, todayDoor, getPin: () => pin, setPin,
+    goDoor: (n) => world.focusDoor(n, 0.05), goCabin: () => { const c = world.features.cabin; if (c) world.setPlayer(c.door.x, c.door.z, c.outYaw); } });
+  window.__openMap = openMap; window.__closeMap = closeBigMap;
+  world.setCabinMap((g, S) => drawMap(g, S, { world, doors: state.doors, today: todayDoor(), pin, player: world.mapPlayer?.() || world.getPlayer() }));
+  { const cv = $('compass'), g = cv.getContext('2d'), W = cv.width, H = cv.height, half = Math.PI * 0.75, feat = world.features;   // sichtbar: ±135°
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     const draw = () => {
-      if (mm.hidden || document.hidden || !$('modal').hidden || world.getMode() !== 'walk') return; const pl = world.mapPlayer?.() || world.getPlayer(), sc = 3.6, sy = Math.sin(pl.yaw), cy = Math.cos(pl.yaw);
-      const P = (x, z) => { const dx = x - pl.x, dz = z - pl.z; return [C + (dx * cy - dz * sy) * sc, C + (dx * sy + dz * cy) * sc]; };   // Blick nach oben
-      g.clearRect(0, 0, S, S); g.save(); g.beginPath(); g.arc(C, C, C - 2, 0, 7); g.clip(); g.fillStyle = 'rgba(214,226,250,.18)'; g.fillRect(0, 0, S, S);
-      const [ox, oz] = P(0, 0); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 5; for (const r of [8.6, 16.9, 27]) { g.beginPath(); g.arc(ox, oz, r * sc, 0, 7); g.stroke(); }
-      g.fillStyle = '#2f9e66'; g.beginPath(); g.arc(ox, oz, 3.2 * sc, 0, 7); g.fill();
-      for (const fp of [feat.pond, feat.rink].filter(Boolean)) { const [px0, pz0] = P(fp.x0, fp.z0), [px1, pz1] = P(fp.x1, fp.z1); g.strokeStyle = 'rgba(140,200,240,.7)'; g.lineWidth = fp.r * 2 * sc; g.lineCap = 'round'; g.beginPath(); g.moveTo(px0, pz0); g.lineTo(px1, pz1); g.stroke(); g.lineCap = 'butt'; }   // Teich und Eisstockbahn: länglich (Stadionform) = dicke Linie mit runden Enden
-      if (feat.grove) { const [gx, gz] = P(feat.grove.x, feat.grove.z); g.fillStyle = '#2f9e66'; for (const [dx, dy] of [[-9, 4], [0, -5], [9, 4]]) { g.beginPath(); g.moveTo(gx + dx, gz + dy - 9); g.lineTo(gx + dx + 7, gz + dy + 6); g.lineTo(gx + dx - 7, gz + dy + 6); g.closePath(); g.fill(); } }   // Tannenwäldchen
-      const [fx, fz] = P(feat.fire.x, feat.fire.z); g.fillStyle = '#ff9a3a'; g.beginPath(); g.arc(fx, fz, 5, 0, 7); g.fill();
-      g.font = 'bold 20px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const d of state.doors) { const h = world.houseInfo(d.n), [x, z] = P(h.x, h.z); g.fillStyle = d.opened ? '#3fae75' : d.unlocked ? '#ffd25a' : '#566083'; g.beginPath(); g.arc(x, z, 13, 0, 7); g.fill(); g.fillStyle = d.unlocked && !d.opened ? '#3a2400' : '#fff'; g.fillText(String(d.n), x, z + 1); }
-      if (feat.village) { const v = feat.village;   // Rundloipe, Café, Buchhandlung, Marktstände
-        if (v.loop) { g.strokeStyle = 'rgba(160,200,255,.65)'; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); v.loop.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.closePath(); g.stroke(); g.setLineDash([]); }
-        for (const s of v.stalls) { const [px, pz] = P(s.x, s.z); g.fillStyle = '#d43a3f'; g.fillRect(px - 5, pz - 4, 10, 8); g.fillStyle = '#fff'; g.fillRect(px - 5, pz - 4, 10, 3); }
-        g.font = '13px system-ui, sans-serif'; for (const [s, icon, col] of [[v.cafe, '☕', '#8a3b2a'], [v.bookshop, '📖', '#2f5f8e']]) { if (!s) continue; const [px, pz] = P(s.x, s.z); g.fillStyle = col; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.roundRect(px - 10, pz - 9, 20, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillText(icon, px, pz + 1); }
-        if (v.crib && world.isOpen('krippe')) { const [px, pz] = P(v.crib.x, v.crib.z); g.fillStyle = '#1d2f63'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.arc(px, pz, 11, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#ffd25a'; g.font = '15px system-ui, sans-serif'; g.fillText('★', px, pz + 1); }
-        g.font = 'bold 20px system-ui, sans-serif'; }
-      const op = world.isOpen;   // Freischaltung: Zeichen gesperrter Aktivitäten fehlen (Bahnstrecke und Teich bleiben, die gibt es ja)
-      if (feat.curling && op('curling')) { const [cx, cz] = P(feat.curling.house.x, feat.curling.house.z); for (const [r, col] of [[10, '#3a72d8'], [6.5, '#fff'], [3, '#d03038']]) { g.fillStyle = col; g.beginPath(); g.arc(cx, cz, r, 0, 7); g.fill(); } }   // Eisstockbahn: Zielkreise
-      if (feat.bakery && op('bakery')) { const [bx, bz] = P(feat.bakery.x, feat.bakery.z); g.fillStyle = '#c8873c'; g.strokeStyle = '#5a3418'; g.lineWidth = 2; g.beginPath(); g.arc(bx, bz, 11, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#5a3418'; for (const [dx, dy] of [[-4, -3], [3, -4], [0, 3], [5, 3], [-4, 5]]) { g.beginPath(); g.arc(bx + dx, bz + dy, 1.8, 0, 7); g.fill(); } }   // Backstube: Plätzchen
-      if (feat.ways) { g.strokeStyle = 'rgba(255,214,150,.55)'; g.lineWidth = 3; for (const w of feat.ways) { g.beginPath(); w.forEach((q, i) => { const [px, pz] = P(q.x, q.z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.stroke(); } }   // Wege zu Bahnhof und Häuschen
-      if (feat.cabin) { const [hx, hz] = P(feat.cabin.x, feat.cabin.z); g.fillStyle = '#7a4a2a'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.moveTo(hx - 10, hz + 9); g.lineTo(hx - 10, hz - 2); g.lineTo(hx, hz - 11); g.lineTo(hx + 10, hz - 2); g.lineTo(hx + 10, hz + 9); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#ff6a7a'; g.font = '12px system-ui, sans-serif'; g.fillText('❤', hx, hz + 2); g.font = 'bold 20px system-ui, sans-serif'; }   // Unser Häuschen
-      if (feat.train) { const t = feat.train; g.strokeStyle = 'rgba(40,28,20,.85)'; g.lineWidth = 4; g.beginPath(); t.pts.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.closePath(); g.stroke();   // Bahnstrecke mit Schwellen-Strichen
-        g.strokeStyle = '#d8c7a8'; g.lineWidth = 1.5; g.setLineDash([3, 4]); g.stroke(); g.setLineDash([]);
-        if (op('train')) { const [sx, sz] = P(t.station.x, t.station.z); g.fillStyle = '#8e1d26'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.roundRect(sx - 11, sz - 9, 22, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.fillText('🚂', sx, sz + 1); g.font = 'bold 20px system-ui, sans-serif'; }   // Bahnhof
-        const tp = world.trainPos?.(); if (tp) { const [tx, tz] = P(tp.x, tp.z); g.fillStyle = '#ff5a4a'; g.beginPath(); g.arc(tx, tz, 6, 0, 7); g.fill(); } }
-      if (feat.snowfight && op('snowfight')) { const [ax, az] = P(feat.snowfight.x, feat.snowfight.z); g.fillStyle = '#eef5ff'; g.beginPath(); g.arc(ax, az, 11, 0, 7); g.fill(); g.strokeStyle = '#3a72d8'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(ax - Math.cos(a) * 8, az - Math.sin(a) * 8); g.lineTo(ax + Math.cos(a) * 8, az + Math.sin(a) * 8); } g.stroke(); }   // Schneeballschlacht: Schneeflocke
-      if (feat.ski) { const k = feat.ski; g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); k.piste.forEach(([a], i) => { const [px, pz] = P(a[0], a[1]); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); [...k.piste].reverse().forEach(([, b]) => { const [px, pz] = P(b[0], b[1]); g.lineTo(px, pz); }); g.closePath(); g.fill();   // Piste
-        for (const band of k.extra || []) { g.beginPath(); band.forEach(([a], i) => { const [px, pz] = P(a[0], a[1]); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); [...band].reverse().forEach(([, b]) => { const [px, pz] = P(b[0], b[1]); g.lineTo(px, pz); }); g.closePath(); g.fill(); }   // Funpark und Umfahrung
-        const [l0x, l0z] = P(k.lift[0].x, k.lift[0].z), [l1x, l1z] = P(k.lift[1].x, k.lift[1].z); g.strokeStyle = '#2a3150'; g.lineWidth = 3; g.setLineDash([2, 5]); g.beginPath(); g.moveTo(l0x, l0z); g.lineTo(l1x, l1z); g.stroke(); g.setLineDash([]);   // Sessellift
-        const [sx, sz] = P(k.base.x, k.base.z); g.fillStyle = '#2a3a6e'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.roundRect(sx - 11, sz - 9, 22, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.fillText('⛷️', sx, sz + 1); g.font = 'bold 20px system-ui, sans-serif'; }   // Talstation
-      if (feat.apreski) { const [hx, hz] = P(feat.apreski.x, feat.apreski.z); g.fillStyle = '#7a4a2a'; g.strokeStyle = '#ff3d7f'; g.lineWidth = 2; g.beginPath(); g.roundRect(hx - 11, hz - 9, 22, 18, 4); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🎉', hx, hz + 1); g.font = 'bold 20px system-ui, sans-serif'; }   // Après-Ski-Hütte am Gipfel
-      { const l = world.lanternMark?.(); if (l) { g.font = '15px system-ui, sans-serif'; for (const q of [l, l.head]) { if (!q) continue; const [px, pz] = P(q.x, q.z); g.fillText('🏮', px, pz + 1); } g.font = 'bold 20px system-ui, sans-serif'; } }   // Laternenumzug: Treffpunkt und Spitze
-      if (feat.herd) { const [dx, dz] = P(feat.herd.x, feat.herd.z); g.fillStyle = '#6a4a2e'; g.strokeStyle = '#ffd25a'; g.lineWidth = 2; g.beginPath(); g.arc(dx, dz, 10, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🦌', dx, dz + 1); }
-      if (feat.race) { const r = feat.race; g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 3; g.beginPath(); r.pts.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.closePath(); g.stroke();   // Rennstrecke
-        const [rx, rz] = P(r.start.x, r.start.z); g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 2; g.beginPath(); g.arc(rx, rz, 9, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#111'; for (const [dx, dy] of [[-6, -6], [0, -6], [-3, -3], [3, -3], [-6, 0], [0, 0], [-3, 3], [3, 3]]) g.fillRect(rx + dx, rz + dy, 3, 3); }   // Startlinie: Zielflagge (Karo)
-      g.restore();
-      { const m = world.greetMark?.(); if (m) { let [px, pz] = P(m.x, m.z); const d = Math.hypot(px - C, pz - C), max = C - 16; if (d > max) { px = C + (px - C) / d * max; pz = C + (pz - C) / d * max; }
-        const k = 13 + Math.sin(Date.now() / 220) * 2; g.fillStyle = m.who === 'grantel' ? '#2e7d4f' : m.who === 'balbo' ? '#2f6fb3' : '#c2587a'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(px, pz, k, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '15px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('✉', px, pz + 1); } }
-      { const t = todayDoor(), d = t && state.doors.find((x) => x.n === t); if (d && !d.opened) { const h = world.houseInfo(t); let [px, pz] = P(h.x, h.z); const r = Math.hypot(px - C, pz - C), max = C - 20, far = r > max;   // außerhalb: am Rand als Wegweiser
-        if (far) { px = C + (px - C) / r * max; pz = C + (pz - C) / r * max; g.fillStyle = '#ffd25a'; g.beginPath(); g.arc(px, pz, 13, 0, 7); g.fill(); g.fillStyle = '#3a2400'; g.font = 'bold 20px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(t), px, pz + 1); }
-        g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(px, pz, 17 + Math.sin(Date.now() / 260) * 2.5, 0, 7); g.stroke(); } }
-      g.fillStyle = '#fff'; g.strokeStyle = '#0a1230'; g.lineWidth = 3; g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 10, C + 10); g.lineTo(C, C + 5); g.lineTo(C - 10, C + 10); g.closePath(); g.stroke(); g.fill();
+      cv.hidden = world.getMode() !== 'walk'; if (cv.hidden || document.hidden) return;
+      const pl = world.mapPlayer?.() || world.getPlayer(), X = (rel) => W / 2 - rel / half * (W / 2 - 16);   // links vom Blick = positiver Winkel
+      const rel = (x, z) => wrap(Math.atan2(-(x - pl.x), -(z - pl.z)) - pl.yaw), dist = (x, z) => Math.hypot(x - pl.x, z - pl.z);
+      g.clearRect(0, 0, W, H); g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (let d = 0; d < 360; d += 15) { const r = wrap(d * Math.PI / 180 - pl.yaw); if (Math.abs(r) > half) continue; const x = X(r), c = d % 90 === 0; g.strokeStyle = c ? '#ffffffaa' : '#ffffff44'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, H - 2); g.lineTo(x, H - (c ? 7 : 5)); g.stroke(); }
+      g.font = 'bold 13px system-ui, sans-serif'; for (const [t, dx, dz] of [['N', 0, -1], ['O', 1, 0], ['S', 0, 1], ['W', -1, 0]]) { const r = rel(pl.x + dx, pl.z + dz); if (Math.abs(r) > half) continue; g.fillStyle = t === 'N' ? '#ff8a7a' : '#ffffffcc'; g.fillText(t, X(r), 9); }
+      const mark = (x, z, draw1) => { let r = rel(x, z), edge = Math.abs(r) > half; if (edge) r = Math.sign(r) * half; draw1(X(r), edge, dist(x, z)); };
+      const label = (px, d) => { g.fillStyle = '#ffffffdd'; g.font = '10px system-ui, sans-serif'; g.fillText(d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm', px, H - 6); };
+      const disc = (px, edge, fill, txt, col) => { g.globalAlpha = edge ? 0.55 : 1; g.fillStyle = fill; g.beginPath(); g.arc(px, 25, 10, 0, 7); g.fill(); g.fillStyle = col; g.font = 'bold 12px system-ui, sans-serif'; g.fillText(txt, px, 26); g.globalAlpha = 1; };
+      if (pin) mark(pin.x, pin.z, (px, e, d) => { g.font = '17px system-ui, sans-serif'; g.globalAlpha = e ? 0.55 : 1; g.fillText('📍', px, 25); g.globalAlpha = 1; label(px, d); });
+      if (feat.cabin) mark(feat.cabin.x, feat.cabin.z, (px, e, d) => { g.font = '19px system-ui, sans-serif'; g.globalAlpha = e ? 0.55 : 1; g.fillText('🏡', px, 25); g.globalAlpha = 1; label(px, d); });
+      const t = todayDoor(), td = t && state.doors.find((x) => x.n === t); if (td && !td.opened) { const h = world.houseInfo(t); mark(h.x, h.z, (px, e, d) => { disc(px, e, '#ffd25a', String(t), '#3a2400'); label(px, d); }); }
+      g.fillStyle = '#fff'; g.beginPath(); g.moveTo(W / 2, 17); g.lineTo(W / 2 - 3, 12); g.lineTo(W / 2 + 3, 12); g.fill();   // Mittelmarke
     };
-    setInterval(draw, 130);
-    const toggle = () => { on = !on; mm.hidden = !on; $('map-chip').hidden = on; try { localStorage.setItem('minimap', on ? 'on' : 'off'); } catch { /* egal */ } };
-    try { if (localStorage.getItem('minimap') === 'off') { on = false; mm.hidden = true; $('map-chip').hidden = false; } } catch { /* egal */ }
-    mm.addEventListener('click', toggle); $('map-chip').addEventListener('click', toggle);
-    addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.target.closest?.('input, textarea') && $('modal').hidden) toggle(); });
-    const old = $('btn-mode').onclick; $('btn-mode').addEventListener('click', () => { mm.hidden = !on || world.getMode() !== 'walk'; setTimeout(() => { mm.hidden = !on || world.getMode() !== 'walk'; }, 50); }); }
+    const loop = () => { draw(); requestAnimationFrame(loop); }; loop(); }   // jedes Bild statt 10×/s: sonst ruckelt es beim Drehen
+  $('compass').addEventListener('click', () => (isMapOpen() ? closeBigMap() : openMap()));
+  addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.target.closest?.('input, textarea') && $('modal').hidden && $('intro').hidden) (isMapOpen() ? closeBigMap() : openMap()); });
   const sb = $('btn-sound'); const paintSound = () => { sb.textContent = audio.isMuted() ? '🔇' : '🔊'; sb.title = audio.isMuted() ? 'Ton an' : 'Ton aus'; }; paintSound();
   sb.addEventListener('click', () => { audio.start(); audio.setMuted(!audio.isMuted()); paintSound(); });
   for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, () => audio.start(), { once: true, capture: true });   // Hook für automatische Tests
@@ -668,20 +643,11 @@ async function boot() {
   // pointerdown statt click: reagiert sofort und auch, während der andere Daumen den Laufknüppel hält (Mehrfingerbedienung)
   for (const [id, fn] of [['act-throw', () => world.throwBall()], ['act-jump', () => world.jump()], ['act-angel', () => world.angel()], ['act-flip', () => world.backflip()]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
   $('btn-mode').addEventListener('click', () => world.setMode(world.getMode() === 'walk' ? 'orbit' : 'walk'));
-  const showHelp = () => {
-    const h = $('help');
-    h.innerHTML = TOUCH
-      ? '🚶 Links den Daumen auflegen und ziehen = laufen · rechter Steuerknüppel oder wischen = umschauen · Boden antippen = dorthin gehen · vor eine Tür stellen und hinschauen = Türchen öffnen'
-      : '🚶 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus ziehen = umschauen (Klick ins Leere fängt die Maus, <kbd>Esc</kbd> gibt sie frei) · vor eine Tür stellen, hinschauen und <kbd>E</kbd> oder Klick = Türchen öffnen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel · <kbd>M</kbd> Karte · <kbd>P</kbd> Foto';
-    h.classList.add('show'); h.title = 'Zum Schließen antippen'; h.onclick = () => h.classList.remove('show'); setTimeout(() => h.classList.remove('show'), 11000);
-  };
-
   const startMusic = ui.setupMusic(state.config.music);
   $('btn-today').addEventListener('click', () => { const t = todayDoor(); if (t) world.focusDoor(t); else ui.toast('Noch ist kein Türchen offen – bald geht es los! 🎄'); });
 
   ui.showIntro(state.config, (fresh) => {
     startMusic?.();
-    if (fresh) setTimeout(showHelp, 1500);
     const t = todayDoor();
     let saved = null; try { saved = JSON.parse(localStorage.getItem('pos') || 'null'); } catch { /* egal */ }
     if (!fresh && saved && Math.hypot(saved.x, saved.z) < 120 && world.getMode() === 'walk') world.setPlayer(saved.x, saved.z, saved.yaw, saved.pitch);   // Neuladen: dort weitermachen, wo man war

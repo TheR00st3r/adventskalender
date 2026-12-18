@@ -50,8 +50,8 @@ try {
   await setDate('2026-12-03');
   // Plätzchen im Beutel (Zähler 🍪 muss mit der Backstube verschwinden und wiederkommen)
   const p = await openPage(undefined, '/?skipintro', () => {
-    // Minikarte: welche Zeichen (Farbe|Radius) hat das zuletzt vollständig gemalte Bild? (Eisstock #3a72d8|10, Backstube #c8873c|11, Schneeball #eef5ff|11, Bahnhof #8e1d26|rr)
-    { const P = CanvasRenderingContext2D.prototype, mm = (c) => c.canvas?.id === 'minimap'; window.__mm = { cur: new Set(), last: new Set() };
+    // Große Karte: welche Zeichen (Farbe|Radius) hat das zuletzt vollständig gemalte Bild? (Eisstock #3a72d8|10, Backstube #c8873c|11, Schneeball #eef5ff|11, Bahnhof #8e1d26|rr)
+    { const P = CanvasRenderingContext2D.prototype, mm = (c) => c.canvas?.id === 'bigmap'; window.__mm = { cur: new Set(), last: new Set() };
       const ar = P.arc; P.arc = function (x, y, r, ...a) { if (mm(this)) window.__mm.cur.add(this.fillStyle + '|' + r); return ar.call(this, x, y, r, ...a); };
       const rr = P.roundRect; P.roundRect = function (...a) { if (mm(this)) window.__mm.cur.add(this.fillStyle + '|rr'); return rr.apply(this, a); };
       const cl = P.clearRect; P.clearRect = function (...a) { if (mm(this)) { window.__mm.last = window.__mm.cur; window.__mm.cur = new Set(); } return cl.apply(this, a); }; }
@@ -62,8 +62,8 @@ try {
   const day = async (d) => { await setDate('2026-12-' + String(d).padStart(2, '0')); await W(() => window.__checkNewDay()); await poll(async () => (await W(() => window.__advent.world.unlocks().upTo)) === d, 10000); await sleep(250); };
   const origin = await W(() => performance.timeOrigin), layout3 = await layout(p);
   const shot = async (n) => { await sleep(500); await p.screenshot({ path: path.join(shots, 'FS-' + n + '.png') }); };
-  // Minikarte: Zeichen des letzten vollständigen Bildes (nach Umschalten kurz warten, gezeichnet wird alle 130 ms); Hinweise der Dorfbewohner (nur am Öffnungstag)
-  const minimap = async () => { await W(() => window.__advent.world.setMode('walk')); await sleep(500); return W(() => [...window.__mm.last]); };
+  // Große Karte öffnen: Zeichen des letzten vollständigen Bildes, danach wieder schließen; Hinweise der Dorfbewohner (nur am Öffnungstag)
+  const minimap = async () => { await W(() => { window.__advent.world.setMode('walk'); window.__mm.last = new Set(); window.__openMap(); }); await sleep(300); const r = await W(() => [...window.__mm.last]); minimap.kb = await W(() => 1200 / 900 * Math.max(1, Math.min(2.6, 700 / document.getElementById('bigmap').getBoundingClientRect().width))); await W(() => { window.__closeMap(); }); return r; };   // Radien hängen am Kartenmaßstab
   const hintKeys = () => W(async () => { const { UNLOCKS } = await import('/js/unlocks.js'), h = window.__advent.hints(); return UNLOCKS.filter((u) => u.hint && h.includes(u.hint)).map((u) => u.key); });
   const sign = async (k) => (await info()).signs.find((s) => s.key === k);
   // vor das Schild stellen (bzw. dorthin, wo es bei Sperre steht), Blick darauf
@@ -75,7 +75,7 @@ try {
     check('3.12.: kein Ding einer gesperrten Aktivität ansprechbar', i.things.every((t) => t.off || t.lock === 'krippe'), i.things.filter((t) => !t.off && t.lock !== 'krippe').map((t) => t.label).join(', '));
     check('3.12.: Plätzchen-Zähler ausgeblendet (Beutel bleibt gespeichert)', !i.bag && (await W(() => JSON.parse(localStorage.getItem('bakery')).bag.length)) === 2); }
   // Hilfe zeigt Gesperrtes nicht
-  { await p.locator('#btn-help').click(); await sleep(300); const t = await p.locator('#modal-body').innerText();
+  { await p.locator('#btn-help').dispatchEvent('click'); await sleep(300); const t = await p.locator('#modal-body').innerText();
     check('Hilfe am 3.12.: keine gesperrten Aktivitäten, Hinweis „Bald im Dorf“', !/Schlittschuhlaufen|Eisstockschießen|Schneeballschlacht|Backstube|PolarXpress|Nordpol|Rentierschlitten|selbst schlagen/.test(t) && /Bald im Dorf/.test(t) && /Schneemobil/.test(t));
     await p.locator('#modal-close').click(); await sleep(200); }
 
@@ -124,8 +124,9 @@ try {
       if (i.sleigh !== e.sleigh) bad.push(d + '.sleigh:objekte');
       if (i.grove.some((v) => v !== e.grove)) bad.push(d + '.grove:objekte');
       if (i.bag !== e.bakery) bad.push(d + '.bakery:zähler');
-      { const m = await minimap(), want = { curling: '#3a72d8|10', bakery: '#c8873c|11', snowfight: '#eef5ff|11', train: '#8e1d26|rr' };
-        for (const k in want) if (m.includes(want[k]) !== e[k]) bad.push(d + '.' + k + ':karte');
+      { const m = await minimap(), kb = minimap.kb;
+        const has = (col, r) => m.some((s) => s.startsWith(col + '|') && (r == null || Math.abs(parseFloat(s.split('|')[1]) - r) < 0.05)), got = { curling: has('#3a72d8', 11.25 * 1200 / 900), bakery: has('#c8873c'), snowfight: has('#3a72d8', 13 * kb), train: has('#8e1d26') };
+        for (const k in got) if (got[k] !== e[k]) bad.push(d + '.' + k + ':karte');
         if (m.length < 5) bad.push(d + ':karte-leer');   // Häuser (Nummern) müssen immer da sein: sonst wurde nichts gemalt
         const hs = (await hintKeys()).sort().join(), hw = Object.keys(DAYS).filter((k) => DAYS[k] === d && k !== 'nordpol').sort().join(); if (hs !== hw) bad.push(d + ':hinweis[' + hs + '≠' + hw + ']'); }
     }
@@ -135,7 +136,7 @@ try {
   // neuer Tag: Hinweis „Neu im Dorf“
   await day(3); await day(4);
   check('Neuer Tag 4.12.: Hinweis „Neu im Dorf: Schlittschuhlaufen“', /Neu im Dorf.*Schlittschuh/.test(await toast()), await toast());
-  await day(24); { await p.locator('#btn-help').click(); await sleep(300); const t = await p.locator('#modal-body').innerText();
+  await day(24); { await p.locator('#btn-help').dispatchEvent('click'); await sleep(300); const t = await p.locator('#modal-body').innerText();
     check('Hilfe am 24.12.: alles erklärt, kein „Bald im Dorf“', /Schlittschuhlaufen/.test(t) && /Eisstockschießen/.test(t) && /Backstube/.test(t) && /PolarXpress/.test(t) && /Nordpol/.test(t) && /Rentierschlitten/.test(t) && !/Bald im Dorf/.test(t)); await p.locator('#modal-close').click(); await sleep(200); }
 
   // Dorfbewohner erzählen am Öffnungstag davon (Klick auf Figuren in der Übersicht, bis die Sprechblase den Hinweis enthält); am Tag danach nicht mehr

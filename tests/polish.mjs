@@ -31,11 +31,9 @@ const ctx = await b.newContext({ viewport: { width: 1100, height: 760 } }), p = 
 await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(1500);
 await p.evaluate(() => document.getElementById('admin')?.remove());
 check('Tab-Titel zählt wartende Türchen', /^🎁 5 · /.test(await p.title()), await p.title());
-await p.click('#btn-cal'); await sleep(300);
+await p.click('#btn-menu'); await sleep(300);
 check('Fokus liegt im geöffneten Dialog', await p.evaluate(() => document.activeElement?.id === 'modal-close'));
-check('Übersicht zeigt Zähler', /0 von 24/.test(await p.textContent('.cal-count')));
-check('Heutiges Türchen ist markiert', await p.evaluate(() => document.querySelector('.cal-cell.now')?.dataset.n === '5'));
-check('Zellen haben Beschriftung', await p.evaluate(() => /Türchen 5, bereit/.test(document.querySelector('.cal-cell[data-n="5"]').getAttribute('aria-label'))));
+check('Menü zeigt Hilfe und Einstellungen', await p.evaluate(() => !!document.getElementById('mn-help') && !!document.getElementById('mn-set')));
 await p.keyboard.press('Tab'); await p.keyboard.press('Tab');
 check('Tab bleibt im Dialog', await p.evaluate(() => !!document.activeElement.closest('#modal')));
 await p.keyboard.press('Escape'); await sleep(200);

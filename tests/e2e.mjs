@@ -57,8 +57,8 @@ try {
   await sleep(1500); await shot('01-intro');
   await page.click('#intro-start'); await sleep(800);
   check('Ton: Klangkulisse läuft nach der ersten Berührung', await page.evaluate(() => window.__advent.audio.isRunning()));
-  await page.click('#btn-sound'); check('Ton lässt sich ausschalten', (await page.evaluate(() => window.__advent.audio.isMuted())) && /🔇/.test(await page.locator('#btn-sound').innerText()));
-  await page.click('#btn-sound'); check('… und wieder einschalten', !(await page.evaluate(() => window.__advent.audio.isMuted())));
+  await page.locator('#btn-sound').dispatchEvent('click'); check('Ton lässt sich ausschalten', (await page.evaluate(() => window.__advent.audio.isMuted())) && /🔇/.test(await page.locator('#btn-sound').innerText()));
+  await page.locator('#btn-sound').dispatchEvent('click'); check('… und wieder einschalten', !(await page.evaluate(() => window.__advent.audio.isMuted())));
   await page.evaluate(() => window.__advent.world.controls.autoRotate = false);
   await shot('02-dorf-vor-dem-1-dezember');
   await focusAndClick(5); await sleep(300);
@@ -76,10 +76,10 @@ try {
   await page.evaluate(() => window.__advent.world.controls.autoRotate = false);
   await shot('04-dorf-6-dezember-ich-perspektive');
   check('Standardansicht ist der Spaziergang (Ich-Perspektive)', (await page.evaluate(() => window.__advent.world.getMode())) === 'walk');
-  await page.click('#btn-mode'); await sleep(600);
+  await page.locator('#btn-mode').dispatchEvent('click'); await sleep(600);
   check('Umschalten auf Übersicht', (await page.evaluate(() => window.__advent.world.getMode())) === 'orbit' && /Laufen/.test(await page.locator('#btn-mode').innerText()));
   await page.evaluate(() => window.__advent.world.controls.autoRotate = false); await shot('04a-uebersicht');
-  await page.click('#btn-mode'); await sleep(400);
+  await page.locator('#btn-mode').dispatchEvent('click'); await sleep(400);
   check('Zurück zum Spaziergang', (await page.evaluate(() => window.__advent.world.getMode())) === 'walk');
 
   // Zukünftige Türchen (7-24) dürfen am 6.12. weder per Klick noch per API/Medien/Antwort geöffnet werden
@@ -152,11 +152,11 @@ try {
     check('Schneemann ist nach 5× E fertig gebaut', (await W(() => window.__advent.world.debug())).snow === 3);
     await sleep(900); await shot('05d-schneemann-fertig'); }
   // Foto, Minikarte, Rodeln
-  await page.click('#btn-help'); check('Hilfe-Fenster zeigt die Steuerung', /Steuerung/.test(await page.locator('#modal-title').innerText()) && /Geheimnisse/.test(await page.locator('#modal-body').innerText())); await shot('05e-hilfe'); await page.click('#modal-close'); await sleep(200);
-  { const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('#btn-photo')]);
+  await page.locator('#btn-help').dispatchEvent('click'); check('Hilfe-Fenster zeigt die Steuerung', /Steuerung/.test(await page.locator('#modal-title').innerText()) && /Geheimnisse/.test(await page.locator('#modal-body').innerText())); await shot('05e-hilfe'); await page.click('#modal-close'); await sleep(200);
+  { const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.locator('#btn-photo').dispatchEvent('click')]);
     check('Foto-Knopf lädt ein PNG herunter', /^adventsdorf-.*.png$/.test(dl.suggestedFilename()), dl.suggestedFilename()); }
-  { const was = await page.locator('#minimap').isVisible(); await page.keyboard.press('KeyM'); await sleep(150); const now = await page.locator('#minimap').isVisible(); await page.keyboard.press('KeyM');
-    check('Taste M blendet die Minikarte ein/aus', was !== now); }
+  { await page.keyboard.press('KeyM'); await sleep(300); const ok = await page.locator('#bigmap').isVisible(); await page.keyboard.press('KeyM'); await sleep(150);
+    check('Taste M öffnet die große Karte, Kompass steht oben', ok && await page.locator('#compass').isVisible() && !(await page.locator('#mapview').isVisible())); }
   { const th = (await W(() => window.__advent.world.features)).things.find((t) => /Rodeln/.test(t.label)); const L = Math.hypot(th.x, th.z);
     await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y), [th.x + (th.x / L) * 2, th.z + (th.z / L) * 2, Math.atan2(th.x / L, th.z / L)]); await sleep(300);
     check('Rodelbahn: Knopf „Rodeln!“ erscheint', !!(await poll(async () => (await page.locator('#interact').isVisible()) && /Rodeln/.test(await page.locator('#interact').innerText()), 15000)));

@@ -26,7 +26,7 @@ try {
   await p.evaluate(() => window.__advent.world.setGraphics('quatsch')); i = await info(p); check('Ungültige Wahl ändert nichts', i.gfx === 'niedrig');
   await p.close();
   p = await open('&shadows'); i = await info(p); check('?shadows schaltet Automatik auf Schatten', i.on && i.light, JSON.stringify(i));
-  await p.evaluate(() => { document.getElementById('btn-help')?.click(); }); await sleep(500); check('Hilfe zeigt die Grafikauswahl', await p.evaluate(() => !!document.getElementById('gfx') && document.getElementById('gfx').options.length === 4));
+  await p.evaluate(() => { document.getElementById('btn-menu')?.click(); document.getElementById('mn-set')?.click(); }); await sleep(500); check('Einstellungen zeigen die Grafikauswahl', await p.evaluate(() => !!document.getElementById('gfx') && document.getElementById('gfx').options.length === 4));
   check('Keine Fehler auf der Seite', !p.errs.length, p.errs.slice(0, 3).join(' | '));
 } catch (e) { check('Ablauf ohne Abbruch', false, e.message); }
 finally { await b?.close(); srv.kill(); }

@@ -191,7 +191,7 @@ try {
   await g.load(); await W(() => document.getElementById('admin')?.remove());
   check('Nach dem Neuladen: Glöckchen da, Knopf sichtbar', (await np()).bell && await p.locator('#bell').isVisible());
   // ---- Unterbrechungen am Nordpol: Übersicht, „Heute“, Türchen-Kalender ----
-  for (const [name, fn] of [['Übersicht', async () => { await p.locator('#btn-mode').click(); }], ['„Heute“', async () => { await p.locator('#btn-today').click(); }], ['Türchen-Kalender', async () => { await p.locator('#btn-cal').click(); await p.locator('.cal-cell.todo, .cal-cell.now, .cal-cell.done').first().click(); }]]) {
+  for (const [name, fn] of [['Übersicht', async () => { await p.locator('#btn-mode').dispatchEvent('click'); }], ['„Heute“', async () => { await p.locator('#btn-today').dispatchEvent('click'); }]]) {
     const ok = await toPole(); const there = ok && await arrivePole() && await getOff();
     await fn(); await wait(0.8);
     const i = await np(), t = await info(), pos = await W(() => window.__advent.world.getPlayer());
@@ -200,7 +200,7 @@ try {
     await W(() => window.__advent.world.setMode('walk'));
   }
   // Unterbrechung während der Fahrt im Zug am Nordpol
-  { await toPole(); await p.locator('#btn-mode').click(); await wait(0.5); const i = await np(), t = await info();
+  { await toPole(); await p.locator('#btn-mode').dispatchEvent('click'); await wait(0.5); const i = await np(), t = await info();
     check('Übersicht während der Nordpolfahrt: zurück, Zug weg', !i.active && !t.on && t.state === 'away', JSON.stringify({ a: i.active, on: t.on, s: t.state })); await W(() => window.__advent.world.setMode('walk')); }
   check('Desktop: keine JS-Fehler', !g.errs.length, g.errs.slice(0, 3).join(' | '));
   await g.ctx.close();

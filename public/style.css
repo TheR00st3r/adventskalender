@@ -241,9 +241,8 @@ kbd { background: #ffffff22; border: 1px solid #ffffff44; border-bottom-width: 2
 
 .nametag { position: absolute; transform: translate(-50%, -100%); font-size: 12px; letter-spacing: .04em; color: #ffe9b0; text-shadow: 0 1px 4px #000c; background: #0a1230aa; border-radius: 999px; padding: 1px 9px; opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity .2s; }
 
-#minimap { position: fixed; right: 14px; top: calc(62px + env(safe-area-inset-top)); width: 150px; height: 150px; border-radius: 50%; border: 2px solid #ffffff44; box-shadow: 0 6px 24px #0008; z-index: 4; background: #0a1230b0; cursor: pointer; }
-#minimap[hidden] { display: none; }
-@media (max-width: 640px) { #minimap { width: 104px; height: 104px; top: auto; bottom: calc(236px + env(safe-area-inset-bottom)); left: 14px; right: auto; } }
+#compass { position: fixed; left: 50%; transform: translateX(-50%); top: calc(8px + env(safe-area-inset-top)); width: clamp(180px, 24vw, 300px); height: auto; aspect-ratio: 340 / 52; z-index: 4; pointer-events: auto; cursor: pointer; background: #0a1230b0; border: 1px solid #ffffff33; border-radius: 12px; box-shadow: 0 4px 16px #0007; }
+#compass[hidden] { display: none; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 40; }
 #flash.go { animation: flash .45s ease-out; }
 @keyframes flash { 0% { opacity: .85; } 100% { opacity: 0; } }
@@ -272,7 +271,6 @@ kbd { background: #ffffff22; border: 1px solid #ffffff44; border-bottom-width: 2
 }
 /* Querformat auf dem Handy: wenig Höhe -> Karte oben rechts, Knöpfe kleiner */
 @media (pointer: coarse) and (max-height: 520px) {
-  #minimap { width: 84px; height: 84px; top: calc(58px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); bottom: auto; left: auto; }
   #joy, #look { width: 118px; height: 118px; bottom: calc(14px + env(safe-area-inset-bottom)); }
   #look { right: calc(14px + env(safe-area-inset-right)); } #look-knob { width: 50px; height: 50px; margin: -25px 0 0 -25px; }
   #actions { bottom: calc(14px + env(safe-area-inset-bottom)); flex-direction: row; right: calc(14px + env(safe-area-inset-right) + 130px); }
@@ -334,7 +332,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   #actions { bottom: calc(154px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); } #actions button { width: 52px; height: 52px; font-size: 22px; }
   #interact { font-size: 14.5px; padding: 11px 14px; bottom: calc(160px + env(safe-area-inset-bottom)); }
   #interact2 { bottom: calc(214px + env(safe-area-inset-bottom)); }
-  #minimap { width: 88px; height: 88px; bottom: calc(210px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 380px) and (orientation: portrait) { #joy, #look { bottom: calc(38px + env(safe-area-inset-bottom)); } }   /* Sterne-Zähler (unten mittig) bleibt frei von den Steuerknüppeln */
 
@@ -491,7 +488,7 @@ button.primary { border: 1px solid #ffe9a0aa; box-shadow: 0 6px 18px #ff9f1c55, 
 #curl-power { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(260px, 60vw); height: 16px; border-radius: 99px; background: #0a1230cc; border: 2px solid #ffffff55; overflow: hidden; z-index: 6; pointer-events: none; }
 #curl-power i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6fd8ff, #ffd25a); }
 #curl-power b { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ffffffcc; }
-body.curling #minimap, body.curling #stars, body.curling #help, body.curling #joy, body.curling #actions, body.curling #cross { display: none; }
+body.curling #compass, body.curling #stars, body.curling #help, body.curling #joy, body.curling #actions, body.curling #cross { display: none; }
 body.curling #msgs { top: calc(132px + env(safe-area-inset-top)); }
 #interact { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 @media (pointer: coarse) { #curl-power { bottom: calc(244px + env(safe-area-inset-bottom)); } }
@@ -518,7 +515,7 @@ body.sf-done #interact { display: none; }   /* „Nochmal“ steht als Knopf im 
 #sf-flash { position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: 0; background: radial-gradient(circle at 22% 30%, #fff 0 9%, #fff0 15%), radial-gradient(circle at 74% 62%, #fff 0 12%, #fff0 19%), radial-gradient(circle at 60% 18%, #fff 0 5%, #fff0 10%), radial-gradient(circle at center, #eef4ff55 20%, #eef4ffee 90%); }
 #sf-flash.go { animation: sfFlash 1.1s ease-out; }
 @keyframes sfFlash { 0% { opacity: 0; } 8% { opacity: 1; } 35% { opacity: .85; } 100% { opacity: 0; } }
-body.snowfight #minimap, body.snowfight #stars, body.snowfight #help, body.snowfight #act-jump, body.snowfight #act-angel, body.snowfight #act-flip { display: none; }
+body.snowfight #compass, body.snowfight #stars, body.snowfight #help, body.snowfight #act-jump, body.snowfight #act-angel, body.snowfight #act-flip { display: none; }
 body.snowfight #msgs { top: calc(204px + env(safe-area-inset-top)); }
 body.sf-done #actions { display: none; }   /* nach der Runde macht der Knopf „Nochmal“ Platz */
 body.snowfight #actions #act-throw { width: 72px; height: 72px; font-size: 32px; }
@@ -543,7 +540,7 @@ body.snowfight #actions #act-throw { width: 72px; height: 72px; font-size: 32px;
 #rc-count { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 8; pointer-events: none; font: 900 96px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 18px #0a1230, 0 4px 0 #0a1230, 0 0 40px #4a7cff; animation: rcPop .9s ease-out; }
 #rc-count[hidden] { display: none; }
 @keyframes rcPop { 0% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
-body.race #minimap, body.race #stars, body.race #help, body.race #actions, body.race #bk-bag, body.race #bell { display: none; }
+body.race #compass, body.race #stars, body.race #help, body.race #actions, body.race #bk-bag, body.race #bell { display: none; }
 body.race #msgs { top: calc(172px + env(safe-area-inset-top)); }
 body.race:not(.rc-done) #interact, body.rc-done #interact { display: none; }   /* im Rennen kein Knopf; „Nochmal“ steht im Spielstand (E gilt weiter) */
 @media (pointer: coarse) and (max-height: 520px) {   /* Handy quer: Spielstand einzeilig */
@@ -563,7 +560,7 @@ body.race:not(.rc-done) #interact, body.rc-done #interact { display: none; }   /
 #sk-exit { min-width: 40px; min-height: 40px; border-radius: 99px; border: 1px solid #ffffff55; background: #ffffff22; color: inherit; font: inherit; font-size: 16px; cursor: pointer; }
 #sk-status { color: #ffe9b0; font-size: 14px; line-height: 1.3; min-height: 1.3em; max-width: min(520px, calc(100vw - 40px)); margin: 0 auto; padding-right: 8px; }
 #sk-status:empty { display: none; }
-body.ski #minimap, body.ski #chips, body.ski #help, body.ski #bk-bag, body.ski #bell, body.ski #act-throw, body.ski #act-angel, body.ski #act-flip, body.ski-lift #actions { display: none; }
+body.ski #compass, body.ski #chips, body.ski #help, body.ski #bk-bag, body.ski #bell, body.ski #act-throw, body.ski #act-angel, body.ski #act-flip, body.ski-lift #actions { display: none; }
 body.ski #msgs { top: calc(150px + env(safe-area-inset-top)); }
 /* Balance beim Grinden und Sliden: Zeiger in der Mitte halten */
 #sk-bal { position: fixed; left: 50%; top: 64%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 10px; background: #16244de8; border: 1px solid #ffffff30; border-radius: 99px; padding: 8px 14px; pointer-events: none; }
@@ -603,7 +600,7 @@ body.ski #msgs { top: calc(150px + env(safe-area-inset-top)); }
 #bk-bag { position: fixed; left: 16px; top: calc(120px + env(safe-area-inset-top)); z-index: 4; background: #3a2414e8; border: 1px solid #ffd9a066; color: #ffe2a8; border-radius: 999px; padding: 4px 12px; font-size: 14px; pointer-events: none; }
 #bk-fade { position: fixed; inset: 0; z-index: 9; background: radial-gradient(circle at 50% 55%, #3a2414, #0b0604 75%); display: grid; place-items: center; pointer-events: none; opacity: 0; }
 #bk-fade span { color: #ffe2a8; font-size: 18px; }
-body.bakery #minimap, body.bakery #stars, body.bakery #help, body.bakery #actions, body.bakery #bubbles, body.bakery #bk-bag, body.curling #bk-bag, body.snowfight #bk-bag { display: none; }
+body.bakery #compass, body.bakery #stars, body.bakery #help, body.bakery #actions, body.bakery #bubbles, body.bakery #bk-bag, body.curling #bk-bag, body.snowfight #bk-bag { display: none; }
 body.bk-station #joy, body.bk-station #look, body.bk-station #cross { display: none; }
 body.bakery #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
 @media (max-width: 640px) and (orientation: portrait) { #bk-bag { top: auto; bottom: calc(40px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); } }
@@ -655,11 +652,11 @@ body.lantern #msgs { top: calc(118px + env(safe-area-inset-top)); }
 body.train #stars, body.train #bk-bag, body.train #actions, body.train #help { display: none; }   /* im Zug: eigene Hinweise in der Anzeige */
 body.train #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
 @media (max-width: 1060px) { #tr-btns .l { display: none; } }
-@media (max-width: 760px) { body.train #minimap { display: none; } }
+@media (max-width: 760px) { body.train #compass { display: none; } }
 @media (pointer: coarse) { body.train #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } }
 @media (pointer: coarse) and (max-height: 520px) {
   #tr-hud { top: calc(54px + env(safe-area-inset-top)); padding: 3px 8px 4px; } #tr-status { font-size: 13px; margin-bottom: 3px; }
-  #tr-btns .l { display: none; } body.train #minimap { display: none; }
+  #tr-btns .l { display: none; } body.train #compass { display: none; }
   body.train #msgs { bottom: calc(128px + env(safe-area-inset-bottom)); max-width: calc(100vw - 320px); }
 }
 #tr-ticket { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: #0006; cursor: pointer; animation: toastIn .25s; }
@@ -695,7 +692,7 @@ body.train #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom));
 @media (max-width: 380px) and (orientation: portrait) { #bell { bottom: calc(308px + env(safe-area-inset-bottom)); } }
 @media (pointer: coarse) and (max-height: 520px) { #bell { top: auto; bottom: calc(146px + env(safe-area-inset-bottom)); } }
 body.curling #bell, body.snowfight #bell, body.bakery #bell, body.train #bell { display: none; }
-body.nordpol #minimap, body.nordpol #stars, body.nordpol #bk-bag, body.nordpol #act-throw, body.nordpol #act-angel, body.nordpol #act-flip, body.nordpol.npbusy #actions, body.nordpol #help { display: none; }   /* am Nordpol bleibt der Hüpf-Knopf */
+body.nordpol #compass, body.nordpol #stars, body.nordpol #bk-bag, body.nordpol #act-throw, body.nordpol #act-angel, body.nordpol #act-flip, body.nordpol.npbusy #actions, body.nordpol #help { display: none; }   /* am Nordpol bleibt der Hüpf-Knopf */
 body.nordpol #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
 body.nordpol #bell { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
 @media (pointer: coarse) { body.nordpol #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } body.nordpol #bell { left: auto; right: calc(20px + env(safe-area-inset-right)); bottom: calc(176px + env(safe-area-inset-bottom)); } body.nordpol #actions { right: calc(80px + env(safe-area-inset-right)); bottom: calc(173px + env(safe-area-inset-bottom)); } }
@@ -803,7 +800,7 @@ body.deerfly #msgs { top: calc(128px + env(safe-area-inset-top)); }
 #gl-bells button.lit { border: 6px solid #fff; background: color-mix(in srgb, var(--c) 48%, transparent); box-shadow: 0 0 34px 10px var(--c); }
 #gl-bells button.lit span { background: var(--c); color: #10183a; }
 @media (max-height: 520px) and (orientation: landscape) { #gl-hud { left: auto; right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); translate: none; width: clamp(186px, 30vw, 250px); gap: 4px; padding: 6px 8px 8px; } #gl-status { font-size: 13px; } .gl-row b { font-size: 13px; white-space: nowrap; } .gl-btns { gap: 6px; } .gl-btns button { min-height: 40px; padding: 6px 12px; font-size: 13px; } #gl-hud[data-phase="good"] .gl-btns { min-height: 40px; } }
-body.chiming #chips, body.chiming #minimap, body.chiming #help, body.chiming #joy, body.chiming #look, body.chiming #actions, body.chiming #cross, body.chiming #interact, body.chiming #interact2, body.chiming #bell, body.chiming #bk-bag, body.chiming #bubbles { display: none; }
+body.chiming #chips, body.chiming #compass, body.chiming #help, body.chiming #joy, body.chiming #look, body.chiming #actions, body.chiming #cross, body.chiming #interact, body.chiming #interact2, body.chiming #bell, body.chiming #bk-bag, body.chiming #bubbles { display: none; }
 
 /* Dosenwerfen am Weihnachtsmarkt: Wurffläche über dem Bild, Leiste unten (Handy quer: rechts) */
 #dw-pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: crosshair; }
@@ -822,7 +819,7 @@ body.chiming #chips, body.chiming #minimap, body.chiming #help, body.chiming #jo
 #dw-ok { background: #ffffff18; border: 1px solid #ffffff55; }
 #dw-cross { position: fixed; width: 30px; height: 30px; margin: -17px 0 0 -17px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 6px #000a; pointer-events: none; z-index: 5; background: radial-gradient(circle, #ffd25a 0 3px, transparent 4px); }
 @media (max-height: 520px) and (orientation: landscape) { #dw-hud { left: auto; right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); translate: none; width: clamp(186px, 30vw, 250px); gap: 4px; padding: 6px 8px 8px; } #dw-status, #dw-info { font-size: 13px; } .dw-row b { font-size: 13px; white-space: nowrap; } .dw-btns { gap: 6px; } .dw-btns button { min-height: 40px; padding: 6px 12px; font-size: 13px; } }
-body.dosing #chips, body.dosing #minimap, body.dosing #help, body.dosing #joy, body.dosing #look, body.dosing #actions, body.dosing #cross, body.dosing #interact, body.dosing #interact2, body.dosing #bell, body.dosing #bk-bag, body.dosing #bubbles { display: none; }
+body.dosing #chips, body.dosing #compass, body.dosing #help, body.dosing #joy, body.dosing #look, body.dosing #actions, body.dosing #cross, body.dosing #interact, body.dosing #interact2, body.dosing #bell, body.dosing #bk-bag, body.dosing #bubbles { display: none; }
 
 /* Eisschnitzerei am Teich: eine Leiste unten (hoch wie quer), darüber bleibt die Figur frei */
 #ic-hud { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); translate: -50% 0; z-index: 6; width: max-content; min-width: min(360px, calc(100vw - 20px)); max-width: calc(100vw - 20px); box-sizing: border-box; background: #16244deb; border: 1px solid #9fd8ff66; border-radius: 18px; padding: 8px 12px 10px; display: flex; flex-direction: column; align-items: center; gap: 7px; box-shadow: 0 8px 28px #0008; user-select: none; -webkit-user-select: none; }
@@ -843,7 +840,7 @@ body.dosing #chips, body.dosing #minimap, body.dosing #help, body.dosing #joy, b
 @media (prefers-reduced-motion: reduce) { #ic-spot { animation: none; } }
 @media (max-width: 480px) { #ic-hud { width: calc(100vw - 16px); } #ic-motifs { grid-template-columns: repeat(3, minmax(0, 1fr)); } #ic-motifs button { min-height: 50px; } }
 @media (max-height: 520px) { #ic-hud { gap: 4px; padding: 5px 10px 7px; } #ic-status { font-size: 13px; } .ic-row b { font-size: 14px; } #ic-motifs button { min-height: 46px; } #ic-hud[data-phase="carve"], #ic-hud[data-phase="done"] { flex-direction: row; flex-wrap: wrap; justify-content: center; } #ic-hud[data-phase="carve"] .ic-row, #ic-hud[data-phase="done"] .ic-row { display: contents; } #ic-hud[data-phase="carve"] .ic-row b, #ic-hud[data-phase="done"] .ic-row b { display: none; } #ic-exit { order: 3; } #ic-hud[data-phase="carve"] #ic-status { max-width: 260px; align-self: center; } #ic-hud[data-phase="done"] #ic-status { max-width: 200px; align-self: center; } }
-body.carving #chips, body.carving #minimap, body.carving #help, body.carving #joy, body.carving #look, body.carving #actions, body.carving #cross, body.carving #interact, body.carving #interact2, body.carving #bell, body.carving #bk-bag, body.carving #bubbles { display: none; }
+body.carving #chips, body.carving #compass, body.carving #help, body.carving #joy, body.carving #look, body.carving #actions, body.carving #cross, body.carving #interact, body.carving #interact2, body.carving #bell, body.carving #bk-bag, body.carving #bubbles { display: none; }
 
 
 /* Fasssauna (sauna.js): beschlagener Bildschirm. Liegt direkt über der 3D-Szene (ohne z-index, im DOM gleich nach #vignette), also unter Kopfzeile, Knöpfen und Fenstern; fängt keine Eingaben ab */
@@ -878,10 +875,8 @@ body:has(#modal:not([hidden])) #msgs { top: auto; bottom: calc(10px + env(safe-a
 #hud::before { content: ""; position: absolute; inset: 0 0 auto; height: calc(96px + env(safe-area-inset-top)); background: linear-gradient(#050b1c8c, transparent); z-index: -1; pointer-events: none; }
 
 /* 10: Karte im Goldrahmen */
-#minimap { border-color: #ffc83daa; box-shadow: 0 0 0 3px #13204acc, 0 0 0 4px #ffc83d55, 0 8px 24px #000a; }
+#compass { border-color: #ffffff30; background: #16244de8; box-shadow: 0 3px 10px #0005; }   /* wie die Menü-Knöpfe */
 /* 12: Karte zurückholen */
-#map-chip { pointer-events: auto; background: #16244de8; border: 1px solid #ffffff38; border-radius: 999px; padding: 4px 12px; font-size: 14px; min-height: 32px; white-space: nowrap; }
-#map-chip[hidden], body.train #map-chip, body.cabin #map-chip, body.books #map-chip, body.nordpol #map-chip, body.ski #map-chip, body.packing #map-chip, body.npslide #map-chip, body.npfly #map-chip, body.deerfly #map-chip { display: none; }
 
 /* 14–15: Übersicht */
 .cal-bar { margin: -4px auto 14px; }
@@ -895,8 +890,6 @@ body:has(#modal:not([hidden])) #msgs { top: auto; bottom: calc(10px + env(safe-a
 #interact { animation: pop .25s, lure 2s ease-in-out .3s infinite; }
 @keyframes lure { 50% { box-shadow: 0 0 0 5px #ffc83d40, 0 6px 24px #ff9f1caa; } }
 /* 18: Steuerknüppel zeigen, wofür sie da sind */
-#joy::before { content: "🚶"; }
-#joy::before, #look::before { position: absolute; inset: 7px 0 auto; display: block; text-align: center; font-size: 18px; line-height: 1; opacity: .75; pointer-events: none; }
 
 /* 19: Meldung als goldgerahmtes Kärtchen, blendet weich aus */
 #toast { background: linear-gradient(180deg, #fffdf6f5, #f8ecd0f5); border: 1px solid #d79a1e; box-shadow: 0 8px 24px #0007, inset 0 0 0 2px #fff8; transition: opacity .3s, transform .3s; }
@@ -936,3 +929,34 @@ body:has(#modal:not([hidden])) #msgs { top: auto; bottom: calc(10px + env(safe-a
 @media (pointer: coarse) and (max-height: 520px) { #help { font-size: 11.5px; line-height: 1.35; padding-top: 6px; padding-bottom: 6px; max-width: calc(100vw - 290px); } }
 
 @media (prefers-reduced-motion: reduce) { #interact, .cal-cell, .cal-cell.now, #loading::before, #loading .bar i { animation: none !important; } }
+
+/* Kompass oben mittig: Beschriftungen der Knöpfe weichen, auf dem Handy rutscht er unter die Leiste */
+@media (max-width: 1500px) { .hud-buttons .l { display: none; } }
+/* Handy: Kompass in derselben Zeile wie Titel und Menü-Knopf, mit Abstand zu beiden */
+@media (max-width: 760px) { #compass { top: calc(14px + env(safe-area-inset-top)); width: min(300px, calc(100vw - 2 * (24vw + 16px))); } }
+@media (max-width: 480px) { #compass { width: min(300px, calc(100vw - 132px)); } }
+
+/* Dorfkarte: eigenes Fenster ohne Dialograhmen, die Karte hat ihren Holzrahmen selbst */
+#mapview { position: fixed; inset: 0; z-index: 12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; background: radial-gradient(ellipse at 50% 40%, #0b1636cc, #02061ae8); }
+#mapview[hidden] { display: none; }
+.mv-frame { padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #8a5a2e, #5a3818 55%, #7a4c24); box-shadow: 0 0 0 2px #ffd77a, 0 18px 50px #000c, inset 0 0 0 2px #00000055; }
+#bigmap { display: block; width: min(92vw, calc(100vh - 120px)); height: auto; aspect-ratio: 1; border-radius: 4px; touch-action: manipulation; }
+#mapview-close { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); position: absolute; }
+.bm-btn { background: #16244de8; border: 1px solid #ffffff38; border-radius: 999px; padding: 6px 14px; color: inherit; font: inherit; cursor: pointer; }
+.bm-btn[hidden] { display: none; }
+
+#btn-today, #btn-photo { display: none; }   /* Heute- und Foto-Knopf entfallen (Taste P bleibt) */
+#bigmap { touch-action: none; cursor: grab; }
+
+@media (max-width: 640px) { .mv-frame { padding: 6px; border-radius: 10px; } #bigmap { width: 96vw; } #mapview { padding: 6px; } 
+/* Menü: Dialog mit großen Knöpfen; die eigentlichen HUD-Knöpfe in #hud-menu bleiben unsichtbar */
+#hud-menu { display: none; }
+.menu-list { display: grid; gap: 10px; }
+.menu-list button { padding: 14px 18px; font-size: 18px; text-align: left; background: #ffffff12; border: 1px solid #ffc83d66; border-radius: 14px; min-height: 48px; }
+.menu-list button:hover { background: #ffc83d33; }
+
+/* Sterne und Sammelheft stehen im Menü */
+#chips { display: none !important; }
+.menu-info { padding: 6px 4px; color: #ffd25a; letter-spacing: .08em; }
+#joy::before, #look::before { content: none; }   /* Steuerknüppel ohne Symbol */
+#btn-menu.neu { background: linear-gradient(180deg, #fff6d8, #ffd873); color: #4a2f00; box-shadow: 0 0 16px #ffd25acc; }

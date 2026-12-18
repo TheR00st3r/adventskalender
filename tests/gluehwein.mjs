@@ -40,7 +40,7 @@ try {
     const q0 = await W(() => { const w = window.__advent.world; w.setPlayer(0, 12, 0, 0); return w.getPlayer(); });
     let drift = 0; await p.keyboard.down('KeyW'); for (let i = 0; i < 10; i++) { await sleep(250); const q = await W(() => window.__advent.world.getPlayer()); drift = Math.max(drift, Math.abs(q.x - q0.x)); } await p.keyboard.up('KeyW');
     check(name + (calm ? ': Gang bleibt gerade' : ': Gang torkelt'), calm ? drift < 0.05 : drift > 0.2, drift.toFixed(2) + ' m');
-    await p.locator('#btn-cal').click(); await sleep(900); check(name + ': Fenster offen -> klares Bild', (await fx()).vis === '' && !(await fx()).filter, JSON.stringify(await fx())); await p.locator('#modal-close').click();
+    await p.locator('#btn-help').dispatchEvent('click'); await sleep(900); check(name + ': Fenster offen -> klares Bild', (await fx()).vis === '' && !(await fx()).filter, JSON.stringify(await fx())); await p.locator('#modal-close').click();
     await W(() => window.__advent.world.setMode('orbit')); await sleep(900); check(name + ': Übersicht ohne Effekt', (await fx()).vis === ''); await W(() => window.__advent.world.setMode('walk'));
     await W(() => window.__advent.world.drunkSkip(400)); await sleep(1200); await p.waitForFunction(() => window.__advent.world.drunkInfo().shown === 0, null, { timeout: 30000 }).catch(() => {});   // klingt je Bild ab
     check(name + ': klingt ab, alles wieder normal', (await info()).level === 0 && (await info()).shown === 0 && (await fx()).vis === '' && !(await fx()).filter && /klar/.test(await toast()), JSON.stringify(await info()) + ' ' + await toast());

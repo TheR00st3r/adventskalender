@@ -18,7 +18,7 @@ const open = async (ctx) => {
   await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(1200);
   await p.evaluate(() => { document.getElementById('admin')?.remove(); window.__advent.world.setMode('walk'); }); return { p, errs };
 };
-const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#album-chip', '#minimap', '#joy', '#actions', '#interact', '#toast', '#look', '#sk-hud', '#bell'];
+const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#album-chip', '#compass', '#joy', '#actions', '#interact', '#toast', '#look', '#sk-hud', '#bell'];
 const overlaps = (p) => p.evaluate((ELEMS) => {
   const els = {}; for (const s of ELEMS) { const e = document.querySelector(s); if (!e || e.hidden || getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden') continue; const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue; els[s] = { l: r.left, r: r.right, t: r.top, b: r.bottom }; }
   const n = Object.keys(els), bad = [], off = [];
@@ -74,7 +74,7 @@ try {
   await shot('SK1-verleih');
   await p.keyboard.press('KeyE'); await sleep(300);
   let I = await info();
-  check('Ski angeschnallt, Anzeige sichtbar, Karte versteckt', I.state === 'gear' && I.gear === 'ski' && await p.locator('#sk-hud').isVisible() && !(await p.locator('#minimap').isVisible()), J({ s: I.state, g: I.gear }));
+  check('Ski angeschnallt, Anzeige sichtbar, Karte versteckt', I.state === 'gear' && I.gear === 'ski' && await p.locator('#sk-hud').isVisible() && !(await p.locator('#compass').isVisible()), J({ s: I.state, g: I.gear }));
 
   // --- Fahrphysik ---
   const ride = (o) => W(([o]) => { const w = window.__advent.world; w.skiAuto(null); w.skiAt(o.s, o.w, Math.PI + (o.a || 0), o.v || 0); w.skiForce(o.in); const r = w.skiSim(o.t); return { v: r.v, s: r.s, w: r.w, hd: r.hd, y: r.y, slip: Math.abs(Math.atan2(Math.sin(Math.atan2(-r.vx, -r.vz) - r.hd), Math.cos(Math.atan2(-r.vx, -r.vz) - r.hd))) }; }, [o]);
@@ -154,7 +154,7 @@ try {
 
   // --- Abschnallen, Rückgabe ---
   await p.keyboard.press('Escape'); await sleep(300);
-  check('Esc: abgeschnallt, Anzeige weg', (await info()).state === 'off' && !(await p.locator('#sk-hud').isVisible()) && await p.locator('#minimap').isVisible());
+  check('Esc: abgeschnallt, Anzeige weg', (await info()).state === 'off' && !(await p.locator('#sk-hud').isVisible()) && await p.locator('#compass').isVisible());
 
   // --- Sticker und Zähler ---
   const album = await W(() => JSON.parse(localStorage.getItem('album') || '{}'));
