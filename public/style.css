@@ -478,7 +478,7 @@ button.primary { border: 1px solid #ffe9a0aa; box-shadow: 0 6px 18px #ff9f1c55, 
 
 /* Eisstockschießen: Spielstand oben, Kraftbalken über dem Wurfknopf; Laufsteuerung und Karte sind währenddessen ausgeblendet */
 #curl-hud { position: fixed; left: 50%; top: calc(60px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 7; background: #16244de8; border: 1px solid #ffffff30; border-radius: 16px; padding: 4px 8px 6px 14px; width: max-content; max-width: calc(100vw - 16px); font-size: 15px; text-align: center; }
-#curl-hud[hidden], #curl-power[hidden] { display: none; }
+#curl-hud[hidden], #curl-power[hidden], #curl-dir[hidden], #curl-move[hidden], #curl-levels[hidden] { display: none; }
 .curl-row { display: flex; align-items: center; justify-content: center; gap: 14px; white-space: nowrap; }
 .curl-row i { font-style: normal; letter-spacing: 2px; } .curl-row i.you { color: #ff6b6f; } .curl-row i.cpu { color: #6fa8ff; }
 #curl-exit { min-width: 40px; height: 40px; padding: 0 12px; border-radius: 99px; border: 1px solid #ffffff40; background: #ffffff18; flex: none; }
@@ -488,18 +488,36 @@ button.primary { border: 1px solid #ffe9a0aa; box-shadow: 0 6px 18px #ff9f1c55, 
 #curl-power { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(260px, 60vw); height: 16px; border-radius: 99px; background: #0a1230cc; border: 2px solid #ffffff55; overflow: hidden; z-index: 6; pointer-events: none; }
 #curl-power i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6fd8ff, #ffd25a); }
 #curl-power b { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ffffffcc; }
+/* Richtungsstreifen: Zeiger pendelt über die Bahnbreite, die gelbe Marke in der Mitte ist die Daube */
+#curl-dir { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(260px, 60vw); height: 16px; border-radius: 99px; background: linear-gradient(90deg, #0a1230cc, #24477ecc 50%, #0a1230cc); border: 2px solid #ffffff55; z-index: 6; pointer-events: none; }
+#curl-dir b { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 10px; margin-left: -5px; border-radius: 99px; background: #ffd23a; }
+#curl-dir i { position: absolute; left: 0; top: -8px; bottom: -8px; width: 4px; margin-left: -2px; border-radius: 2px; background: #ff6b6f; box-shadow: 0 0 6px #ff6b6f; }
+/* Startplatz: links und rechts vom Stock je ein Knopf */
+#curl-move { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(340px, 86vw); display: flex; justify-content: space-between; z-index: 6; pointer-events: none; }
+#curl-move button { pointer-events: auto; width: 64px; height: 64px; border-radius: 99px; font-size: 26px; color: #fff; background: #16244de8; border: 2px solid #ffffff55; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#curl-move button:active { background: #2f6fd0; }
+/* Stufenwahl vor dem Spiel */
+#curl-levels { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; z-index: 8; max-width: calc(100vw - 24px); }
+#curl-levels button { width: 150px; padding: 12px 8px; border-radius: 16px; color: #fff; background: #16244de8; border: 2px solid #ffffff40; font-size: 24px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+#curl-levels button b { font-size: 18px; } #curl-levels button small { font-size: 12px; color: #ffe9b0; }
+#curl-levels button.sel { border-color: #ffd23a; box-shadow: 0 0 0 3px #ffd23a55; }
+#curl-levels button:disabled { opacity: 0.5; cursor: default; }
+#curl-levels .key-hint { margin: 0; font-size: 11px; }
 body.curling #compass, body.curling #stars, body.curling #help, body.curling #joy, body.curling #actions, body.curling #cross { display: none; }
 body.curling #msgs { top: calc(132px + env(safe-area-inset-top)); }
 #interact { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
-@media (pointer: coarse) { #curl-power { bottom: calc(244px + env(safe-area-inset-bottom)); } }
+@media (pointer: coarse) { #curl-power, #curl-dir, #curl-move { bottom: calc(244px + env(safe-area-inset-bottom)); } }
 @media (pointer: coarse) and (max-height: 520px) {   /* Handy quer: Wurfknopf links unten (dort ist sonst der Laufknüppel), damit der Stock in der Mitte frei bleibt; Spielstand einzeilig */
   body.curling #interact { left: calc(16px + env(safe-area-inset-left)); translate: none; animation: none; bottom: calc(20px + env(safe-area-inset-bottom)); }
-  #curl-power { left: calc(20px + env(safe-area-inset-left)); transform: none; width: 210px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  #curl-power, #curl-dir { left: calc(20px + env(safe-area-inset-left)); transform: none; width: 210px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  #curl-move { bottom: calc(20px + env(safe-area-inset-bottom)); width: min(300px, 50vw); }
+  #curl-move button { width: 56px; height: 56px; }
+  #curl-levels button { width: 130px; padding: 8px 6px; }
   #curl-hud { top: calc(54px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; padding-bottom: 4px; white-space: nowrap; }
   #curl-status { order: -1; }
   body.curling #msgs { top: calc(110px + env(safe-area-inset-top)); max-width: calc(100vw - 24px); }
 }
-@media (max-width: 380px) { #curl-power { bottom: calc(216px + env(safe-area-inset-bottom)); } .curl-row { gap: 10px; font-size: 14px; } }
+@media (max-width: 380px) { #curl-power, #curl-dir, #curl-move { bottom: calc(216px + env(safe-area-inset-bottom)); } .curl-row { gap: 10px; font-size: 14px; } }
 
 /* Schneeballschlacht: Spielstand oben, Schneeflash beim Treffer; was stört, ist währenddessen ausgeblendet */
 #sf-hud { position: fixed; left: 50%; top: calc(60px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 7; background: #16244de8; border: 1px solid #ffffff30; border-radius: 16px; padding: 4px 8px 6px 14px; width: max-content; max-width: calc(100vw - 16px); font-size: 16px; text-align: center; }

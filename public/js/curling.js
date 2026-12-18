@@ -1,6 +1,9 @@
-// Eisstockschießen auf der Bahn hinter der Schlittschuhfläche: 4 Stöcke gegen den Schneemann „Herr Eisbein“, immer abwechselnd.
-// Zielen = nach links/rechts schauen, E bzw. den Knopf halten = Kraft aufbauen, loslassen = werfen. Wer am nächsten an der Daube liegt, gewinnt;
-// Punkte = eigene Stöcke, die näher liegen als der beste Stock des Gegners. Gerechnet wird in Bahnkoordinaten (s ab Abwurflinie, q quer).
+// Eisstockschießen auf der Bahn hinter der Schlittschuhfläche: 4 Stöcke gegen den Schneemann Eisbein, immer abwechselnd.
+// Ein Wurf hat drei Schritte, jeder endet mit einem Tipp (E bzw. Knopf): 1. Startplatz quer verschieben (◀ ▶ bzw. A/D), 2. ein Zeiger pendelt
+// über die Bahnbreite auf Höhe der Daube = Richtung stoppen, 3. der Kraftbalken pendelt = Kraft stoppen und werfen.
+// Drei Stufen (Leicht, Mittel, Schwer): nur der Schneemann spielt genauer und taktischer, für dich bleibt alles gleich. Mittel wird mit einem
+// Sieg auf Leicht freigeschaltet, Schwer mit einem Sieg auf Mittel. Wer am nächsten an der Daube liegt, gewinnt;
+// Punkte = eigene Stöcke, die näher liegen als der beste Stock des Gegners. Gerechnet wird in Bahnkoordinaten (s ab Abwurflinie, q quer, links negativ).
 // Die Welt reicht nur herein, was gebraucht wird; der gemeinsame Zufallsstrom `rng` der Welt wird hier nie benutzt (nur Math.random).
 import * as THREE from 'three';
 import { mergeStatic, softSnow, boxGeo } from './geom.js';
@@ -9,13 +12,29 @@ import { buildSnowman } from './characters.js';
 const PER_TEAM = 4, STOCK_R = 0.19, DAUBE_R = 0.1, ICE_Y = 0.082;
 const FRICTION = 1.8, DAUBE_FRICTION = 3.2;                 // Bremsverzögerung (m/s²)
 const D_MIN = 5, D_SPAN = 15, CHARGE_T = 1.7;               // Wurfweite = D_MIN + Kraft * D_SPAN (halbe Kraft = 12,5 m = Daube); Sekunden von 0 auf volle Kraft (danach geht es wieder zurück)
-const AIM_MAX = 0.2, AIM_GAIN = 0.35;                       // größter Zielwinkel (rad) und Übersetzung der Blickbewegung
-const NAME = 'Herr Eisbein';
+const DIR_T = 1.25, MOVE_V = 1.3;                           // Sekunden für einen Weg des Richtungszeigers über die Bahnbreite; Startplatz verschieben (m/s)
+// Stufen: Streuung des Schneemanns in Weite (m) und Richtung (rad), knock = Anteil Würfe, mit denen er deinen führenden Stock wegschießt
+// (wenn der näher als knockRange an der Daube liegt), guard = Anteil Würfe, mit denen er führend einen Stock als Wächter vor die Daube legt
+const LEVELS = [
+  { key: 'easy', label: 'Leicht', name: 'Lehrling Eisbein', icon: '😊', dErr: 1.8, aErr: 0.05, knock: 0, knockRange: 0, guard: 0 },
+  { key: 'mid', label: 'Mittel', name: 'Herr Eisbein', icon: '🎩', dErr: 0.95, aErr: 0.028, knock: 0.35, knockRange: 0.8, guard: 0 },
+  { key: 'hard', label: 'Schwer', name: 'Meister Eisbein', icon: '🏆', dErr: 0.3, aErr: 0.009, knock: 0.85, knockRange: 2, guard: 0.5 },
+];
 const speedFor = (d) => Math.sqrt(2 * FRICTION * Math.max(0, d));
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283 * Math.random());
 const fmt = (d) => d.toFixed(2).replace('.', ',') + ' m';
+const tri = (x) => { const c = x % 2; return c > 1 ? 2 - c : c; };   // 0 → 1 → 0 → …
 
-function readRecord() { try { const r = JSON.parse(localStorage.getItem('curling') || 'null'); if (r) return { games: r.games | 0, wins: r.wins | 0, best: r.best | 0 }; } catch { /* egal */ } return { games: 0, wins: 0, best: 0 }; }
+// Gespeichert: { games, wins, best, won: { easy, mid, hard } (Siege je Stufe), lv (zuletzt gewählte Stufe) }.
+// Ältere Spielstände kennen keine Stufen: wer dort schon gewonnen hat, hat Leicht geschafft (damit ist Mittel frei).
+function readRecord() {
+  try {
+    const r = JSON.parse(localStorage.getItem('curling') || 'null');
+    if (r) { const w = r.won || { easy: r.wins ? 1 : 0 }; return { games: r.games | 0, wins: r.wins | 0, best: r.best | 0, won: { easy: w.easy | 0, mid: w.mid | 0, hard: w.hard | 0 }, lv: Math.max(0, Math.min(2, r.lv | 0)) }; }
+  } catch { /* egal */ }
+  return { games: 0, wins: 0, best: 0, won: { easy: 0, mid: 0, hard: 0 }, lv: 0 };
+}
+const unlockedLevels = (r) => [true, r.won.easy > 0, r.won.mid > 0];
 
 // Eisstock: runde Scheibe mit Metallring, dunkler Laufsohle und Holzstiel mit Knauf, in der Mannschaftsfarbe
 function buildStock(color) {
@@ -73,28 +92,57 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
     blockers.push({ x: rack.position.x, z: rack.position.z, r: 0.85 });
   }
   const man = buildSnowman(); scene.add(man);
-  const manFig = { g: man, name: NAME, snowman: true, hop: 0, wave: 0, idle: 0 };
+  const manFig = { g: man, name: LEVELS[1].name, snowman: true, hop: 0, wave: 0, idle: 0 };
   const home = { x: st.x + out.x * 0.5 + ax * 1.7, z: st.z + out.z * 0.5 + az * 1.7 };
   const manBlk = { x: home.x, z: home.z, r: 0.5 }; blockers.push(manBlk);
   const manHome = () => { man.position.set(home.x, 0, home.z); man.rotation.set(0, Math.atan2(-out.x, -out.z), 0); manBlk.r = 0.5; };
   manHome();
 
   // ---- Spielzustand ----
-  const C = { on: false, phase: 'off', n: 0, t: 0, aim: 0, setYaw: 0, power: 0, charge: 0, charging: false, armed: false, cur: null, saved: null, result: null, rollT: 0, snd: 0, speed: 1, plan: null, clacks: 0, last: null };
+  // phase: off | choose (Stufe wählen) | aim (du bist dran, step: place → dir → power) | cpu | roll | look | done
+  const C = { on: false, phase: 'off', step: 'place', n: 0, t: 0, aim: 0, setYaw: 0, power: 0, charge: 0, q0: 0, dirX: -1, dirOsc: 0, move: 0, tap: false, stepT: 0,
+    lv: LEVELS[0], pick: 0, cur: null, saved: null, result: null, rollT: 0, snd: 0, speed: 1, plan: null, clacks: 0, last: null };
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  const Q_MAX = Math.max(0, W - STOCK_R - 0.15);   // so weit darf der Startplatz zur Seite
   const startThing = { label: '🥌 Eisstockschießen', action: () => start() };
   things.push({ x: st.x, z: st.z, w: 1.4, r: 2.8, ...startThing }, { x: geo.throw.x, z: geo.throw.z, see: geo.house, w: 2.5, r: 1.8, ...startThing });
-  const throwThing = { label: '🥌 Halten, dann loslassen', action: () => {} }, againThing = { label: '🥌 Nochmal spielen', action: () => { if (C.phase === 'done' && C.t > 0.6) newRound(); } };
+  // Jeder Druck auf E bzw. den Knopf ruft die Aktion des angezeigten Knopfs genau einmal auf: das ist der „Tipp“, den tick() abholt
+  const tapped = () => { C.tap = true; };
+  const stepThing = { place: { label: '🥌 Hier abwerfen', action: tapped }, dir: { label: '🎯 Richtung stoppen', action: tapped }, power: { label: '💪 Kraft stoppen', action: tapped } };
+  const chooseThing = { label: '🥌 Los geht’s', action: tapped };
+  const againThing = { label: '🥌 Nochmal spielen', action: () => { if (C.phase === 'done' && C.t > 0.6) openChoice(C.result?.unlockedIdx ?? null); } };
 
   const $ = (id) => document.getElementById(id);
   const hud = $('curl-hud'), bar = $('curl-power'), fill = bar?.querySelector('i'), status = $('curl-status'), dots = [$('curl-you'), $('curl-cpu')];
+  const dirBar = $('curl-dir'), needle = dirBar?.querySelector('i'), moveBox = $('curl-move'), levelBox = $('curl-levels'), cpuName = $('curl-cpu-name');
   $('curl-exit')?.addEventListener('click', () => stop());
+  // Startplatz-Knöpfe: gedrückt halten = weiter schieben
+  for (const [id, d] of [['curl-left', -1], ['curl-right', 1]]) {
+    const el = $(id); if (!el) continue;
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); C.move = d; });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => { if (C.move === d) C.move = 0; });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  const levelBtns = LEVELS.map((L, i) => {
+    if (!levelBox) return null;
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.lv = L.key;
+    b.addEventListener('click', () => { if (C.phase === 'choose' && !b.disabled) pickLevel(i); });
+    levelBox.appendChild(b); return b;
+  });
+  function paintLevels() {
+    const ok = unlockedLevels(readRecord());
+    levelBtns.forEach((b, i) => {
+      if (!b) return; const L = LEVELS[i];
+      b.disabled = !ok[i]; b.classList.toggle('sel', i === C.pick);
+      b.innerHTML = (ok[i] ? L.icon : '🔒') + ' <b>' + L.label + '</b><small>' + (ok[i] ? L.name : i === 1 ? 'erst Leicht gewinnen' : 'erst Mittel gewinnen') + '</small><kbd class="key-hint">' + (i + 1) + '</kbd>';
+    });
+  }
   let shownStatus = '', shownDots = '';
   function paintHud(text) {
     if (!status) return;
     if (text !== undefined && text !== shownStatus) status.textContent = shownStatus = text;
-    const left = [0, 1].map((t) => PER_TEAM - bodies.filter((b) => b.team === t && b.active && !held(b)).length), key = left.join();
-    if (key !== shownDots) { shownDots = key; left.forEach((n, t) => { if (dots[t]) { dots[t].textContent = '●'.repeat(n) + '○'.repeat(PER_TEAM - n); dots[t].parentElement.setAttribute('aria-label', (t ? NAME : 'Du') + ': noch ' + n + ' Stöcke'); } }); }
+    const left = [0, 1].map((t) => PER_TEAM - bodies.filter((b) => b.team === t && b.active && !held(b)).length), key = left.join() + C.lv.key;
+    if (key !== shownDots) { shownDots = key; left.forEach((n, t) => { if (dots[t]) { dots[t].textContent = '●'.repeat(n) + '○'.repeat(PER_TEAM - n); dots[t].parentElement.setAttribute('aria-label', (t ? C.lv.name : 'Du') + ': noch ' + n + ' Stöcke'); } }); }
   }
 
   const held = (b) => b === C.cur && (C.phase === 'aim' || C.phase === 'cpu');   // liegt noch in der Hand
@@ -105,33 +153,71 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
     const winner = inPlay[0].team, other = inPlay.find((b) => b.team !== winner), lim = other ? dist(other) : Infinity;
     return { winner, points: inPlay.filter((b) => b.team === winner && dist(b) < lim).length, best: dist(inPlay[0]), stock: inPlay[0] };
   }
-  const standing = () => { const s = score(); return s.winner === null ? 'Noch liegt kein Stock.' : (s.winner ? NAME + ' liegt vorn' : 'Du liegst vorn') + ' · ' + fmt(s.best); };
+  const standing = () => { const s = score(); return s.winner === null ? 'Noch liegt kein Stock.' : (s.winner ? C.lv.name + ' liegt vorn' : 'Du liegst vorn') + ' · ' + fmt(s.best); };
 
   function place(b, s, q) { b.s = s; b.q = q; b.vs = b.vq = 0; b.active = true; b.out = false; b.m.visible = true; b.m.rotation.set(0, 0, 0); sync(b); }
   function sync(b) { const p = wx(b.s, b.q); b.m.position.set(p.x, ICE_Y, p.z); }
 
   function newRound() {
     for (const b of bodies) { b.active = b.out = false; b.m.visible = false; b.vs = b.vq = 0; }
-    place(daube, HOUSE, 0); C.n = 0; C.result = null; C.aim = 0; lead.visible = false; turn();
+    place(daube, HOUSE, 0); C.n = 0; C.result = null; C.aim = 0; C.q0 = 0; lead.visible = false; turn();
+  }
+  // Stufe wählen: solange Leicht nicht gewonnen ist, gibt es nichts zu wählen und es geht gleich los
+  function openChoice(prefer) {
+    const r = readRecord(), ok = unlockedLevels(r);
+    if (!ok[1]) { pickLevel(0); return; }
+    for (const b of bodies) { b.active = b.out = false; b.m.visible = false; b.vs = b.vq = 0; }
+    daube.m.visible = false; lead.visible = false; aimG.visible = false;
+    C.pick = prefer ?? (ok[r.lv] ? r.lv : 0); C.phase = 'choose'; C.t = C.stepT = 0; C.tap = false; C.result = null;
+    paintLevels(); setPrompt(chooseThing); paintHud('Gegen wen willst du spielen?');
+  }
+  function pickLevel(i) {
+    C.lv = LEVELS[i]; C.pick = i; manFig.name = C.lv.name; if (cpuName) cpuName.textContent = 'Eisbein · ' + C.lv.label;
+    const r = readRecord(); if (r.lv !== i) { r.lv = i; try { localStorage.setItem('curling', JSON.stringify(r)); } catch { /* egal */ } }
+    shownDots = ''; newRound();
   }
   function turn() {   // nächster Wurf: gerade Nummern der Spieler, ungerade der Schneemann
     const team = C.n % 2, b = bodies[team * PER_TEAM + (C.n >> 1)];
-    C.cur = b; C.t = 0; C.power = C.charge = 0; C.charging = false; C.armed = false; C.phase = team ? 'cpu' : 'aim'; place(b, 0, 0);
-    if (team === 0) { setPrompt(throwThing); paintHud('Du bist dran (Wurf ' + (b.i + 1) + ' von ' + PER_TEAM + ')'); }
-    else { C.plan = cpuPlan(); setPrompt(null); paintHud(NAME + ' ist dran …'); }
+    C.cur = b; C.t = 0; C.power = C.charge = 0; C.dirOsc = 0; C.dirX = -1; C.aim = 0; C.step = 'place'; C.stepT = 0; C.tap = false; C.phase = team ? 'cpu' : 'aim'; place(b, 0, team ? 0 : C.q0);
+    if (team === 0) { setPrompt(stepThing.place); paintHud('Wurf ' + (b.i + 1) + ' von ' + PER_TEAM + ': Startplatz wählen (◀ ▶), dann abwerfen'); }
+    else { C.plan = cpuPlan(); place(b, 0, C.plan.q); setPrompt(null); paintHud(C.lv.name + ' ist dran …'); }
   }
-  // Der Schneemann zielt auf die Daube (manchmal rempelt er deinen führenden Stock weg), mit zufälligem Fehler in Richtung und Kraft
+  // Der Schneemann sucht sich einen Startplatz und zielt auf die Daube; je nach Stufe schießt er deinen führenden Stock weg oder legt einen
+  // Wächter vor die Daube, mit zufälligem Fehler in Richtung und Kraft (je schwerer, desto kleiner). Leicht stellt sich irgendwo hin,
+  // Mittel und Schwer wählen einen Startplatz, von dem aus der Weg zum Ziel frei ist (zum Wegschießen: frei bis zu deinem Stock).
+  const segDist = (ps, pq, q0, ts, tq) => { const ds = ts, dq = tq - q0, L2 = ds * ds + dq * dq || 1, u = Math.max(0, Math.min(1, (ps * ds + (pq - q0) * dq) / L2)); return Math.hypot(ps - u * ds, pq - q0 - u * dq); };
+  function clearFrom(q0, ts, tq, skip) {
+    for (const o of [...bodies, daube]) {
+      if (o === skip || o === C.cur || (o !== daube && (!o.active || o.out))) continue;
+      if (o.s > 0.5 && o.s < ts + 0.3 && segDist(o.s, o.q, q0, ts, tq) < o.r + STOCK_R + 0.05) return false;
+    }
+    return true;
+  }
   function cpuPlan() {
-    const s = score(); let ts = daube.s, tq = daube.q, extra = 0;
-    if (s.winner === 0 && s.best < 0.8 && Math.random() < 0.35) { ts = s.stock.s; tq = s.stock.q; extra = 2.2; }
-    return { d: Math.max(6, Math.hypot(ts, tq) + extra + gauss() * 0.95), a: Math.atan2(tq, ts) + gauss() * 0.028 };
+    const L = C.lv, s = score(), rnd = (a) => (Math.random() * 2 - 1) * a;
+    let target = daube, extra = 0, guard = false;
+    if (L.knock && s.winner === 0 && s.best < L.knockRange && Math.random() < L.knock) { target = s.stock; extra = 2.2; }
+    else if (L.guard && s.winner === 1 && s.best < 0.7 && Math.random() < L.guard) guard = true;
+    let q0;
+    if (L.key === 'easy') q0 = rnd(Q_MAX * 0.8);
+    else {
+      const cand = []; for (let i = 0; i <= 8; i++) cand.push(-Q_MAX + (2 * Q_MAX * i) / 8);
+      const free = cand.filter((q) => clearFrom(q, target.s, target.q, target === daube ? daube : target));
+      q0 = (free.length ? free : cand)[Math.floor(Math.random() * (free.length || cand.length))] + rnd(0.08);
+      q0 = Math.max(-Q_MAX, Math.min(Q_MAX, q0));
+    }
+    let ts = target.s, tq = target.q;
+    if (guard) { const k = (daube.s - 2.2) / daube.s; ts = daube.s * k; tq = q0 + (daube.q - q0) * k; }   // auf der Linie vom Startplatz zur Daube, 2,2 m davor
+    return { q: q0, d: Math.max(6, Math.hypot(ts, tq - q0) + extra + gauss() * L.dErr), a: Math.atan2(tq - q0, ts) + gauss() * L.aErr };
   }
-  function release(vs, vq) {
-    const b = C.cur; b.s = 0; b.q = 0; b.vs = vs; b.vq = vq; b.spin = (Math.random() - 0.5) * 5; sync(b);
-    C.phase = 'roll'; C.t = 0; C.rollT = 0; C.charging = false; C.last = b; aimG.visible = false; lead.visible = false; setPrompt(null); audio?.curlThrow?.();
+  function release(vs, vq, q = 0) {
+    const b = C.cur; b.s = 0; b.q = q; b.vs = vs; b.vq = vq; b.spin = (Math.random() - 0.5) * 5; sync(b);
+    C.phase = 'roll'; C.t = 0; C.rollT = 0; C.last = b; aimG.visible = false; lead.visible = false; setPrompt(null); audio?.curlThrow?.();
     puff(new THREE.Vector3(b.m.position.x, 0.15, b.m.position.z), 4);
   }
-  function throwPlayer() { const v = speedFor(D_MIN + C.power * D_SPAN); release(v * Math.cos(C.aim), -v * Math.sin(C.aim)); paintHud('Wurf mit ' + Math.round(C.power * 100) + ' % Kraft'); }
+  function throwPlayer() { const v = speedFor(D_MIN + C.power * D_SPAN); release(v * Math.cos(C.aim), -v * Math.sin(C.aim), C.q0); paintHud('Wurf mit ' + Math.round(C.power * 100) + ' % Kraft'); }
+  // Richtung aus dem Zeiger: er zeigt auf einen Punkt quer zur Bahn auf Höhe der Daube (Mitte = Daube); C.aim > 0 = nach links
+  const aimFromDir = () => -Math.atan2(C.dirX * W - C.q0, HOUSE);
 
   // ---- Physik: Reibung, weiche Bande an den Seiten, Stöße zwischen Stöcken und Daube, hinten hinaus = aus ----
   const live = [];
@@ -164,11 +250,14 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
   const moving = () => daube.vs || daube.vq || bodies.some((b) => b.active && (b.vs || b.vq));
 
   function finish() {
-    const s = score(), r = readRecord(); r.games++; if (s.winner === 0) { r.wins++; r.best = Math.max(r.best, s.points); }
+    const s = score(), r = readRecord(), before = unlockedLevels(r); r.games++;
+    if (s.winner === 0) { r.wins++; r.best = Math.max(r.best, s.points); r.won[C.lv.key]++; }
     try { localStorage.setItem('curling', JSON.stringify(r)); } catch { /* egal */ }
-    C.result = { winner: s.winner === null ? null : s.winner ? 'cpu' : 'you', points: s.points, best: s.best, record: r };
+    const now = unlockedLevels(r), unlockedIdx = now.findIndex((ok, i) => ok && !before[i]);
+    C.result = { winner: s.winner === null ? null : s.winner ? 'cpu' : 'you', points: s.points, best: s.best, record: r, level: C.lv.key, levelLabel: C.lv.label, name: C.lv.name,
+      unlocked: unlockedIdx >= 0 ? LEVELS[unlockedIdx].label : null, unlockedIdx: unlockedIdx >= 0 ? unlockedIdx : null };
     C.phase = 'done'; C.t = 0; setPrompt(againThing);
-    paintHud(s.winner === null ? 'Kein Stock im Spiel – unentschieden.' : (s.winner ? NAME + ' gewinnt: ' : '🏆 Du gewinnst: ') + s.points + (s.points === 1 ? ' Punkt' : ' Punkte'));
+    paintHud(s.winner === null ? 'Kein Stock im Spiel – unentschieden.' : (s.winner ? C.lv.name + ' gewinnt: ' : '🏆 Du gewinnst: ') + s.points + (s.points === 1 ? ' Punkt' : ' Punkte') + (C.result.unlocked ? ' · 🔓 ' + C.result.unlocked + ' freigeschaltet!' : ''));
     say(manFig, s.winner === 1 ? 'Ha! Gelernt ist gelernt. Noch eine Runde?' : s.winner === 0 ? 'Donnerwetter, sauber geschossen! ⛄' : 'Alle hinten raus … das zählt nicht!');
     onThing?.('curling-end', C.result);
   }
@@ -176,7 +265,7 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
   // ---- Kamera: Abwurfblick, dem rollenden Stock folgen, Blick auf die Zielkreise ----
   const camGoal = () => {
     const tall = camera.aspect < 1;
-    if (C.phase === 'aim' || C.phase === 'cpu') return { s: -2.7, q: 0, y: 2.35, yaw: YAW0 + (C.phase === 'aim' ? C.aim : 0), pitch: tall ? -0.44 : -0.4 };
+    if (C.phase === 'aim' || C.phase === 'cpu' || C.phase === 'choose') return { s: -2.7, q: C.phase === 'aim' ? C.q0 * 0.7 : 0, y: 2.35, yaw: YAW0 + (C.phase === 'aim' ? C.aim : 0), pitch: tall ? -0.44 : -0.4 };
     if (C.phase === 'roll') return { s: Math.min(HOUSE - 2.4, Math.max(-2.7, C.last.s - 2.8)), q: C.last.q * 0.5, y: 2.3, yaw: YAW0, pitch: tall ? -0.55 : -0.5 };
     return { s: HOUSE - 2.5, q: 0, y: 3.7, yaw: YAW0, pitch: tall ? -0.95 : -0.9 };
   };
@@ -187,7 +276,7 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
     camera.position.set(cam.x, cam.y, cam.z); camera.rotation.order = 'YXZ'; camera.rotation.set(cam.pitch, cam.yaw, 0);
   }
   function poseSnowman(dt) {
-    const mine = C.phase === 'cpu' || (C.phase === 'roll' && C.last.team === 1 && C.t < 0.8), s = C.phase === 'done' ? HOUSE + 1.3 : mine ? -0.35 : 1.0, q = mine ? -0.55 : -(W + 0.55), p = wx(s, q), k = 1 - Math.exp(-dt * 5);
+    const mine = C.phase === 'cpu' || (C.phase === 'roll' && C.last.team === 1 && C.t < 0.8), s = C.phase === 'done' ? HOUSE + 1.3 : mine ? -0.35 : 1.0, pq = C.plan?.q ?? 0, q = mine ? pq + (pq >= 0 ? -0.55 : 0.55) : -(W + 0.55), p = wx(s, q), k = 1 - Math.exp(-dt * 5);
     const dx = p.x - man.position.x, dz = p.z - man.position.z, far = Math.hypot(dx, dz);
     man.position.x += dx * k; man.position.z += dz * k; man.position.y = ICE_Y + (far > 0.1 ? Math.abs(Math.sin(C.rollT * 14 + C.t * 14)) * 0.07 : 0);
     const to = C.phase === 'done' ? wx(HOUSE - 2.5, 0) : mine ? wx(HOUSE, 0) : wx(2.5, 0), want = Math.atan2(to.x - man.position.x, to.z - man.position.z);
@@ -198,24 +287,31 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
 
   function tick(dt, keys, hold, lookX) {
     C.t += dt;
-    // Blickbewegung (Maus, Wischen, Knüppel, Pfeiltasten) -> Zielwinkel
-    if (C.phase === 'aim') {
-      const turnKey = (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0) - (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0);
-      C.aim += (player.yaw - C.setYaw) * AIM_GAIN + turnKey * 0.16 * dt - lookX * Math.abs(lookX) * 0.22 * dt;
-      C.aim = Math.max(-AIM_MAX, Math.min(AIM_MAX, C.aim));
-    }
     player.yaw = C.setYaw = YAW0 + C.aim; player.pitch = -0.2;
-    if (C.phase === 'aim') {
-      if (!hold) C.armed = true;   // die Taste, mit der gestartet wurde, zählt nicht
-      if (C.charging) {
-        if (hold) { C.charge += dt / CHARGE_T; const c = C.charge % 2; C.power = c > 1 ? 2 - c : c; }
-        else if (C.charge * CHARGE_T < 0.12) { C.charging = false; C.power = C.charge = 0; }   // nur angetippt: nichts passiert
-        else { throwPlayer(); return; }
-      } else if (hold && C.armed && C.t > 0.35) { C.charging = true; C.charge = 0; C.power = 0; }
-      const p = wx(0, 0); aimG.visible = true; aimG.position.set(p.x, ICE_Y + 0.012, p.z); aimG.rotation.y = Math.atan2(-Math.sin(YAW0 + C.aim), -Math.cos(YAW0 + C.aim));
-      const back = wx(C.charging ? -C.power * 0.3 : 0, 0); C.cur.m.position.set(back.x, ICE_Y, back.z);   // Stock holt mit der Kraft aus
+    C.stepT += dt; const tap = C.tap && C.stepT > 0.3; C.tap = false;   // ganz kurz nach einem Wechsel zählt ein Tipp nicht (versehentlich doppelt gedrückt)
+    if (C.phase === 'choose') {
+      const ok = unlockedLevels(readRecord()), take = (k) => { for (const c of k) if (keys.has(c)) { keys.delete(c); return true; } return false; };
+      const stepPick = (d) => { for (let i = C.pick + d; i >= 0 && i < LEVELS.length; i += d) if (ok[i]) { C.pick = i; paintLevels(); return; } };
+      if (take(['ArrowLeft', 'KeyA'])) stepPick(-1); if (take(['ArrowRight', 'KeyD'])) stepPick(1);
+      for (let i = 0; i < LEVELS.length; i++) if (take(['Digit' + (i + 1), 'Numpad' + (i + 1)]) && ok[i]) { pickLevel(i); return; }
+      if (tap) { pickLevel(C.pick); return; }
+    } else if (C.phase === 'aim') {
+      if (C.step === 'place') {
+        const mv = Math.max(-1, Math.min(1, (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0) + C.move));
+        C.q0 = Math.max(-Q_MAX, Math.min(Q_MAX, C.q0 + mv * MOVE_V * dt));
+        C.aim = -Math.atan2(-C.q0, HOUSE);   // die Linie zeigt solange auf die Daube
+        if (tap) { C.step = 'dir'; C.stepT = 0; C.dirOsc = 0; C.move = 0; setPrompt(stepThing.dir); paintHud('Richtung: tippen, wenn der Zeiger passt (Mitte = Daube)'); }
+      } else if (C.step === 'dir') {
+        C.dirOsc += dt / DIR_T; C.dirX = tri(C.dirOsc) * 2 - 1; C.aim = aimFromDir();
+        if (tap) { C.step = 'power'; C.stepT = 0; C.charge = C.power = 0; setPrompt(stepThing.power); paintHud('Kraft: tippen, wenn der Balken passt (Mitte = Daube)'); }
+      } else {
+        C.charge += dt / CHARGE_T; C.power = tri(C.charge);
+        if (tap) { throwPlayer(); return; }
+      }
+      const p = wx(0, C.q0); aimG.visible = true; aimG.position.set(p.x, ICE_Y + 0.012, p.z); aimG.rotation.y = Math.atan2(-Math.sin(YAW0 + C.aim), -Math.cos(YAW0 + C.aim));
+      const back = wx(C.step === 'power' ? -C.power * 0.3 : 0, C.q0); C.cur.q = C.q0; C.cur.m.position.set(back.x, ICE_Y, back.z);   // Stock holt mit der Kraft aus
     } else if (C.phase === 'cpu') {
-      if (C.t > 1.5) { const v = speedFor(C.plan.d); release(v * Math.cos(C.plan.a), v * Math.sin(C.plan.a)); }
+      if (C.t > 1.5) { const v = speedFor(C.plan.d); release(v * Math.cos(C.plan.a), v * Math.sin(C.plan.a), C.plan.q); }
     } else if (C.phase === 'roll') {
       C.rollT += dt; for (let i = 0; i < 4; i++) step(dt / 4);
       C.snd -= dt; const v = Math.hypot(C.last.vs, C.last.vq); if (v > 0.4 && C.snd < 0) { C.snd = 0.17; audio?.curlSlide?.(Math.min(1, v / 6)); }
@@ -237,15 +333,20 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
 
   function update(dt, keys, hold, lookX, blocked) {
     if (!C.on) return;
-    if (blocked) { C.charging = false; C.power = C.charge = 0; C.armed = false; poseCamera(0); }
+    if (blocked) { C.tap = false; C.move = 0; poseCamera(0); }
     else {
       if (keys.has('Escape')) { keys.delete('Escape'); stop(); return; }
       for (let i = 0; i < C.speed && C.on; i++) tick(dt, keys, hold, lookX);
       if (!C.on) return;
       poseCamera(dt * C.speed); paintHud();
     }
-    if (bar) { bar.hidden = C.phase !== 'aim' || blocked; if (!bar.hidden) fill.style.width = Math.round(C.power * 100) + '%'; }
+    const mine = C.phase === 'aim' && !blocked;
+    if (bar) { bar.hidden = !(mine && C.step === 'power'); if (!bar.hidden) fill.style.width = Math.round(C.power * 100) + '%'; }
+    if (dirBar) { dirBar.hidden = !(mine && C.step === 'dir'); if (!dirBar.hidden) needle.style.left = ((C.dirX + 1) * 50).toFixed(1) + '%'; }
+    if (moveBox) moveBox.hidden = !(mine && C.step === 'place');
+    if (levelBox) levelBox.hidden = C.phase !== 'choose' || blocked;
   }
+  const hideControls = () => { for (const el of [bar, dirBar, moveBox, levelBox]) if (el) el.hidden = true; C.move = 0; };
 
   function start() {
     if (C.on || locked || !canStart()) return;
@@ -254,14 +355,14 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
     onStart(); C.on = true; api.on = true; ice.specular.copy(matte);
     const p = geo.throw; player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.jy = player.vy = player.lay = 0; player.yaw = C.setYaw = YAW0;
     manBlk.r = 0; document.body.classList.add('curling'); if (hud) hud.hidden = false; shownDots = shownStatus = '';
-    newRound(); audio?.pop?.(); onThing?.('curling-start', readRecord());
+    const r = readRecord(); onThing?.('curling-start', { ...r, choose: unlockedLevels(r)[1] }); openChoice(null); audio?.pop?.();
   }
   function stop(quiet = false) {
     if (!C.on) return;
-    const done = C.phase === 'done'; C.on = false; api.on = false; ice.specular.copy(gloss); C.phase = 'off'; C.charging = false;
+    const done = C.phase === 'done'; C.on = false; api.on = false; ice.specular.copy(gloss); C.phase = 'off';
     for (const b of bodies) { b.active = b.out = false; b.m.visible = false; b.vs = b.vq = 0; }
     daube.vs = daube.vq = 0; daube.m.visible = false; aimG.visible = false; lead.visible = false; manHome();
-    document.body.classList.remove('curling'); if (hud) hud.hidden = true; if (bar) bar.hidden = true;
+    document.body.classList.remove('curling'); if (hud) hud.hidden = true; hideControls();
     const s = C.saved; player.x = s.x; player.z = s.z; player.yaw = s.yaw; player.pitch = s.pitch; player.vx = player.vz = 0;
     setPrompt(null); if (!quiet && !done) onThing?.('curling-quit');
   }
@@ -272,9 +373,10 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
   const api = {
     on: false, start, stop, update, setLocked, get locked() { return locked; },
     rackPose: { x: rack.position.x, z: rack.position.z, out: { ...out } },   // Platz des Gestells (Hinweisschild), out = vom Eis weg
-    cancelCharge: () => { C.charging = false; C.power = C.charge = 0; C.armed = false; },
+    cancelCharge: () => { C.tap = false; C.move = 0; },
     // Hilfen für automatische Tests
-    info: () => ({ on: C.on, phase: C.phase, n: C.n, team: C.n % 2, power: C.power, charging: C.charging, aim: C.aim, result: C.result, clacks: C.clacks, record: readRecord(),
+    chooseLevel: (i) => { if (C.on && C.phase === 'choose' && unlockedLevels(readRecord())[i]) { pickLevel(i); return true; } return false; },
+    info: () => ({ on: C.on, phase: C.phase, step: C.step, q0: C.q0, dirX: C.dirX, level: C.lv.key, pick: C.pick, cpuQ: C.plan?.q ?? null, n: C.n, team: C.n % 2, power: C.power, aim: C.aim, result: C.result, clacks: C.clacks, record: readRecord(),
       daube: { s: daube.s, q: daube.q }, stocks: bodies.filter((b) => b.active).map((b) => ({ team: b.team, i: b.i, s: b.s, q: b.q, v: Math.hypot(b.vs, b.vq), out: b.out, visible: b.m.visible })), snowman: { x: man.position.x, z: man.position.z } }),
     throwNow: (power, aim = 0) => { if (!C.on || C.phase !== 'aim') return false; C.power = power; C.aim = aim; player.yaw = C.setYaw = YAW0 + aim; throwPlayer(); return true; },
     place: (team, i, s, q) => { if (C.on) place(bodies[team * PER_TEAM + i], s, q); },
