@@ -104,10 +104,10 @@ try {
   const inK = async () => { const q = (await info()).at, dx = q.x - 5.8, dy = -(q.z - 1.5); return { x: 5.8 + dx * Math.cos(KA) - dy * Math.sin(KA), z: 1.5 - (dx * Math.sin(KA) + dy * Math.cos(KA)) }; };
   const putK = (a, b, pitch) => put(...kat(...a), ...kat(...b), pitch);
   await putK([5.8, 4.6], [5.8, 1.5], -0.02); await shot('klo-zu'); await walkW(2200);
-  { const q = await inK(); check('Klohäuschen: bei geschlossener Tür kommt man nicht hinein', q.z > 2.5, `x ${q.x.toFixed(2)} z ${q.z.toFixed(2)}`); }
+  { const q = await inK(); check('Klohäuschen: bei geschlossener Tür kommt man nicht hinein', q.z > 2.75, `x ${q.x.toFixed(2)} z ${q.z.toFixed(2)}`); }
   await W(() => window.__advent.world.cabinAct('klo')); await sleep(1500); await shot('klo');
   await walkW(2500);
-  { const q = await inK(); check('Klohäuschen: bei offener Tür läuft man hinein und bleibt vor der Bank', q.x > 5.2 && q.x < 6.4 && q.z < 2.3 && q.z > 1.2, `x ${q.x.toFixed(2)} z ${q.z.toFixed(2)}`); }
+  { const q = await inK(); check('Klohäuschen: bei offener Tür läuft man hinein und bleibt vor der Bank', q.x > 5.2 && q.x < 6.4 && q.z < 2.2 && q.z > 1.3, `x ${q.x.toFixed(2)} z ${q.z.toFixed(2)}`); }
   await putK([5.8, 1.8], [5.8, 4.5], -0.05); await W(() => window.__advent.world.cabinAct('klo')); await sleep(1500); await W(() => window.__advent.world.cabinAct('loo')); await sleep(1800);
   { const i2 = await info(); check('Klohäuschen: man kann sich hinsetzen', i2.seated); }
   await shot('klo-sitzen'); await walkW(600);

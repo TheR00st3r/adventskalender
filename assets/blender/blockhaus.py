@@ -402,12 +402,12 @@ for sx in (-1, 1):
         house.box((OX + sx * OW / 2, y, OH / 2 - 0.1), (0.05, OD / 14 + 0.004, OH + 0.2), random.choice(OPL), ch=0.008)
 house.box((OX, OY - OD / 2, 1.95), (0.98, 0.06, 0.4), random.choice(OPL), ch=0.008)   # Feld über der Tür
 house.box((OX, OY - OD / 2, 2.2), (OW + 0.1, 0.07, 0.12), WOOD_D, ch=0.015)   # Sturz
-for sx in (-1, 1): house.box((OX + sx * 0.47, OY - OD / 2 - 0.01, 0.95), (0.06, 0.07, 1.9), WOOD_D, ch=0.012)   # Türpfosten
+for sx in (-1, 1): house.box((OX + sx * 0.47, OY - OD / 2 - 0.015, 0.95), (0.06, 0.05, 1.9), WOOD_D, ch=0.012)   # Türpfosten
 house.box((OX, OY, 0.03), (OW - 0.08, OD - 0.08, 0.08), '#7a5230', ch=0.01)   # Dielenboden
 for i in range(5): house.box((OX - OW / 2 + 0.2 + i * 0.3, OY, 0.075), (0.012, OD - 0.1, 0.01), WOOD_D)
 # Tür: links angeschlagen, schließbar (eigener Knoten 'kloDoor', Angel links wie bei der Haustür); das Herz leuchtet (Licht im Häuschen)
 hp = [(0.07 * 16 * math.sin(t) ** 3 / 16 * 2.6, 0.07 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16 * 2.6) for t in [i * 2 * math.pi / 28 for i in range(28)]]
-kd = B(noise=0.03)
+kd = B(noise=0)
 ky = OY - OD / 2 - 0.075
 def in_heart(x, z):   # Punkt im Herzumriss (Mitte der Tür, Höhe 1,4)
     px, pz, hit = x - OX, z - 1.4, False

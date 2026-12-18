@@ -22,8 +22,8 @@ const OUTER = [[-4.2, 4.2, -3.56, -2.72], [-0.95 - MG, 0.95 + MG, -4.3, -3.0], [
 const KANG = 25 * Math.PI / 180, kC = Math.cos(KANG), kS = Math.sin(KANG);
 const k2h = (fx, fz) => { const dx = fx - 5.8, dy = -(fz - 1.5); return { x: 5.8 + dx * kC + dy * kS, z: 1.5 - (-dx * kS + dy * kC) }; };   // Rahmen -> Haus
 const h2k = (x, z) => { const dx = x - 5.8, dy = -(z - 1.5); return { x: 5.8 + dx * kC - dy * kS, z: 1.5 - (dx * kS + dy * kC) }; };   // Haus -> Rahmen
-const KLO_WALLS = [[4.8, 6.8, 0.3, 0.7], [4.8, 5.2, 0.3, 2.7], [6.4, 6.8, 0.3, 2.7], [4.8, 5.47, 2.3, 2.7], [6.13, 6.8, 2.3, 2.7], [5.25, 6.35, 0.3, 1.25]];
-const KLO_GAP = [5.47, 6.13, 2.3, 2.7], KLO_PANEL = [5.13, 5.53, 2.45, 3.5];   // geschlossene Tür / offene Tür des Klohäuschens
+const KLO_WALLS = [[4.7, 6.9, 0.2, 0.8], [4.7, 5.3, 0.2, 2.8], [6.3, 6.9, 0.2, 2.8], [4.7, 5.47, 2.2, 2.8], [6.13, 6.9, 2.2, 2.8], [5.2, 6.4, 0.2, 1.35]];   // 0,3 m Abstand zu Wand und Tür, sonst schneidet die Kamera (near 0,25) hindurch
+const KLO_GAP = [5.47, 6.13, 2.2, 2.8], KLO_PANEL = [5.03, 5.63, 2.35, 3.6];   // geschlossene Tür / offene Tür des Klohäuschens
 const DOOR_GAP = [-0.4, 0.4, 2.72, 3.56];   // solange die Tür zu ist
 // Galerie über der hinteren Hälfte (Boden auf 2,45 m) mit steiler Treppe links; Raumkoordinaten wie oben (Galerie: z < -0.3)
 const LOFT_H = 2.65, ST = { x0: -2.1, x1: -1.4, zb: 1.5, zt: -0.3 }, LOFT_X = 1.45, LOFT_Z0 = -2.72;   // LOFT_X: weiter außen stößt man mit dem Kopf ans Dach
