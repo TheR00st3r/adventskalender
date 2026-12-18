@@ -13,6 +13,7 @@ random.seed(33)
 mat('paint', '#ffffff', 0.9)
 mat('nightview', '#ffffff', 1.0)
 mat('shine', '#ffd98a', 0.3)
+mat('sky', '#ffffff', 1.0)
 mat('ember', '#ff7a30', 0.6)
 
 LOG = ['#b07a48', '#a36e3e', '#bd8753', '#996639']
@@ -74,13 +75,46 @@ for sx in (-1, 1):
     room.box((sx * (X - 0.09), 0, 0.07), (0.2, 2 * Y, 0.14), '#5a381e', ch=0.01)
     room.box((0, sx * (Y - 0.09), 0.07), (2 * X, 0.2, 0.14), '#5a381e', ch=0.01)
 
-# ---------- Decke mit Balken ----------
-room.box((0, 0, H + 0.12), (2 * X + 0.4, 2 * Y + 0.4, 0.06), '#7a5232')
-for i in range(15):
-    x = -X + (i + 0.5) * 2 * X / 15
-    room.box((x, 0, H + 0.075), (2 * X / 15 - 0.025, 2 * Y, 0.035), random.choice(['#946640', '#8a5e39', '#9e6e46']))
-for y in (-1.55, 0.2, 1.95):
-    room.box((0, y, H - 0.06), (2 * X, 0.2, 0.22), WOOD_D, ch=0.035)
+# ---------- Dachschräge statt flacher Decke (Dach: blockhaus.py; Raum bis zum First offen, die Galerie hinten liegt auf LOFT) ----------
+LOFT = 2.65                      # Oberkante Galerieboden
+ZRS = 5.685                      # First (Dachoberfläche) in Raumhöhe: ZR - FR (0,27: Sockel plus Dielen) aus blockhaus.py
+SLP = 0.645                      # Dachneigung
+ANG = math.degrees(math.atan(SLP))
+SK_S0, SK_S1, SK_Y0, SK_Y1 = 1.5, 2.9, 1.05, 2.85   # Dachfenster (wie in blockhaus.py)
+def roofz(x): return ZRS - 0.12 - SLP * abs(x)   # Unterkante der Dachhaut
+
+
+for sg in (-1, 1):
+    Mx = T(0, 0, ZRS) @ R(sg * ANG, 'Y')
+    n_b = 16
+    for i in range(n_b):   # Deckenbretter längs zum First
+        w = 4.35 / n_b
+        col = random.choice(['#c08a55', '#b98150', '#c9965f', '#ad7a4a'])
+        for ya, yb in (((-3.1, SK_Y0), (SK_Y1, 3.1)) if sg > 0 and i in (5, 6, 7, 8, 9) else ((-3.1, 3.1),)):   # Dachfenster rechts über dem Bett ausgespart
+            room.box((0, 0, 0), (w - 0.012, yb - ya, 0.04), col, M=Mx @ T(sg * (0.15 + (i + 0.5) * w), (ya + yb) / 2, -0.14))
+    for yy in (-2.7, -1.8, -0.9, 0.0, 0.9, 2.95):   # Sparren (zwischen 0,9 und 2,95 liegt das Dachfenster)
+        room.box((0, 0, 0), (4.5, 0.1, 0.1), '#8a5a32', ch=0.02, M=Mx @ T(sg * 2.3, yy, -0.2))
+room.tube([(0, -3.05, ZRS - 0.3), (0, 3.05, ZRS - 0.3)], 0.08, '#8a5a32', seg=8)   # Firstpfette
+Mr = T(0, 0, ZRS) @ R(ANG, 'Y')
+for x0_, x1_, y0_, y1_ in ((SK_S0, SK_S0 + 0.04, SK_Y0, SK_Y1), (SK_S1 - 0.04, SK_S1, SK_Y0, SK_Y1), (SK_S0 + 0.04, SK_S1 - 0.04, SK_Y0, SK_Y0 + 0.04), (SK_S0 + 0.04, SK_S1 - 0.04, SK_Y1 - 0.04, SK_Y1)):   # Laibung und Sprossen
+    room.box((0, 0, 0), (x1_ - x0_, y1_ - y0_, 0.11), '#d8b07a', M=Mr @ T((x0_ + x1_) / 2, (y0_ + y1_) / 2, -0.115))
+for yy in (-2.7, -0.9, 0.9, 2.95):   # Kehlbalken
+    room.box((0, yy, 4.45), (3.5, 0.12, 0.14), '#8a5a32', ch=0.03)
+# Giebelseiten innen verbrettern (das runde Giebelfenster bleibt frei)
+for sy in (-1, 1):
+    n_g = 26
+    for i in range(n_g):
+        xa, xb = -X + 2 * X * i / n_g, -X + 2 * X * (i + 1) / n_g
+        col = random.choice(['#c9965f', '#bd8a55', '#d3a068'])
+        k = 8 if xb > -0.45 and xa < 0.45 else 1
+        for j in range(k):
+            sa, sb = xa + (xb - xa) * j / k, xa + (xb - xa) * (j + 1) / k
+            far = 0 if sa < 0 < sb else min(abs(sa), abs(sb)); h = math.sqrt(0.09 - far * far) if far < 0.3 and sy < 0 else None
+            for z0, z1 in ([(3.2, None)] if h is None else [(3.2, 4.1 - h), (4.1 + h, None)]):
+                ta, tb = (z1, z1) if z1 is not None else (roofz(sa) - 0.02, roofz(sb) - 0.02)
+                if min(ta, tb) - z0 < 0.02: continue
+                room.prism([(sa - 0.003, z0), (sb + 0.003, z0), (sb + 0.003, tb), (sa - 0.003, ta)], -sy * (Y + 0.06) - 0.02, -sy * (Y + 0.06) + 0.02, col, M=XZ)
+    if sy < 0: room.tube([(-0.33 * math.cos(i / 24 * 6.283), sy * (Y + 0.04), 4.1 + 0.33 * math.sin(i / 24 * 6.283)) for i in range(24)], 0.05, CREAM, seg=6, cyclic=True)
 
 # ---------- Kamin ----------
 
@@ -125,6 +159,8 @@ empty('fireAnchor', (0, FY + 0.27, 0.27))
 # Rauchfang und Sims
 room.box((0, Y - 0.17, 2.22), (1.5, 0.34, 1.6), '#5f5a55')
 stonework(-0.76, 0.76, 1.48, 3.0, Y - 0.42, 0.12)
+room.box((0, Y - 0.17, 4.05), (1.5, 0.34, 2.1), '#5f5a55')   # Schacht durch die Galerie bis unters Dach
+stonework(-0.76, 0.76, 3.0, 5.0, Y - 0.42, 0.12)
 room.box((0, FY + 0.18, 1.42), (2.4, 0.58, 0.12), '#6b4224', ch=0.035)
 for sx in (-1, 1):
     room.box((sx * 0.98, FY - 0.02, 1.27), (0.1, 0.16, 0.2), WOOD_D, ch=0.03)
@@ -158,12 +194,12 @@ for a, L in ((0.0, 0.085), (-1.9, 0.06)):
 # Kranz am Rauchfang
 for i in range(34):
     a = i / 34 * 6.283
-    room.ell((math.cos(a) * 0.3 + random.uniform(-0.03, 0.03), Y - 0.45 - random.uniform(0, 0.02), 2.38 + math.sin(a) * 0.3 + random.uniform(-0.03, 0.03)), (0.08, 0.05, 0.08), random.choice(['#2d7a4a', '#37895a', '#246640']), seg=7, rings=4)
+    room.ell((math.cos(a) * 0.2 + random.uniform(-0.025, 0.025), Y - 0.45 - random.uniform(0, 0.02), 2.2 + math.sin(a) * 0.2 + random.uniform(-0.025, 0.025)), (0.06, 0.04, 0.06), random.choice(['#2d7a4a', '#37895a', '#246640']), seg=7, rings=4)
 for i in range(9):
     a = i / 9 * 6.283 + 0.2
-    room.ell((math.cos(a) * 0.3, Y - 0.52, 2.38 + math.sin(a) * 0.3), (0.03, 0.03, 0.03), '#e0353a' if i % 3 else GOLD, seg=8, rings=5)
+    room.ell((math.cos(a) * 0.2, Y - 0.52, 2.2 + math.sin(a) * 0.2), (0.026, 0.026, 0.026), '#e0353a' if i % 3 else GOLD, seg=8, rings=5)
 for s in (-1, 1):
-    room.tube([(0, Y - 0.54, 2.08), (s * 0.15, Y - 0.53, 2.15), (s * 0.14, Y - 0.53, 2.01), (0, Y - 0.54, 2.08), (s * 0.1, Y - 0.53, 1.88)], 0.026, '#d8303a', seg=5)
+    room.tube([(0, Y - 0.54, 2.0), (s * 0.12, Y - 0.53, 2.06), (s * 0.11, Y - 0.53, 1.94), (0, Y - 0.54, 2.0), (s * 0.08, Y - 0.53, 1.82)], 0.026, '#d8303a', seg=5)
 # zwei Strümpfe
 for x, col, s in ((-0.86, RED, 1), (0.86, GREEN, -1)):
     y = FY - 0.15
@@ -284,6 +320,7 @@ empty('catAnchor', (KX, KY, 0.45))
 
 # ---------- Christbaum mit Geschenken ----------
 BX, BY = -2.72, 2.22
+TREE0 = len(room.v)
 room.cyl((BX, BY, 0.17), 0.2, 0.34, RED, seg=14, r2=0.24)
 room.tube([(BX + math.cos(i / 16 * 6.283) * 0.235, BY + math.sin(i / 16 * 6.283) * 0.235, 0.31) for i in range(16)], 0.016, GOLD, seg=5, cyclic=True)
 tiers = [(0.4, 0.68, 0.55), (0.8, 0.57, 0.52), (1.17, 0.46, 0.48), (1.52, 0.34, 0.44), (1.84, 0.23, 0.4)]
@@ -306,6 +343,8 @@ for z, r, h in tiers:
         lights.ell((BX + math.cos(a) * r * 0.9, BY + math.sin(a) * r * 0.9, z + 0.1), (0.018, 0.018, 0.024), (1, 1, 1), 'shine', seg=6, rings=4)
 star = [((0.15 if i % 2 == 0 else 0.065) * math.sin(i * math.pi / 5), (0.15 if i % 2 == 0 else 0.065) * math.cos(i * math.pi / 5)) for i in range(10)]
 lights.prism(star, -0.02, 0.02, (1, 1, 1), 'shine', M=T(BX, BY, 2.36) @ R(30, 'Z') @ XZ)
+def tree_to(p): p.x += 5.42; p.y -= 4.02   # rechte vordere Ecke, hoch unterm offenen Dach (wo vorher die Küche stand)
+for p in lights.v: tree_to(p)
 lights.obj('treeLights')
 for (x, y, w, d, h, col, band, rz) in [(-2.2, 1.95, 0.34, 0.28, 0.2, '#3a6fd4', GOLD, 15), (-2.75, 1.52, 0.3, 0.3, 0.27, GOLD, RED, -20), (-2.34, 1.5, 0.22, 0.2, 0.14, RED, CREAM, 35), (-3.17, 1.62, 0.24, 0.24, 0.19, '#2f7d5a', CREAM, 8)]:
     M = T(x, y, 0) @ R(rz, 'Z')
@@ -314,16 +353,18 @@ for (x, y, w, d, h, col, band, rz) in [(-2.2, 1.95, 0.34, 0.28, 0.2, '#3a6fd4', 
     room.box((0, 0, h / 2), (0.045, d + 0.008, h + 0.008), band, M=M)
     for s in (-1, 1):
         room.tube([(0, 0, h + 0.008), (s * 0.075, 0, h + 0.07), (s * 0.085, 0, h + 0.02), (0, 0, h + 0.012)], 0.011, band, seg=5, M=M)
+for p in room.v[TREE0:]: tree_to(p)
 
 # ---------- Bett mit Flickendecke (rechts hinten) ----------
+BED0 = len(room.v)
 x0, x1, y0, y1 = 2.14, 3.44, 0.88, 2.9
 cx = (x0 + x1) / 2
 for x in (x0 + 0.05, x1 - 0.05):
-    room.cyl((x, y1, 0.65), 0.06, 1.3, WOOD_D, seg=10); room.ell((x, y1, 1.33), (0.08, 0.08, 0.08), WOOD, seg=10, rings=7)
+    room.cyl((x, y1, 0.5), 0.06, 1.0, WOOD_D, seg=10); room.ell((x, y1, 1.03), (0.08, 0.08, 0.08), WOOD, seg=10, rings=7)
     room.cyl((x, y0, 0.42), 0.06, 0.84, WOOD_D, seg=10); room.ell((x, y0, 0.87), (0.08, 0.08, 0.08), WOOD, seg=10, rings=7)
-room.box((cx, y1, 0.88), (x1 - x0 - 0.12, 0.07, 0.62), WOOD, ch=0.025)
-room.prism([(px * 0.85, pz * 0.85) for px, pz in heart], 0, 0.014, WOOD_D, M=T(cx, y1 - 0.042, 0.98) @ XZ)
-room.box((cx, y0, 0.55), (x1 - x0 - 0.12, 0.07, 0.34), WOOD, ch=0.025)
+room.box((cx, y1, 0.78), (x1 - x0 - 0.12, 0.07, 0.42), WOOD, ch=0.025)
+room.prism([(px * 0.85, pz * 0.85) for px, pz in heart], 0, 0.014, '#a8303a', M=T(cx, y0 + 0.05, 0.58) @ XZ)   # Herz im Fußteil
+room.box((cx, y0, 0.56), (x1 - x0 - 0.12, 0.07, 0.4), WOOD, ch=0.025)
 room.box((cx, (y0 + y1) / 2, 0.3), (x1 - x0 - 0.08, y1 - y0 - 0.04, 0.2), WOOD_D, ch=0.02)
 room.box((cx, (y0 + y1) / 2, 0.47), (x1 - x0 - 0.14, y1 - y0 - 0.1, 0.18), CREAM, ch=0.06, smooth=True)
 nx, ny = 6, 8
@@ -340,7 +381,7 @@ room.box((cx, qy1 + 0.04, 0.605), (qx1 - qx0 + 0.02, 0.13, 0.055), SNOW, ch=0.02
 for sx in (-1, 1):
     room.box((cx + sx * 0.3, y1 - 0.25, 0.66), (0.5, 0.34, 0.17), SNOW if sx < 0 else '#f6efe0', ch=0.075, smooth=True, rot=R(-10, 'X'))
 # Teddy auf dem Bett
-tx, ty, tz = cx, y1 - 0.48, 0.74
+tx, ty, tz = x0 + 0.3, y0 + 0.7, 0.74   # am Fußende neben dem Rand, nicht auf dem Kissen (dort liegt man)
 room.ell((tx, ty, tz), (0.1, 0.085, 0.12), '#a8733f', seg=14, rings=10)
 room.ell((tx, ty - 0.02, tz + 0.17), (0.085, 0.08, 0.078), '#a8733f', seg=14, rings=10)
 room.ell((tx, ty - 0.095, tz + 0.15), (0.036, 0.025, 0.028), '#e0c090', seg=10, rings=6)
@@ -352,8 +393,13 @@ for s in (-1, 1):
     room.ell((tx + s * 0.075, ty - 0.1, tz - 0.08), (0.045, 0.075, 0.042), '#a8733f', seg=10, rings=6)
 room.tube([(tx + math.cos(i / 14 * 6.283) * 0.062, ty - 0.012 + math.sin(i / 14 * 6.283) * 0.062, tz + 0.105) for i in range(14)], 0.016, RED, seg=5, cyclic=True)
 
+for p in room.v[BED0:]:   # das Bett steht quer auf der Galerie: Kopf links, Fuß zum Dachfenster rechts
+    dx, dy = p.x - 2.79, p.y - 1.89; p.x, p.y = 1.84 - dy, 2.05 + dx; p.z += LOFT
+
 # ---------- Küchenecke (rechts vorn): Herd, Kessel, Arbeitsplatte, Regal ----------
 KX0 = 2.88
+KY = 3.2   # Küche wandert vom Eingang nach hinten rechts, an den Kamin
+KITCHEN0 = len(room.v)
 room.box(((KX0 + X) / 2 - 0.02, -2.0, 0.42), (X - KX0 - 0.04, 0.9, 0.84), '#7d5836', ch=0.02)
 for y in (-2.22, -1.78):
     room.box((KX0 - 0.002, y, 0.42), (0.025, 0.38, 0.62), WOOD_L, ch=0.012)
@@ -369,11 +415,12 @@ room.box((3.14, sy_, 0.81), (0.66, 0.84, 0.06), '#45424c', ch=0.018)
 room.box((2.85, sy_, 0.46), (0.025, 0.42, 0.32), '#45424c', ch=0.012)
 emb2 = B()
 emb2.box((2.832, sy_, 0.46), (0.012, 0.3, 0.2), (1, 1, 1), 'ember', ch=0.004)
+for p in emb2.v: p.y += KY
 emb2.obj('stoveGlow')
 for z in (0.36, 0.46, 0.56):
     room.box((2.822, sy_, z), (0.01, 0.31, 0.017), IRON)
 room.box((2.82, sy_ + 0.25, 0.5), (0.03, 0.03, 0.1), GOLD, ch=0.008)
-room.tube([(3.33, sy_ + 0.24, 0.84), (3.33, sy_ + 0.24, 3.05)], 0.075, IRON, seg=12)
+room.tube([(3.33, sy_ + 0.24, 0.84), (3.33, sy_ + 0.24, 3.45)], 0.075, IRON, seg=12)   # Ofenrohr durch die Galerie bis unters Dach
 for z in (1.35, 2.3):
     room.tube([(3.33, sy_ + 0.24, z - 0.03), (3.33, sy_ + 0.24, z + 0.03)], 0.088, '#45424c', seg=12)
 kt = B()
@@ -385,8 +432,9 @@ kt.tube([(kx_, ky_ - 0.11, 0.97), (kx_, ky_ - 0.08, 1.12), (kx_, ky_, 1.15), (kx
 for k in range(9):
     a = 2.2 + k * 0.5
     kt.ell((kx_ + math.cos(a) * 0.147, ky_ + math.sin(a) * 0.147, 0.935 + (k % 2) * 0.025), (0.017, 0.017, 0.017), CREAM, seg=6, rings=4)
-kt.obj('kettle', pivot=(kx_, ky_, 0.84))
-empty('kettleAnchor', (kx_ - 0.25, ky_, 1.07))
+for p in kt.v: p.y += KY
+kt.obj('kettle', pivot=(kx_, ky_ + KY, 0.84))
+empty('kettleAnchor', (kx_ - 0.25, ky_ + KY, 1.07))
 # Dinge auf der Arbeitsplatte
 room.cyl((3.18, -1.72, 1.0), 0.085, 0.2, '#6b3a24', seg=14); room.cyl((3.18, -1.72, 1.11), 0.092, 0.03, GOLD, seg=14)
 room.box((3.09, -1.72, 1.0), (0.012, 0.09, 0.08), CREAM)
@@ -407,6 +455,8 @@ for i, col in enumerate(['#e8ecf4', RED, GREEN, '#3a5f9c', CREAM]):
 for i, (col, hh) in enumerate(((GOLD, 0.2), (RED_D, 0.15), ('#3d7a5e', 0.24), ('#e8d9b8', 0.17))):
     y = -2.35 + i * 0.27
     room.cyl((3.3, y, 1.975 + hh / 2), 0.085, hh, col, seg=14); room.cyl((3.3, y, 1.985 + hh), 0.09, 0.025, WOOD_D, seg=14)
+
+for p in room.v[KITCHEN0:]: p.y += KY
 
 # ---------- Fensterplatz links mit Nachtblick ----------
 view = B()
@@ -481,7 +531,8 @@ room.box((-X + 0.26, 0.3, 0.47), (0.46, 1.48, 0.12), '#2f6e52', ch=0.05, smooth=
 for y, col in ((-0.22, CREAM), (0.82, RED)):
     room.box((-X + 0.16, y, 0.68), (0.13, 0.33, 0.31), col, ch=0.06, smooth=True, rot=R(-9, 'Y'))
 
-# ---------- Bücherregal (links vorn) ----------
+# ---------- Bücherregal (jetzt links hinten, wo der Baum stand) ----------
+SHELF0 = len(room.v)
 rx, ry0, ry1 = -X + 0.2, -2.78, -1.78
 for y in (ry0, ry1):
     room.box((rx, y, 0.98), (0.34, 0.06, 1.96), WOOD_D, ch=0.012)
@@ -497,6 +548,8 @@ for z in (0.085, 0.545, 1.015, 1.485):
         if random.random() < 0.07: y += 0.1
 room.ell((rx, -2.5, 2.06), (0.1, 0.1, 0.1), '#d8303a', seg=14, rings=10); room.ell((rx, -2.05, 2.03), (0.085, 0.085, 0.07), '#e8ecf4', seg=12, rings=8)
 candle(rx, -2.27, 1.955, 0.16)
+
+for p in room.v[SHELF0:]: p.y += 4.56
 
 # ---------- Grammophon auf Tischchen ----------
 gx, gy = -3.1, -1.15
@@ -568,28 +621,100 @@ for s, col in ((-1, RED), (1, GREEN)):
     room.ell((x - s * 0.012, fy - 0.072, fz + 0.015), (0.018, 0.008, 0.006), '#e8842a', seg=6, rings=4)
 room.prism([(px * 0.27, pz * 0.27) for px, pz in heart], 0, 0.01, '#e0424c', M=T(fx, fy - 0.045, fz + 0.18) @ XZ)
 # rechts vom Kamin: großes Herz
-frame(1.62, Y - 0.07, 2.06, 0.4, 0.42)
-room.prism([(px * 0.95, pz * 0.95) for px, pz in heart], 0, 0.014, '#e0424c', M=T(1.62, Y - 0.1, 2.08) @ XZ)
+frame(1.62, Y - 0.07, 1.9, 0.4, 0.42)
+room.prism([(px * 0.95, pz * 0.95) for px, pz in heart], 0, 0.014, '#e0424c', M=T(1.62, Y - 0.1, 1.92) @ XZ)
 
 # ---------- Radleuchter mit Kerzen, Lichterkette an den Balken ----------
-LX, LY, LZ = 0.0, 0.55, 2.55
+LX, LY, LZ = 0.0, -0.9, 2.5
 room.tube([(LX + math.cos(i / 24 * 6.283) * 0.46, LY + math.sin(i / 24 * 6.283) * 0.46, LZ) for i in range(24)], 0.035, WOOD_D, seg=7, cyclic=True)
 for k in range(3):
     a = k * 2.094 + 0.3
-    room.tube([(LX + math.cos(a) * 0.46, LY + math.sin(a) * 0.46, LZ), (LX, LY, 2.9)], 0.008, IRON, seg=4)
-room.tube([(LX, LY, 2.9), (LX, LY, H + 0.06)], 0.012, IRON, seg=5)
+    room.tube([(LX + math.cos(a) * 0.46, LY + math.sin(a) * 0.46, LZ), (LX, LY, 2.8)], 0.008, IRON, seg=4)
+room.tube([(LX, LY, 2.8), (LX, LY, 4.38)], 0.012, IRON, seg=5)
 for k in range(6):
     a = k * 1.047
     candle(LX + math.cos(a) * 0.46, LY + math.sin(a) * 0.46, LZ + 0.03, 0.1, 0.026)
 for i in range(30):
     a = i / 30 * 6.283
     room.ell((LX + math.cos(a) * 0.47, LY + math.sin(a) * 0.47, LZ - 0.035 + random.uniform(-0.01, 0.01)), (0.06, 0.06, 0.035), random.choice(['#2a6e48', '#37895a', '#1f5c3c']), seg=6, rings=4)
-for y in (-1.55, 1.95):
-    wire = [(-X + 0.15 + (2 * X - 0.3) * i / 56, y - 0.115, H - 0.17 - 0.09 * abs(math.sin(i * math.pi / 8))) for i in range(57)]
+for y in (-1.9, -2.7):   # Lichterketten von Wand zu Wand
+    wire = [(-X + 0.15 + (2 * X - 0.3) * i / 56, y - 0.115, H - 0.12 - 0.5 * math.sin(i * math.pi / 56) - 0.05 * abs(math.sin(i * math.pi / 8))) for i in range(57)]
     room.tube(wire, 0.005, '#1f3b26', seg=3, caps=False)
     for i in range(2, 56, 3):
         x, yy, z = wire[i]
         candles.ell((x, yy - 0.008, z - 0.024), (0.018, 0.018, 0.027), (1, 1, 1), 'shine', seg=6, rings=4)
+# ---------- Galerie (Boden auf LOFT) über der hinteren Hälfte mit steiler Treppe links ----------
+GY0 = 0.3                          # Vorderkante der Galerie
+SX0, SX1, SYB = -2.1, -1.4, -1.5   # Treppe: x von-bis, Fuß; sie steigt nach hinten (+Y) bis zur Galeriekante
+NS = 12; RISE = LOFT / NS; RUN = (GY0 - SYB) / NS
+RH = 0.92                          # Geländerhöhe
+nb = 14
+for i in range(nb):   # Dielen quer
+    w = (Y + 0.05 - GY0) / nb
+    room.box((0, GY0 + (i + 0.5) * w, LOFT - 0.05), (2 * X - 0.1, w - 0.01, 0.1), random.choice(['#b07a48', '#a36e3e', '#bd8753', '#996639']))
+for yy in (GY0 + 0.1, 1.5, 2.6):   # Balken unter dem Boden (der hinterste endet am Kaminschacht)
+    for xa, xb in (((-X + 0.15, X - 0.15),) if yy < 2.4 else ((-X + 0.15, -0.78), (0.78, X - 0.15))):
+        room.box(((xa + xb) / 2, yy, LOFT - 0.2), (xb - xa, 0.16, 0.2), '#8a5a32', ch=0.03)
+for xa, xb in ((-X + 0.05, SX0), (SX1, X - 0.05)):   # Stirnbrett, an der Treppe offen
+    room.box(((xa + xb) / 2, GY0 - 0.04, LOFT - 0.17), (xb - xa, 0.07, 0.34), WOOD_D, ch=0.02)
+    xs = [xa + 0.1 + k * 0.5 for k in range(int((xb - xa - 0.2) / 0.5) + 2) if xa + 0.1 + k * 0.5 <= xb - 0.1] + [xb - 0.1]
+    room.tube([(xa + 0.05, GY0 - 0.04, LOFT + RH), (xb - 0.05, GY0 - 0.04, LOFT + RH)], 0.032, WOOD_L, seg=7)
+    room.tube([(xa + 0.05, GY0 - 0.04, LOFT + 0.45), (xb - 0.05, GY0 - 0.04, LOFT + 0.45)], 0.02, WOOD, seg=6)
+    for x in xs: room.cyl((x, GY0 - 0.04, LOFT + RH / 2), 0.04, RH, WOOD, seg=7)
+    for k in range(int((xb - xa) / 0.14)):
+        room.cyl((xa + 0.07 + k * 0.14, GY0 - 0.04, LOFT + RH / 2), 0.011, RH, WOOD_L, seg=5)
+# Treppe: massive Stufen mit Trittbrett, seitlich Wangen und Handläufe
+for i in range(NS):
+    top = (i + 1) * RISE; ya = SYB + i * RUN
+    room.box(((SX0 + SX1) / 2, ya + RUN / 2 - 0.02, top - 0.03), (SX1 - SX0 - 0.04, RUN + 0.1, 0.05), WOOD_L, ch=0.015)
+TH = math.degrees(math.atan2(LOFT, GY0 - SYB))
+for sx in (SX0 + 0.025, SX1 - 0.025):
+    room.box((sx, (SYB + GY0) / 2, LOFT / 2 + 0.12), (0.05, math.hypot(GY0 - SYB, LOFT) + 0.2, 0.34), WOOD, ch=0.012, rot=R(TH, 'X'))
+    for k in (0, 4, 8, 12):
+        yk = SYB + k * RUN; zk = k * RISE
+        room.cyl((sx, yk, zk + RH / 2), 0.035, RH, WOOD, seg=7)
+    room.tube([(sx, SYB, RH), (sx, GY0, LOFT + RH)], 0.03, WOOD_L, seg=7)
+    room.tube([(sx, SYB, RH * 0.5), (sx, GY0, LOFT + RH * 0.5)], 0.016, WOOD, seg=6)
+
+# Galerie: Teppich, Sitzsack, Truhe mit Laterne (das Bett oben steht schon)
+room.box((-0.45, 1.75, LOFT + 0.008), (2.3, 1.6, 0.016), '#7a2e2e', ch=0.006)
+room.box((-0.45, 1.75, LOFT + 0.012), (2.0, 1.3, 0.012), '#b98d55', ch=0.004)
+SIT0 = len(room.v)
+room.ell((-0.8, 1.55, LOFT + 0.26), (0.46, 0.44, 0.27), '#3a5f9c', seg=14, rings=8)
+room.ell((-0.55, 1.2, LOFT + 0.14), (0.2, 0.15, 0.06), '#e8d9b8', seg=10, rings=6)
+for p in room.v[SIT0:]: p.x -= 1.75; p.y -= 0.2   # Sitzsack an die niedrige Dachseite, nicht mitten in den Weg
+TR0 = len(room.v)
+room.box((-1.55, 2.72, LOFT + 0.2), (0.95, 0.46, 0.4), WOOD_D, ch=0.025)
+room.box((-1.55, 2.72, LOFT + 0.42), (0.99, 0.5, 0.05), WOOD, ch=0.02)
+for x in (-1.85, -1.25): room.box((x, 2.72, LOFT + 0.2), (0.05, 0.48, 0.42), GOLD, ch=0.01)
+room.cyl((-1.55, 2.72, LOFT + 0.58), 0.075, 0.2, '#ffd98a', 'shine', seg=8)
+room.cyl((-1.55, 2.72, LOFT + 0.7), 0.1, 0.03, IRON, seg=8); room.cyl((-1.55, 2.72, LOFT + 0.46), 0.1, 0.03, IRON, seg=8)
+for p in room.v[TR0:]: p.x -= 1.0; p.y -= 0.35   # Truhe ebenso
+
+# Nachttische links und rechts am Kopfende des Bettes
+for ny, nd in ((1.18, 0.34), (2.85, 0.3)):
+    room.box((1.1, ny, LOFT + 0.26), (0.4, nd, 0.5), WOOD, ch=0.02)
+    room.box((1.1, ny, LOFT + 0.53), (0.45, nd + 0.04, 0.04), WOOD_D, ch=0.012)
+    room.box((0.895, ny, LOFT + 0.36), (0.012, nd - 0.1, 0.2), WOOD_L, ch=0.004); room.ell((0.885, ny, LOFT + 0.36), (0.02, 0.02, 0.02), GOLD, seg=8, rings=5)
+candle(1.1, 1.18, LOFT + 0.55, 0.14)
+room.cyl((1.1, 2.85, LOFT + 0.64), 0.05, 0.16, '#ffd98a', 'shine', seg=8); room.cyl((1.1, 2.85, LOFT + 0.56), 0.065, 0.03, IRON, seg=8)
+room.box((1.18, 2.82, LOFT + 0.565), (0.17, 0.12, 0.03), RED, ch=0.006)
+
+# Lesesessel mit Stehlampe in der linken hinteren Ecke neben dem Regal (unter der Galerie)
+CHAIR0 = len(room.v)
+for sy in (-1, 1): room.box((3.0, 1.9 + sy * 0.42, 0.5), (0.82, 0.12, 0.34), '#7a2e2e', ch=0.04)
+room.box((3.02, 1.9, 0.2), (0.82, 0.8, 0.3), '#7a2e2e', ch=0.04)
+room.box((2.95, 1.9, 0.43), (0.62, 0.66, 0.16), '#a8303a', ch=0.06, smooth=True)
+room.box((3.36, 1.9, 0.68), (0.18, 0.8, 0.72), '#7a2e2e', ch=0.05)
+room.box((3.27, 1.9, 0.62), (0.07, 0.62, 0.5), '#a8303a', ch=0.04, smooth=True)
+for x, y in ((2.7, 1.6), (2.7, 2.2), (3.3, 1.6), (3.3, 2.2)): room.cyl((x, y, 0.025), 0.03, 0.05, WOOD_D, seg=6)
+room.box((2.95, 1.65, 0.62), (0.5, 0.05, 0.3), '#2f6e52', ch=0.01, rot=R(-8, 'Z'))
+for p in room.v[CHAIR0:]:   # um 90° drehen (Blick nach vorn, Rücken zur Rückwand) und in die Ecke setzen
+    dx, dy = p.x - 3.02, p.y - 1.9; p.x, p.y = -2.55 - dy, 2.5 + dx
+room.cyl((-2.0, 2.8, 0.03), 0.14, 0.06, IRON, seg=12); room.cyl((-2.0, 2.8, 0.78), 0.016, 1.5, IRON, seg=6)
+room.cyl((-2.0, 2.8, 1.62), 0.17, 0.26, '#ffd98a', 'shine', seg=12, r2=0.1)
+room.box((-2.5, 2.15, 0.008), (1.3, 1.5, 0.014), '#2f6e52', ch=0.005)
+
 candles.obj('candles')
 
 room.obj('room')
@@ -606,6 +731,6 @@ if os.environ.get('PREVIEW'):
     cam_d = bpy.data.cameras.new('c'); cam_d.lens = 19
     co = bpy.data.objects.new('cam', cam_d); sc.collection.objects.link(co); sc.camera = co
     out = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'screenshots'))
-    for i, (c, t) in enumerate([((0.1, -2.65, 1.65), (0, 1.5, 1.0)), ((-2.2, -2.0, 1.75), (1.8, 1.0, 0.8)), ((2.1, -0.2, 1.7), (-2.5, -0.9, 0.9)), ((-0.6, 1.9, 1.7), (0.6, -2.4, 0.9))]):
+    for i, (c, t) in enumerate([((0.1, -2.65, 1.65), (0, 1.5, 1.0)), ((-2.2, -2.0, 1.75), (1.8, 1.0, 0.8)), ((2.1, -0.2, 1.7), (-2.5, -0.9, 0.9)), ((-0.6, 1.9, 1.7), (0.6, -2.4, 0.9)), ((-1.9, 0.9, LOFT + 1.6), (1.8, 2.2, LOFT + 0.7)), ((0.3, -2.7, 1.8), (0.0, 1.6, 3.4)), ((2.0, 1.2, LOFT + 1.6), (-1.8, 2.4, LOFT + 0.3))]):
         co.location = Vector(c); co.rotation_euler = (Vector(t) - Vector(c)).to_track_quat('-Z', 'Y').to_euler()
         sc.render.filepath = os.path.join(out, f'blockstube-preview{i}.png'); bpy.ops.render.render(write_still=True)

@@ -2383,6 +2383,7 @@ export function createWorld(canvas, opts) {
   // Sprechblasen
   const bubbles = [];
   function say(f, text) {
+    if (cabin?.here) return;   // im Häuschen kommen keine Rufe von draußen
     bubbles.filter((b) => b.f === f).forEach((b) => { b.el.remove(); bubbles.splice(bubbles.indexOf(b), 1); });
     const el = document.createElement('div'); el.className = 'bubble';
     el.innerHTML = '<b></b>: <span></span>'; el.querySelector('b').textContent = f.name; el.querySelector('span').textContent = text;
@@ -2395,6 +2396,7 @@ export function createWorld(canvas, opts) {
   function updateBubbles(now) {
     for (let i = bubbles.length - 1; i >= 0; i--) {
       const b = bubbles[i];
+      if (cabin?.here) { b.el.style.opacity = 0; continue; }
       if (now > b.until) { b.el.classList.remove('show'); const el = b.el; setTimeout(() => el.remove(), 300); bubbles.splice(i, 1); continue; }
       v.set(b.f.g.position.x, b.f.g.position.y + (b.f.snowman ? 2.05 : 1.95), b.f.g.position.z).project(camera);
       const far = camera.position.distanceTo(b.f.g.position) > (mode === 'walk' || ride.on || fly?.on ? 35 : 120);   // Rufe von weit weg (z. B. vom Hang) nicht quer über die Landschaft zeigen
@@ -2470,7 +2472,7 @@ export function createWorld(canvas, opts) {
   // Freischaltung (unlocks.js, world.setDay): LK.open[key] = false -> gesperrt. Dinge/Hindernisse mit lock: key fehlen dann, solche mit onlyLocked: key (Hinweisschilder) gibt es nur dann.
   const LK = { open: {}, days: null, upTo: 24, iso: date, ready: false };
   const shut = (k) => !!k && LK.open[k] === false;
-  const thingOff = (t) => !!t.gone || shut(t.lock) || (!!t.onlyLocked && !shut(t.onlyLocked));   // gone: noch nicht da (Teile der Krippe)
+  const thingOff = (t) => !!t.gone || (t.lvl !== undefined && t.lvl !== (cabin?.level ?? 0)) || shut(t.lock) || (!!t.onlyLocked && !shut(t.onlyLocked));   // gone: noch nicht da (Teile der Krippe)
   let curl = null;   // Eisstockschießen (curling.js), wird weiter unten angelegt
   let carve = null;   // Eisschnitzerei am Teich (icecarve.js), fast ganz zuletzt angelegt
   let chimes = null;   // Glockenspiel am Weihnachtsmarkt (glockenspiel.js), danach
@@ -2744,8 +2746,9 @@ export function createWorld(canvas, opts) {
     if (player.jy > 0 || player.vy > 0) { player.vy -= 15 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; player.vy = 0; audio?.step(0.8); } }
     if (player.lay > 0) player.lay = Math.max(0, player.lay - dt);
     const layDip = player.lay > 0 ? Math.sin(Math.PI * Math.min(1, (1.6 - player.lay) / 1.6)) * 0.95 : 0;
-    player.y = ground + EYE + player.jy - layDip - grove.dip - (sauna?.dip || 0) + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
+    player.y = ground + EYE + (cabin?.lift || 0) + player.jy - layDip - grove.dip - (sauna?.dip || 0) + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
     if (wtween) walkIce.roll = 0;
+    const near = (cabin?.lift || 0) > 0.3 ? 0.06 : 0.25; if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }   // auf der Galerie dicht unter der Dachschräge: sonst sieht man durch sie hindurch
     camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, walkIce.roll);
     if (snow.on) return;   // während der Schneeballschlacht setzt das Spiel selbst den Knopf
     // Was schaut man an? Vor einer Tür mit Blick darauf -> Knopf "Türchen öffnen", sonst das angeschaute Ding in Reichweite
@@ -5044,7 +5047,7 @@ function takeTool(t) {
     flyMug: (on = true) => { mug.carry = !!on; }, flyLook: (dyaw, pitch) => { player.yaw += dyaw; player.pitch = pitch; }, flyGive: (i) => giveMug(mounts()[i]),   // für Tests
     npInfo: () => np.info(), npAct: (k, v) => np.act(k, v), npSpeed: (k) => { np.speed = Math.max(1, Math.round(k)); }, ringBell: () => np.ring(),
     trainInfo: () => train.info(), trainAct: (k, v) => train.act(k, v), trainSpeed: (k) => { train.speed = Math.max(1, Math.round(k)); }, trainEnvelope: (h) => train.envelope(h), trainScreen: (x, y, z) => train.screen(x, y, z), trainPos: () => train.pos(), trainEnsure: () => train.ensure(), trainBoard: () => train.boardInfo(),
-    decorInfo: () => ({ lamps: lampSpots, hollies: hollies.map((h) => ({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +h.r.toFixed(2), gone: !!h.gone })), owl: owlFig.g.position.clone(), rocks: rockSpots.map((c) => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), r: +c.r.toFixed(2), stump: !!c.stump })) }), waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, churchInfo: () => church?.info() || null, churchDoor: () => church?.toggleDoor(), cabinEnsure: () => cabin.ensure(), cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinAt: (x, z, yaw, pitch) => cabin.at(x, z, yaw, pitch), cabinPlace: () => cabin?.place, cabinHouse: () => cabin?.house,
+    decorInfo: () => ({ lamps: lampSpots, hollies: hollies.map((h) => ({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +h.r.toFixed(2), gone: !!h.gone })), owl: owlFig.g.position.clone(), rocks: rockSpots.map((c) => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), r: +c.r.toFixed(2), stump: !!c.stump })) }), waysInfo: () => ways.map((w) => w.info()), cabinInfo: () => cabin?.info() || null, churchInfo: () => church?.info() || null, churchDoor: () => church?.toggleDoor(), cabinEnsure: () => cabin.ensure(), cabinEnter: () => cabin.enter(), cabinExit: (q) => cabin.exit(q), cabinAct: (k) => cabin.act(k), cabinHere: () => !!cabin?.here, cabinAt: (x, z, yaw, pitch, up) => cabin.at(x, z, yaw, pitch, up), cabinPlace: () => cabin?.place, cabinHouse: () => cabin?.house,
     npHallInfo: () => npHall?.info() || null, npHallExit: (q) => npHall.exit(q), hallInfo: () => hall?.info() || null, hallEnter: () => hall.enter(), hallExit: (q) => hall.exit(q), hallAt: (x, z, yaw, pitch) => hall.at(x, z, yaw, pitch),
     cafeInfo: () => cafeIn?.info() || null, cafeEnter: () => cafeIn.enter(), cafeExit: (q) => cafeIn.exit(q), cafeAct: (k) => cafeIn.act(k), ladenInfo: () => laden.info(), ladenEnter: () => laden.enter(), ladenExit: (q) => laden.exit(q), ladenAct: (k) => laden.act(k), ladenAt: (x, z, yaw, pitch) => laden.at(x, z, yaw, pitch), sonnwendInfo: () => sonn?.info(), sonnwendAct: (k) => sonn?.act(k), sonnwendHints: () => sonn?.hints() || [], ladenGoto: (x, z) => laden.goto(x, z), cafeAt: (x, z, yaw, pitch) => cafeIn.at(x, z, yaw, pitch), cafePlace: () => cafeIn?.place, cafeReset: () => cafeIn?.reset(),
     booksInfo: () => books?.info() || null, booksEnter: () => books.enter(), booksExit: (q) => books.exit(q), booksAct: (k) => books.act(k), booksAt: (x, z, yaw, pitch) => books.at(x, z, yaw, pitch), booksPlace: () => books?.place,

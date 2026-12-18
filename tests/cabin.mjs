@@ -72,12 +72,12 @@ try {
   check('Drinnen gemeldet', (await info()).here);
   await shot('stube');
   const spot = async (name, lx, lz, tx, tz, pitch, word) => { await put(lx, lz, tx, tz, pitch); const l = await p.locator('#interact').isVisible() ? await p.locator('#interact').textContent() : ''; check('Knopf: ' + name, l.includes(word), l); };
-  await spot('Küche', 1.7, 1.5, 3.4, 1.3, -0.2, 'Kakao');
+  await spot('Küche', 1.9, -1.5, 3.4, -1.5, -0.2, 'Kakao');
   await p.keyboard.press('KeyE'); await sleep(4200);
   c = await info(); check('Kakao gekocht, Becher stehen da', c.sips === 5 && c.mugs === true, 'Schlücke ' + c.sips);
   await spot('Katze', 1.65, -1.55, 1.65, -2.45, -0.6, 'Katze');
   await p.keyboard.press('KeyE'); await sleep(400); check('Katze wacht auf', (await info()).cat > 0);
-  await spot('Christbaum', -1.5, -0.7, -2.72, -2.2, -0.2, 'Baumlichter');
+  await spot('Christbaum', 1.3, 1.9, 2.7, 1.8, 0.1, 'Baumlichter');
   const l0 = (await info()).lights; await p.keyboard.press('KeyE'); await sleep(400); check('Baumlichter schalten um', (await info()).lights !== l0);
   await spot('Kamin', 0.85, -1.55, 0, -2.8, -0.35, 'Holz');
   await p.keyboard.press('KeyE'); await sleep(700); check('Feuer lodert auf', (await info()).boost > 5);
@@ -86,7 +86,7 @@ try {
   await spot('Grammophon', -2.2, 1.7, -3.1, 1.15, -0.2, 'Schallplatte');
   await p.keyboard.press('KeyE'); await sleep(800); check('Platte spielt', (await info()).music);
   await p.keyboard.press('KeyE'); await sleep(400); check('Platte hält an', !(await info()).music);
-  await spot('Regal', -2.55, 2.25, -3.4, 2.25, -0.1, 'Regal');
+  await spot('Regal', -2.4, -2.3, -3.4, -2.3, -0.1, 'Regal');
   await put(0, -0.4, 0, 0.4); const q = (await hold(2, 'KeyS')).at(-1); check('Das Sofa ist kein Durchgang', q.z < -0.2 || q.z > 1.1 || Math.abs(q.x) > 1.4, `${q.x.toFixed(2)} ${q.z.toFixed(2)}`);
   await spot('Sofa', 1.8, 0.4, 0, 0.4, -0.3, 'Sofa');
   await p.keyboard.press('KeyE'); await sleep(1400); c = await info(); check('Sitzt auf dem Sofa', c.seated && (await p.locator('#interact').textContent()).includes('Schluck'));
@@ -101,6 +101,24 @@ try {
   await put(-1.8, 7.0, -1.85, 3.2, -0.05); await shot('fenster-vorn');
   for (const [n, x, z, tx, tz, pt] of [['ecke-hl', 1.5, 1.0, -3.4, -2.9, 0.1], ['ecke-hr', -1.5, 1.0, 3.4, -2.9, 0.1], ['ecke-vl', 1.5, -1.0, -3.4, 2.9, 0.1], ['ecke-vr', -1.5, -1.0, 3.4, 2.9, 0.1], ['decke', 0, 0, 0, -3, 0.9], ['wand-links', 2.5, 0, -3.5, 0, 0.0], ['wand-rechts', -2.5, 0, 3.5, 0, 0.0], ['wand-vorn', 0, -2, -1.8, 3.1, 0.0]]) { await put(x, z, tx, tz, pt); await shot(n); }
   // Tür von innen schließen
+  // ---- Galerie: steile Treppe hinauf, oben umsehen, am Rand gestoppt, wieder hinunter
+  { const climb = async (key, secs) => { const t = []; await p.keyboard.down(key); for (let n = 0; n < secs; n += 0.25) { await sleep(250); const q = await info(); t.push([q.lift, q.lvl, q.at.z]); } await p.keyboard.up(key); return t; };
+    // put() setzt über setPlayer zurück auf die untere Ebene; oben also mit cabinAt(…, up)
+    const putUp = async (lx, lz, tx, tz, pitch = -0.1) => { await W(([x, z, yaw, pt]) => window.__advent.world.cabinAt(x, z, yaw, pt, 1), [lx, lz, Math.atan2(-(tx - lx), -(tz - lz)), pitch]); await sleep(500); };
+    await put(-1.75, 2.9, -1.75, 0, -0.15); await shot('treppe-unten');
+    const up = await climb('KeyW', 3.5), ci = await info();
+    check('Treppe hinauf: oben auf der Galerie', ci.lvl === 1 && ci.lift > 2.4, `lvl ${ci.lvl} Höhe ${ci.lift.toFixed(2)} z ${ci.at.z.toFixed(2)}`);
+    check('Treppe: Höhe steigt stetig, ohne Sprung', up.every((q, n) => n === 0 || Math.abs(q[0] - up[n - 1][0]) < 1.3), up.map((q) => q[0].toFixed(1)).join(' '));
+    await putUp(-1.0, -1.0, 1.8, -2.0, -0.35); await shot('galerie-bett');
+    await putUp(0.6, -1.2, -1.6, -2.7, -0.3); await shot('galerie-truhe');
+    await putUp(-1.2, -1.6, 0, 3.0, -0.1); await shot('galerie-rand');
+    await putUp(0.3, -1.9, 1.5, -2.05, -0.3); { const l = await p.locator('#interact').isVisible() ? await p.locator('#interact').textContent() : ''; check('Knopf: Bett oben', l.includes('Bett'), l);
+      await p.keyboard.press('KeyE'); await sleep(2200); const lc = await info(); check('Liegt im Bett unterm Dachfenster', lc.seated && lc.lying && lc.lvl === 1, JSON.stringify({ s: lc.seated, l: lc.lying })); await shot('sternenbett');
+      await p.keyboard.down('KeyW'); await sleep(600); await p.keyboard.up('KeyW'); await sleep(300); const lu = await info(); check('Steht wieder auf der Galerie', !lu.seated && lu.lvl === 1 && lu.lift > 2.4, `lvl ${lu.lvl}`); }
+    await putUp(0, -1.5, 0, 0.5, 0.0); const edge = (await hold(2)).at(-1); check('Galerie-Rand hält auf', edge.z < -0.5 && (await info()).lvl === 1, `z ${edge.z.toFixed(2)}`);
+    await putUp(-1.75, -1.0, -1.75, 1.5, -0.3); const down = await climb('KeyW', 3.5), cd = await info();
+    check('Treppe hinunter: wieder unten', cd.lvl === 0 && cd.lift < 0.01 && cd.at.z > 1.7, `lvl ${cd.lvl} Höhe ${cd.lift.toFixed(2)} z ${cd.at.z.toFixed(2)}`);
+    await put(-1.75, -1.6, -1.75, 1.5, 0.0); const back = (await hold(2)).at(-1); check('Von hinten kommt man nicht auf die Treppe', (await info()).lvl === 0 && (await info()).lift < 0.01 && back.z < -0.2, `z ${back.z.toFixed(2)}`); }
   await put(0.1, 2.0, 0, 3.2, 0.0); check('Knopf zum Schließen von innen', (await p.locator('#interact').textContent()).includes('Tür schließen'), await p.locator('#interact').textContent());
   await p.keyboard.press('KeyE'); await sleep(2200); check('Tür ist wieder zu', !(await info()).door.open);
   await shot('tuer-innen');

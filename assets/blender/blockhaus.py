@@ -123,22 +123,35 @@ for sx in (-1, 1):
 house.tube([(-PX - 0.2, PY + 0.1, 2.52), (PX + 0.2, PY + 0.1, 2.52)], 0.1, WOOD_D, seg=9)
 
 # ---------- Giebel (vorn und hinten): senkrechte Bretter ----------
+GZ, GR = 4.3, 0.3   # rundes Giebelfenster: Mitte (Höhe) und Radius
 for yy, th in ((-D, -1), (D, 1)):
     n = 26
     for i in range(n):
         xa, xb = -W - 0.02 + (2 * W + 0.04) * i / n, -W - 0.02 + (2 * W + 0.04) * (i + 1) / n
-        poly = [(xa + 0.006, H - 0.05), (xb - 0.006, H - 0.05), (xb - 0.006, under(xb) + 0.08), (xa + 0.006, under(xa) + 0.08)]
+        col = random.choice(['#9a6a40', '#8b5e38', '#a47247'])
         y = yy + th * (0.02 + 0.012 * (i % 2))
-        house.prism(poly, -y - 0.03, -y + 0.03, random.choice(['#9a6a40', '#8b5e38', '#a47247']), M=XZ)
+        k = 8 if xb > -0.45 and xa < 0.45 else 1   # um das runde Giebelfenster feiner teilen
+        for j in range(k):
+            sa, sb = xa + (xb - xa) * j / k, xa + (xb - xa) * (j + 1) / k
+            far = 0 if sa < 0 < sb else min(abs(sa), abs(sb)); h = math.sqrt(GR * GR - far * far) if far < GR and yy < 0 else None   # nur das vordere Giebelfenster (hinten stünde der Kamin davor)
+            spans = [(H - 0.05, None)] if h is None else [(H - 0.05, GZ - h), (GZ + h, None)]   # Fensterloch: das Fenster ist eine echte Öffnung
+            for z0, z1 in spans:
+                poly = [(sa + 0.006, z0), (sb - 0.006, z0), (sb - 0.006, z1 if z1 is not None else under(sb) + 0.08), (sa + 0.006, z1 if z1 is not None else under(sa) + 0.08)]
+                house.prism(poly, -y - 0.03, -y + 0.03, col, M=XZ)
     house.box((0, yy + th * 0.1, H + 0.0), (2 * W + 0.3, 0.1, 0.13), WOOD_D, ch=0.02)
 
 # ---------- Dach: Schindelreihen, Schneehaube, Ortgang ----------
 ang = math.degrees(math.atan(SL))
+SK_S0, SK_S1, SK_Y0, SK_Y1 = 1.5, 2.9, 1.05, 2.85   # Dachfenster über dem Bett (rechte Dachseite): Abstand vom First entlang der Schräge, Lage entlang des Firsts
+SKM = (0.4, 0.22)   # Schneewall ums Fenster (Schneehaube hat dort Lücke)
 SLEN = math.hypot(XE, ZR - ZE)
 TILE = ['#5a3524', '#66402b', '#4d2c1e', '#6f4831']
 for s in (-1, 1):
     Mx = T(0, 0, ZR) @ R(s * ang, 'Y')
-    house.box((0, 0, 0), (SLEN, YB - YF, 0.1), '#43261a', M=Mx @ T(s * SLEN / 2, (YF + YB) / 2, -0.05))
+    plate = [((0, SLEN), (YF, YB))]
+    if s > 0: plate = [((0, SK_S0), (YF, YB)), ((SK_S1, SLEN), (YF, YB)), ((SK_S0, SK_S1), (YF, SK_Y0)), ((SK_S0, SK_S1), (SK_Y1, YB))]   # Fensterloch
+    for (a0, a1), (b0, b1) in plate:
+        house.box((0, 0, 0), (a1 - a0, b1 - b0, 0.1), '#43261a', M=Mx @ T(s * (a0 + a1) / 2, (b0 + b1) / 2, -0.05))
     rows, cols = 13, 22
     for r in range(rows):
         x = SLEN - (r + 0.5) * SLEN / rows
@@ -148,12 +161,16 @@ for s in (-1, 1):
             if y1 - y0 < 0.05: continue
             M = Mx @ T(s * x, (y0 + y1) / 2, 0.02) @ R(s * -4.5, 'Y')
             hl, hw = SLEN / rows / 2 + 0.03, (y1 - y0) / 2 - 0.008
+            if s > 0 and abs(x - (SK_S0 + SK_S1) / 2) < (SK_S1 - SK_S0) / 2 + hl + 0.09 and y1 > SK_Y0 - 0.09 and y0 < SK_Y1 + 0.09: continue   # Fensterloch
             top = [(-hl, -hw, 0.018), (hl, -hw, 0.018), (hl, hw, 0.018), (-hl, hw, 0.018)]
             house.add(top, [(0, 1, 2, 3)], random.choice(TILE), M=M)
             e = s * hl
             edge = [(e, -hw * s, -0.018), (e, hw * s, -0.018), (e, hw * s, 0.018), (e, -hw * s, 0.018)]
             house.add(edge, [(0, 1, 2, 3)], '#2e180e', M=M)
     NU, NV = 8, 30
+    def grid_in(p, q, Mx):
+        a, b = Mx.inverted() @ Vector(p), Mx.inverted() @ Vector(q)
+        return min(a.x, b.x) < SK_S1 and max(a.x, b.x) > SK_S0 and min(a.y, b.y) < SK_Y1 and max(a.y, b.y) > SK_Y0
     grid = []
     for j in range(NV + 1):
         y = YF + 0.04 + (YB - YF - 0.08) * j / NV
@@ -169,6 +186,7 @@ for s in (-1, 1):
     fs = []
     for j in range(NV):
         for i in range(NU):
+            if s > 0 and (grid_in(grid[j][i], grid[j + 1][i + 1], Mx)): continue   # Lücke im Schnee ums Dachfenster
             a = j * (NU + 1) + i; q = (a, a + 1, a + NU + 2, a + NU + 1)
             fs.append(q if s > 0 else q[::-1])
     house.add(vs, fs, SNOW, smooth=True, noise=0)
@@ -231,7 +249,6 @@ for dx in (-0.2, 0.2):
 empty('smokeAnchor', (CX, CY, z + 0.5))
 
 # ---------- Fenster mit Läden und Blumenkasten ----------
-glass = B()
 heart = [(0.16 * math.sin(t) ** 3 * 0.34, (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) * 0.0034) for t in (2 * math.pi * i / 18 for i in range(18))]
 
 
@@ -266,13 +283,18 @@ window((WX, -D - 0.02, WZ), 0)
 window((-W - 0.02, 0.3, WZ), -90, w=1.24, h=0.95, shutters=False)
 # rundes Giebelfenster
 circ = [(math.cos(2 * math.pi * i / 24) * 0.3, math.sin(2 * math.pi * i / 24) * 0.3) for i in range(24)]
-for sy in (-1, 1):
+for sy in (-1,):
     M = T(0, sy * (D + 0.08), 4.3) @ R(0 if sy < 0 else 180, 'Z')
-    glass.prism(circ, 0, 0.012, (1, 0.97, 0.9), 'window', M=M @ XZ)
-    house.tube([(x * 1.08, -0.03, z * 1.08) for x, z in circ], 0.055, CREAM, seg=7, cyclic=True, M=M)
+    house.tube([(x * 1.1, -0.03, z * 1.1) for x, z in circ], 0.05, CREAM, seg=7, cyclic=True, M=M)
     house.box((0, 0, 0), (0.035, 0.035, 0.6), CREAM, M=M @ T(0, -0.025, 0))
     house.box((0, 0, 0), (0.6, 0.035, 0.035), CREAM, M=M @ T(0, -0.025, 0))
-glass.obj('windows')
+# (kein Glas: die Fenster sind echte Öffnungen)
+# Dachfenster über dem Bett auf der Galerie (rechte Dachseite; innen blickt man in den Sternenhimmel, blockstube.py)
+Mk = T(0, 0, ZR) @ R(ang, 'Y')
+for s0_, s1_, y0_, y1_ in ((SK_S0 - 0.09, SK_S0, SK_Y0 - 0.09, SK_Y1 + 0.09), (SK_S1, SK_S1 + 0.09, SK_Y0 - 0.09, SK_Y1 + 0.09), (SK_S0, SK_S1, SK_Y0 - 0.09, SK_Y0), (SK_S0, SK_S1, SK_Y1, SK_Y1 + 0.09)):
+    house.box((0, 0, 0), (s1_ - s0_, y1_ - y0_, 0.3), WOOD_D, ch=0.02, M=Mk @ T((s0_ + s1_) / 2, (y0_ + y1_) / 2, 0.1))
+for s0_, s1_, y0_, y1_ in ((SK_S0 - 0.09 - SKM[0], SK_S0 - 0.09, SK_Y0 - 0.09 - SKM[1], SK_Y1 + 0.09 + SKM[1]), (SK_S1 + 0.09, SK_S1 + 0.09 + SKM[0], SK_Y0 - 0.09 - SKM[1], SK_Y1 + 0.09 + SKM[1]), (SK_S0 - 0.09, SK_S1 + 0.09, SK_Y0 - 0.09 - SKM[1], SK_Y0 - 0.09), (SK_S0 - 0.09, SK_S1 + 0.09, SK_Y1 + 0.09, SK_Y1 + 0.09 + SKM[1])):
+    house.box((0, 0, 0), (s1_ - s0_, y1_ - y0_, 0.3), SNOW, ch=0.08, M=Mk @ T((s0_ + s1_) / 2, (y0_ + y1_) / 2, 0.05))
 
 # ---------- Tür ----------
 for sx in (-1, 1):

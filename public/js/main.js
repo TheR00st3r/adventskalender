@@ -138,6 +138,7 @@ let news = '';   // zuletzt gemeldete Freischaltung (die Mitternachtsprüfung h�
 function onThing(id, v) {
   track(id, v);
   album?.note(id, v);
+  if (world?.cabinHere?.() && !String(id).startsWith('cabin')) return;   // im Häuschen keine Meldungen von draußen
   if (id === 'advent') ui.toast(v ? 'Der Adventskranz brennt mit ' + v + ' Kerze' + (v > 1 ? 'n' : '') + ' 🕯️ – jeden Advents-Sonntag kommt eine dazu.' : 'Noch brennt keine Kerze – am 1. Advent geht es los. 🕯️', 6000);
   else if (id === 'sign') ui.toast(v > 0 ? 'Noch ' + v + ' Tag' + (v === 1 ? '' : 'e') + ' bis Heiligabend. 🎄' : 'Heute ist Heiligabend! 🎅', 5000);
   else if (id === 'snowking') { ui.confetti(); ui.toast((state.config.special && state.config.special.snowKingMessage) || '7 Treffer! Du bist Schneeball-Champion ❄️👑', 6000); }

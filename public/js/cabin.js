@@ -10,19 +10,24 @@ import { mergeStatic, tierGeo, tierSnow } from './geom.js';
 import { SONGS, hz } from './songs.js';
 
 const SIPS = 5, F = 0.2, FR = F + 0.07, W = 3.64, D = 3.14, MG = 0.28, DOOR_OPEN = 1.35;   // F: Fußboden im Hausmodell; W, D: Stammachsen (blockhaus.py)
-// Hindernisse in der Stube [x0, x1, z0, z1]: Kamin, Katzenkorb, Holzkorb, Baum mit Geschenken, Bett, Küche, Fensterbank, Regal, Grammophon, Sofa, Tischchen, Garderobe
-const BOXES = [[-1.2, 1.2, -3, -2.15], [1.2, 1.98, -2.82, -2.08], [-1.75, -1.15, -3, -2.4], [-3.5, -2.15, -3, -1.45], [2.1, 3.5, -2.98, -0.85], [2.8, 3.5, 0.62, 2.5],
-  [-3.5, -3.0, -1.05, 0.45], [-3.5, -3.1, 1.75, 2.82], [-3.45, -2.75, 0.8, 1.5], [-1.36, 1.36, -0.05, 0.88], [-0.52, 0.52, -1.1, -0.54], [0.85, 2.15, 2.62, 3]];
+// Hindernisse in der Stube [x0, x1, z0, z1]: Kamin, Katzenkorb, Holzkorb, Baum mit Geschenken, Lesesessel mit Stehlampe, Küche, Fensterbank, Regal, Grammophon, Sofa, Tischchen, Garderobe
+const BOXES = [[-1.2, 1.2, -3, -2.15], [1.2, 1.98, -2.82, -2.08], [-1.75, -1.15, -3, -2.4], [2.0, 3.4, 1.1, 2.5], [-2.95, -2.15, -2.9, -2.1], [-2.15, -1.85, -2.95, -2.65], [2.7, 3.5, -2.55, -0.75],
+  [-3.5, -3.0, -1.05, 0.45], [-3.5, -3.1, -2.82, -1.75], [-3.45, -2.75, 0.8, 1.5], [-1.36, 1.36, -0.05, 0.88], [-0.52, 0.52, -1.1, -0.54], [0.85, 2.15, 2.62, 3]];
 // Wände und Außenhindernisse [x0, x1, z0, z1] (Stammwand 0.28 dick plus Abstand zur Kamera): Rückwand, Kamin, Seitenwände, Vorderwand beidseits der Tür, Veranda, Holzstapel, Klotz
 const OUTER = [[-4.2, 4.2, -3.56, -2.72], [-0.95 - MG, 0.95 + MG, -4.3, -3.0], [-4.06, -3.22, -3.5, 3.5], [3.22, 4.06, -3.5, 3.5],
   [-4.2, -0.38, 2.72, 3.56], [0.38, 4.2, 2.72, 3.56], [-3.8, -3.24, 3.3, 4.52], [3.24, 3.8, 3.3, 4.52], [0.9, 3.8, 3.96, 4.52], [-3.8, -0.9, 3.96, 4.52], [-3.7, -2.0, 3.56, 4.25], [-4.64, -3.64, -3.0, -1.2], [-4.5, -3.9, 0.9, 1.5]];
 const DOOR_GAP = [-0.4, 0.4, 2.72, 3.56];   // solange die Tür zu ist
+// Galerie über der hinteren Hälfte (Boden auf 2,45 m) mit steiler Treppe links; Raumkoordinaten wie oben (Galerie: z < -0.3)
+const LOFT_H = 2.65, ST = { x0: -2.1, x1: -1.4, zb: 1.5, zt: -0.3 }, LOFT_X = 1.45, LOFT_Z0 = -2.72;   // LOFT_X: weiter außen stößt man mit dem Kopf ans Dach
+const LOFT_BOXES = [[0.84, 2.84, -2.7, -1.4], [0.9, 1.3, -1.35, -1.01], [0.9, 1.3, -3, -2.7], [-0.75, 0.75, -3, -2.58]];   // Bett, zwei Nachttische, Kaminschacht
 const SEAT = { x: 0, y: 1.23, z: 0.42, stand: [1.72, 0.36] };
+const BEDSPOT = { x: 1.2, y: 3.6, z: -2.05, stand: [0.3, -1.9], pitch: 0.9, yaw: -Math.PI / 2 };   // Kissen im Galeriebett; Blick zum Dachfenster (nach vorn, schräg nach oben)
+const BED_LINES = ['Plumps! Das Bett federt kurz nach. Ob man hier die Sterne sieht? ✨', 'Die Flickendecke riecht nach Zimt und Kaminfeuer. 🧵', 'Der Teddy sagt: „Noch fünf Minuten.“ 🧸'], CHEST_LINES = ['Eine Truhe voller Wollsocken, die alle ein Gegenstück suchen. 🧦', 'Ganz unten liegt ein Schlitten-Foto mit Eselsohr. 🛷', 'Ein Stapel Briefe, mit rotem Band verschnürt. ❤️'];
 const WINDOW_LINES = ['Draußen schneit es leise. Wie gut, hier drinnen zu sein. ❄️', 'Im Dorf brennen alle Lichter. 🏘️', 'Der Mond schaut kurz herein und zieht weiter. 🌙', 'Irgendwo da hinten pfeift der PolarXpress. 🚂'];
 const SHELF_LINES = ['📖 Ein Buch mit Eselsohr: „Die schönsten Wintertage sind die, an denen man nirgends hin muss.“', '📖 Ein altes Rezeptheft. Auf der Zimtstern-Seite klebt noch etwas Teig. 🍪', '📖 Ein Fotoalbum mit lauter leeren Seiten – Platz für alles, was noch kommt. 📷', '📖 Ein Atlas. Beim Nordpol hat jemand ein Herz hingemalt. ❤️'];
 const CAT_LINES = ['Prrrrr … 🐈', 'Die Katze blinzelt dich lange an. Das heißt: Ich mag dich.', 'Mrrau. Weitermachen, bitte.', 'Sie rollt sich noch ein bisschen runder zusammen. 💤'];
 // Lichtquellen der Stube für die Vertexfarben: x, y, z, Farbe, Stärke, Reichweite
-const LIGHTS = [[0, 0.8, -2.0, [1, 0.56, 0.26], 3.2, 3.8], [0, 2.4, -0.45, [1, 0.84, 0.62], 2.0, 5.0], [-2.3, 1.4, -1.75, [1, 0.8, 0.5], 0.9, 2.6], [2.4, 1.6, 1.4, [1, 0.72, 0.46], 0.9, 2.6]];
+const LIGHTS = [[0, 0.8, -2.0, [1, 0.56, 0.26], 3.2, 3.8], [0, 2.4, 0.9, [1, 0.84, 0.62], 2.0, 5.0], [2.6, 1.5, 1.8, [1, 0.8, 0.5], 1.0, 3.2], [2.4, 1.6, -1.6, [1, 0.72, 0.46], 0.9, 2.6], [-2.0, 1.6, -2.8, [1, 0.85, 0.55], 1.1, 2.6], [-1.55, 3.2, -2.72, [1, 0.8, 0.5], 1.3, 3.4], [0, 3.6, -1.6, [1, 0.8, 0.55], 0.9, 4.2], [-1.0, 4.2, 1.0, [1, 0.8, 0.55], 1.3, 5.0], [1.0, 4.0, -0.5, [1, 0.8, 0.55], 1.0, 4.5], [0, 4.6, 2.0, [1, 0.82, 0.6], 1.0, 4.5]];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (k) => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -37,7 +42,7 @@ function readState() {
 function lightAt(p, n, out) {
   // Umgebungslicht schwach und warm; zu Wänden, Ecken und zur Decke hin dunkler (grobe Eckenverschattung), damit Lichtinseln um Feuer, Lampe und Baum entstehen
   const wall = Math.min(clamp((3.5 - Math.abs(p.x)) / 0.55, 0, 1), clamp((3.0 - Math.abs(p.z)) / 0.55, 0, 1)), top = clamp((3.0 - p.y) / 0.8, 0, 1), low = 0.8 + 0.2 * clamp(p.y / 0.25, 0, 1);
-  const ao = (0.62 + 0.38 * wall) * (0.7 + 0.3 * top) * low, a = (0.25 + 0.07 * (n.y * 0.5 + 0.5)) * ao; let r = a * 1.06, g = a * 0.84, b = a * 0.62;
+  const ao = (0.62 + 0.38 * wall) * (0.88 + 0.12 * top) * low, a = (0.33 + 0.08 * (n.y * 0.5 + 0.5)) * ao; let r = a * 1.06, g = a * 0.84, b = a * 0.62;
   for (const [lx, ly, lz, c, k, range] of LIGHTS) {
     const dx = lx - p.x, dy = ly - p.y, dz = lz - p.z, d = Math.hypot(dx, dy, dz) || 1, nd = Math.max(0, (n.x * dx + n.y * dy + n.z * dz) / d) * 0.75 + 0.25, f = k * nd / (1 + (d / range) * (d / range)) * 0.5;
     r += c[0] * f * (0.55 + 0.45 * ao); g += c[1] * f * (0.55 + 0.45 * ao); b += c[2] * f * (0.55 + 0.45 * ao);
@@ -131,14 +136,26 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
   function toggleDoor() { if (!canStart()) return; Dr.open = !Dr.open; audio?.door?.(); }
   const doorW = wx(0, D + 0.1), doorOut = { x: DOOR.x, z: DOOR.z, see: { x: doorW.x, z: doorW.z }, w: 0.9, up: 1.1, r: 3.0, label: '🚪 Tür öffnen', action: toggleDoor };
   const dIn = wx(0, D - 0.9), doorIn = { x: dIn.x, z: dIn.z, see: { x: doorW.x, z: doorW.z }, w: 0.9, up: 1.1, r: 2.0, label: '🚪 Tür öffnen', action: toggleDoor };
-  things.push(doorOut, doorIn);
+  doorOut.lvl = doorIn.lvl = 0; things.push(doorOut, doorIn);
+  // Galerie: lvl 0 unten, 1 oben; auf der Treppe (onSt) steigt die Höhe stetig. Die Treppe ist nur unten (zb) und oben (zt) zu betreten.
+  let lvl = 0, onSt = false, liftV = 0;
+  const gapX = (x) => x > ST.x0 + 0.15 && x < ST.x1 - 0.15;
+  const push = (x, z, x0, x1, z0, z1) => { if (x <= x0 || x >= x1 || z <= z0 || z >= z1) return [x, z]; const m = Math.min(x - x0, x1 - x, z - z0, z1 - z); return m === x - x0 ? [x0, z] : m === x1 - x ? [x1, z] : m === z - z0 ? [x, z0] : [x, z1]; };
   function collide() {
-    const dx = player.x - HX, dz = player.z - HZ; if (dx * dx + dz * dz > 120) return;
+    const dx = player.x - HX, dz = player.z - HZ; if (dx * dx + dz * dz > 120) { lvl = 0; onSt = false; liftV = 0; return; }
     let { x, z } = local();
-    for (const [x0, x1, z0, z1] of [...OUTER, ...(Dr.k > 0.45 ? [] : [DOOR_GAP]), ...BOXES.map(([a, b, c, d]) => [a - MG, b + MG, c - MG, d + MG])]) {
-      if (x <= x0 || x >= x1 || z <= z0 || z >= z1) continue;
-      const m = Math.min(x - x0, x1 - x, z - z0, z1 - z);
-      if (m === x - x0) x = x0; else if (m === x1 - x) x = x1; else if (m === z - z0) z = z0; else z = z1;
+    if (!onSt && x > ST.x0 && x < ST.x1 && z > ST.zt && z < ST.zb && (lvl ? z < ST.zt + 0.6 : z > ST.zb - 0.5)) onSt = true;
+    if (onSt) {
+      x = clamp(x, ST.x0 + 0.17, ST.x1 - 0.17);
+      if (z > ST.zb) { onSt = false; lvl = 0; } else if (z < ST.zt) { onSt = false; lvl = 1; }
+      liftV = onSt ? clamp(LOFT_H * (ST.zb - z) / (ST.zb - ST.zt), 0, LOFT_H) : lvl * LOFT_H;
+    } else if (lvl) {
+      x = clamp(x, z > -1.4 ? ST.x0 + 0.15 : -LOFT_X, LOFT_X); z = clamp(z, LOFT_Z0, gapX(x) ? ST.zt + 0.25 : -0.3 - MG);
+      for (const [x0, x1, z0, z1] of LOFT_BOXES) [x, z] = push(x, z, x0 - MG, x1 + MG, z0 - MG, z1 + MG);
+      liftV = LOFT_H;
+    } else {
+      for (const [x0, x1, z0, z1] of [...OUTER, ...(Dr.k > 0.45 ? [] : [DOOR_GAP]), ...BOXES.map(([a, b, c, d]) => [a - MG, b + MG, c - MG, d + MG]), [ST.x0 - MG, ST.x1 + MG, ST.zt - MG, ST.zb - 0.5]]) [x, z] = push(x, z, x0, x1, z0, z1);
+      liftV = 0;
     }
     const p = wx(x, z); player.x = p.x; player.z = p.z;
   }
@@ -185,7 +202,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   }
   function bakeRoom(root) {
     root.updateMatrixWorld(true);
-    root.traverse((o) => { if (!o.isMesh || ['shine', 'ember'].includes(o.material.name)) return; for (let p = o.parent; p; p = p.parent) if (p.name === 'treeLights') return;
+    root.traverse((o) => { if (!o.isMesh || ['shine', 'ember', 'sky'].includes(o.material.name)) return; for (let p = o.parent; p; p = p.parent) if (p.name === 'treeLights') return;
       o.geometry = o.geometry.clone(); bake(o.geometry, o.matrixWorld, 0); o.material = litMat(o.material); });
   }
   /** Die Innenseiten der Blockwände (Dreiecke im Raum) aus dem Hausmodell lösen, beleuchten und als eigenes Mesh daneben setzen (sonst zeigt der Mond sie kalt blau). */
@@ -208,8 +225,8 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   const canvasTex = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
   function build() {
     const room = hasModel('blockstube') ? instance('blockstube') : fallbackRoom(); room.updateMatrixWorld(true);
-    K.shine = new THREE.MeshBasicMaterial({ color: hot(0xffd98a, 1.9) }); K.ember = new THREE.MeshBasicMaterial({ color: hot(0xff6a20, 1.5) }); K.treeMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-    room.traverse((o) => { if (!o.isMesh) return; const nm = o.material.name; if (nm === 'ember') o.material = K.ember; else if (nm === 'shine') o.material = K.shine; });
+    K.shine = new THREE.MeshBasicMaterial({ color: hot(0xffd98a, 1.9) }); K.ember = new THREE.MeshBasicMaterial({ color: hot(0xff6a20, 1.5) }); K.treeMat = new THREE.MeshBasicMaterial({ vertexColors: true }); K.sky = new THREE.MeshBasicMaterial({ vertexColors: true }); K.sky.name = 'sky';   // Name bleibt, damit bakeRoom ihn auslässt
+    room.traverse((o) => { if (!o.isMesh) return; const nm = o.material.name; if (nm === 'ember') o.material = K.ember; else if (nm === 'sky') o.material = K.sky; else if (nm === 'shine') o.material = K.shine; });
     for (const nm of ['cat', 'catHead', 'mugs', 'kettle', 'record', 'treeLights']) K[nm] = room.getObjectByName(nm);
     const anchor = (nm, x, y, z) => { const o = room.getObjectByName(nm); return o ? o.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(x, y, z); };
     K.fire = anchor('fireAnchor', 0, 0.27, -2.69); K.mug = anchor('mugAnchor', 0, 0.56, -0.73); K.spout = anchor('kettleAnchor', 2.78, 1.07, 1.17); K.catAt = anchor('catAnchor', 1.62, 0.45, -2.45); K.horn = anchor('hornAnchor', -2.85, 1.28, 1.32);
@@ -222,7 +239,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     const tongueTex = canvasTex(64, 128, (g) => { const shape = (w, h, c0, c1) => { const gr = g.createLinearGradient(0, 124, 0, 124 - h); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.beginPath(); g.moveTo(32 + w * 0.15, 124 - h); g.bezierCurveTo(32 + w * 0.1, 124 - h * 0.65, 32 + w, 124 - h * 0.42, 32 + w * 0.85, 124 - h * 0.18); g.bezierCurveTo(32 + w * 0.7, 128, 32 - w * 0.7, 128, 32 - w * 0.85, 124 - h * 0.18); g.bezierCurveTo(32 - w, 124 - h * 0.45, 32 - w * 0.15, 124 - h * 0.55, 32 + w * 0.15, 124 - h); g.fill(); }; g.filter = 'blur(2px)'; shape(28, 118, 'rgba(255,120,20,1)', 'rgba(215,40,10,0)'); shape(19, 84, 'rgba(255,190,40,1)', 'rgba(255,110,15,0.25)'); shape(10, 48, 'rgba(255,250,200,1)', 'rgba(255,205,60,0.5)'); });
     tongues = [[-0.3, 0.2, 0.34, 0], [-0.17, 0.27, 0.48, 0.03], [-0.03, 0.31, 0.58, -0.02], [0.13, 0.26, 0.46, 0.04], [0.28, 0.2, 0.36, 0.01]].map(([x, w, h, z], i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tongueTex, color: hot(0xffffff, 1.18), transparent: true, depthWrite: false })); s.center.set(0.5, 0.06); s.position.set(K.fire.x + x, K.fire.y + 0.04, K.fire.z + z); s.userData = { w, h, ph: i * 2.3 }; roomG.add(s); return s; });
     glowFire = glowSprite(0xff7a28, 2.1, 0.22); glowFire.position.set(K.fire.x, K.fire.y + 0.3, K.fire.z + 0.3); roomG.add(glowFire);
-    for (const [x, y, z, s, o] of [[0, 2.62, -0.55, 1.9, 0.2], [-2.72, 1.5, -2.0, 1.7, 0.13], [-3.25, 1.16, 0.12, 0.4, 0.12], [-0.34, 0.66, -0.88, 0.55, 0.3]]) { const sp = glowSprite(0xffb060, s, o); sp.position.set(x, y, z); roomG.add(sp); }
+    for (const [x, y, z, s, o] of [[0, 2.62, 0.9, 1.9, 0.2], [2.7, 1.5, 1.8, 1.7, 0.13], [-3.25, 1.16, 0.12, 0.4, 0.12], [-0.34, 0.66, -0.88, 0.55, 0.3], [-2.0, 1.7, -2.8, 0.9, 0.16], [-1.55, 3.15, -2.72, 0.6, 0.16], [0, 3.7, -1.6, 2.4, 0.1]]) { const sp = glowSprite(0xffb060, s, o); sp.position.set(x, y, z); roomG.add(sp); }
     const dot = softTex();
     const puffs = (cnt, color) => [...Array(cnt)].map((_, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / cnt; roomG.add(s); return s; });
     steams = puffs(14, 0xf0ece6);
@@ -236,7 +253,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     for (const [x, y, w, h] of [[0, M + 0.04, 2 * M + 0.16, 0.08], [0, -M - 0.04, 2 * M + 0.16, 0.08], [-M - 0.04, 0, 0.08, 2 * M], [M + 0.04, 0, 0.08, 2 * M]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), fr); b.position.set(x, y, 0.01); mg.add(b); }
     roomG.add(mg); paintWall();
   }
-  const MAP_AT = { x: 3.3, y: 1.75, z: -0.55 };
+  const MAP_AT = { x: 3.3, y: 1.55, z: 0.4 };
   let mapCv = null, mapTex = null, mapPainter = null;
   function paintWall() { if (!mapCv || !mapPainter) return; mapPainter(mapCv.getContext('2d'), mapCv.width); mapTex.needsUpdate = true; }
   const TREE_MODES = [['Warmes Goldlicht', [0xffd98a]], ['Kunterbunt', [0xff5a4a, 0x5ad06a, 0x5a9aff, 0xffd24a, 0xff7ad0]], ['Rot und Weiß', [0xff4a40, 0xfff4e0]]];
@@ -246,7 +263,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   }
 
   // ---------- Tun ----------
-  let seated = false, boost = 0, brew = 0, catT = 0, song = null, songT = 0, songNo = 0, windowI = 0, shelfI = 0, here = false, cam = null, prompt = null;
+  let seated = false, boost = 0, brew = 0, catT = 0, song = null, songT = 0, songNo = 0, windowI = 0, shelfI = 0, bedI = 0, chestI = 0, here = false, cam = null, prompt = null;
   const tell = (t) => onThing?.('cabin-hint', t);
   function addLog() {
     if (boost > 20) return tell('Das Feuer prasselt schon kräftig. 🔥');
@@ -276,13 +293,19 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     song = audio?.musicbox?.(list) || { stop() {} }; songT = list.reduce((a, n) => a + n[1], 0.6); onThing?.('cabin-music', so.title);
   }
   // Sofa: die Kamera fährt zum Sitzplatz und bleibt dort; Loslaufen steht auf (world.js ruft dann walk() statt der Laufsteuerung)
-  const seatW = wx(SEAT.x, SEAT.z), seatQ = (pitch) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, ROT, 0, 'YXZ'));
-  const seatPos = () => new THREE.Vector3(seatW.x, FLOOR_Y + SEAT.y, seatW.z);
+  const seatW = wx(SEAT.x, SEAT.z), bedW = wx(BEDSPOT.x, BEDSPOT.z); let spot0 = SEAT, spotW = seatW, lying = false;   // aktueller Sitz-/Liegeplatz
+  const seatQ = (pitch, yaw = ROT) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+  const seatPos = () => new THREE.Vector3(spotW.x, FLOOR_Y + spot0.y, spotW.z);
   function sit() {
     if (seated || !canStart()) return; onStart(); seated = true; player.vx = player.vz = 0;
+    spot0 = SEAT; spotW = seatW; lying = false;
     cam = { t: 0, dur: 0.8, p0: camera.position.clone(), q0: camera.quaternion.clone(), pos: seatPos(), q: seatQ(-0.2) }; player.yaw = ROT; player.pitch = -0.2; document.exitPointerLock?.(); onThing?.('cabin-sit', { cocoa: S.sips > 0 });
   }
-  function standUp() { if (!seated) return false; seated = false; cam = null; const p = wx(SEAT.stand[0], SEAT.stand[1]); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = ROT + Math.PI * 0.32; player.pitch = -0.2; setP(null); return true; }
+  function lie() {   // ins Bett auf der Galerie: Kamera zum Kissen, Blick durchs Dachfenster in den Sternenhimmel
+    if (seated || lvl !== 1 || !canStart()) return; onStart(); seated = true; lying = true; spot0 = BEDSPOT; spotW = bedW; player.vx = player.vz = 0;
+    cam = { t: 0, dur: 1.4, p0: camera.position.clone(), q0: camera.quaternion.clone(), pos: seatPos(), q: seatQ(BEDSPOT.pitch, ROT + BEDSPOT.yaw) }; player.yaw = ROT + BEDSPOT.yaw; player.pitch = BEDSPOT.pitch; document.exitPointerLock?.(); onThing?.('cabin-hint', '🌠 Durchs Dachfenster funkeln die Sterne. Loslaufen = aufstehen.');
+  }
+  function standUp() { if (!seated) return false; seated = false; cam = null; const st = lying ? BEDSPOT.stand : SEAT.stand, p = wx(st[0], st[1]); lying = false; player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = ROT + Math.PI * 0.32; player.pitch = -0.2; setP(null); return true; }
 
   const acts = {
     sofa: { label: '🛋️ Aufs Sofa kuscheln', action: () => sit() },
@@ -295,19 +318,23 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     map: { label: '🗺️ Dorfkarte ansehen', action: () => onThing?.('cabin-map') },
     shelf: { label: '📖 Im Regal stöbern', action: () => tell(SHELF_LINES[shelfI++ % SHELF_LINES.length]) },
     sip: { label: '☕ Einen Schluck Kakao', action: () => sip() },
+    bed: { label: '🌠 Ins Bett legen und Sterne schauen', action: () => lie() },
+    chest: { label: '🧳 In der Truhe stöbern', action: () => tell(CHEST_LINES[chestI++ % CHEST_LINES.length]) },
     seatFire: { label: '🔥 Holz nachlegen', action: () => addLog() },
   };
   // Knöpfe in der Stube (x, z in Raumkoordinaten · see: Blickziel · w: halbe Breite · r: Reichweite)
-  const spot = (a, x, z, w, r, see = [x, z]) => { const p = wx(x, z), s = wx(see[0], see[1]); const t = { x: p.x, z: p.z, see: { x: s.x, z: s.z }, w, up: 0.9, r, label: a.label, action: a.action }; things.push(t); return t; };
-  spot(acts.sofa, 0.8, 0.5, 1.4, 1.9, [0, 0.45]); spot(acts.fire, 0, -1.6, 1.0, 1.4, [0, -2.4]); spot(acts.cat, 1.2, -1.4, 0.5, 1.2, [1.65, -1.95]); spot(acts.tree, -1.6, -0.9, 0.8, 1.5, [-2.3, -1.75]);
-  spot(acts.cocoa, 2.2, 1.2, 0.9, 1.3, [3.15, 1.2]); const tPlay = spot(acts.play, -2.1, 1.15, 0.6, 1.3, [-3.1, 1.15]); spot(acts.window, -2.6, -0.35, 0.8, 1.4, [-3.5, -0.35]); spot(acts.map, 2.5, -0.55, 0.9, 1.5, [MAP_AT.x, MAP_AT.z]); spot(acts.shelf, -2.5, 2.2, 0.7, 1.3, [-3.3, 2.35]);
+  const spot = (a, x, z, w, r, see = [x, z], lvl = 0) => { const p = wx(x, z), s = wx(see[0], see[1]); const t = { x: p.x, z: p.z, see: { x: s.x, z: s.z }, w, up: 0.9, r, lvl, label: a.label, action: a.action }; things.push(t); return t; };
+  spot(acts.sofa, 0.8, 0.5, 1.4, 1.9, [0, 0.45]); spot(acts.fire, 0, -1.6, 1.0, 1.4, [0, -2.4]); spot(acts.cat, 1.2, -1.4, 0.5, 1.2, [1.65, -1.95]); spot(acts.tree, 1.3, 1.9, 0.8, 1.7, [2.7, 1.8]);
+  spot(acts.cocoa, 2.2, -1.5, 0.9, 1.3, [3.15, -1.5]); const tPlay = spot(acts.play, -2.1, 1.15, 0.6, 1.3, [-3.1, 1.15]); spot(acts.window, -2.6, -0.35, 0.8, 1.4, [-3.5, -0.35]); spot(acts.map, 2.3, 0.4, 0.9, 1.5, [MAP_AT.x, MAP_AT.z]); spot(acts.shelf, -2.4, -2.2, 0.7, 1.3, [-3.3, -2.3]);
+  spot(acts.bed, 0.3, -1.9, 1.0, 1.7, [1.5, -2.05], 1); spot(acts.chest, -1.2, -2.2, 0.7, 1.6, [-2.55, -2.37], 1);
   function setP(a) { if (a === prompt) return; prompt = a; setPrompt(a); }
 
   // ---------- jedes Bild ----------
   function walk(dt, kf, ks, run, joy, blocked) {   // nur im Sitzen aufgerufen
     if (cam) { cam.t += dt; const k = Math.min(1, cam.t / cam.dur), e = ease(k); camera.position.lerpVectors(cam.p0, cam.pos, e); camera.quaternion.slerpQuaternions(cam.q0, cam.q, e); if (k >= 1) cam = null; setP(null); return; }
     if (!blocked && (Math.abs(kf) > 0 || Math.abs(ks) > 0 || Math.hypot(joy.x, joy.y) > 0.35)) { standUp(); return; }
-    camera.position.set(seatW.x, FLOOR_Y + SEAT.y + Math.sin(performance.now() / 1400) * 0.004, seatW.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
+    camera.position.set(spotW.x, FLOOR_Y + spot0.y + Math.sin(performance.now() / 1400) * 0.004, spotW.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
+    if (lying) { setP(null); return; }
     const toFire = lookScore({ x: seatW.x, z: seatW.z, yaw: player.yaw - ROT, pitch: player.pitch }, 0, -2.4, { w: 1.1 }) !== null;   // Blick relativ zum Haus
     setP(blocked ? null : S.sips > 0 ? acts.sip : toFire ? acts.seatFire : null);
   }
@@ -336,6 +363,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if (glowFire) glowFire.material.opacity = (0.17 + flick * 0.025) * k;
     K.ember.color.setHex(0xff6a20).multiplyScalar(1.35 + flick * 0.18 + (k - 1) * 0.6);
     K.shine.color.setHex(0xffd98a).multiplyScalar(1.85 + Math.sin(t * 7.3) * 0.1 + Math.sin(t * 3.1) * 0.08);
+    K.sky.color.setScalar(0.92 + Math.sin(t * 1.7) * 0.05 + Math.sin(t * 4.3) * 0.03);   // Sterne funkeln leicht
     // Kessel und Becher
     if (brew > 0) { brew -= dt; if (K.kettle) K.kettle.rotation.z = Math.sin(t * 34) * 0.012; if (brew <= 0) { brew = 0; if (K.kettle) K.kettle.rotation.z = 0; S.sips = SIPS; save(); if (K.mugs) K.mugs.visible = true; audio?.pour?.(); onThing?.('cabin-cocoa'); } }
     steams.forEach((s, i) => { const ph = (t * 0.45 + s.userData.ph) % 1, kettle = i < 7, on = kettle ? brew > 0 : S.sips > 0, from = kettle ? K.spout : K.mug;
@@ -350,14 +378,14 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     notes.forEach((s, i) => { const ph = (t * 0.3 + s.userData.ph) % 1; s.position.set(K.horn.x + ph * 0.55 + Math.sin(t * 2 + i * 2) * 0.08, K.horn.y + ph * 0.7, K.horn.z + Math.cos(t * 1.7 + i) * 0.12); s.material.opacity = song ? Math.min(1, ph * 5) * (1 - ph) : 0; });
   }
   const api = {
-    get on() { return seated; }, get inside() { return false; }, get seated() { return seated; }, interior: null, enter: () => {}, exit: () => { if (seated) standUp(); }, walk, update, collide, escape: () => standUp(), covers: (x, z) => { const dx = x - HX, dz = z - HZ; if (dx * dx + dz * dz > 64) return false; const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR; return Math.abs(lx) < W + 0.3 && Math.abs(lz) < D + 0.3; }, tap: () => false, station: () => null, toggleDoor,
+    get on() { return seated; }, get inside() { return false; }, get seated() { return seated; }, interior: null, enter: () => {}, exit: () => { if (seated) standUp(); lvl = 0; onSt = false; liftV = 0; }, get here() { return here; }, get level() { return lvl; }, get lift() { return liftV; }, walk, update, collide, escape: () => standUp(), covers: (x, z) => { const dx = x - HX, dz = z - HZ; if (dx * dx + dz * dz > 64) return false; const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR; return Math.abs(lx) < W + 0.3 && Math.abs(lz) < D + 0.3; }, tap: () => false, station: () => null, toggleDoor,
     place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW, from: site.from }, house,
     outsidePose: () => ({ x: DOOR.x, z: DOOR.z, yaw: OUT_YAW, pitch: -0.05 }),
     fireDist: () => (here ? Math.hypot(player.x - fireW.x, player.z - fireW.z) * 2.2 : 99),
     // Hilfen für automatische Tests
-    info: () => ({ here, seated, door: { open: Dr.open, k: Dr.k, label: doorOut.label }, sips: S.sips, lights: S.lights, brew, boost, music: !!song, cat: catT, at: local(), loaded: ready, models: { house: hasModel('blockhaus'), room: hasModel('blockstube') }, mugs: K.mugs ? K.mugs.visible : null, floorY: FLOOR_Y, site: { x: HX, z: HZ, y: site.y, rot: ROT, deg: site.deg, r: site.r, clear: site.clear, bumps: site.bumps, pass: site.pass } }),
-    act: (k) => ({ sit, stand: standUp, fire: addLog, cocoa: makeCocoa, sip, cat: petCat, lights, music, door: toggleDoor })[k]?.(),
-    at: (x, z, yaw = 0, pitch = -0.13) => { const p = wx(x, z); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = yaw + ROT; player.pitch = pitch; return { x, z }; },
+    info: () => ({ here, seated, lying, lvl, onSt, lift: liftV, door: { open: Dr.open, k: Dr.k, label: doorOut.label }, sips: S.sips, lights: S.lights, brew, boost, music: !!song, cat: catT, at: local(), loaded: ready, models: { house: hasModel('blockhaus'), room: hasModel('blockstube') }, mugs: K.mugs ? K.mugs.visible : null, floorY: FLOOR_Y, site: { x: HX, z: HZ, y: site.y, rot: ROT, deg: site.deg, r: site.r, clear: site.clear, bumps: site.bumps, pass: site.pass } }),
+    act: (k) => ({ sit, lie, stand: standUp, fire: addLog, cocoa: makeCocoa, sip, cat: petCat, lights, music, door: toggleDoor })[k]?.(),
+    at: (x, z, yaw = 0, pitch = -0.13, up = 0) => { lvl = up ? 1 : 0; onSt = false; liftV = lvl * LOFT_H; const p = wx(x, z); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = yaw + ROT; player.pitch = pitch; return { x, z }; },
     ensure: ensureInterior, setMapPainter: (fn) => { mapPainter = fn; paintWall(); },
   };
   return api;
