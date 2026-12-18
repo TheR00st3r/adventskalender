@@ -10,7 +10,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox, solidParts, farMesh } from './geom.js';
-import { curtainMaterial } from './aurora.js';
+import { createAurora } from './aurora.js';
 import { createSpriteBatches } from './spritebatch.js';
 import { firFrond, frondMaterial, firGarland, snowDrift, snowRoll, snowLump } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial, woodMats, logGeometry } from './props.js';
@@ -934,10 +934,9 @@ export function createWorld(canvas, opts) {
   }
 
   // Nordlicht
-  const auroraMat = curtainMaterial(0.7);   // Shader in aurora.js (derselbe Vorhang wie am Nordpol)
-  [[0, 125, -330, 0, 1.35], [240, 85, 20, -Math.PI / 2, 0.8], [-200, 90, 130, Math.PI / 2 + 0.6, 0.7]].forEach(([x, y, z, ry, sc]) => {
-    const a = new THREE.Mesh(new THREE.PlaneGeometry(320 * sc, 110, 110, 1), auroraMat); a.position.set(x, y, z); a.rotation.y = ry; scene.add(a);
-  });
+  // Gruppe folgt der Kamera (= unendlich weit weg); „Norden“ des Nordlichts liegt in Weltnorden (siehe sky.north)
+  const auroraSky = new THREE.Group(); scene.add(auroraSky);
+  const aurora = createAurora(auroraSky, { north: 0.349 + 0.85 });   // Weltnorden + 0,85 rad (≈ 50°): nach Westnordwest, wo der Horizont niedrig und frei ist (genau im Norden verdeckt der hohe Kamm die Bänder)
 
   // Licht
   scene.add(new THREE.HemisphereLight(0x8aa4f0, 0x3b3f66, 0.95));
@@ -4341,7 +4340,7 @@ function takeTool(t) {
     snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); laden?.update(dt, uiBlocked() || mode !== 'walk'); sonn?.update(dt); church?.update(dt); books?.update(dt, uiBlocked() || mode !== 'walk'); hall?.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); cafeIn?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk'); bully?.update(); apres?.update(dt, uiBlocked() || mode !== 'walk');
     for (const f of figures) updateFigure(f, dt);
     updateBubbles(now);
-    auroraMat.uniforms.t.value = t;
+    auroraSky.position.set(camera.position.x, 0, camera.position.z); aurora.update(t);
     gust = 0.5 + 0.5 * Math.sin(t * 0.13) * Math.sin(t * 0.37 + 1);
     if (!weather.storm && t > weather.next) { weather.storm = true; weather.target = 2.2; weather.until = t + 40; opts.onThing?.('blizzard', true); }
     else if (weather.storm && t > weather.until) { weather.storm = false; weather.target = weather.base; weather.next = t + 170 + rng() * 140; opts.onThing?.('blizzard', false); }
@@ -5054,6 +5053,7 @@ function takeTool(t) {
     treeSpots: () => treeObs.filter((t) => t.r > 0).map((t) => ({ ...t })),
     carveInfo: () => carve.info(), carveStart: () => carve.start(), carveStop: () => carve.stop(), carveChoose: (id) => carve.choose(id), carveHit: () => carve.hit(),
     curlingInfo: () => curl.info(), curlingStart: () => curl.start(), curlingStop: () => curl.stop(), curlingThrow: (p, a) => curl.throwNow(p, a), curlingPlace: (t, i, s, q) => curl.place(t, i, s, q), curlingSpeed: (k) => curl.setSpeed(k),
+    auroraForce: (i) => aurora.force(i), auroraSkip: (sec) => aurora.skip(sec), auroraInfo: () => aurora.info(), auroraNorth: (a) => aurora.setNorth(a), auroraBlur: (v) => aurora.setBlur(v),
     simTime: () => simT, skyInfo: () => { const pr = shootHead.visible ? shootHead.position.clone().project(camera) : null; return { catalog: CONSTELLATIONS.map((c) => c[0]), constellations: [...sky.names], stars: sky.stars, lines: sky.lines, polaris: sky.polaris, minY: sky.minY, centers: sky.centers, alpha: sky.alpha, north: sky.north.toArray(), shooting: shoot.t >= 0, shots: shoot.n, head: shootHead.visible ? shootHead.position.toArray() : null, headOnScreen: !!pr && Math.abs(pr.x) < 1 && Math.abs(pr.y) < 1 && pr.z < 1, headOpacity: shootHead.material.opacity }; }, forceShootingStar: () => { if (shoot.t < 0) launchShoot(); }, rideSkipTo: (m) => { ride.s = m; }, startRide, hopOffRide, petInfo: () => ({ count: ride.petN, nodding: ride.pet.some((p) => p.nod), heads: ride.pet.map((p) => p.head.rotation.x), pos: ride.pet.map((p) => p.head.getWorldPosition(new THREE.Vector3()).toArray()), things: ride.pet.map((p) => ({ x: p.thing.x, z: p.thing.z, label: p.thing.label })) }), rideInfo: () => ({ on: ride.on, active: ride.active, s: ride.s, len: ride.len, v: ride.v, x: ride.g.position.x, z: ride.g.position.z, h: ride.h }),
     spriteBatch: (v) => sprites.set(v), spriteBatches: () => sprites.info(),
     setLod: (d) => { lodDist = d; }, farHouses: () => Object.values(houses).filter((h) => h.userData.far).length,
