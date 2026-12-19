@@ -3,23 +3,23 @@
 // Ereignisse (Album): troll, trolltea, trollgift. Fortschritt in localStorage 'troll'.
 import * as THREE from 'three';
 
-const SHELLS = 8, LEN = 0.075;
+const SHELLS = 11;
 let _noise; const noiseTex = () => _noise ||= (() => {   // Fellhärchen: viele helle Punkte auf dunklem Grund, die Schalen stanzen sie aus
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
   let s = 12345; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 1700; i++) { const v = 90 + r() * 165 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(r() * 128, r() * 128, 0.6 + r() * 1.1, 0, 6.3); g.fill(); }
+  for (let i = 0; i < 4200; i++) { const v = 110 + r() * 145 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(r() * 128, r() * 128, 0.5 + r() * 0.7, 0, 6.3); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 })();
 const _mats = {};
-const shellMat = (color, k) => _mats[color + '_' + k] ||= (() => {   // k 0 = Haut, bis 1 = Haarspitzen
-  const m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.8 + 0.2 * k), alphaMap: k ? noiseTex() : null, alphaTest: k ? 0.18 + 0.6 * k : 0 });
-  if (k) { m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normal * ${(LEN * k).toFixed(4)};`); }; m.customProgramCacheKey = () => 'fur' + k; }
+const shellMat = (color, k, len) => _mats[color + '_' + k + '_' + len] ||= (() => {   // k 0 = Haut, bis 1 = Haarspitzen
+  const m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.92 + 0.25 * k), emissive: new THREE.Color(color).multiplyScalar(0.3), alphaMap: k ? noiseTex() : null, alphaTest: k ? 0.12 + 0.5 * k : 0 });
+  if (k) { m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normal * ${(len * k).toFixed(4)} + vec3(0.0, -${(len * k * k * 0.9).toFixed(4)}, 0.0);`); }; m.customProgramCacheKey = () => 'fur' + k + '_' + len; }
   return m;
 })();
-function fur(parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, uv = 3) {
+function fur(parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, uv = 5, len = 0.11) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.scale.set(sx, sy, sz);
   const u = geo.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * uv * 2, u.getY(i) * uv);
-  for (let k = 0; k <= SHELLS; k++) g.add(new THREE.Mesh(geo, shellMat(color, k / SHELLS)));
+  for (let k = 0; k <= SHELLS; k++) g.add(new THREE.Mesh(geo, shellMat(color, k / SHELLS, len)));
   parent.add(g); return g;
 }
 const smooth = (parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, extra = {}) => { const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, ...extra })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m; };
@@ -29,32 +29,41 @@ export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers,
   const root = new THREE.Group(); root.position.set(x, y, z); parent.add(root);
   const yaw0 = Math.atan2(face.x - x, face.z - z);
   const T = new THREE.Group(); root.add(T); T.rotation.y = yaw0;
-  const FUR = 0xdbe8f6, LIGHT = 0xffffff;
-  // ---- Körper ----
-  const body = fur(T, sph(0.56), FUR, 0, 0.62, 0, 1, 1.08, 0.95);
-  fur(T, sph(0.4), LIGHT, 0, 0.55, 0.26, 1, 1.1, 0.7);   // heller Bauch
-  const head = new THREE.Group(); head.position.set(0, 1.42, 0.04); T.add(head);
-  fur(head, sph(0.42), FUR, 0, 0, 0, 1.05, 0.95, 1);
-  fur(head, sph(0.26), LIGHT, 0, -0.08, 0.26, 1.1, 0.8, 0.7, 2);   // helle Schnauzenpartie
-  for (const s of [-1, 1]) {
-    fur(head, sph(0.13), FUR, s * 0.4, 0.27, 0, 1, 1, 0.7, 2);   // Ohren
-    smooth(head, new THREE.ConeGeometry(0.06, 0.2, 8), 0xd8f2ff, s * 0.19, 0.52, 0.05, 1, 1, 1, { emissive: 0x2a6aa0 }).rotation.z = -s * 0.25;   // kleine Eishörnchen
+    // ---- Körper: gedrungener, leicht gebeugter Eistroll mit langem, hängendem Zottelfell, blauer Gletscherhaut im Gesicht, Eiskristallen und Hauern ----
+  const FUR = 0xd2e4f4, LIGHT = 0xf4fbff, SKIN = 0x86bde0, ICE = 0xcdefff;
+  const hunch = new THREE.Group(); hunch.rotation.x = 0.16; T.add(hunch);
+  const body = fur(hunch, sph(0.62), FUR, 0, 0.72, -0.04, 1.1, 1.05, 0.95, 5, 0.16);
+  fur(hunch, sph(0.45), LIGHT, 0, 0.6, 0.3, 1, 1.15, 0.6, 4, 0.12);   // heller Zottelbauch
+  fur(hunch, sph(0.42), FUR, 0, 1.12, -0.38, 1.4, 0.9, 0.8, 5, 0.18);   // Buckel mit langem Rückenfell
+  for (const [cx, cz, h, r] of [[-0.22, -0.55, 0.55, 0.1], [0.18, -0.6, 0.7, 0.12], [0.0, -0.48, 0.45, 0.08], [-0.5, -0.1, 0.5, 0.09], [0.52, -0.12, 0.45, 0.08]]) {   // Eiskristalle auf Rücken und Schultern
+    const c = smooth(hunch, new THREE.ConeGeometry(r, h, 6), ICE, cx, 1.4 + h * 0.25, cz, 1, 1, 1, { emissive: 0x3a86c0, emissiveIntensity: 0.9 }); c.rotation.set(-0.25 + cz * 0.2, 0, -cx * 0.8);
   }
-  fur(head, sph(0.14), FUR, 0, 0.42, 0.08, 1, 0.8, 1, 2);   // Haarbüschel
+  const head = new THREE.Group(); head.position.set(0, 1.28, 0.3); hunch.add(head);   // Kopf sitzt tief und vorn zwischen den Schultern
+  fur(head, sph(0.42), FUR, 0, 0.02, -0.04, 1.3, 0.88, 1, 5, 0.15);
+  fur(head, sph(0.3), FUR, 0, 0.36, -0.02, 1.2, 0.6, 0.9, 4, 0.2);   // zottelige Mähne über der Stirn
+  smooth(head, sph(0.3, 20, 14), SKIN, 0, -0.04, 0.22, 1.15, 0.85, 0.7, { emissive: 0x1d4a70, emissiveIntensity: 0.5 });   // nackte, blaue Gesichtsfläche
+  smooth(head, new THREE.BoxGeometry(0.62, 0.1, 0.16), 0x6aa6cf, 0, 0.17, 0.34, 1, 1, 1, { emissive: 0x1d4a70, emissiveIntensity: 0.4 }).rotation.x = -0.15;   // Stirnwulst
+  for (const s of [-1, 1]) {
+    const ear = smooth(head, new THREE.ConeGeometry(0.13, 0.5, 8), FUR, s * 0.52, 0.12, -0.02, 1, 1, 0.45); ear.rotation.z = -s * 1.25; ear.rotation.y = s * 0.2;   // lange spitze Ohren
+    smooth(head, new THREE.ConeGeometry(0.07, 0.4, 8), SKIN, s * 0.5, 0.1, 0.0, 1, 1, 0.3).rotation.z = -s * 1.25;
+    smooth(head, new THREE.ConeGeometry(0.07, 0.34, 6), ICE, s * 0.22, 0.52, 0.08, 1, 1, 1, { emissive: 0x3a86c0 }).rotation.z = -s * 0.35;   // Eishörner
+  }
   const eyes = [];
   for (const s of [-1, 1]) {
-    const e = smooth(head, sph(0.065, 14, 10), 0x10141f, s * 0.15, 0.06, 0.38, 1, 1.15, 0.7, {}); eyes.push(e);
-    smooth(head, sph(0.02, 8, 6), 0xffffff, s * 0.15 + 0.02, 0.1, 0.43, 1, 1, 1, { emissive: 0xffffff });
-    smooth(head, new THREE.CircleGeometry(0.07, 14), 0xffa6b8, s * 0.27, -0.06, 0.33, 1, 0.7, 1, { transparent: true, opacity: 0.55 }).rotation.y = s * 0.6;   // rosa Bäckchen
+    smooth(head, sph(0.1, 16, 12), 0xeaffff, s * 0.17, 0.07, 0.4, 1, 1, 0.55, { emissive: 0x9ae8ff, emissiveIntensity: 1 });   // große, leuchtende Augen
+    const e = smooth(head, sph(0.05, 12, 8), 0x0b1424, s * 0.17, 0.065, 0.45, 1, 1.2, 0.5); eyes.push(e);
+    smooth(head, sph(0.017, 8, 6), 0xffffff, s * 0.185, 0.1, 0.48, 1, 1, 1, { emissive: 0xffffff });
   }
-  smooth(head, sph(0.075, 14, 10), 0x8fc8e6, 0, -0.03, 0.5, 1.2, 0.9, 1, { emissive: 0x2a5878 });   // blaue Knollennase
-  const mouth = smooth(head, new THREE.TorusGeometry(0.07, 0.014, 6, 14, Math.PI), 0x5a2a3a, 0, -0.1, 0.47, 1, 1, 1); mouth.rotation.z = Math.PI;
+  smooth(head, sph(0.13, 16, 12), 0x5b9ccb, 0, -0.07, 0.5, 1.15, 0.95, 1, { emissive: 0x1d4a70, emissiveIntensity: 0.6 });   // dicke Eisknollennase
+  const mouth = smooth(head, new THREE.TorusGeometry(0.13, 0.017, 6, 16, Math.PI), 0x1c2a40, 0, -0.15, 0.46, 1.2, 1, 1); mouth.rotation.z = Math.PI;
+  for (const s of [-1, 1]) smooth(head, new THREE.ConeGeometry(0.035, 0.12, 6), 0xf6f6ea, s * 0.11, -0.17, 0.5, 1, 1, 1).rotation.x = Math.PI * 0.95;   // zwei kleine Hauer
   // Schal
-  const scarf = smooth(T, new THREE.TorusGeometry(0.36, 0.1, 10, 22), 0xc23a3a, 0, 1.08, 0.02, 1, 1, 0.9); scarf.rotation.x = Math.PI / 2;
-  smooth(T, new THREE.BoxGeometry(0.16, 0.42, 0.06), 0xc23a3a, 0.2, 0.86, 0.34, 1, 1, 1).rotation.z = 0.15;
-  // Arme und Füße
-  const arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * 0.52, 0.98, 0.05); T.add(a); fur(a, sph(0.17), FUR, s * 0.1, -0.22, 0.04, 0.95, 1.7, 0.95, 2); fur(a, sph(0.14), LIGHT, s * 0.12, -0.5, 0.1, 1, 1, 1, 2); a.rotation.z = s * 0.25; return a; });
-  for (const s of [-1, 1]) fur(T, sph(0.24), FUR, s * 0.26, 0.14, 0.14, 0.9, 0.55, 1.35, 2);
+  const scarf = smooth(hunch, new THREE.TorusGeometry(0.38, 0.09, 10, 22), 0xc23a3a, 0, 1.06, 0.18, 1.1, 1, 0.9); scarf.rotation.x = Math.PI / 2 - 0.2;
+  smooth(hunch, new THREE.BoxGeometry(0.15, 0.44, 0.06), 0xc23a3a, 0.22, 0.82, 0.42, 1, 1, 1).rotation.z = 0.15;
+  // lange Arme mit großen Pranken, breite Füße
+  const arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * 0.64, 1.0, 0.0); hunch.add(a); fur(a, sph(0.2), FUR, s * 0.12, -0.3, 0.06, 0.95, 2.1, 0.95, 4, 0.14); fur(a, sph(0.2), LIGHT, s * 0.14, -0.72, 0.1, 1.15, 1, 1.1, 3, 0.12); for (const k of [-1, 0, 1]) smooth(a, new THREE.ConeGeometry(0.03, 0.12, 5), ICE, s * 0.14 + k * 0.08, -0.9, 0.2, 1, 1, 1, { emissive: 0x3a86c0 }).rotation.x = Math.PI * 0.8; a.rotation.z = s * 0.18; return a; });
+  for (const s of [-1, 1]) fur(T, sph(0.26), FUR, s * 0.32, 0.14, 0.18, 1, 0.6, 1.4, 3, 0.1);
+  T.scale.setScalar(1.18);
 
   // ---- Teestube: Teppich, Tischchen, Kessel, zwei Tassen, Laterne ----
   const dir = new THREE.Vector3(Math.sin(yaw0), 0, Math.cos(yaw0)), set = new THREE.Group(); set.position.copy(dir).multiplyScalar(1.45); root.add(set);
@@ -95,16 +104,16 @@ export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers,
   function tick(t, dt) {
     const d = Math.hypot(player.x - x, player.z - z); root.visible = d < 70; if (!root.visible) return;
     label();
-    const br = Math.sin(t * 1.6); body.scale.y = 1.08 + br * 0.015; head.position.y = 1.42 + br * 0.012;
+    const br = Math.sin(t * 1.6); body.scale.y = 1.05 + br * 0.015; head.position.y = 1.28 + br * 0.012;
     // Kopf und Körper wenden sich dem Besucher zu (sanft, nicht ganz herum)
     const want = d < 9 ? Math.atan2(player.x - x, player.z - z) : yaw0; let dy = want - T.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     T.rotation.y += Math.max(-1, Math.min(1, dy * 0.9)) * Math.min(1, dt * 2.5) * Math.min(1, Math.abs(dy) * 3 + 0.05);
     head.rotation.z = Math.sin(t * 0.7) * 0.05 + (happy > 0 ? Math.sin(t * 6) * 0.08 : 0);
-    blink -= dt; const closed = blink < 0.12 && blink > 0; for (const e of eyes) e.scale.y = closed ? 0.12 : 1.15; if (blink < 0) blink = 2.5 + Math.random() * 3;
-    if (wave > 0) { wave -= dt; arms[1].rotation.z = 2.3 + Math.sin(t * 10) * 0.35; } else arms[1].rotation.z += (0.25 - arms[1].rotation.z) * Math.min(1, dt * 5);
-    arms[0].rotation.z = -0.25 - (tea > 0 ? 0.5 + Math.sin(t * 2) * 0.1 : 0);
+    blink -= dt; const closed = blink < 0.12 && blink > 0; for (const e of eyes) e.scale.y = closed ? 0.12 : 1.2; if (blink < 0) blink = 2.5 + Math.random() * 3;
+    if (wave > 0) { wave -= dt; arms[1].rotation.z = 2.3 + Math.sin(t * 10) * 0.35; } else arms[1].rotation.z += (0.18 - arms[1].rotation.z) * Math.min(1, dt * 5);
+    arms[0].rotation.z = -0.18 - (tea > 0 ? 0.5 + Math.sin(t * 2) * 0.1 : 0);
     if (happy > 0) happy -= dt; if (tea > 0) tea -= dt;
-    mouth.scale.set(1 + (happy > 0 ? 0.35 : 0), 1 + (happy > 0 ? 0.5 : 0), 1);
+    mouth.scale.set(1.2 + (happy > 0 ? 0.3 : 0), 1 + (happy > 0 ? 0.6 : 0), 1);
     steam.forEach((sp, i) => { const u = ((t * 0.35 + i / steam.length) % 1); sp.position.set(0.17 + Math.sin(u * 6 + i) * 0.03, 0.68 + u * 0.9, 0); sp.scale.setScalar(0.12 + u * 0.35); sp.material.opacity = 0.32 * Math.sin(u * Math.PI); });
     lamp.intensity = 0.5 + Math.sin(t * 7.3) * 0.06;
   }
