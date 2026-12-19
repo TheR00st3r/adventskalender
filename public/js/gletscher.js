@@ -81,9 +81,9 @@ export function glacierShape(x, z, h) {
   { const P = S.pond, d = Math.hypot(x - P.x, z - P.z), R = P.r * 1.3 + 0.6; if (d < R + 2.2) h += (P.y - 0.05 - h) * (1 - ss(R, R + 2, d)); }   // Eisscheibe (bis 1,19 r) liegt ganz in der ebenen Mulde   // Mulde für den Teich
   if (x < C.x - 40 || x > C.x + 25 || z < C.z - 38 || z > C.z + 14) return h;
   const { t, d } = nearest(x, z); if (d > 20) return h;
-  const roof = floorY(C.y, t) + high(t) + 2.3;   // Hügel über der Röhre: der Felsmantel soll nirgends frei im Hang stehen
-  if (roof > h) h += (roof - h) * ss(0.03, 0.14, t) * (1 - ss(halfW(t) + 2.5, halfW(t) + 8, d)) * (1 - ss(-1, 2.5, x - cen(t).x));   // nur auf der Westseite (dort fällt der Hang ab)
-  return h + (floorY(C.y, t) - h) * (1 - ss(halfW(t) + 0.5, halfW(t) + 8, d));
+  h += (floorY(C.y, t) - h) * (1 - ss(halfW(t) + 0.5, halfW(t) + 8, d));
+  const roof = floorY(C.y, t) + high(t) + 2.3;   // Hügel über der Röhre (nach der Rinne aufgesetzt): der Felsmantel soll nirgends frei im Hang stehen
+  return roof > h ? h + (roof - h) * ss(0.07, 0.24, t) * (1 - ss(halfW(t) + 1.2 + 1.3 * ss(0.05, 0.25, t), halfW(t) + 8, d)) : h;
 }
 
 // Freizuhaltende Flächen (Höhle samt Mantel, Bach, Weg): der Wald im Skigebiet (skihang.js) und die Welt-Bäume weichen. x / z in Weltkoordinaten
@@ -244,7 +244,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     for (let j = 1; j <= n; j++) idx.push(0, j, j + 1);
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setIndex(idx); cg.computeVertexNormals(); add(cg, new THREE.MeshPhongMaterial({ color: 0x9fdcff, emissive: 0x1b5a96, side: THREE.DoubleSide, shininess: 80 }), 0, 0, 0, cave); }
   // Eisboden: folgt dem gerenderten Gelände (ground), damit nichts durchschaut
-  { const M = 72, K = 6, M0 = 7, P = [], I = [], Cc = []; for (let i = -M0; i <= M; i++) { const t = i / M, c = cen(t), w = halfW(Math.max(0, t)) + 1.0 + (t < 0 ? 1.2 * (1 + t * M / M0) : 0); for (let k = 0; k <= K; k++) { const o = (-1 + 2 * k / K) * w, x = c.x + RX * o, z = c.z + RZ * o; P.push(x, ground(x, z) + 0.06, z);
+  { const M = 72, K = 6, M0 = 7, P = [], I = [], Cc = []; for (let i = -M0; i <= M; i++) { const t = i / M, c = cen(t), w = halfW(Math.max(0, t)) + 1.0 + (t < 0 ? 1.2 * (1 + t * M / M0) : 0); for (let k = 0; k <= K; k++) { const o = (-1 + 2 * k / K) * w, x = c.x + RX * o, z = c.z + RZ * o; P.push(x, Math.min(ground(x, z), t > 0 ? floorY(y0, t) : 1e9) + 0.06, z);
         const al = ss(-M0 / M, 0.03, t) * (t < 0.1 ? 1 - ss(0.35, 1, Math.abs(o) / w) * (1 - ss(0, 0.1, t)) : 1); Cc.push(1, 1, 1, al); }   // Auslauf vor dem Portal: der Eisboden blendet weich in den Schnee aus, keine gerade Kante
       if (i < M) for (let k = 0; k < K; k++) { const q = (i + M0) * (K + 1) + k, r = q + K + 1; I.push(q, r, q + 1, q + 1, r, r + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 4)); g.setIndex(I); g.computeVertexNormals();
