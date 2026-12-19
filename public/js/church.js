@@ -156,9 +156,9 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
 
   // ---------- Turm: Schaft, Gesims, offene Glockenstube, Spitzhelm mit Stern ----------
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.22, TB + 0.55, 0.22, stone, sx * TH, (TB + 0.25 + Y0) / 2, TZ + sz * TH);   // Eckquader
-  for (const y of [5.2, 7.9]) box(g, TH * 2 + 0.16, 0.14, TH * 2 + 0.16, stone, 0, y, TZ);   // Gesimsbänder am Turm
   const frame = (W, h, mat, y) => { const a = (W - 2 * TI) / 2, o = TI + a / 2; for (const s of [-1, 1]) { box(g, W, h, a, mat, 0, y, TZ + s * o); box(g, a, h, 2 * TI, mat, s * o, y, TZ); } };   // Rahmen um den offenen Schacht
   frame(TH * 2 + 0.3, 0.25, stone, TB + 0.3); frame(TH * 2 + 0.34, 0.08, snow, TB + 0.46);
+  for (const y of [5.2, 7.9]) frame(TH * 2 + 0.16, 0.14, stone, y);   // Gesimsbänder am Turm: nur der Ring, innen bleibt der Schacht frei (als Vollplatte lagen sie als blaue Flächen quer über der Treppe)
   const BY0 = TB + 0.42, BY1 = BY0 + 2.2;   // Glockenstube
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) stoneBox(0.48, BY1 - BY0, 0.48, sx * (TH - 0.24), (BY0 + BY1) / 2, TZ + sz * (TH - 0.24));
   for (const sz of [-1, 1]) box(g, TH * 2 - 0.9, 0.08, 0.12, wood, 0, BY0 + 0.55, TZ + sz * (TH - 0.24));   // Brüstung
