@@ -76,6 +76,14 @@ try {
   await go(hall.x + 1.5, hall.z + 1, hall.x, hall.z, 0); await sleep(1200); await shot('GL4-halle');
   const i5 = await info(); check('Höhle: Gang begehbar, Herz des Gletschers gefunden', i5.inCave && i5.heart, J(i5));
   const pm = await me(); check('Höhle: man bleibt in der Röhre (Wände halten)', Math.hypot(pm.x - hall.x, pm.z - hall.z) < 6, J(pm));
+  // Schneetroll Brummel: begrüßen → Tee → ohne Lichtwesen kein Geschenk → mit fünf Lichtwesen Geschenk → kraulen
+  await W(() => localStorage.removeItem('troll'));
+  const tr = await W(() => { const g = window.__advent.world.glacier(); const r = { ...g.troll.info(), label: g.troll.thing.label, mush: g.atmo.info().mushrooms }; return r; });
+  check('Troll: wartet in der Höhle, noch nicht begrüßt, Pilze am Weg', tr.step === 0 && /begrüßen/.test(tr.label) && tr.mush > 0 && Math.hypot(tr.x - hall.x, tr.z - hall.z) < 8, J(tr));
+  const steps = await W(() => { const g = window.__advent.world.glacier(), T = g.troll, out = []; g.atmo.touch(-g.atmo.info().wisps); T.action(); out.push(T.info().step); T.action(); out.push(T.info().step); T.action(); out.push(T.info().step); return out; });
+  check('Troll: Tee getrunken, ohne Lichtwesen noch kein Geschenk', J(steps) === '[1,2,2]', J(steps));
+  const gift = await W(() => { const g = window.__advent.world.glacier(); g.atmo.touch?.(5); g.troll.action(); return g.troll.info(); });
+  check('Troll: nach fünf Lichtwesen gibt es das Geschenk', gift.gift === true && gift.step === 3, J(gift));
   await go(t0.x - (q0.x - t0.x) * 20, t0.z - (q0.z - t0.z) * 20, t0.x, t0.z, 0.0); await sleep(300);
   await W(([x, z]) => window.__advent.world.setPlayer(x + 14, z + 8, 0.6, -0.12), [f.x, f.z]); await sleep(1200); await shot('GL5-aussen');
   check('Keine Seitenfehler', !errs.length, errs.join(' | '));

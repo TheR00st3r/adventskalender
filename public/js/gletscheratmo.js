@@ -60,5 +60,5 @@ export function createAtmosphere({ root, player, ground, audio, puff, onThing, g
     geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
     for (const s of fog) s.position.set(s.userData.x + Math.sin(t * 0.05 + s.userData.ph) * 3, s.position.y, s.userData.z + Math.cos(t * 0.04 + s.userData.ph) * 2);
   }
-  return { tick, info: () => ({ wisps: n, n: N, fog: fog.length, mushrooms: 46 }) };
+  return { tick, touch: (k) => { n += k; }, info: () => ({ wisps: n, n: N, fog: fog.length, mushrooms: 46 }) };
 }

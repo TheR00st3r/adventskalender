@@ -9,6 +9,7 @@ import { kotaWay } from './kota.js';
 import { toast } from './ui.js';
 import { createTrailLife, lifeKeep } from './gletscherleben.js';
 import { createTrailForest } from './gletscherwald.js';
+import { createSnowTroll } from './schneetroll.js';
 import { createAtmosphere } from './gletscheratmo.js';
 
 const S = PLAETZE.gletscher, C = S.cave;
@@ -132,7 +133,7 @@ function foamTex() {
 
 const store = { get() { try { const o = JSON.parse(localStorage.getItem('glacier') || 'null'); if (o) return { tries: o.tries | 0, falls: o.falls | 0, best: +o.best || 0, heart: !!o.heart }; } catch { /* egal */ } return { tries: 0, falls: 0, best: 0, heart: false }; }, set(v) { try { localStorage.setItem('glacier', JSON.stringify(v)); } catch { /* egal */ } } };
 
-export function createGlacier({ scene, player, playerBlockers, ground, clearArea, puff, hearts, audio, glowTex, keys = new Set(), joy = { x: 0 }, onThing }) {
+export function createGlacier({ scene, player, playerBlockers, ground, clearArea, puff, hearts, audio, glowTex, things, keys = new Set(), joy = { x: 0 }, onThing }) {
   const rnd = seeded(1991), root = new THREE.Group(); scene.add(root);
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.25), ...o });   // etwas Eigenlicht: nachts nicht tiefschwarz
   const add = (geo, mat, x, y, z, parent = root) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
@@ -243,6 +244,9 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const light = new THREE.PointLight(0x8fd4ff, 0, 16, 1.6); { const c = cen(0.55); light.position.set(c.x, floorY(y0, 0.55) + 2, c.z); cave.add(light); }
   const hall = cen(0.9); const heart = add(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xbff0ff }), hall.x, floorY(y0, 0.9) + 1.35, hall.z, cave); heart.scale.y = 1.5;   // das Herz des Gletschers
   if (glowTex) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9fe0ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(4, 4, 1); heart.add(sp); }
+  const trollAt = (() => { const c = cen(0.88), w = halfW(0.88) - 1.5, f = cen(0.74); return { x: c.x + RX * w, z: c.z + RZ * w, f }; })();   // Brummel sitzt am Rand der Haupthalle und schaut zum Eingang
+  let atmoRef = null;
+  const troll = createSnowTroll({ parent: cave, x: trollAt.x, y: floorY(y0, 0.88), z: trollAt.z, face: trollAt.f, player, playerBlockers, things, audio, hearts, onThing, toast, glowTex, wisps: () => atmoRef?.info().wisps || 0 });
   // Kollision: Kreise entlang beider Wände (innen frei) und eine Wand am Ende
   const blk = [];
   for (let i = 0; i <= 22; i++) { const t = i / 22, c = cen(t), w = halfW(t) + 1.15; for (const s of [-1, 1]) blk.push({ x: c.x + RX * s * w, z: c.z + RZ * s * w, r: 1.25 }); }
@@ -342,10 +346,11 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   }
   createTrailForest({ root, ground, playerBlockers, keep: glacierKeep });
   const atmo = createAtmosphere({ root, player, ground, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
+  atmoRef = atmo;
   const life = createTrailLife({ scene, player, ground, playerBlockers, clearArea, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   let mist = 0;
   function tick(t, dt) {
-    life.tick(t, dt); atmo.tick(t, dt); mist -= dt; if (mist < 0) { mist = 0.7; const e = S.creek.at(-1); if (puff && Math.hypot(player.x - e[0], player.z - e[1]) < 45) puff(new THREE.Vector3(e[0], ground(e[0], e[1]) + 0.3, e[1]), 2); }   // Gischt, wo der Bach in den Teich fällt
+    life.tick(t, dt); atmo.tick(t, dt); troll.tick(t, dt); mist -= dt; if (mist < 0) { mist = 0.7; const e = S.creek.at(-1); if (puff && Math.hypot(player.x - e[0], player.z - e[1]) < 45) puff(new THREE.Vector3(e[0], ground(e[0], e[1]) + 0.3, e[1]), 2); }   // Gischt, wo der Bach in den Teich fällt
     time += dt; waterMat.map.offset.y -= dt * 0.35; foamMat.map.offset.y -= dt * 0.9;
     if (!rec.top && Math.hypot(player.x - TOPEND.x, player.z - TOPEND.z) < 5) { rec.top = true; save(); toast('🏔 Bergstation erreicht – der ganze Gletscherpfad ist geschafft!'); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 8); }
     const dx = player.x - C.x, dz = player.z - C.z, far = Math.hypot(player.x - cc.x, player.z - cc.z) > 40 && Math.hypot(dx, dz) > 45;
@@ -380,7 +385,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     }
   }
   return {
-    wayA, wayA2, wayB, wayC, tick, rec, life, spot, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), stoneAt: (i) => stones[i] && { x: stones[i].x, z: stones[i].z }, hall,
+    wayA, wayA2, wayB, wayC, tick, rec, life, atmo, troll, spot, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), stoneAt: (i) => stones[i] && { x: stones[i].x, z: stones[i].z }, hall,
     blocked: glacierKeep, get lift() { return bridgeLift(player.x, player.z); }, bridge: { ...Bg, top },
     free: (x, z, r) => !nearWater(x, z) && Math.hypot(x - cc.x, z - cc.z) > 6 + r && nearest(x, z).d > halfW(nearest(x, z).t) + 3 + r,
     info: () => ({ ...rec, riding, stones: stones.map((s) => ({ kind: s.kind, sink: +s.sink.toFixed(2) })), inCave: inCave(player.x, player.z), west: westSign, lift: +bridgeLift(player.x, player.z).toFixed(2) }),

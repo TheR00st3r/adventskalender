@@ -421,6 +421,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     hoot(v = 0.6) { if (!ctx || muted) return; tone(392, { dur: 0.45, gain: 0.05 * v, glide: 0.82 }); tone(392, { dur: 0.5, gain: 0.05 * v, glide: 0.8, when: 0.55 }); },
     marmot() { if (!ctx || muted) return; tone(2350, { dur: 0.16, gain: 0.05, glide: 1.3 }); tone(2500, { dur: 0.26, gain: 0.05, glide: 1.45, when: 0.2 }); },   // Murmeltier pfeift gellend: kurz, dann ein langer Pfiff nach oben
     wisp() { if (!ctx || muted) return; for (const [f, w] of [[1568, 0], [2093, 0.09], [2637, 0.18]]) tone(f, { dur: 0.5, gain: 0.035, when: w, type: 'sine' }); },   // Lichtwesen: drei zarte, steigende Glöckchen
+    troll() { if (!ctx || muted) return; tone(110, { dur: 0.7, gain: 0.07, glide: 1.25, type: 'triangle' }); tone(165, { dur: 0.5, gain: 0.03, glide: 1.2, when: 0.08, type: 'sine' }); },   // Brummel brummt: tiefer, weicher Brummton
     glimmer(i = 0) { if (!ctx || muted) return; const f = [1319, 1568, 1760, 2093, 2349][i % 5]; tone(f, { dur: 1.1, gain: 0.018, type: 'sine' }); tone(f * 1.5, { dur: 0.8, gain: 0.006, when: 0.05, type: 'sine' }); },   // Glöckchen im Märchenwald
     brook(v = 0) {   // Bachplätschern: gefiltertes Rauschen, Lautstärke 0..1 nach Nähe zum Wasser
       if (!ctx || muted) return;
