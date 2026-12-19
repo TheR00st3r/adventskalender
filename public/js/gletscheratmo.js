@@ -39,9 +39,12 @@ export function createAtmosphere({ root, player, ground, audio, puff, onThing, g
   g.add(cap, stem);
   const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('color', new THREE.BufferAttribute(mc, 3));
   g.add(Object.assign(new THREE.Points(mg, new THREE.PointsMaterial({ size: 2.2, map: glowTex?.(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6 })), { frustumCulled: false }));
-  let n = 0, on = true;
+  let n = 0, on = true, nextG = 0;
   function tick(t, dt) {
-    const near = player.x < -40 && player.z < -60; if (near !== on) { on = near; g.visible = near; } if (!near) return;
+    const near = player.x < -40 && player.z < -60; if (near !== on) { on = near; g.visible = near; if (!near) audio?.brook?.(0); } if (!near) return;
+    const cr = S.creek?.[0] ? S.creek : null;
+    if (cr) { let m = 1e9; for (const [cx, cz] of cr) m = Math.min(m, Math.hypot(player.x - cx, player.z - cz)); audio?.brook?.(Math.max(0, 1 - m / 30)); }
+    if (t > nextG) { nextG = t + 3 + Math.random() * 6; audio?.glimmer?.((Math.random() * 5) | 0); }
     const c = new THREE.Color();
     for (let i = 0; i < N; i++) {
       const w = W[i], x = w.hx + Math.sin(t * 0.4 * w.sp + w.ph) * 2.2, z = w.hz + Math.cos(t * 0.35 * w.sp + w.ph) * 2.2, y = ground(x, z) + w.hy + Math.sin(t * 1.3 * w.sp + w.ph * 2) * 0.7;
