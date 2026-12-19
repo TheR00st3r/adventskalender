@@ -693,7 +693,7 @@ export function createSki(env) {
   function board(c, k) {   // Spieler setzt sich in Sessel c auf Platz k
     R.state = 'lift'; R.chair = c; R.seat = k; c.seat[k] = 'me'; R.vx = R.vz = R.vy = 0; R.air = false; R.run = null; R.lifts++;
     player.yaw = c.pos.yaw + Math.PI; player.pitch = 0.04; R.lastYaw = player.yaw; R.chairYaw = c.pos.yaw;
-    audio?.thud?.(); status(R.dir === 'up' ? '🚡 Hinauf geht’s! Oben steigst du von selbst aus. Umschauen geht.' : '🚡 Ab ins Tal. Unten steigst du von selbst aus.', 5);
+    audio?.thud?.(); status(R.dir === 'up' ? '🚡 Hinauf geht’s! Oben steigst du von selbst aus. Umschauen geht.' + (R.lifts >= 2 ? ' Esc überspringt die Fahrt.' : '') : '🚡 Ab ins Tal. Unten steigst du von selbst aus.' + (R.lifts >= 2 ? ' Esc überspringt die Fahrt.' : ''), 5);
     paint(); onThing?.('lift-ride', { dir: R.dir, kind: R.gear });
   }
   function unboard() {
@@ -1069,7 +1069,7 @@ export function createSki(env) {
   return {
     place, plan, update, drive, hop, stop, equip, queueUp, addRack,
     get busy() { return R.state !== 'off'; }, get riding() { return R.state === 'lift'; },
-    escape: () => { if (R.state === 'queue' && R.gear) { R.state = 'gear'; paint(); } else if (R.state === 'gear' || R.state === 'queue') stop(); else if (R.state === 'lift') status('Vom Sessel springt man nicht ab – oben steigst du aus. 🙂', 2.5); },
+    escape: () => { if (R.state === 'queue' && R.gear) { R.state = 'gear'; paint(); } else if (R.state === 'gear' || R.state === 'queue') stop(); else if (R.state === 'lift') { if (R.lifts >= 2) unboard(); else status('Vom Sessel springt man nicht ab – oben steigst du aus. 🙂', 2.5); } },   // ab der 2. Fahrt überspringt Esc die Fahrt
     pick: npcs.map((n) => n.g), figs: npcs.map((n) => n.fig),
     info: () => { const { s, w } = LOC(R.x, R.z); return { state: R.state, gear: R.gear, x: R.x, z: R.z, y: R.y, s, w, v: Math.hypot(R.vx, R.vz), vx: R.vx, vz: R.vz, hd: R.hd, air: R.air, hops: R.hops, boost: R.boost, boostIn: !!R.boostIn, pad: padBoost, vTop: R.vTop, airs: R.airs.slice(), tricks: R.tricks, lastTrick: R.lastTrick, grind: R.grind && { kind: R.grind.e.kind, a: R.grind.a, bal: R.grind.bal }, lastRoute: R.lastRoute, spin: T.spin, flip: T.flip, grab: T.grab, downs: R.downs, lifts: R.lifts, dir: R.dir, run: R.run && { ...R.run, gates: [...R.run.gates] }, last: R.lastRun || null, record: readRec(), seat: R.chair ? R.chair.i : -1, prompt: prompt?.label || null,
       npcs: npcs.map((n) => ({ name: n.name, kind: n.kind, state: n.state, x: n.x, z: n.z, y: n.y, s: LOC(n.x, n.z).s, w: LOC(n.x, n.z).w, air: n.air })), chairs: chairs.map((c) => ({ s: c.pos.s, w: c.pos.w, y: c.pos.y, seat: c.seat.map((q) => q === 'me' ? 'me' : q ? q.name : null) })), visible: grp.visible }; },

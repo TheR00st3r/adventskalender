@@ -890,10 +890,10 @@ export function createTrain(opts) {
     let bore = false;
     { const q = TUN.local(player.x, player.z);
       if (sled && inBore(q)) { bore = true; if (Math.abs(q.z) > BORE) { q.z = clamp(q.z, -BORE, BORE); const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } }
-      else if (Math.abs(q.x) < TL / 2 + 5 && Math.abs(q.z) < 12) { let hit = false; for (const e of [-1, 1]) hit = pushOut(q, e > 0 ? TL / 2 : -E_T, e > 0 ? E_T : -TL / 2, -8, 8, 0.3) || hit; if (hit) { const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } } }
+      else if (!above && Math.abs(q.x) < TL / 2 + 5 && Math.abs(q.z) < 12) { let hit = false; for (const e of [-1, 1]) hit = pushOut(q, e > 0 ? TL / 2 : -E_T, e > 0 ? E_T : -TL / 2, -8, 8, 0.3) || hit; if (hit) { const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } } }
     setBore(bore);
     // Viadukt-Pfeiler (nur unten in der Senke spürbar; oben läuft man über den Damm)
-    { const q = VIA.local(player.x, player.z); if (q.x > VA0 - SV - 4 && q.x < VA1 - SV + 4 && Math.abs(q.z) < 9) for (let s = VA0; s <= VA1 + 0.1; s += 8) {   // je Pfeiler eigene Lage (hinten liegt das Gleis schon im Bogen)
+    if (!above) { const q = VIA.local(player.x, player.z); if (q.x > VA0 - SV - 4 && q.x < VA1 - SV + 4 && Math.abs(q.z) < 9) for (let s = VA0; s <= VA1 + 0.1; s += 8) {   // je Pfeiler eigene Lage (hinten liegt das Gleis schon im Bogen)
       path.at(s, _q); const dx = player.x - _q.x, dz = player.z - _q.z, p = { x: dx * _q.hx + dz * _q.hz, z: dx * _q.hz - dz * _q.hx };
       if (pushOut(p, -0.85, 0.85, -2.0, 2.0)) { player.x = _q.x + p.x * _q.hx + p.z * _q.hz; player.z = _q.z + p.x * _q.hz - p.z * _q.hx; } } }
     // der Zug selbst

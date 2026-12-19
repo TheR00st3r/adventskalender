@@ -112,9 +112,16 @@ function paintStars(v) { starsInfo = v; const el = document.getElementById('star
 let album = null, stickerTimer = 0;
 const stickerQueue = [];
 function paintAlbum() { const el = $('album-chip'); if (!stickerTimer) $('btn-menu')?.classList.remove('neu'); el.hidden = !album; if (!album || stickerTimer) return; el.classList.remove('neu'); el.title = 'Sammelheft (J)'; el.querySelector('i').textContent = '📔'; el.querySelector('span').textContent = album.count() + '/' + album.total; el.style.setProperty('--p', (album.count() / album.total * 100).toFixed(0) + '%'); }
+// Bestzeiten der Pisten (vom Skihang in localStorage 'ski' abgelegt)
+function skiTimes() {
+  let r; try { r = JSON.parse(localStorage.getItem('ski') || 'null'); } catch { /* egal */ }
+  const f = (t) => { const m = Math.floor(t / 60), x = t - m * 60; return m + ':' + (x < 10 ? '0' : '') + x.toFixed(2); };
+  const rows = r && [['🎿 Torlauf (Ski)', r.best], ['🏂 Torlauf (Brett)', r.bestBoard], ['⛰️ Um den Berg', r.bestRoute], ['🏔️ Über den Kamm', r.bestRidge]].filter(([, t]) => +t > 0);
+  return rows?.length ? '<h3 style="margin:1em 0 .3em">⏱️ Bestzeiten</h3>' + rows.map(([n, t]) => '<div>' + n + ': <b>' + f(+t) + '</b></div>').join('') : '';
+}
 function showAlbum() {
   $('modal-icon').textContent = '📔'; $('modal-day').textContent = 'Sammelheft'; $('modal-title').textContent = 'Winter-Erinnerungen';
-  $('modal-body').innerHTML = album.html(); $('modal-body').scrollTop = 0; $('modal').hidden = false;
+  $('modal-body').innerHTML = album.html() + skiTimes(); $('modal-body').scrollTop = 0; $('modal').hidden = false;
   stickerQueue.length = 0; clearTimeout(stickerTimer); stickerTimer = 0; paintAlbum();
 }
 // Ein neuer Sticker lässt den Knopf selbst aufleuchten (er braucht keinen eigenen Platz auf dem Bildschirm)
