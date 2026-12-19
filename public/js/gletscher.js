@@ -147,12 +147,13 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat); root.add(m); return m;
   }
-  const waterMat = new THREE.MeshBasicMaterial({ map: waterTex(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const fade = (from) => { const t = cvs(64, 4, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(from, '#fff'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return { transparent: true, depthWrite: false, alphaMap: t }; };   // weicher Rand statt scharfer Kante
+  const waterMat = new THREE.MeshBasicMaterial({ map: waterTex(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...fade(0.55) });
   const iceMat = new THREE.MeshLambertMaterial({ map: iceTex(), color: 0xcfe0ee, emissive: 0x16304a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   ribbon(0, 0.62, waterMat);
   const foamMat = new THREE.MeshBasicMaterial({ map: foamTex(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); foamMat.map.repeat.set(1, 2);
   ribbon(0.02, 0.58, foamMat, 0.02);   // Schaum und Gischt, läuft schneller als das Wasser
-  ribbon(0.55, 1.05, new THREE.MeshLambertMaterial({ color: 0xe9f1f8, emissive: 0x0e1c2e, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 0.04);   // Eisrand: matt-weißer Raureif statt blauem Teppich
+  ribbon(0.55, 1.05, new THREE.MeshLambertMaterial({ color: 0xe9f1f8, emissive: 0x0e1c2e, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, ...fade(0.2) }), 0.04);   // Eisrand: matt-weißer Raureif statt blauem Teppich
   for (let i = 4; i < N; i += 3) for (const s of [-1, 1]) {   // Felsen und Schneehauben am Ufer
     const t = tan(i), x = pts[i].x - t.z * s * (hw(i) + 0.9 + rnd()), z = pts[i].z + t.x * s * (hw(i) + 0.9 + rnd()), r = 0.35 + rnd() * 0.5;
     const rk = add(blob(r), lam(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
@@ -176,7 +177,8 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     { // zugefrorener Teich am Ende: Eisscheibe in der Mulde, Felsen und Schnee am Ufer
       const P = S.pond, g = new THREE.CircleGeometry(P.r, 28), pa = g.attributes.position;
       for (let k = 1; k < pa.count; k++) { const a = Math.atan2(pa.getY(k), pa.getX(k)), f = 1 + 0.12 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 7); pa.setXY(k, pa.getX(k) * f, pa.getY(k) * f); }
-      const m = add(g, new THREE.MeshLambertMaterial({ map: iceTex(), color: 0xeef4fa, emissive: 0x10263a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), P.x, P.y + 0.06, P.z); m.rotation.x = -Math.PI / 2; m.material.map.repeat.set(3, 3);
+      const rim = cvs(64, 64, (c, w, h) => { const gr = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(0.86, '#fff'); gr.addColorStop(1, '#000'); c.fillStyle = gr; c.fillRect(0, 0, w, h); }); rim.colorSpace = THREE.NoColorSpace;   // Eisscheibe läuft weich aus
+      const m = add(g, new THREE.MeshLambertMaterial({ map: iceTex(), color: 0xeef4fa, emissive: 0x10263a, transparent: true, depthWrite: false, alphaMap: rim, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), P.x, P.y + 0.06, P.z); m.rotation.x = -Math.PI / 2; m.material.map.repeat.set(3, 3);
       for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + rnd() * 0.3, d = P.r * (1.12 + rnd() * 0.25), x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d, r = 0.3 + rnd() * 0.45;
         const rk = add(blob(r), lam(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
         add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), x, ground(x, z) + r * 0.6, z).scale.set(1, 0.4, 1); }
