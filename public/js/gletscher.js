@@ -80,13 +80,15 @@ export function glacierKeep(x, z, r = 0) {
 
 // ---------- Netz der Höhle: Röhre mit halbrundem Querschnitt, um die Mittellinie gezogen ----------
 function tube(y0, grow, inward, noise, rnd) {
-  const M = 36, N = 16, pos = [], uv = [], idx = [];
+  const M = 72, N = 24, pos = [], uv = [], idx = [];
   for (let i = 0; i <= M; i++) { const edge = i > 0 && i < M ? 1 : 0; const t = i / M, c = cen(t), hw = halfW(t) + grow, hh = high(t) + grow * 1.2, fy = floorY(y0, t);
-    for (let j = 0; j <= N; j++) { const u = -1 + 2 * j / N, a = Math.sqrt(Math.max(0, 1 - u * u)), n = edge * noise * (Math.sin(i * 2.3 + j * 1.7) + Math.sin(i * 0.9 - j * 3.1) + (rnd() - 0.5)) * (j === 0 || j === N ? 0.3 : 1);
+    for (let j = 0; j <= N; j++) { const u = -1 + 2 * j / N, a = Math.sqrt(Math.max(0, 1 - u * u)), n = edge * noise * (Math.sin(t * 40 + j * 0.55) + Math.sin(t * 17 - j * 0.9 + 1) + 0.6 * Math.sin(t * 71 + j * 1.3)) * (j === 0 || j === N ? 0.3 : 1);   // weiche, langwellige Beulen statt Zacken
       pos.push(c.x + RX * u * (hw + n), fy + hh * a + n * a, c.z + RZ * u * (hw + n)); uv.push(j / N * 2, t * C.len / 4); } }
   for (let i = 0; i < M; i++) for (let j = 0; j < N; j++) { const a = i * (N + 1) + j, b = a + N + 1; if (inward) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
+const BLOB = [0, 1, 2, 3].map((v) => { const g = new THREE.SphereGeometry(1, 14, 10), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.16 * Math.sin(2.3 * x + v * 1.7) * Math.cos(2.1 * z + v) + 0.1 * Math.sin(3.7 * y + 4.1 * x - v); P.setXYZ(i, x * k, y * k * 0.92, z * k); } g.computeVertexNormals(); return g; });
+let _bi = 0; const blob = (r) => BLOB[_bi++ % 4].clone().scale(r, r, r);   // rundlicher Fels statt Würfelbrocken
 
 function iceTex() {
   const r = seeded(31);
@@ -116,7 +118,7 @@ const store = { get() { try { const o = JSON.parse(localStorage.getItem('glacier
 
 export function createGlacier({ scene, player, playerBlockers, ground, clearArea, puff, hearts, audio, glowTex, keys = new Set(), joy = { x: 0 } }) {
   const rnd = seeded(1991), root = new THREE.Group(); scene.add(root);
-  const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+  const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.25), ...o });   // etwas Eigenlicht: nachts nicht tiefschwarz
   const add = (geo, mat, x, y, z, parent = root) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
   const rec = store.get(); const save = () => store.set(rec);
 
@@ -151,12 +153,12 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   ribbon(0.55, 1.05, iceMat, 0.04);
   for (let i = 4; i < N; i += 3) for (const s of [-1, 1]) {   // Felsen und Schneehauben am Ufer
     const t = tan(i), x = pts[i].x - t.z * s * (hw(i) + 0.9 + rnd()), z = pts[i].z + t.x * s * (hw(i) + 0.9 + rnd()), r = 0.35 + rnd() * 0.5;
-    const rk = add(new THREE.DodecahedronGeometry(r, 0), lam(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
+    const rk = add(blob(r), lam(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
     add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); clearArea?.(x, z, r + 0.2);
   }
   // Felsen mitten im Wasser (Strömung bricht sich) und Eiskristalle am Ufer
   for (let i = 3; i < N - 2; i += 3) { const t = tan(i), o = (rnd() - 0.5) * hw(i) * 1.1, x = pts[i].x - t.z * o, z = pts[i].z + t.x * o, r = 0.22 + rnd() * 0.3;
-    const rk = add(new THREE.DodecahedronGeometry(r, 0), lam(0x68717f), x, wy(x, z) + r * 0.2, z); rk.scale.y = 0.75; rk.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.75, 7, 4), lam(0xf2f6ff), x, wy(x, z) + r * 0.5, z).scale.set(1, 0.35, 1);
+    const rk = add(blob(r), lam(0x68717f), x, wy(x, z) + r * 0.2, z); rk.scale.y = 0.75; rk.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.75, 7, 4), lam(0xf2f6ff), x, wy(x, z) + r * 0.5, z).scale.set(1, 0.35, 1);
     if (i % 2) { const f = add(new THREE.RingGeometry(r * 1.05, r * 1.6, 12).rotateX(-Math.PI / 2), foamMat, x, wy(x, z) + 0.05, z); f.material = foamMat; } }
   for (let i = 5; i < N - 1; i += 4) for (const sd of [-1, 1]) { const t = tan(i), o = sd * (hw(i) + 0.25 + rnd() * 0.3), x = pts[i].x - t.z * o, z = pts[i].z + t.x * o;
     for (let k = 0; k < 3; k++) { const h = 0.3 + rnd() * 0.55, c = add(new THREE.ConeGeometry(0.07 + rnd() * 0.05, h, 5), iceMat, x + (rnd() - 0.5) * 0.35, ground(x, z) + h / 2 - 0.02, z + (rnd() - 0.5) * 0.35); c.rotation.set((rnd() - 0.5) * 0.5, 0, (rnd() - 0.5) * 0.5); } }
@@ -165,7 +167,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   { // Quelle: Felsen und Eiszapfen am Anfang, am Ende ein paar Steine im Schnee
     const q = pts[0], t0 = tan(0), e = pts[N], t1 = tan(N);
     for (let k = 0; k < 7; k++) { const a = k / 6 * Math.PI - Math.PI / 2, r = 0.9 + rnd() * 0.9, d = 1.3 + rnd() * 0.8, x = q.x - t0.x * d * Math.cos(a) * 1.1 - t0.z * d * Math.sin(a) * 1.6, z = q.z - t0.z * d * Math.cos(a) * 1.1 + t0.x * d * Math.sin(a) * 1.6;
-      const rk = add(new THREE.DodecahedronGeometry(r, 0), lam(0x6a7282), x, ground(x, z) + r * 0.45, z); rk.scale.y = 0.85 + rnd() * 0.5; rk.rotation.y = rnd() * 6;
+      const rk = add(blob(r), lam(0x6a7282), x, ground(x, z) + r * 0.45, z); rk.scale.y = 0.85 + rnd() * 0.5; rk.rotation.y = rnd() * 6;
       add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), x, ground(x, z) + r * 0.95, z).scale.set(1, 0.4, 1);
       if (k % 2) { const h = 0.6 + rnd() * 0.7; add(new THREE.ConeGeometry(0.12, h, 5), iceMat, x + t0.x * r * 0.7, ground(x, z) + r * 0.7 - h / 2, z + t0.z * r * 0.7).rotation.x = Math.PI; } }
     clearArea?.(q.x, q.z, 3.4);
@@ -174,7 +176,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
       for (let k = 1; k < pa.count; k++) { const a = Math.atan2(pa.getY(k), pa.getX(k)), f = 1 + 0.12 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 7); pa.setXY(k, pa.getX(k) * f, pa.getY(k) * f); }
       const m = add(g, new THREE.MeshLambertMaterial({ map: iceTex(), color: 0xeef4fa, emissive: 0x10263a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), P.x, P.y + 0.06, P.z); m.rotation.x = -Math.PI / 2; m.material.map.repeat.set(3, 3);
       for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + rnd() * 0.3, d = P.r * (1.12 + rnd() * 0.25), x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d, r = 0.3 + rnd() * 0.45;
-        const rk = add(new THREE.DodecahedronGeometry(r, 0), lam(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
+        const rk = add(blob(r), lam(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
         add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), x, ground(x, z) + r * 0.6, z).scale.set(1, 0.4, 1); }
       clearArea?.(P.x, P.z, P.r + 2.5);
     }
@@ -183,7 +185,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   // ---- Trittsteine: vier Stück quer durch den Stauteich ----
   const tc = tan(sc), nrm = { x: -tc.z, z: tc.x }, side = (x, z) => Math.sign((x - pts[sc].x) * nrm.x + (z - pts[sc].z) * nrm.z);
   const westSign = side(S.way.at(-1)[0], S.way.at(-1)[1]);   // auf dieser Seite kommt man an
-  const rockG = new THREE.DodecahedronGeometry(1, 0), floeG = new THREE.CylinderGeometry(1, 0.92, 0.18, 14), rockM = lam(0x7c8592), capM = lam(0xf4f8ff), floeC = new THREE.Color(0xe6f4ff), warnC = new THREE.Color(0xff8a78);
+  const rockG = blob(1), floeG = new THREE.CylinderGeometry(1, 0.92, 0.18, 14), rockM = lam(0x7c8592), capM = lam(0xf4f8ff), floeC = new THREE.Color(0xe6f4ff), warnC = new THREE.Color(0xff8a78);
   const stones = [[-2.8, 'rock', 0.55], [-0.95, 'floe', 0.62], [0.95, 'rock', 0.55], [2.8, 'floe', 0.62]].map(([u, kind, r], i) => {
     const x = pts[sc].x + nrm.x * u * westSign + tc.x * (i % 2 ? 0.3 : -0.3), z = pts[sc].z + nrm.z * u * westSign + tc.z * (i % 2 ? 0.3 : -0.3), y = wy(x, z), g = new THREE.Group(); g.position.set(x, y, z); root.add(g);
     if (kind === 'rock') { const m = add(rockG, rockM, 0, 0.05, 0, g); m.scale.set(r, 0.3, r); m.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.82, 10, 5), capM, 0, 0.27, 0, g).scale.set(1, 0.22, 1); }
@@ -195,7 +197,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   // ---- Höhle ----
   const y0 = C.y;   // Boden am Portal (die Rinne formt glacierShape)
   const ice = new THREE.MeshPhongMaterial({ map: iceTex(), color: 0xbfe6ff, emissive: 0x174f86, emissiveIntensity: 0.9, shininess: 90, specular: 0x9fd6ff });
-  const rock = new THREE.MeshLambertMaterial({ map: rockTex(), color: 0xc8cfdc });
+  const rock = new THREE.MeshLambertMaterial({ map: rockTex(), color: 0xe4ebf6, emissive: 0x2c3f60 });
   const cave = new THREE.Group(); root.add(cave);
   add(tube(y0, 0, true, 0.1, rnd), ice, 0, 0, 0, cave);
   add(tube(y0, 1.2, false, 0.3, rnd), rock, 0, 0, 0, cave);
@@ -265,10 +267,10 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   // ---- Gipfelplatz am Ende des Weges (Bergstation): Kreuz auf Steinhaufen, Bänke, Schild; das Ankommen wird gemerkt ----
   const E = S.top.at(-1), TOPEND = { x: E[0], z: E[1] };
   { const g = new THREE.Group(); g.position.set(E[0] + 2.5, ground(E[0] + 2.5, E[1] - 1.5), E[1] - 1.5); root.add(g); const wood = lam(0x6a4a2c), stone = lam(0x7d8795), cap = lam(0xf2f6ff);
-    for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28, r = 0.5 + rnd() * 0.4, m = add(new THREE.DodecahedronGeometry(r, 0), stone, Math.cos(a) * 1.1, r * 0.35, Math.sin(a) * 1.1, g); m.scale.y = 0.75; m.rotation.y = rnd() * 6; if (k % 2) add(new THREE.SphereGeometry(r * 0.8, 8, 5), cap, Math.cos(a) * 1.1, r * 0.78, Math.sin(a) * 1.1, g).scale.set(1, 0.35, 1); }
+    for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28, r = 0.5 + rnd() * 0.4, m = add(blob(r), stone, Math.cos(a) * 1.1, r * 0.35, Math.sin(a) * 1.1, g); m.scale.y = 0.75; m.rotation.y = rnd() * 6; if (k % 2) add(new THREE.SphereGeometry(r * 0.8, 8, 5), cap, Math.cos(a) * 1.1, r * 0.78, Math.sin(a) * 1.1, g).scale.set(1, 0.35, 1); }
     add(new THREE.BoxGeometry(0.2, 3.4, 0.2), wood, 0, 1.9, 0, g); add(new THREE.BoxGeometry(1.4, 0.2, 0.2), wood, 0, 2.7, 0, g); add(new THREE.BoxGeometry(0.28, 0.1, 0.28), cap, 0, 3.64, 0, g); playerBlockers.push({ x: g.position.x, z: g.position.z, r: 1.5 });
     for (const sd of [-1, 1]) { const x = E[0] + 2.5 + sd * 4.2, z = E[1] - 1.5 + 1.2, b = new THREE.Group(); b.position.set(x, ground(x, z), z); b.rotation.y = -sd * 0.35; root.add(b); add(new THREE.BoxGeometry(1.7, 0.1, 0.5), wood, 0, 0.5, 0, b); add(new THREE.BoxGeometry(1.7, 0.45, 0.08), wood, 0, 0.8, -0.25, b); for (const px of [-0.7, 0.7]) add(new THREE.BoxGeometry(0.1, 0.5, 0.4), wood, px, 0.25, 0, b); playerBlockers.push({ x, z, r: 0.7 }); clearArea?.(x, z, 1.2); }
-    for (let k = 0; k < 7; k++) { const x = E[0] + 2.5 + (rnd() - 0.5) * 11, z = E[1] - 4 - rnd() * 3, r = 0.5 + rnd() * 0.8, m = add(new THREE.DodecahedronGeometry(r, 0), stone, x, ground(x, z) + r * 0.3, z); m.scale.y = 0.7; add(new THREE.SphereGeometry(r * 0.8, 8, 5), cap, x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); }
+    for (let k = 0; k < 7; k++) { const x = E[0] + 2.5 + (rnd() - 0.5) * 11, z = E[1] - 4 - rnd() * 3, r = 0.5 + rnd() * 0.8, m = add(blob(r), stone, x, ground(x, z) + r * 0.3, z); m.scale.y = 0.7; add(new THREE.SphereGeometry(r * 0.8, 8, 5), cap, x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); }
     clearArea?.(g.position.x, g.position.z, 5);
     sign('🏔 Gipfelplatz – Gletscherpfad geschafft!', E[0] + 0.2, E[1] + 1.4, Math.PI, 2.2); sign('Gletscherpfad ⟵ Westkamm, Höhle, Furt', E[0] - 2.4, E[1] + 1.8, Math.PI, 2); }
 
@@ -295,7 +297,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   // ---- Portal: Felsbrocken rahmen den Bogen, sonst sieht der Mantel wie ein glatter Tunnel aus ----
   for (const [R, Y, n, big] of [[3.4, 4.3, 9, 0.6], [4.6, 5.6, 9, 0.85], [5.9, 6.9, 7, 1.1]]) for (let k = 0; k < n; k++) {
     const a = (k + 0.5 * (R > 3)) / (n - 0.001) * Math.PI, r = big * (0.7 + rnd() * 0.55), px = C.x + Math.cos(a) * (R + (rnd() - 0.5) * 0.5), py = C.y - 0.3 + Math.sin(a) * (Y + (rnd() - 0.5) * 0.5), pz = C.z - 0.2 - R * 0.1 + rnd() * 0.5;
-    const m = add(new THREE.DodecahedronGeometry(r, 0), lam([0x707988, 0x7d8694, 0x646d7b][k % 3]), px, Math.max(py, ground(px, pz) + r * 0.3), pz); m.scale.set(1.15, 0.9, 0.85); m.rotation.set(rnd() * 0.7, rnd() * 6, rnd() * 0.7);
+    const m = add(blob(r), lam([0x707988, 0x7d8694, 0x646d7b][k % 3]), px, Math.max(py, ground(px, pz) + r * 0.3), pz); m.scale.set(1.15, 0.9, 0.85); m.rotation.set(rnd() * 0.7, rnd() * 6, rnd() * 0.7);
     if (rnd() < 0.7 && py > C.y + 1.5) add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), px, py + r * 0.55, pz).scale.set(1.2, 0.32, 0.9);
   }
 
@@ -332,10 +334,10 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     const tints = [0x7d8795, 0x8993a1, 0x717b8a, 0x939dab], capM = lam(0xf2f6ff);
     for (let y = g0 + 0.4, row = 0; y < g0 + LM + 0.6; y += 1.25, row++) for (let x = Wl.x - 5.5 + (row % 2) * 0.8; x < Wl.x + 5.6; x += 1.6) {
       const xx = x + (rnd() - 0.5) * 0.6, yy = y + (rnd() - 0.5) * 0.5, z = faceZ(xx, yy); if (z > Wl.z + 1.2 || z < Wl.z - 6) continue;
-      const r = 0.85 + rnd() * 0.65, m = add(new THREE.DodecahedronGeometry(r, 0), lam(tints[(rnd() * 4) | 0]), xx, yy, z - 0.05); m.scale.set(1.1 + rnd() * 0.3, 0.8 + rnd() * 0.2, 0.75); m.rotation.set(rnd() * 0.6, rnd() * 6, rnd() * 0.6);
+      const r = 0.85 + rnd() * 0.65, m = add(blob(r), lam(tints[(rnd() * 4) | 0]), xx, yy, z - 0.05); m.scale.set(1.1 + rnd() * 0.3, 0.8 + rnd() * 0.2, 0.75); m.rotation.set(rnd() * 0.6, rnd() * 6, rnd() * 0.6);
       if (rnd() < 0.55) { const c = add(new THREE.SphereGeometry(r * 0.78, 8, 5), capM, xx, yy + r * 0.62, z + 0.05); c.scale.set(1.15, 0.3, 0.8); }
     }
-    for (let k = 0; k < 9; k++) { const x = Wl.x + (k - 4) * 1.35 + (rnd() - 0.5) * 0.5, z = Wl.z + 0.9 + rnd() * 0.8, r = 0.35 + rnd() * 0.45, m = add(new THREE.DodecahedronGeometry(r, 0), lam(tints[k % 4]), x, ground(x, z) + r * 0.3, z); m.scale.y = 0.7; m.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.8, 8, 5), capM, x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); }   // Geröll am Fuß
+    for (let k = 0; k < 9; k++) { const x = Wl.x + (k - 4) * 1.35 + (rnd() - 0.5) * 0.5, z = Wl.z + 0.9 + rnd() * 0.8, r = 0.35 + rnd() * 0.45, m = add(blob(r), lam(tints[k % 4]), x, ground(x, z) + r * 0.3, z); m.scale.y = 0.7; m.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.8, 8, 5), capM, x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); }   // Geröll am Fuß
     const hold = [0xd94a3a, 0xe8b32c, 0x3a8fd9, 0x56b85a];
     for (let k = 0; k < HOLDS; k++) { const rest = LEDGE.includes(k), x = Wl.x + (rest ? 0 : k % 2 ? 0.5 : -0.5), y = g0 + holdY(k), m = add(new THREE.BoxGeometry(rest ? 1.3 : 0.26, rest ? 0.18 : 0.15, 0.34), lam(rest ? 0x3fae5c : hold[k % 4]), x, y, faceZ(x, y) + 0.62); m.rotation.y = rest ? 0 : (rnd() - 0.5) * 0.4; holdM.push(m); }
     const ax = Wl.x + 1.4, top = new THREE.Vector3(ax, ground(ax, faceZ(ax, g0 + LM * 0.97)) + 0.1, faceZ(ax, g0 + LM * 0.97) + 0.7), bot = new THREE.Vector3(ax, g0 + 0.05, WF.z - 0.1), d = top.clone().sub(bot);
