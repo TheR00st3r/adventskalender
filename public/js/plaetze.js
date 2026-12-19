@@ -7,7 +7,7 @@ export const WELT = {
   radius: 96,
   gebiete: [
     // Skikessel und Ausläufer: Rand auf den Innenflanken der Kämme, man kommt nicht dahinter
-    [[-2, -72], [-30, -76], [-124, -80], [-124, -252], [-44.5, -252], [-44.5, -316], [-22, -342], [3, -362], [56, -362], [80, -342], [142, -314], [142, -130], [112, -106], [101, -96], [101, -68], [94, -32], [90, -8], [60, -40], [30, -72]],
+    [[-2, -72], [-30, -76], [-142, -80], [-142, -252], [-44.5, -252], [-44.5, -316], [-22, -342], [3, -362], [56, -362], [80, -342], [142, -314], [142, -130], [112, -106], [101, -96], [101, -68], [94, -32], [90, -8], [60, -40], [30, -72]],
   ],
 };
 
@@ -28,7 +28,7 @@ export const PLAETZE = {
     y0: 0, yCross: 47.4,
     cave: { x: -34, z: -229.5, y: 58.5, dx: 0, dz: -1, len: 24, bend: 2.4, rise: 4 },
     // Westhang (Gletschermassiv): wächst westlich des Westkamms aus dem Tiefland bis zur Kronenhöhe an; x0/x1 West/Ost, zN/zS Nord/Süd, y0/y1 Höhe am Nord- bzw. Südende der Rampe
-    massiv: { x0: -124, x1: -48, zN: -100, zS: -228, y0: 3, y1: 58 },
+    massiv: { x0: -138, x1: -48, zN: -100, zS: -228, y0: 3, y1: 58 },
     abgrund: [],
   },
   // Feine Bodenstücke [x0, x1, z0, z1] (Vielfache von 3) um Bach mit Teich und um die Höhle des Gletscherpfads

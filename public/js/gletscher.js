@@ -61,7 +61,7 @@ function trasse() {
   return (_tr = { X0, Z0, NX, NZ, D, H, Q, len: L.at(-1), lc });
 }
 function trail(x, z, h) {
-  if (x < -135 || x > 70 || z > -25 || z < -360) return h;
+  if (x < -150 || x > 70 || z > -25 || z < -360) return h;
   const T = trasse(), fx = x - T.X0, fz = z - T.Z0; if (fx < 0 || fz < 0 || fx >= T.NX - 1 || fz >= T.NZ - 1) return h;
   const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, a = j * T.NX + i, at = (A) => (A[a] * (1 - tx) + A[a + 1] * tx) * (1 - tz) + (A[a + T.NX] * (1 - tx) + A[a + T.NX + 1] * tx) * tz;
   const d = at(T.D); if (d >= 8) return h;
@@ -89,7 +89,7 @@ export function glacierShape(x, z, h) {
 // Freizuhaltende Flächen (Höhle samt Mantel, Bach, Weg): der Wald im Skigebiet (skihang.js) und die Welt-Bäume weichen. x / z in Weltkoordinaten
 const SEG = []; for (const [pts, m] of [[S.way, 2.4], [S.after, 2.4], [S.top, 2.6], [S.creek, 4.2], [[S.creek.at(-1), [S.pond.x, S.pond.z]], 5]]) for (let i = 1; i < pts.length; i++) SEG.push([...pts[i - 1], ...pts[i], m]);
 export function glacierKeep(x, z, r = 0) {
-  if (x < -135 || x > 70 || z < -370 || z > -30) return false;
+  if (x < -150 || x > 70 || z < -370 || z > -30) return false;
   if (x > C.x - 40 && z < C.z + 14) { const n = nearest(x, z); if (n.d < halfW(n.t) + 4.2 + r && (x - C.x) * FX + (z - C.z) * FZ > -5) return true; }
   if (lifeKeep(x, z, r)) return true;
   return SEG.some(([ax, az, bx, bz, m]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * t - x, az + dz * t - z) < m + r; });
@@ -231,26 +231,27 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   // ---- Höhle ----
   const y0 = C.y;   // Boden am Portal (die Rinne formt glacierShape)
   const ice = new THREE.MeshPhongMaterial({ map: iceTex(), color: 0xbfe6ff, emissive: 0x174f86, emissiveIntensity: 0.9, shininess: 90, specular: 0x9fd6ff });
-  const rock = new THREE.MeshLambertMaterial({ map: rockTex(), color: 0xe4ebf6, emissive: 0x2c3f60 });
+  const rock = new THREE.MeshLambertMaterial({ map: rockTex(), color: 0xffffff, emissive: 0x44546e });
   const cave = new THREE.Group(); root.add(cave);
   add(tube(y0, 0, true, 0.1, rnd), ice, 0, 0, 0, cave);
   add(tube(y0, 1.2, false, 0.3, rnd), rock, 0, 0, 0, cave);
   { const p0 = cen(0), M = 16, pos = [], idx = []; const inn = tube(y0, 0, true, 0, rnd).attributes.position, out = tube(y0, 1.2, false, 0, rnd).attributes.position;   // Portalrahmen: Ring zwischen Eis und Fels
     for (let j = 0; j <= M; j++) pos.push(inn.getX(j), inn.getY(j), inn.getZ(j), out.getX(j), out.getY(j), out.getZ(j));
     for (let j = 0; j < M; j++) { const a = j * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g, new THREE.MeshLambertMaterial({ color: 0x8a92a0, side: THREE.DoubleSide }), 0, 0, 0, cave); void p0; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g, new THREE.MeshLambertMaterial({ color: 0x9aa4b4, emissive: 0x2a3446, side: THREE.DoubleSide }), 0, 0, 0, cave); void p0; }
   { const e = cen(1), n = 16, pos = [e.x, floorY(y0, 1) + high(1) * 0.5, e.z], idx = [], g = tube(y0, 0, true, 0, rnd).attributes.position, last = 36 * 17;   // Abschlusswand
     for (let j = 0; j <= 16; j++) pos.push(g.getX(last + j), g.getY(last + j), g.getZ(last + j));
     for (let j = 1; j <= n; j++) idx.push(0, j, j + 1);
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setIndex(idx); cg.computeVertexNormals(); add(cg, new THREE.MeshPhongMaterial({ color: 0x9fdcff, emissive: 0x1b5a96, side: THREE.DoubleSide, shininess: 80 }), 0, 0, 0, cave); }
   // Eisboden: folgt dem gerenderten Gelände (ground), damit nichts durchschaut
-  { const M = 72, K = 6, P = [], I = []; for (let i = 0; i <= M; i++) { const t = i / M, c = cen(t), w = halfW(t) + 1.0; for (let k = 0; k <= K; k++) { const o = (-1 + 2 * k / K) * w, x = c.x + RX * o, z = c.z + RZ * o; P.push(x, ground(x, z) + 0.06, z); }
-      if (i < M) for (let k = 0; k < K; k++) { const q = i * (K + 1) + k, r = q + K + 1; I.push(q, r, q + 1, q + 1, r, r + 1); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-    add(g, new THREE.MeshPhongMaterial({ color: 0xcbeaff, emissive: 0x1d5a8e, shininess: 40, specular: 0x4a7aa0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 0, 0, 0, cave); }
+  { const M = 72, K = 6, M0 = 7, P = [], I = [], Cc = []; for (let i = -M0; i <= M; i++) { const t = i / M, c = cen(t), w = halfW(Math.max(0, t)) + 1.0 + (t < 0 ? 1.2 * (1 + t * M / M0) : 0); for (let k = 0; k <= K; k++) { const o = (-1 + 2 * k / K) * w, x = c.x + RX * o, z = c.z + RZ * o; P.push(x, ground(x, z) + 0.06, z);
+        const al = ss(-M0 / M, 0.03, t) * (t < 0.1 ? 1 - ss(0.35, 1, Math.abs(o) / w) * (1 - ss(0, 0.1, t)) : 1); Cc.push(1, 1, 1, al); }   // Auslauf vor dem Portal: der Eisboden blendet weich in den Schnee aus, keine gerade Kante
+      if (i < M) for (let k = 0; k < K; k++) { const q = (i + M0) * (K + 1) + k, r = q + K + 1; I.push(q, r, q + 1, q + 1, r, r + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 4)); g.setIndex(I); g.computeVertexNormals();
+    add(g, new THREE.MeshPhongMaterial({ color: 0xcbeaff, vertexColors: true, transparent: true, emissive: 0x1d5a8e, shininess: 40, specular: 0x4a7aa0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 0, 0, 0, cave); }
   // Eiszapfen am Portal und Kristalle an den Wänden
   const cone = new THREE.ConeGeometry(1, 1, 6), crysM = new THREE.MeshBasicMaterial({ color: 0xa8e6ff, transparent: true, opacity: 0.85 }), crysW = new THREE.MeshBasicMaterial({ color: 0xff9ad8, transparent: true, opacity: 0.8 });
-  for (let i = 0; i < 26; i++) { const t = 0.01 + 0.04 * rnd() + (i % 2) * 0.01, c = cen(t), u = -0.95 + 1.9 * rnd(), a = Math.sqrt(1 - u * u), l = 0.5 + rnd() * 0.9;   // Zapfen hängen von der Decke
+  for (let i = 0; i < 26; i++) { const t = 0.01 + 0.04 * rnd() + (i % 2) * 0.01, c = cen(t), u = -0.8 + 1.6 * rnd(), a = Math.sqrt(1 - u * u), l = 0.4 + rnd() * 0.6;   // Zapfen hängen von der Decke
     const m = add(cone, new THREE.MeshPhongMaterial({ color: 0xd8f2ff, emissive: 0x2a6aa0, shininess: 100 }), c.x + RX * u * halfW(t), floorY(y0, t) + high(t) * a - l / 2 + 0.05, c.z + RZ * u * halfW(t), cave); m.scale.set(0.09 + rnd() * 0.07, l, 0.09 + rnd() * 0.07); m.rotation.x = Math.PI; }
   for (let i = 0; i < 16; i++) { const t = 0.12 + i * 0.055, c = cen(t), sd = i % 2 ? 1 : -1, w = halfW(t) - 0.05, h = 0.5 + rnd() * 0.9, cluster = i % 5 === 4;
     for (let k = 0; k < 3; k++) { const m = add(cone, cluster ? crysW : crysM, c.x + RX * sd * (w - 0.1 + k * 0.05), floorY(y0, t) + 0.35 + k * 0.2, c.z + RZ * sd * (w - 0.1 + k * 0.05), cave); m.scale.set(0.1 + rnd() * 0.08, h * (1 - k * 0.2), 0.1 + rnd() * 0.08); m.rotation.z = -sd * (0.6 + rnd() * 0.5) * (k - 1) * 0.5 + sd * 0.35; m.rotation.y = rnd() * 6; }
