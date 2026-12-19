@@ -32,7 +32,7 @@ export function fur(parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, uv = 5,
 const smooth = (parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, extra = {}) => { const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, ...extra })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m; };
 const sph = (r, w = 20, h = 14) => new THREE.SphereGeometry(r, w, h);
 
-export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers, things, audio, hearts, onThing, toast, glowTex, wisps }) {
+export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers, things, audio, hearts, onThing, toast, glowTex, wisps, out = { x: 0, z: 1 } }) {
   const root = new THREE.Group(); root.position.set(x, y, z); parent.add(root);
   const yaw0 = Math.atan2(face.x - x, face.z - z);
   const T = new THREE.Group(); root.add(T); T.rotation.y = yaw0;
@@ -83,6 +83,34 @@ export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers,
   smooth(set, new THREE.TorusGeometry(0.1, 0.012, 6, 12, Math.PI), 0x3a3a3a, 0, 0.72, 0, 1, 1, 1);
   for (const s of [-1, 1]) { smooth(set, new THREE.CylinderGeometry(0.06, 0.045, 0.08, 10), 0xf2ece0, s * 0.24, 0.48, 0.06, 1, 1, 1); smooth(set, new THREE.CylinderGeometry(0.05, 0.05, 0.01, 10), 0xc4793a, s * 0.24, 0.52, 0.06, 1, 1, 1); }
   const lamp = new THREE.PointLight(0xffc27a, 0.5, 7, 1.8); lamp.position.set(0, 1.1, 0); set.add(lamp);
+  // ---- Wohnecke: Fellbett mit Kissen, Sitzkissen ums Tischchen, Wandregal mit Büchern und Gläsern, Holzvorrat, Truhe, Lichterkette, Hängelaternen, Kerzen ----
+  const O = new THREE.Vector3(out.x, 0, out.z), Pd = new THREE.Vector3(-out.z, 0, out.x), nest = new THREE.Group(); root.add(nest);
+  const at = (g, o, p, y) => g.position.set(O.x * o + Pd.x * p, y, O.z * o + Pd.z * p);
+  const yawO = Math.atan2(out.x, out.z);
+  { const bed = smooth(nest, sph(1, 20, 10), 0x6b4a34, 0, 0, 0, 1.15, 0.2, 0.8); at(bed, 0.8, 0.9, 0.12); bed.rotation.y = yawO + Math.PI / 2;
+    const bf = fur(nest, sph(1, 18, 10), 0xa9805a, 0, 0, 0, 1.1, 0.22, 0.75, 4, 0.08); at(bf, 0.8, 0.9, 0.17); bf.rotation.y = yawO + Math.PI / 2;
+    [[0xb5483f, -0.35], [0x3f6f8f, 0.05], [0xe0b050, 0.4]].forEach(([c, d], i) => { const m = smooth(nest, sph(0.2, 12, 8), c, 0, 0, 0, 1.2, 0.55, 1); at(m, 1.05, 0.9 + d * 1.2, 0.36); m.rotation.y = i; });
+    const bl = smooth(nest, new THREE.BoxGeometry(0.95, 0.07, 0.6), 0x7a3b4a, 0, 0, 0); at(bl, 0.7, 0.7, 0.36); bl.rotation.set(0.05, yawO + 0.3, 0.04); }
+  for (let i = 0; i < 4; i++) { const a = 0.6 + i * 1.45 + 1.2, c = smooth(set, new THREE.CylinderGeometry(0.2, 0.22, 0.12, 14), [0x3f6f8f, 0xb5483f, 0x6f8f5a, 0xe0b050][i], Math.cos(a) * 0.82, 0.09, Math.sin(a) * 0.82); c.rotation.y = a; }
+  { const sh = new THREE.Group(); root.add(sh); at(sh, 0.95, -0.4, 1.25); sh.rotation.y = yawO;
+    smooth(sh, new THREE.BoxGeometry(1.5, 0.7, 0.03), 0x5a3c24, 0, 0.3, 0.13); smooth(sh, new THREE.BoxGeometry(1.5, 0.05, 0.28), 0x7a5432, 0, 0, 0); smooth(sh, new THREE.BoxGeometry(1.5, 0.05, 0.28), 0x7a5432, 0, 0.55, 0);
+    [-0.7, 0.7].forEach(x => smooth(sh, new THREE.BoxGeometry(0.04, 0.6, 0.24), 0x6a4628, x, 0.27, 0));
+    [0x8a2f3a, 0x2f5a7a, 0xc9a24a, 0x4f7a4a, 0x6a4a8a].forEach((c, i) => smooth(sh, new THREE.BoxGeometry(0.08, 0.26 - (i % 2) * 0.04, 0.18), c, -0.62 + i * 0.1, 0.16 - (i % 2) * 0.02, 0));
+    [[0.1, 0xffb347], [0.3, 0x9be08a], [0.5, 0xff8ad8]].forEach(([x, c]) => { smooth(sh, new THREE.CylinderGeometry(0.07, 0.07, 0.14, 10), c, x, 0.65, 0, 1, 1, 1, { emissive: c, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }); });
+    smooth(sh, new THREE.CylinderGeometry(0.05, 0.06, 0.14, 8), 0xf2ece0, -0.5, 0.65, 0); }
+  { const lg = new THREE.Group(); root.add(lg); at(lg, 0.95, -1.5, 0); lg.rotation.y = yawO;
+    for (let i = 0; i < 9; i++) smooth(lg, new THREE.CylinderGeometry(0.1, 0.1, 0.6, 8), 0x7a5432, (i % 3) * 0.22 - 0.22, 0.2 + Math.floor(i / 3) * 0.19, 0).rotation.z = Math.PI / 2;
+    const ch = new THREE.Group(); root.add(ch); at(ch, 0.95, 2.1, 0); ch.rotation.y = yawO + 0.2;
+    smooth(ch, new THREE.BoxGeometry(0.7, 0.4, 0.42), 0x6a4628, 0, 0.2, 0); smooth(ch, new THREE.CylinderGeometry(0.21, 0.21, 0.7, 10, 1, false, 0, Math.PI), 0x7a5432, 0, 0.4, 0).rotation.set(0, 0, Math.PI / 2);
+    smooth(ch, new THREE.BoxGeometry(0.72, 0.05, 0.1), 0xc9a24a, 0, 0.3, 0.2); }
+  { const wl = new THREE.PointLight(0xffb070, 0.7, 6, 1.8); at(wl, 0.6, 0.3, 1.4); nest.add(wl); }
+  if (glowTex) {   // Lichterkette vom Regal im Bogen über das Fellbett, Kerzen auf dem Tischchen, Hängelaternen
+    const gl = (c, o, p, y, sc, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(sc); at(sp, o, p, y); nest.add(sp); return sp; };
+    const cols = [0xffd08a, 0xff9ab0, 0x9ad0ff, 0xb8f0a0];
+    for (let i = 0; i <= 12; i++) { const u = i / 12, y = 2.05 - Math.sin(u * Math.PI) * 0.35 - u * 0.1; gl(cols[i % 4], 1.0 - u * 0.3, -0.9 + u * 2.6, y, 0.28, 0.9); const b = smooth(nest, sph(0.025, 6, 4), cols[i % 4], 0, 0, 0, 1, 1, 1, { emissive: cols[i % 4] }); at(b, 1.0 - u * 0.3, -0.9 + u * 2.6, y); }
+    for (const q of [-1, 1]) { const g = new THREE.Group(); root.add(g); at(g, 0.2, q * 1.8, 2.2); smooth(g, new THREE.CylinderGeometry(0.008, 0.008, 0.8, 4), 0x333333, 0, 0.5, 0); smooth(g, new THREE.CylinderGeometry(0.1, 0.13, 0.22, 6), 0x6a5a48, 0, 0, 0, 1, 1, 1, { emissive: 0x3a2a18 }); smooth(g, sph(0.08, 8, 6), 0xffd9a0, 0, 0, 0, 1, 1, 1, { emissive: 0xffb050 }); gl(0xffb870, 0.2, q * 1.8, 2.2, 0.9, 0.5); }
+    for (const [dx, dz] of [[-0.12, -0.1], [0.05, 0.12], [0.13, -0.06]]) { smooth(set, new THREE.CylinderGeometry(0.02, 0.02, 0.1, 6), 0xf2ece0, dx, 0.48, dz); const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffcf80, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(0.18); sp.position.set(dx, 0.58, dz); set.add(sp); }
+  }
   const steam = [];
   if (glowTex) for (let i = 0; i < 5; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff4e0, transparent: true, opacity: 0, depthWrite: false })); set.add(sp); steam.push(sp); }
   playerBlockers?.push({ x: x, z: z, r: 0.7 }, { x: x + dir.x * 1.45, z: z + dir.z * 1.45, r: 0.45 });

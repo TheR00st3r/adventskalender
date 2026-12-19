@@ -84,7 +84,7 @@ export function glacierShape(x, z, h) {
   const { t, d } = nearest(x, z); if (d > 20) return h;
   h += (floorY(C.y, t) - h) * (1 - ss(halfW(t) + 0.5, halfW(t) + 8, d));
   const roof = floorY(C.y, t) + high(t) + 2.3;   // Hügel über der Röhre (nach der Rinne aufgesetzt): der Felsmantel soll nirgends frei im Hang stehen
-  return roof > h ? h + (roof - h) * ss(0.07, 0.24, t) * (1 - ss(halfW(t) + 1.2 + 1.3 * ss(0.05, 0.25, t), halfW(t) + 6, d)) : h;
+  return roof > h ? h + (roof - h) * ss(0.07, 0.24, t) * ss(halfW(t) + 0.3, halfW(t) + 1.3, d) * (1 - ss(halfW(t) + 1.2 + 1.3 * ss(0.05, 0.25, t), halfW(t) + 6, d)) : h;   // in der Röhre bleibt der Boden begehbar (Mantel und Eis decken die Rinne ab)
 }
 
 // Freizuhaltende Flächen (Höhle samt Mantel, Bach, Weg): der Wald im Skigebiet (skihang.js) und die Welt-Bäume weichen. x / z in Weltkoordinaten
@@ -263,7 +263,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   if (glowTex) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9fe0ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(4, 4, 1); heart.add(sp); }
   const trollAt = (() => { const c = cen(0.88), w = halfW(0.88) - 1.5, f = cen(0.74); return { x: c.x + RX * w, z: c.z + RZ * w, f }; })();   // Brummel sitzt am Rand der Haupthalle und schaut zum Eingang
   let atmoRef = null;
-  const troll = createSnowTroll({ parent: cave, x: trollAt.x, y: floorY(y0, 0.88), z: trollAt.z, face: trollAt.f, player, playerBlockers, things, audio, hearts, onThing, toast, glowTex, wisps: () => atmoRef?.info().wisps || 0 });
+  const troll = createSnowTroll({ parent: cave, x: trollAt.x, y: floorY(y0, 0.88), z: trollAt.z, face: trollAt.f, out: { x: RX, z: RZ }, player, playerBlockers, things, audio, hearts, onThing, toast, glowTex, wisps: () => atmoRef?.info().wisps || 0 });
   // Kollision: Kreise entlang beider Wände (innen frei) und eine Wand am Ende
   const blk = [];
   for (let i = 0; i <= 22; i++) { const t = i / 22, c = cen(t), w = halfW(t) + 1.15; for (const s of [-1, 1]) blk.push({ x: c.x + RX * s * w, z: c.z + RZ * s * w, r: 1.25 }); }
