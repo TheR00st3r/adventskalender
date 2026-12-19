@@ -939,7 +939,7 @@ export function createWorld(canvas, opts) {
     vertexShader: 'varying vec2 vUv; uniform float t; void main(){ vUv = uv; vec3 p = position; p.z += sin(p.x*0.025 + t*0.25)*18.0; p.y += sin(p.x*0.05 + t*0.4)*5.0*uv.y; gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.0); }',
     fragmentShader: 'varying vec2 vUv; uniform float t; void main(){ float yy = clamp(vUv.y,0.0,1.0); float v = smoothstep(0.0,0.18,yy)*pow(max(1.0-yy,0.0001),1.4); float b = 0.55+0.45*sin(vUv.x*38.0 + t*0.6 + sin(vUv.x*9.0 + t*0.8)*2.5); float e = smoothstep(0.0,0.12,vUv.x)*(1.0-smoothstep(0.88,1.0,vUv.x)); vec3 c = mix(vec3(0.15,1.0,0.55), vec3(0.45,0.3,1.0), yy); gl_FragColor = vec4(clamp(c*v*b*e*0.55, 0.0, 4.0), 1.0); }',
   });
-  [[0, 125, -330, 0, 1.35], [240, 85, 20, -Math.PI / 2, 0.8], [-200, 90, 130, Math.PI / 2 + 0.6, 0.7]].forEach(([x, y, z, ry, sc]) => {
+  [[0, 210, -560, 0, 2.1], [240, 85, 20, -Math.PI / 2, 0.8], [-200, 90, 130, Math.PI / 2 + 0.6, 0.7]].forEach(([x, y, z, ry, sc]) => {
     const a = new THREE.Mesh(new THREE.PlaneGeometry(320 * sc, 90, 80, 1), auroraMat); a.position.set(x, y, z); a.rotation.y = ry; scene.add(a);
   });
 
@@ -957,7 +957,7 @@ export function createWorld(canvas, opts) {
   // Boden als ungleichmäßiges Gitter: im ebenen Dorf (|x|,|z| < 30) grob, in der Hügelzone dicht (3 m, wie die Höhenfunktion es braucht), weit draußen im Dunst wieder grob.
   // Das spart gegenüber dem 200x200-Gitter rund 60.000 Dreiecke; die Gitterlinien in der Hügelzone liegen eng genug, dass Objekte auf heightAt() nicht schweben.
   // Durchgehend 3 m bis -312: dieselbe Achse gilt für x und z, und im Streifen -30..30 liegen jetzt Piste (Skikessel) und Bergtunnel
-  const gAxis = [-320]; for (let v = -312; v < 150; v += 3) gAxis.push(v); for (let v = 150; v <= 220; v += 10) gAxis.push(v);
+  const gAxis = [-400, -380]; for (let v = -360; v < 150; v += 3) gAxis.push(v);   // bis -360 dicht: der Gletscherpfad reicht bis z = -330 for (let v = 150; v <= 220; v += 10) gAxis.push(v);
   const gg = (() => {
     const N = gAxis.length, pos = new Float32Array(N * N * 3), uv = new Float32Array(N * N * 2), idx = [];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, x = gAxis[i], z = gAxis[j]; pos[k * 3] = x; pos[k * 3 + 1] = heightAt(x, z); pos[k * 3 + 2] = z; uv[k * 2] = (x + 220) / 440; uv[k * 2 + 1] = 1 - (z + 220) / 440; }
@@ -2597,7 +2597,7 @@ export function createWorld(canvas, opts) {
       sauna?.collide();   // Fasssauna: Wand bis auf die Tür, Bänke und Ofen
       village?.collide();  // Café und Buchhandlung (Kasten)
       if (!sled) herd?.collide();  // nicht durch die Rentiere der Herde hindurch
-      train?.collide(sled);  // Bahnhof (Bahnsteig nur über die Treppen), Tunnelberg, Viadukt-Pfeiler, stehender Zug
+      train?.collide(sled, (glacier?.lift || 0) > 3);  // Bahnhof (Bahnsteig nur über die Treppen), Tunnelberg, Viadukt-Pfeiler, stehender Zug
       rinkBoard();           // Bande der Eisstockbahn: nur vorne durch den Durchgang aufs Eis
       if (!_bore) for (const c of (colliders ||= treeObs.concat(playerBlockers))) {   // in der Röhre gelten nur die Tunnelwände, nicht die Tannen oben auf dem Berg
         if (thingOff(c)) continue;   // Freischaltung: gesperrte Dinge sind weg, Hinweisschilder nur solange gesperrt
@@ -4978,7 +4978,7 @@ function takeTool(t) {
     glacier = createGlacier({ scene, player, playerBlockers, ground: G, clearArea, puff, hearts: (p, n) => spawnHearts(p, n), audio, glowTex, keys, joy });
     train.clearFirs((x, z, r) => glacier.blocked(x, z, r)); for (const c of treeObs.filter((c) => c.r > 0 && glacier.blocked(c.x, c.z, c.r))) clearArea(c.x, c.z, 0);
     for (const way of [glacier.wayA, glacier.wayA2, glacier.wayB, glacier.wayC]) {
-      ways.push(buildWay({ scene, heightAt: G, way, style: 'glacier', glowTex, playerBlockers, clearArea, free: (x, z, r) => glacier.free(x, z, r) && skiFree(x, z, r) && far(lampSpots, x, z, r + 0.6) }));
+      ways.push(buildWay({ scene, heightAt: G, way, style: 'glacier', glowTex, playerBlockers, clearArea, free: (x, z, r) => glacier.free(x, z, r) && skiFree(x, z, r) && far(lampSpots, x, z, r + 0.6), lampBack: way === glacier.wayA ? 8 : 0 }));   // keine Laterne direkt vor der Brückenrampe
       for (let i = 1; i < way.pts.length; i++) pathSegs.push({ ax: way.pts[i - 1].x, az: way.pts[i - 1].z, bx: way.pts[i].x, bz: way.pts[i].z, hw: 0.95 });
     }
     features.glacier = { ...glacier.place, way: glacier.wayA.pts.concat(glacier.wayA2.pts, glacier.wayB.pts, glacier.wayC.pts) }; features.things.push({ x: glacier.place.x, z: glacier.place.z, label: '🧊 Gletscherhöhle' }); colliders = null;

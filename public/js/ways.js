@@ -54,7 +54,7 @@ export function curveWay(a, b, { s = 0, bow = 0 } = {}) {
   return { a, b, len, at, pts: raw.filter((_, i) => i % 4 === 0).map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) })) };
 }
 
-export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free }) {
+export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free, lampBack = 0 }) {
   const station = style === 'station', rnd = seeded(station ? 4711 : 1224), W = station ? 2.0 : 1.7, { len, at } = way;
   const root = new THREE.Group(), solid = new THREE.Group(); root.add(solid); scene.add(root);
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
@@ -179,7 +179,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
 
   // ---------- Laternen ----------
   if (!station) {
-    for (let d = len - 1.4, k = 0; d > 2.2 && k < 5; d -= 3.1, k++) {
+    for (let d = len - 1.4 - lampBack, k = 0; d > 2.2 && k < 5; d -= 3.1, k++) {
       const q = side(d, (k % 2 ? 1 : -1) * (width(d) / 2 + 0.36)); if (!room(q, 0.3)) continue;
       const { x, y, z } = q;
       put(new THREE.CylinderGeometry(0.045, 0.065, 0.86, 7), wood, x, y + 0.43, z); put(box, dark, x, y + 0.86, z, 0.2, 0.035, 0.2); put(box, warm, x, y + 0.98, z, 0.14, 0.2, 0.14);

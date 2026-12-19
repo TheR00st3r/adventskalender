@@ -249,7 +249,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const Bg = S.bridge, Lr = BLR, FL = 3.2, gB = ground(Bg.x, Bg.z), top = gB + Bg.h, pt = (u, v = 0) => ({ x: Bg.x + Bg.dx * u - Bg.dz * v, z: Bg.z + Bg.dz * u + Bg.dx * v });
   const gE = [-1, 1].map((sd) => { const q = pt(sd * Lr); return ground(q.x, q.z); });
   const deckY = (u) => { const a = Math.abs(u); return a <= FL ? top : a >= Lr ? gE[u < 0 ? 0 : 1] : top + (gE[u < 0 ? 0 : 1] - top) * (a - FL) / (Lr - FL); };
-  const bridgeLift = (x, z) => { const u = (x - Bg.x) * Bg.dx + (z - Bg.z) * Bg.dz, v = -(x - Bg.x) * Bg.dz + (z - Bg.z) * Bg.dx; if (Math.abs(v) > 1.3 || Math.abs(u) > Lr) return 0; return Math.max(0, deckY(u) - ground(x, z)); };
+  const bridgeLift = (x, z) => { const u = (x - Bg.x) * Bg.dx + (z - Bg.z) * Bg.dz, v = -(x - Bg.x) * Bg.dz + (z - Bg.z) * Bg.dx; if (Math.abs(v) > 1.55 || Math.abs(u) > Lr) return 0; return Math.max(0, deckY(u) - ground(x, z)); };
   {
     const plank = lam(0x9a7448), dark = lam(0x4a3320), snow = lam(0xf2f6ff), KU = [-Lr, -FL, FL, Lr];
     const beam = (a, b2, sx, sy, mat) => { const A = new THREE.Vector3(a.x, a.y, a.z), B2 = new THREE.Vector3(b2.x, b2.y, b2.z), m = add(new THREE.BoxGeometry(sx, sy, A.distanceTo(B2)), mat, (A.x + B2.x) / 2, (A.y + B2.y) / 2, (A.z + B2.z) / 2); m.lookAt(B2); return m; };
@@ -260,8 +260,9 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     }
     for (let u = -Lr + 0.5; u < Lr - 0.3; u += 1.1) { const y = deckY(u); if (y < ground(pt(u).x, pt(u).z) + 0.05) continue; beam(at3(u - 0.25, 0, 0.0), at3(u + 0.25, 0, 0.0), 2.4, 0.03, plank); }
     for (let u = -Lr + 0.2; u <= Lr; u += 1.8) { const y = deckY(u); for (const sd of [-1, 1]) { const q = pt(u, sd * 1.25); add(new THREE.BoxGeometry(0.1, 1.05, 0.1), dark, q.x, y + 0.5, q.z); if (Math.abs(y - ground(q.x, q.z)) > 0.4) playerBlockers.push({ x: q.x, z: q.z, r: 0.3 }); } }
+    for (let u = -Lr; u <= Lr; u += 0.6) for (const sd of [-1, 1]) { const q = pt(u, sd * 1.35); if (deckY(u) - ground(q.x, q.z) > 0.4) playerBlockers.push({ x: q.x, z: q.z, r: 0.35 }); }   // durchgehendes Geländer: man kann nicht seitlich hinunterlaufen
     for (const sd of [-1, 1]) { const u = sd * (FL + 2.2); for (const vv of [-1.45, 1.45]) { const q = pt(u, vv), g = ground(q.x, q.z), h = deckY(u) - 0.25 - g; if (h > 0.6) add(new THREE.BoxGeometry(0.28, h + 0.4, 0.28), dark, q.x, g + (h - 0.4) / 2, q.z); } const l = pt(u, -1.45), r = pt(u, 1.45), y = deckY(u) - 0.3; beam({ x: l.x, y, z: l.z }, { x: r.x, y, z: r.z }, 0.22, 0.26, dark); }   // Stützen stehen weit vom Gleis weg: der Zug fährt zwischen ihnen durch
-    const sp = pt(-Lr - 1.5, 1.8); sign('🚂 Brücke über das Gleis', sp.x, sp.z, Math.atan2(Bg.dx, Bg.dz), 1.5); clearArea?.(Bg.x, Bg.z, 8);
+    const sp = pt(-Lr - 1.5, 1.8); clearArea?.(Bg.x, Bg.z, 8);
   }
 
   // ---- Gipfelplatz am Ende des Weges (Bergstation): Kreuz auf Steinhaufen, Bänke, Schild; das Ankommen wird gemerkt ----

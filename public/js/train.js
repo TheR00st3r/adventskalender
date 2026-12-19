@@ -876,7 +876,7 @@ export function createTrain(opts) {
   // sled = Schneemobil: es passt durch die Röhre des Tunnelbergs (seitlich geführt, ein Trichter am Portal); zu Fuß bleibt der Berg zu
   const BORE = 1.45, E_T = TL / 2 + 0.7;
   const inBore = (q) => Math.abs(q.x) < E_T + 0.3 && Math.abs(q.z) < 2.0;
-  function collide(sled = false) {
+  function collide(sled = false, above = false) {   // above: auf der Fußgängerbrücke, über dem Zug
     if (IN.on) return;
     const sx = player.x - STA.O.x, sz = player.z - STA.O.z;
     if (sx * sx + sz * sz < 1024) {   // bis über das Westende des Bahnsteigs hinaus
@@ -898,7 +898,7 @@ export function createTrain(opts) {
       path.at(s, _q); const dx = player.x - _q.x, dz = player.z - _q.z, p = { x: dx * _q.hx + dz * _q.hz, z: dx * _q.hz - dz * _q.hx };
       if (pushOut(p, -0.85, 0.85, -2.0, 2.0)) { player.x = _q.x + p.x * _q.hx + p.z * _q.hz; player.z = _q.z + p.x * _q.hz - p.z * _q.hx; } } }
     // der Zug selbst
-    if (trainG.visible && !bore) for (const v of vehicles) {   // in der Röhre kein Schieben durch den Zug (zu eng; vor der Nordpol-Freischaltung fährt man durch ihn hindurch)
+    if (trainG.visible && !bore && !above) for (const v of vehicles) {   // in der Röhre kein Schieben durch den Zug (zu eng; vor der Nordpol-Freischaltung fährt man durch ihn hindurch)
       const dx = player.x - v.g.position.x, dz = player.z - v.g.position.z; if (dx * dx + dz * dz > 49) continue;
       const c = Math.cos(v.yaw), s = Math.sin(v.yaw), q = { x: dx * c - dz * s, z: dx * s + dz * c };
       if (pushOut(q, -1.65, 1.65, -v.len, v.len)) { player.x = v.g.position.x + q.x * c + q.z * s; player.z = v.g.position.z - q.x * s + q.z * c; }
