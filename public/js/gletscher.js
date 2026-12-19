@@ -100,7 +100,7 @@ export function glacierKeep(x, z, r = 0) {
 function tube(y0, grow, inward, noise, rnd) {
   const M = 72, N = 24, pos = [], uv = [], idx = [];
   for (let i = 0; i <= M; i++) { const edge = i > 0 && i < M ? 1 : 0; const t = i / M, c = cen(t), hw = halfW(t) + grow, hh = high(t) + grow * 1.2, fy = floorY(y0, t);
-    for (let j = 0; j <= N; j++) { const u = -1 + 2 * j / N, a = Math.sqrt(Math.max(0, 1 - u * u)), n = edge * noise * (Math.sin(t * 40 + j * 0.55) + Math.sin(t * 17 - j * 0.9 + 1) + 0.6 * Math.sin(t * 71 + j * 1.3)) * (j === 0 || j === N ? 0.3 : 1);   // weiche, langwellige Beulen statt Zacken
+    for (let j = 0; j <= N; j++) { const u = -Math.cos(Math.PI * j / N), a = Math.sin(Math.PI * j / N), n = edge * noise * (Math.sin(t * 40 + j * 0.55) + Math.sin(t * 17 - j * 0.9 + 1) + 0.6 * Math.sin(t * 71 + j * 1.3)) * (j === 0 || j === N ? 0.3 : 1);   // weiche, langwellige Beulen statt Zacken
       pos.push(c.x + RX * u * (hw + n), fy + hh * a + n * a, c.z + RZ * u * (hw + n)); uv.push(j / N * 2, t * C.len / 4); } }
   for (let i = 0; i < M; i++) for (let j = 0; j < N; j++) { const a = i * (N + 1) + j, b = a + N + 1; if (inward) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
@@ -237,12 +237,12 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const cave = new THREE.Group(); root.add(cave);
   add(tube(y0, 0, true, 0.1, rnd), ice, 0, 0, 0, cave);
   add(tube(y0, 1.2, false, 0.3, rnd), rock, 0, 0, 0, cave);
-  { const p0 = cen(0), M = 16, pos = [], idx = []; const inn = tube(y0, 0, true, 0, rnd).attributes.position, out = tube(y0, 1.2, false, 0, rnd).attributes.position;   // Portalrahmen: Ring zwischen Eis und Fels
+  { const p0 = cen(0), M = 24, pos = [], idx = []; const inn = tube(y0, 0, true, 0, rnd).attributes.position, out = tube(y0, 1.2, false, 0, rnd).attributes.position;   // Portalrahmen: Ring zwischen Eis und Fels
     for (let j = 0; j <= M; j++) pos.push(inn.getX(j), inn.getY(j), inn.getZ(j), out.getX(j), out.getY(j), out.getZ(j));
     for (let j = 0; j < M; j++) { const a = j * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g, new THREE.MeshLambertMaterial({ color: 0x9aa4b4, emissive: 0x2a3446, side: THREE.DoubleSide }), 0, 0, 0, cave); void p0; }
-  { const e = cen(1), n = 16, pos = [e.x, floorY(y0, 1) + high(1) * 0.5, e.z], idx = [], g = tube(y0, 0, true, 0, rnd).attributes.position, last = 36 * 17;   // Abschlusswand
-    for (let j = 0; j <= 16; j++) pos.push(g.getX(last + j), g.getY(last + j), g.getZ(last + j));
+  { const e = cen(1), n = 24, pos = [e.x, floorY(y0, 1) + high(1) * 0.5, e.z], idx = [], g = tube(y0, 0, true, 0, rnd).attributes.position, last = 72 * 25;   // Abschlusswand
+    for (let j = 0; j <= n; j++) pos.push(g.getX(last + j), g.getY(last + j), g.getZ(last + j));
     for (let j = 1; j <= n; j++) idx.push(0, j, j + 1);
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setIndex(idx); cg.computeVertexNormals(); add(cg, new THREE.MeshPhongMaterial({ color: 0x9fdcff, emissive: 0x1b5a96, side: THREE.DoubleSide, shininess: 80 }), 0, 0, 0, cave); }
   // Eisboden: folgt dem gerenderten Gelände (ground), damit nichts durchschaut
