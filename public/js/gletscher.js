@@ -201,16 +201,31 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     }
   }
 
-  // ---- Trittsteine: vier Stück quer durch den Stauteich ----
   const tc = tan(sc), nrm = { x: -tc.z, z: tc.x }, side = (x, z) => Math.sign((x - pts[sc].x) * nrm.x + (z - pts[sc].z) * nrm.z);
   const westSign = side(S.way.at(-1)[0], S.way.at(-1)[1]);   // auf dieser Seite kommt man an
-  const rockG = blob(1), floeG = new THREE.CylinderGeometry(1, 0.92, 0.18, 14), rockM = lam(0x7c8592), capM = lam(0xf4f8ff), floeC = new THREE.Color(0xe6f4ff), warnC = new THREE.Color(0xff8a78);
-  const stones = [[-2.8, 'rock', 0.55], [-0.95, 'floe', 0.62], [0.95, 'rock', 0.55], [2.8, 'floe', 0.62]].map(([u, kind, r], i) => {
-    const x = pts[sc].x + nrm.x * u * westSign + tc.x * (i % 2 ? 0.3 : -0.3), z = pts[sc].z + nrm.z * u * westSign + tc.z * (i % 2 ? 0.3 : -0.3), y = wy(x, z), g = new THREE.Group(); g.position.set(x, y, z); root.add(g);
-    if (kind === 'rock') { const m = add(rockG, rockM, 0, 0.05, 0, g); m.scale.set(r, 0.3, r); m.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.82, 10, 5), capM, 0, 0.27, 0, g).scale.set(1, 0.22, 1); }
-    else add(floeG, new THREE.MeshLambertMaterial({ color: 0xe6f4ff, emissive: 0x2d5878 }), 0, 0.12, 0, g).scale.set(r, 1, r);
-    return { x, z, bx: x, bz: z, ph: i * 1.7, y, r, kind, g, top: kind === 'rock' ? 0.34 : 0.22, stand: 0, sink: 0, down: 0 };
-  });
+  const glows = [];
+  // ---- Brücklein über den Bach: flacher Holzbogen mit Geländer, Schneehauben und zwei Laternen; Höhe liefert creekLift (zählt zur Augenhöhe) ----
+  const BL = hw(sc) + 1.7, cp = pts[sc], pcu = (u, v = 0) => ({ x: cp.x + nrm.x * u + tc.x * v, z: cp.z + nrm.z * u + tc.z * v });
+  const cE = [-1, 1].map((sd) => { const q = pcu(sd * BL); return ground(q.x, q.z); });
+  const cDeck = (u) => { const k = (Math.max(-BL, Math.min(BL, u)) + BL) / (2 * BL); return cE[0] + (cE[1] - cE[0]) * k + 0.1 + 0.6 * (1 - (u / BL) ** 2); };
+  const creekUV = (x, z) => ({ u: (x - cp.x) * nrm.x + (z - cp.z) * nrm.z, v: (x - cp.x) * tc.x + (z - cp.z) * tc.z });
+  const creekLift = (x, z) => { const { u, v } = creekUV(x, z); if (Math.abs(v) > 1.25 || Math.abs(u) > BL + 1.2) return 0; return Math.max(0, cDeck(u) - ground(x, z)) * Math.min(1, (BL + 1.2 - Math.abs(u)) / 1.2); };
+  const onCreekBridge = (x, z) => { const { u, v } = creekUV(x, z); return Math.abs(v) < 1.7 && Math.abs(u) < BL + 1.4; };
+  {
+    const wood = lam(0x9a7448), dark = lam(0x4a3320), snow = lam(0xf4f8ff), g = new THREE.Group(); g.position.set(cp.x, 0, cp.z); g.rotation.y = Math.atan2(-nrm.z, nrm.x); root.add(g);   // lokal: x = quer über den Bach, z = längs
+    const seg = (u0, u1, v, dy, sy, sz, m) => { const a = cDeck(u0) + dy, b = cDeck(u1) + dy, L = Math.hypot(u1 - u0, b - a), me2 = add(new THREE.BoxGeometry(L, sy, sz), m, (u0 + u1) / 2, (a + b) / 2, v, g); me2.rotation.z = Math.atan2(b - a, u1 - u0); return me2; };
+    const st = 0.5, n = Math.ceil(2 * BL / st);
+    for (let i = 0; i < n; i++) {
+      const u0 = -BL + i * 2 * BL / n, u1 = u0 + 2 * BL / n;
+      seg(u0, u1, 0, -0.08, 0.1, 2.0, wood);   // Bohlen (kurze Stücke bilden den Bogen)
+      if (i % 2) seg(u0, u1, 0, -0.025, 0.03, 2.04, dark);
+      for (const sd of [-1, 1]) { seg(u0, u1, sd * 1.0, 0.95, 0.09, 0.09, wood); seg(u0, u1, sd * 1.0, 0.5, 0.05, 0.05, dark); seg(u0, u1, sd * 1.0, 1.0, 0.045, 0.2, snow); seg(u0, u1, sd * 0.85, -0.28, 0.2, 0.14, dark); }
+    }
+    for (let i = 0; i <= n; i += 2) { const u = -BL + i * 2 * BL / n; for (const sd of [-1, 1]) { add(new THREE.BoxGeometry(0.09, 1.05, 0.09), dark, u, cDeck(u) + 0.45, sd * 1.0, g); if (Math.abs(u) > BL * 0.25) add(new THREE.BoxGeometry(0.06, 0.04, 0.06), snow, u, cDeck(u) + 1.0, sd * 1.0, g); } }
+    for (const sd of [-1, 1]) { const u = sd * (BL + 0.1), lq = pcu(u, 1.0); add(new THREE.CylinderGeometry(0.05, 0.06, 1.6, 6), dark, u, cDeck(u) + 0.8, 1.0, g); add(new THREE.BoxGeometry(0.2, 0.26, 0.2), new THREE.MeshBasicMaterial({ color: 0xffd48a }), u, cDeck(u) + 1.75, 1.0, g);
+      if (glowTex) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb25a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(2.4, 2.4, 1); sp.position.set(u, cDeck(u) + 1.75, 1.0); g.add(sp); glows.push(sp); } clearArea?.(lq.x, lq.z, 1.4); }
+    for (let u = -BL; u <= BL; u += 0.6) for (const sd of [-1, 1]) { const q = pcu(u, sd * 1.35); playerBlockers.push({ x: q.x, z: q.z, r: 0.3 }); }   // Geländer: man kann nicht seitlich ins Wasser laufen
+  }
   { const f = pts[sc]; for (const sd of [-1, 1]) { const x = f.x + nrm.x * sd * (hw(sc) + 1.2), z = f.z + nrm.z * sd * (hw(sc) + 1.2); clearArea?.(x, z, 1.4); } }
 
   // ---- Höhle ----
@@ -237,7 +252,6 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const cone = new THREE.ConeGeometry(1, 1, 6), crysM = new THREE.MeshBasicMaterial({ color: 0xa8e6ff, transparent: true, opacity: 0.85 }), crysW = new THREE.MeshBasicMaterial({ color: 0xff9ad8, transparent: true, opacity: 0.8 });
   for (let i = 0; i < 26; i++) { const t = 0.01 + 0.04 * rnd() + (i % 2) * 0.01, c = cen(t), u = -0.95 + 1.9 * rnd(), a = Math.sqrt(1 - u * u), l = 0.5 + rnd() * 0.9;   // Zapfen hängen von der Decke
     const m = add(cone, new THREE.MeshPhongMaterial({ color: 0xd8f2ff, emissive: 0x2a6aa0, shininess: 100 }), c.x + RX * u * halfW(t), floorY(y0, t) + high(t) * a - l / 2 + 0.05, c.z + RZ * u * halfW(t), cave); m.scale.set(0.09 + rnd() * 0.07, l, 0.09 + rnd() * 0.07); m.rotation.x = Math.PI; }
-  const glows = [];
   for (let i = 0; i < 16; i++) { const t = 0.12 + i * 0.055, c = cen(t), sd = i % 2 ? 1 : -1, w = halfW(t) - 0.05, h = 0.5 + rnd() * 0.9, cluster = i % 5 === 4;
     for (let k = 0; k < 3; k++) { const m = add(cone, cluster ? crysW : crysM, c.x + RX * sd * (w - 0.1 + k * 0.05), floorY(y0, t) + 0.35 + k * 0.2, c.z + RZ * sd * (w - 0.1 + k * 0.05), cave); m.scale.set(0.1 + rnd() * 0.08, h * (1 - k * 0.2), 0.1 + rnd() * 0.08); m.rotation.z = -sd * (0.6 + rnd() * 0.5) * (k - 1) * 0.5 + sd * 0.35; m.rotation.y = rnd() * 6; }
     if (glowTex) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: cluster ? 0xff8ad8 : [0x7fd0ff, 0xffd08a, 0x9ab0ff][i % 3], transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(c.x + RX * sd * (w - 0.3), floorY(y0, t) + 1.1, c.z + RZ * sd * (w - 0.3)); sp.scale.set(1.9, 1.9, 1); cave.add(sp); glows.push(sp); } }
@@ -264,7 +278,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   };
   const a0 = wayA.at(5);   // Startschild kurz hinter dem Abzweig
   sign('🥾 Gletscherpfad', a0.x - a0.nx * 1.5, a0.z - a0.nz * 1.5, Math.atan2(-a0.tx, -a0.tz));
-  { const w = pts[sc]; sign('Furt – Steine hüpfen!', w.x + nrm.x * westSign * (hw(sc) + 2.4) + tc.x * 1.8, w.z + nrm.z * westSign * (hw(sc) + 2.4) + tc.z * 1.8, Math.atan2(-nrm.x * westSign, -nrm.z * westSign), 1.7); }
+  { const w = pts[sc]; sign('Brücklein über den Bach', w.x + nrm.x * westSign * (hw(sc) + 3.4) + tc.x * 2.4, w.z + nrm.z * westSign * (hw(sc) + 3.4) + tc.z * 2.4, Math.atan2(-nrm.x * westSign, -nrm.z * westSign), 1.7); }
   sign('🧊 Gletscherhöhle', C.x - FX * 7.5 + RX * 3.6, C.z - FZ * 7.5 + RZ * 3.6, Math.atan2(FX, FZ) + Math.PI, 1.6);
 
   // ---- Brücke über das Gleis: durchgehende Balken (Deck, Geländer), Stützen nur außerhalb der Gleisbreite; Höhe über dem Boden liefert bridgeLift (zählt in world.js zur Augenhöhe) ----
@@ -295,27 +309,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     for (const sd of [-1, 1]) { const x = E[0] + 2.5 + sd * 4.2, z = E[1] - 1.5 + 1.2, b = new THREE.Group(); b.position.set(x, ground(x, z), z); b.rotation.y = -sd * 0.35; root.add(b); add(new THREE.BoxGeometry(1.7, 0.1, 0.5), wood, 0, 0.5, 0, b); add(new THREE.BoxGeometry(1.7, 0.45, 0.08), wood, 0, 0.8, -0.25, b); for (const px of [-0.7, 0.7]) add(new THREE.BoxGeometry(0.1, 0.5, 0.4), wood, px, 0.25, 0, b); playerBlockers.push({ x, z, r: 0.7 }); clearArea?.(x, z, 1.2); }
     for (let k = 0; k < 7; k++) { const x = E[0] + 2.5 + (rnd() - 0.5) * 11, z = E[1] - 4 - rnd() * 3, r = 0.5 + rnd() * 0.8, m = add(blob(r), stone, x, ground(x, z) + r * 0.3, z); m.scale.y = 0.7; add(new THREE.SphereGeometry(r * 0.8, 8, 5), cap, x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); }
     clearArea?.(g.position.x, g.position.z, 5);
-    sign('🏔 Gipfelplatz – Gletscherpfad geschafft!', E[0] + 0.2, E[1] + 1.4, Math.PI, 2.2); sign('Gletscherpfad ⟵ Westkamm, Höhle, Furt', E[0] - 2.4, E[1] + 1.8, Math.PI, 2); }
-
-  // ---- Furt-Cup: Wertungstafel mit Rivalen, die eigene Bestzeit rutscht in die Rangliste ----
-  const RIV = [['Bene', 4.2], ['Mia', 5.1], ['Sepp', 6.4], ['Opa Heinz', 9]];
-  const rank = (t) => 1 + RIV.filter(([, v]) => v < t).length;
-  const boardTex = cvs(512, 400, () => {}), bctx = boardTex.image.getContext('2d');
-  function drawBoard() {
-    const rows = RIV.map(([n, v]) => [n, v, false]); if (rec.best) rows.push(['Du', rec.best, true]); rows.sort((a, b) => a[1] - b[1]);
-    bctx.fillStyle = '#1d4a72'; bctx.fillRect(0, 0, 512, 400); bctx.strokeStyle = '#d8f0ff'; bctx.lineWidth = 8; bctx.strokeRect(6, 6, 500, 388);
-    bctx.fillStyle = '#fff'; bctx.font = 'bold 44px Georgia, serif'; bctx.textAlign = 'center'; bctx.fillText('🏆 Furt-Cup', 256, 62);
-    bctx.font = 'bold 32px Georgia, serif'; rows.forEach(([n, v, me], i) => { bctx.fillStyle = me ? '#ffd23a' : '#e6f4ff'; bctx.textAlign = 'left'; bctx.fillText((['🥇', '🥈', '🥉'][i] || (i + 1) + '.') + ' ' + n, 40, 120 + i * 44); bctx.textAlign = 'right'; bctx.fillText(v.toFixed(1) + ' s', 470, 120 + i * 44); });
-    bctx.fillStyle = '#9fd6ff'; bctx.font = '22px Georgia, serif'; bctx.textAlign = 'center'; bctx.fillText(rec.best ? 'Stürze: ' + rec.falls + ' · Versuche: ' + rec.tries : 'Hüpf von Ufer zu Ufer – so schnell du kannst!', 256, 372);
-    boardTex.needsUpdate = true;
-  }
-  drawBoard();
-  { // Tafel am Ankunftsufer (nicht überm Wasser), mit der Vorderseite zum ankommenden Weg
-    const w = pts[sc], wp = S.way.at(-1); let best = null;
-    for (const off of [3.4, 4.2]) for (const al of [-3.4, -4.4, 3.6, 4.6, -2.4]) { const x = w.x + nrm.x * westSign * (hw(sc) + off) + tc.x * al, z = w.z + nrm.z * westSign * (hw(sc) + off) + tc.z * al;
-      if (side(x, z) !== westSign || pts.some((p, i) => Math.hypot(p.x - x, p.z - z) < hw(i) + 2.2)) continue; best = best || { x, z }; }
-    const { x, z } = best || { x: w.x + nrm.x * westSign * (hw(sc) + 3.4) - tc.x * 3.4, z: w.z + nrm.z * westSign * (hw(sc) + 3.4) - tc.z * 3.4 }, g = new THREE.Group(); g.position.set(x, ground(x, z), z); g.rotation.y = Math.atan2(wp[0] - x, wp[1] - z); root.add(g);
-    for (const px of [-0.9, 0.9]) add(new THREE.BoxGeometry(0.12, 2.1, 0.12), lam(0x7a5432), px, 1.05, 0, g); add(new THREE.PlaneGeometry(2.2, 1.72), new THREE.MeshBasicMaterial({ map: boardTex }), 0, 1.55, 0.07, g); playerBlockers.push({ x, z, r: 0.5 }); clearArea?.(x, z, 1.4); }
+    sign('🏔 Gipfelplatz – Gletscherpfad geschafft!', E[0] + 0.2, E[1] + 1.4, Math.PI, 2.2); sign('Gletscherpfad ⟵ Westkamm, Höhle, Bach', E[0] - 2.4, E[1] + 1.8, Math.PI, 2); }
 
   // ---- Portal: Felsbrocken rahmen den Bogen, sonst sieht der Mantel wie ein glatter Tunnel aus ----
   for (const [R, Y, n, big] of [[3.3, 4.2, 9, 0.6], [4.0, 4.9, 8, 0.75]]) for (let k = 0; k < n; k++) {
@@ -337,13 +331,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
 
   // ---- Lauf ----
   const nearWater = (x, z, m = 0) => { let b = 1e9, w = 1; for (let i = 0; i <= N; i++) { const d = Math.hypot(pts[i].x - x, pts[i].z - z); if (d < b) { b = d; w = hw(i); } } return b < w * (m ? 1.2 : 0.8) + m; };
-  let lastSide = westSign, lastGood = null, riding = false, rideT = 0, caveWas = false, time = 0;
-  const spot = (sd) => { const o = hw(sc) + 1.6; return { x: pts[sc].x + nrm.x * sd * o, z: pts[sc].z + nrm.z * sd * o }; };
-  function splash(x, z) { puff?.(new THREE.Vector3(x, ground(x, z) + 0.2, z), 14); audio?.pop?.(); }
-  function fall() {
-    rec.falls++; save(); splash(player.x, player.z); const p = spot(lastSide); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; riding = false;
-    toast('Platsch! 💦 Zurück ans Ufer – die Eisschollen kippen, die Felsen halten.');
-  }
+  let lastGood = null, caveWas = false, time = 0, hintT = -99, wetHits = 0;
   createTrailForest({ root, ground, playerBlockers, keep: glacierKeep });
   const atmo = createAtmosphere({ root, player, ground, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   atmoRef = atmo;
@@ -360,34 +348,18 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     const inside = inCave(player.x, player.z); light.intensity += ((inside ? 9 : 4) - light.intensity) * Math.min(1, dt * 3);
     if (inside !== caveWas) { caveWas = inside; if (inside && !rec.heart) toast('❄️ Die Gletscherhöhle: Das Eis leuchtet – geh bis ganz nach hinten!'); }
     if (inside && !rec.heart && Math.hypot(player.x - hall.x, player.z - hall.z) < 2.2) { rec.heart = true; save(); toast('💙 Du hast das Herz des Gletschers gefunden!'); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 8); }
-    // Trittsteine
-    let on = null; const air = player.jy > 0.03;
-    for (const s of stones) {
-      const k = s.kind === 'floe' ? s.sink : 0; s.g.rotation.z = k * 0.9; s.g.rotation.x = s.kind === 'floe' && s.stand > 0.4 && s.down <= 0 ? Math.sin(time * 38) * 0.05 : 0; s.g.position.y = s.y - k * 0.5;
-      if (s.down > 0) { s.down -= dt; if (s.down <= 0) { s.sink = 0; s.stand = 0; } else s.sink = Math.min(1, s.sink + dt * 2); }
-      else if (s.stand > 0.9 && s.kind === 'floe') { s.down = 3; }
-      if (s.kind === 'floe') {   // Schollen treiben quer zur Strömung hin und her: Sprung will getimt sein; sie färben sich rot, bevor sie kippen
-        const nx = s.bx + tc.x * Math.sin(time * 0.9 + s.ph) * 0.45, nz = s.bz + tc.z * Math.sin(time * 0.9 + s.ph) * 0.45;
-        if (s.carry && !air) { player.x += nx - s.x; player.z += nz - s.z; } s.x = nx; s.z = nz; s.g.position.x = nx; s.g.position.z = nz;
-        s.g.children[0].material.color.copy(floeC).lerp(warnC, Math.min(1, s.stand / 0.9));
-      }
-      const here = !air && Math.hypot(player.x - s.x, player.z - s.z) < s.r + 0.12 && s.sink < 0.4;
-      s.carry = here; if (here) { on = s; if (s.kind === 'floe') s.stand += dt; } else if (s.kind === 'floe' && s.down <= 0) s.stand = Math.max(0, s.stand - dt);
+    if (player.jy > 0.03) return;
+    if (nearWater(player.x, player.z) && !onCreekBridge(player.x, player.z)) {   // Wasser ist eisig: zurück ans Ufer, der Hinweis zeigt die Brücke
+      if (lastGood) { player.x = lastGood.x; player.z = lastGood.z; } player.vx = player.vz = 0; wetHits++;
+      if (time - hintT > 8) { hintT = time; toast('💧 Das Wasser ist eiskalt – nimm das Brücklein.'); }
+      return;
     }
-    if (air) return;
-    if (on) { if (!riding) { riding = true; rideT = time; rec.tries++; save(); } return; }
-    if (nearWater(player.x, player.z)) { if (riding || Math.hypot(player.x - cc.x, player.z - cc.z) < 8) fall(); else if (lastGood) { player.x = lastGood.x; player.z = lastGood.z; } return; }
     lastGood = { x: player.x, z: player.z };
-    const sd = side(player.x, player.z);
-    if (Math.hypot(player.x - cc.x, player.z - cc.z) < 9) {
-      if (riding && sd !== lastSide) { const dt2 = time - rideT; riding = false; const nb = !rec.best || dt2 < rec.best; if (nb) rec.best = +dt2.toFixed(1); save(); drawBoard(); const rk = rank(dt2); toast(`🪨 Drüben! ${dt2.toFixed(1)} s – ${['🥇 Platz 1', '🥈 Platz 2', '🥉 Platz 3'][rk - 1] || 'Platz ' + rk} im Furt-Cup${nb ? ' · neue Bestzeit!' : ' (Bestzeit ' + rec.best + ' s)'}`); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 5); }
-      riding = false; lastSide = sd;
-    }
   }
   return {
-    wayA, wayA2, wayB, wayC, tick, rec, life, atmo, troll, spot, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), stoneAt: (i) => stones[i] && { x: stones[i].x, z: stones[i].z }, hall,
-    blocked: glacierKeep, get lift() { return bridgeLift(player.x, player.z); }, bridge: { ...Bg, top },
+    wayA, wayA2, wayB, wayC, tick, rec, life, atmo, troll, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), hall,
+    bankAt: (sd) => pcu(sd * (BL + 2.2)), blocked: glacierKeep, get lift() { return Math.max(bridgeLift(player.x, player.z), creekLift(player.x, player.z)); }, bridge: { ...Bg, top },
     free: (x, z, r) => !nearWater(x, z) && Math.hypot(x - cc.x, z - cc.z) > 6 + r && nearest(x, z).d > halfW(nearest(x, z).t) + 3 + r,
-    info: () => ({ ...rec, riding, stones: stones.map((s) => ({ kind: s.kind, sink: +s.sink.toFixed(2) })), inCave: inCave(player.x, player.z), west: westSign, lift: +bridgeLift(player.x, player.z).toFixed(2) }),
+    info: () => ({ ...rec, wetHits, creekLift: +creekLift(player.x, player.z).toFixed(2), cu: (({ u, v }) => ({ u: +u.toFixed(2), v: +v.toFixed(2) }))(creekUV(player.x, player.z)), bridgeCreek: { x: cp.x, z: cp.z, len: +(2 * BL).toFixed(1) }, inCave: inCave(player.x, player.z), west: westSign, lift: +bridgeLift(player.x, player.z).toFixed(2) }),
   };
 }

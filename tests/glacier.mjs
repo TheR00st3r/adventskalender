@@ -26,18 +26,18 @@ try {
   const yawTo = (x, z, tx, tz) => Math.atan2(-(tx - x), -(tz - z));
   const go = (x, z, tx, tz, pitch = -0.1) => W(([x, z, y, pt]) => window.__advent.world.setPlayer(x, z, y, pt), [x, z, yawTo(x, z, tx, tz), pitch]);
   const me = () => W(() => window.__advent.world.getPlayer());
-  const cave = (t) => W((t) => window.__advent.world.glacier().caveAt(t), t), stone = (i) => W((i) => window.__advent.world.glacier().stoneAt(i), i), bank = (sd) => W((sd) => window.__advent.world.glacier().spot(sd), sd);
+  const cave = (t) => W((t) => window.__advent.world.glacier().caveAt(t), t);
 
   // --- Lage ---
   const f = await W(() => window.__advent.world.features.glacier);
   check('Karte: Gletscherhöhle eingetragen, Weg vorhanden', !!f && f.way.length > 40, J({ n: f?.way.length, x: f?.x, z: f?.z }));
-  const I0 = await info(); check('Start: nichts gefunden, vier Trittsteine (zwei Felsen, zwei Schollen)', I0.stones.length === 4 && I0.stones.filter((s) => s.kind === 'floe').length === 2 && !I0.heart && !I0.best, J(I0));
+  const I0 = await info(); check('Start: Herz noch nicht gefunden', !I0.heart, J(I0));
 
   // --- Weg: abgehen (Shift = laufen), Stück für Stück ---
   const pts = f.way, cr0 = await W(() => window.__advent.world.glacier().cross); let stuck = null, maxSlope = 0, worst = null;
   const h = (x, z) => W(([x, z]) => window.__advent.world.groundAt(x, z), [x, z]);
   for (let i = 0; i + 4 < pts.length; i += 4) {
-    const a = pts[i], c = pts[i + 4], d = Math.hypot(c.x - a.x, c.z - a.z); if (d > 12 || [a, c].some((q) => Math.hypot(q.x - cr0.x, q.z - cr0.z) < 6)) continue;   // die Furt wird weiter unten geprüft
+    const a = pts[i], c = pts[i + 4], d = Math.hypot(c.x - a.x, c.z - a.z); if (d > 12 || [a, c].some((q) => Math.hypot(q.x - cr0.x, q.z - cr0.z) < 6)) continue;   // die Brücke wird weiter unten geprüft
     { const sl = Math.abs((await h(c.x, c.z)) - (await h(a.x, a.z))) / d; if (sl > maxSlope) { maxSlope = sl; worst = { a, c }; } }
     await go(a.x, a.z, c.x, c.z); await p.keyboard.down('Shift'); await p.keyboard.down('KeyW'); await sleep(Math.max(300, d / 4.6 * 1000)); await p.keyboard.up('KeyW'); await p.keyboard.up('Shift');
     const q = await me(); if (Math.hypot(q.x - c.x, q.z - c.z) > 2.6) { stuck = { from: a, to: c, at: q }; break; }
@@ -46,22 +46,18 @@ try {
   const iTop = await info(); check('Weg: führt bis zur Bergstation (Gipfelplatz erreicht)', !stuck && iTop.top === true && Math.hypot(pts.at(-1).x - 52, pts.at(-1).z + 326) < 8, J({ top: iTop.top, end: pts.at(-1), n: pts.length }));
   check('Weg: nirgends steiler als 100 % (kurze Rampen, sonst Kehren)', maxSlope < 1.0, 'max ' + maxSlope.toFixed(2) + ' ' + J(worst));
 
-  // --- Furt: Steinehüpfen ---
-  { const w = await bank(1); await go(w.x, w.z, w.x, w.z); await sleep(500); }   // Test steht sonst noch am Wegende (Ostufer)
-  const s0 = await stone(0), s1 = await stone(1), s2 = await stone(2), cr = await W(() => window.__advent.world.glacier().cross);
-  await go(s0.x, s0.z, s1.x, s1.z, -0.35); await sleep(600); await shot('GL1-furt');
-  let i1 = await info(); check('Furt: auf dem Felsen stehen = trocken, Lauf beginnt', i1.riding && i1.falls === 0, J(i1));
-  await go(s1.x, s1.z, s2.x, s2.z, -0.35); await sleep(500);
-  i1 = await info(); check('Furt: Scholle trägt kurz', i1.falls === 0 && i1.stones[1].sink < 0.5, J(i1.stones[1]));
-  await sleep(2200); const i2 = await info(); const pl = await me();
-  check('Furt: Scholle kippt, man fällt hinein und steht wieder am Ufer', i2.falls === 1 && !i2.riding && Math.hypot(pl.x - cr.x, pl.z - cr.z) > 2.5, J({ falls: i2.falls, riding: i2.riding, at: pl }));
-  await go(s0.x, s0.z, s2.x, s2.z); await sleep(500); await go(s2.x, s2.z, s2.x, s2.z); await sleep(400);
-  const east = await bank(-i2.west); await go(east.x, east.z, east.x, east.z - 1); await sleep(900);
-  const i3 = await info(); check('Furt: drüben angekommen – Bestzeit gespeichert', i3.best > 0 && !i3.riding, J(i3));
-  const st = await W(() => JSON.parse(localStorage.getItem('glacier') || 'null')); check('Furt: Stand liegt in localStorage', st?.best > 0 && st.falls === 1, J(st));
-  const w0 = await bank(i2.west); await go(w0.x, w0.z, cr.x, cr.z);
-  await p.keyboard.down('KeyW'); await sleep(1800); await p.keyboard.up('KeyW'); await sleep(300);
-  const i4 = await info(); check('Furt: ohne Stein ins Wasser laufen = platsch', i4.falls >= 2, J({ falls: i4.falls }));
+  // --- Brücklein über den Bach ---
+  const bk = (sd) => W((sd) => window.__advent.world.glacier().bankAt(sd), sd), cr = await W(() => window.__advent.world.glacier().cross);
+  { const w = await bk(-1), e = await bk(1); await go(w.x, w.z, e.x, e.z); await sleep(500); await shot('GL1-bruecke');
+    let maxLift = 0; await p.keyboard.down('KeyW'); for (let i = 0; i < 40; i++) { await sleep(150); maxLift = Math.max(maxLift, (await info()).creekLift); } await p.keyboard.up('KeyW'); await sleep(300);
+    const pe = await me(); const iB = await info();
+    check('Brücke: man geht trocken über den Bach (Deck hebt an) und kommt drüben an', maxLift > 0.3 && iB.cu.u > 3 && iB.wetHits === 0, J({ maxLift, pe, cu: iB.cu })); }
+  { const w = await bk(-1), v = await W(() => window.__advent.world.glacier().bridgeCreek || null); const ib = await info(), c = ib.bridgeCreek;
+    // seitlich neben der Brücke (3,4 m längs des Bachs) ins Wasser laufen: das Ufer hält einen auf
+    await go(w.x, w.z, w.x, w.z); const dx = cr.x - w.x, dz = cr.z - w.z, L = Math.hypot(dx, dz) || 1;
+    await W(([x, z, yaw]) => window.__advent.world.setPlayer(x, z, yaw, -0.1), [w.x - dz / L * 3.4, w.z + dx / L * 3.4, yawTo(w.x - dz / L * 3.4, w.z + dx / L * 3.4, cr.x - dz / L * 3.4, cr.z + dx / L * 3.4)]); await sleep(400);
+    await p.keyboard.down('KeyW'); await sleep(2500); await p.keyboard.up('KeyW'); await sleep(300);
+    const i4 = await info(); check('Wasser: ohne Brücke nicht durchwaten (Ufer hält auf)', i4.wetHits > 0, J(i4.cu) + ' ' + i4.wetHits); }
 
   // --- Höhle ---
   const t0 = await cave(0); const q0 = await cave(0.02);

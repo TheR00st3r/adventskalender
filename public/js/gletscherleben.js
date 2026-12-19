@@ -1,5 +1,5 @@
 // Leben am Gletscherpfad (Feelgood): Murmeltiere an Bauen, ein kreisender Adler, Steinböcke auf Felsen, Wegweiser mit Restweg, Steinmännchen,
-// eine Rastbank mit Laterne und eine Wimpelkette über der Furt. Alles prozedural mit festen Startwerten, keine Wirkung auf den Zufall der übrigen Welt.
+// eine Rastbank mit Laterne. Alles prozedural mit festen Startwerten, keine Wirkung auf den Zufall der übrigen Welt.
 // Ereignisse (Album): marmot, eagle, ibex, rest. Orte hängen am Wegverlauf (PLAETZE.gletscher), nicht an festen Weltkoordinaten.
 import * as THREE from 'three';
 import { PLAETZE } from './plaetze.js';
@@ -159,20 +159,6 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex?.(), color: 0xffb25a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.6, 2.6, 1); gl.position.set(1.3, 2.1, -0.1); g.add(gl);
     playerBlockers?.push({ x: q.x, z: q.z, r: 0.9 }); clearArea?.(q.x, q.z, 2);
     let seen = false; ticks.push(() => { if (!seen && near(q.x, q.z) < 3.2) { seen = true; onThing?.('rest'); } }); }
-
-  // ---------- Wimpelkette über der Furt ----------
-  const flags = [];
-  { const cc = S.cross, cr = S.creek, i = Math.max(1, cr.findIndex(([x, z]) => Math.hypot(x - cc.x, z - cc.z) < 3.5)), a = cr[i - 1], b = cr[Math.min(cr.length - 1, i + 1)];
-    const tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / tl, nz = (b[0] - a[0]) / tl, H = 6.5, W = 6.3;
-    const ends = [-1, 1].map((s) => ({ x: cc.x + nx * W * s, z: cc.z + nz * W * s })), top = ends.map((e) => ground(e.x, e.z) + H);
-    for (const e of ends) { mesh(new THREE.CylinderGeometry(0.07, 0.1, H + 0.3, 7), mat(0x6a4326), e.x, ground(e.x, e.z) + (H + 0.3) / 2, e.z); clearArea?.(e.x, e.z, 1); playerBlockers?.push({ x: e.x, z: e.z, r: 0.2 }); }
-    const N = 15, cols = [0xe0443c, 0xf0b53a, 0x3b9ae0, 0xf4f4ee, 0x45b36b], tri = new THREE.BufferGeometry();
-    tri.setAttribute('position', new THREE.Float32BufferAttribute([-0.2, 0, 0, 0.2, 0, 0, 0, -0.55, 0], 3)); tri.setIndex([0, 1, 2]); tri.computeVertexNormals();
-    const pts = [], sag = 1.1; for (let j = 0; j <= 40; j++) { const u = j / 40; pts.push(new THREE.Vector3(ends[0].x + (ends[1].x - ends[0].x) * u, top[0] + (top[1] - top[0]) * u - 4 * sag * u * (1 - u), ends[0].z + (ends[1].z - ends[0].z) * u)); }
-    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.012, 4), mat(0x2a2a2a, 0.3));
-    for (let j = 0; j < N; j++) { const p = pts[Math.round((j + 0.5) / N * 40)], f = mesh(tri, new THREE.MeshBasicMaterial({ color: cols[j % cols.length], side: THREE.DoubleSide }), p.x, p.y, p.z); f.userData.r = Math.atan2(nz, -nx) + Math.PI / 2; f.userData.ph = j * 0.9; f.scale.setScalar(1.6); flags.push(f); }
-  }
-  ticks.push((t) => { for (const f of flags) { f.rotation.set(0, f.userData.r + Math.sin(t * 1.4 + f.userData.ph) * 0.2, Math.sin(t * 2.2 + f.userData.ph) * 0.18); } });
 
   return { tick(t, dt) { for (const f of ticks) f(t, dt); }, info: () => ({ marmots: marmots.map((m) => ({ x: +m.x.toFixed(1), z: +m.z.toFixed(1), state: m.state, seen: m.seen })), ibex: ibexes.length, eagle: { x: +eagle.position.x.toFixed(1), y: +eagle.position.y.toFixed(1), z: +eagle.position.z.toFixed(1) } }), marmots, ibexes, eagle, marks };
 }
