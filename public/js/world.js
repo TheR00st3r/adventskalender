@@ -697,14 +697,14 @@ function buildTree(scale = 1) {
 }
 // Junge Tanne fürs Wäldchen (zum Selberschlagen): dicht und buschig, sechs Astetagen mit Schneehauben, Ursprung am Boden, Modellhöhe 2,1 m
 const FIR_H = 2.1;
-function buildFir(rnd) {
+function buildFir(rnd, snow = true) {
   const g = new THREE.Group(), green = lambert([0x1f6b4c, 0x22704f, 0x1b6446, 0x2a7a55][Math.floor(rnd() * 4)]), dark = lambert(0x175a3e);
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 0.5, 7), lambert(0x6a4326)); trunk.position.y = 0.25; g.add(trunk);
   const T = [[0.74, 0.5, 0.42], [0.66, 0.48, 0.72], [0.56, 0.45, 1.0], [0.46, 0.42, 1.27], [0.35, 0.4, 1.52], [0.23, 0.36, 1.75]];
   T.forEach(([r, hh, y], i) => {
     const c = new THREE.Mesh(tierGeo(r, hh * 1.1, 9), i % 2 ? dark : green); c.position.set((rnd() - 0.5) * 0.04, y, (rnd() - 0.5) * 0.04); c.rotation.y = rnd() * 6; g.add(c);
     rnd();   // hält die Zufallsfolge wie bisher
-    const s = new THREE.Mesh(tierSnow(r, hh * 1.1, 9, i % 3), SNOWM); s.position.copy(c.position); s.rotation.y = c.rotation.y; g.add(s);
+    if (snow) { const s = new THREE.Mesh(tierSnow(r, hh * 1.1, 9, i % 3), SNOWM); s.position.copy(c.position); s.rotation.y = c.rotation.y; g.add(s); }
   });
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.38, 7), green); tip.position.y = 2.0; g.add(tip);
   mergeStatic(g); g.userData.tiers = T; return g;
@@ -3790,11 +3790,12 @@ function takeTool(t) {
   }
   function placeOnPlaza(i, k, tree, h, d = {}) {   // Baum Nr. k auf Platz i stellen: erst nur im Christbaumständer, Schmuck d = { balls: 2, lights: 1, … } (siehe DECOR)
     const s = grove.slots[i]; if (s.tree) s.g.remove(s.tree);
+    tree = buildFir(mulberry32(900 + k), false);   // drinnen kein Schnee auf den Zweigen (gleiche Form wie nach dem Neuladen)
     const hold = new THREE.Group(), kk = h / FIR_H, rr = mulberry32(77 + k);
     tree.position.set(0, 0.16, 0); tree.rotation.set(0, rr() * 6, 0); tree.scale.setScalar(kk); tree.userData.dyn = true; hold.add(tree);
     const wood = lambert(0x6a4326); for (const r of [0, Math.PI / 2]) { const b = box(0.85, 0.1, 0.12, wood, 0, 0.05, 0); b.rotation.y = r; hold.add(b); }   // Christbaumständer: Holzkreuz
     hold.add(box(0.14, 0.2, 0.14, wood, 0, 0.12, 0));
-    const mound = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 6), SNOWM); mound.scale.set(1, 0.18, 1); hold.add(mound);
+    
     mergeStatic(hold);
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc860, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.6, 2.6, 1); gl.position.y = 1.2 * kk + 0.2; hold.add(gl);   // Schein der Lichterkette
     s.g.add(hold); Object.assign(s, { tree: hold, T: tree.userData.tiers || [], h, k, d: { ...d }, glow: gl, deco: null }); s.blk.r = 0.6; s.thing.r = 1.9;
