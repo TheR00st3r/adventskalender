@@ -1,4 +1,4 @@
-// Stimmung am Gletscherpfad: Lichtwesen (schweben am Weg, lassen sich berühren), Nebelbänke in den Mulden. Vier Akte mit eigener Farbe:
+// Stimmung am Gletscherpfad: Lichtwesen (schweben am Weg, lassen sich berühren), Nebelbänke in den Mulden, Leuchtpilze am Wegrand. Vier Akte mit eigener Farbe:
 // Gold (Aufbruch), Türkis (Wald der Lichter), Rosa (Wasser und Eis), Eisblau (Höhle). Nur aktiv, solange man am Westhang ist; feste Startwerte.
 // Ereignisse (Album): wisp { n }.
 import * as THREE from 'three';
@@ -24,6 +24,21 @@ export function createAtmosphere({ root, player, ground, audio, puff, onThing, g
   // ---- Nebelbänke ----
   const fog = [], fm = new THREE.SpriteMaterial({ map: glowTex?.(), color: 0xb8cdf2, transparent: true, opacity: 0.24, depthWrite: false });
   for (let i = 0; i < 16; i++) { const d = TOTAL * (0.08 + (i + rnd() * 0.6) / 17 * 0.88), q = at(d), off = (rnd() - 0.5) * 12, s = new THREE.Sprite(fm); s.scale.set(20 + rnd() * 12, 4.5 + rnd() * 2, 1); s.position.set(q.x + q.nx * off, ground(q.x, q.z) + 1.1, q.z + q.nz * off); s.userData = { x: s.position.x, z: s.position.z, ph: rnd() * 6.28 }; g.add(s); fog.push(s); }
+  // ---- Leuchtpilze: Gruppen am Wegrand, Farbe je Akt, mit weichem Schein ----
+  const M = 46 * 3, cap = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 5, 0, 6.283, 0, 1.45), new THREE.MeshBasicMaterial({ color: 0xffffff }), M), stem = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.035, 0.05, 0.2, 5), new THREE.MeshLambertMaterial({ color: 0xdfe8f5 }), M);
+  const mp = new Float32Array(46 * 3), mc = new Float32Array(46 * 3), mo = new THREE.Object3D(), cc = new THREE.Color();
+  for (let i = 0; i < 46; i++) {
+    const d = TOTAL * (0.05 + (i + rnd() * 0.7) / 46 * 0.93), q = at(d), off = (rnd() < 0.5 ? -1 : 1) * (2.2 + rnd() * 2.6), bx = q.x + q.nx * off, bz = q.z + q.nz * off, t = tint(d / TOTAL);
+    mp.set([bx, ground(bx, bz) + 0.3, bz], i * 3); mc.set([t[0] * 0.8, t[1] * 0.8, t[2] * 0.8], i * 3);
+    for (let j = 0; j < 3; j++) {
+      const x = bx + (rnd() - 0.5) * 0.9, z = bz + (rnd() - 0.5) * 0.9, y = ground(x, z), k = 0.6 + rnd() * 0.9, n = i * 3 + j;
+      mo.position.set(x, y + 0.1 * k, z); mo.rotation.set((rnd() - 0.5) * 0.3, 0, (rnd() - 0.5) * 0.3); mo.scale.set(k, k, k); mo.updateMatrix(); stem.setMatrixAt(n, mo.matrix);
+      mo.position.y = y + 0.2 * k; mo.updateMatrix(); cap.setMatrixAt(n, mo.matrix); cap.setColorAt(n, cc.setRGB(t[0], t[1], t[2]));
+    }
+  }
+  g.add(cap, stem);
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('color', new THREE.BufferAttribute(mc, 3));
+  g.add(Object.assign(new THREE.Points(mg, new THREE.PointsMaterial({ size: 2.2, map: glowTex?.(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6 })), { frustumCulled: false }));
   let n = 0, on = true;
   function tick(t, dt) {
     const near = player.x < -40 && player.z < -60; if (near !== on) { on = near; g.visible = near; } if (!near) return;
@@ -42,5 +57,5 @@ export function createAtmosphere({ root, player, ground, audio, puff, onThing, g
     geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
     for (const s of fog) s.position.set(s.userData.x + Math.sin(t * 0.05 + s.userData.ph) * 3, s.position.y, s.userData.z + Math.cos(t * 0.04 + s.userData.ph) * 2);
   }
-  return { tick, info: () => ({ wisps: n, n: N, fog: fog.length }) };
+  return { tick, info: () => ({ wisps: n, n: N, fog: fog.length, mushrooms: 46 }) };
 }
