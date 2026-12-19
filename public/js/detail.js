@@ -218,7 +218,7 @@ float tN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   float wob = (tN(wp.xz * 0.07) - 0.5) * 0.16 + (tN(wp.xz * 0.31) - 0.5) * 0.07;
   float ra = smoothstep(0.2, 0.42, sl + wob);
   float st = sin(wp.y * 0.95 + tN(wp.xz * 0.05) * 6.0 + tN(vec2(wp.x + wp.z, wp.y * 0.6) * 0.9) * 2.0) * 0.5 + 0.5;
-  float cr = tN(vec2(wp.x + wp.z, wp.y * 0.45) * 1.6), gr = tN(vec2(wp.x + wp.z, wp.y * 3.0) * 3.5) * far + 0.5 * (1.0 - far);
+  float cr = tN(vec2(wp.x + wp.z, wp.y * 0.8) * 1.5), gr = tN(vec2(wp.x + wp.z, wp.y * 1.9) * 3.0) * far + 0.5 * (1.0 - far);
   vec3 rc = mix(vec3(0.20, 0.23, 0.31), vec3(0.42, 0.46, 0.57), st * 0.55 + cr * 0.45) * (0.8 + 0.4 * gr);
   rc *= mix(vec3(1.0), vec3(1.3, 1.12, 0.92), smoothstep(0.4, 0.75, tN(wp.xz * 0.045 + 3.0)) * 0.7);   // warme Eisen-/Sandsteinbänder zwischen dem Blaugrau
   ra *= 1.0 - 0.8 * smoothstep(0.78, 0.96, st) * (1.0 - smoothstep(0.38, 0.6, sl));   // Schnee bleibt auf den Absätzen liegen
@@ -229,7 +229,7 @@ float tN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), tint, on), rc, ra);
 }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-if (gRa > 0.01) { float h = gH * 0.5 * (1.0 - smoothstep(25.0, 70.0, length(vViewPosition)));
+if (gRa > 0.01) { float h = gH * 0.32 * (1.0 - smoothstep(15.0, 45.0, length(vViewPosition)));
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
   normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`);
   };
