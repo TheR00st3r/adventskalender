@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { PLAETZE } from './plaetze.js';
 import { kotaWay } from './kota.js';
 import { toast } from './ui.js';
+import { createTrailLife, lifeKeep } from './gletscherleben.js';
 
 const S = PLAETZE.gletscher, C = S.cave;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -57,12 +58,12 @@ function trail(x, z, h) {
   const T = trasse(), fx = x - T.X0, fz = z - T.Z0; if (fx < 0 || fz < 0 || fx >= T.NX - 1 || fz >= T.NZ - 1) return h;
   const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, a = j * T.NX + i, at = (A) => (A[a] * (1 - tx) + A[a + 1] * tx) * (1 - tz) + (A[a + T.NX] * (1 - tx) + A[a + T.NX + 1] * tx) * tz;
   const d = at(T.D); if (d >= 8) return h;
-  return h + Math.max(at(T.Q), Math.min(2, at(T.H) - h)) * (1 - ss(2.2, 6.5, d));   // der Weg folgt dem Hang: Einschnitt in den Hang ja, aber kaum Aufschüttung (kein Damm)
+  return h + Math.max(at(T.Q), Math.min(3.5, at(T.H) - h)) * (1 - ss(2.2, 6.5, d));   // der Weg folgt dem Hang: Einschnitt in den Hang ja, aber kaum Aufschüttung (kein Damm)
 }
 export const trassenInfo = () => { const T = trasse(); return { len: T.len, lc: T.lc }; };
 export function glacierShape(x, z, h) {
   { const B = S.bridge, f = ss(12, 22, Math.hypot(x - B.x, z - B.z)); h = h + (trail(x, z, abgrund(x, z, h)) - h) * f; }   // am Gleis bleibt das Gleisbett, wie es ist
-  { const P = S.pond, d = Math.hypot(x - P.x, z - P.z); if (d < P.r + 3.6) h += (P.y - h) * (1 - ss(P.r, P.r + 3.5, d)); }   // Mulde für den Teich
+  { const P = S.pond, d = Math.hypot(x - P.x, z - P.z), R = P.r * 1.3 + 0.6; if (d < R + 2.2) h += (P.y - 0.05 - h) * (1 - ss(R, R + 2, d)); }   // Eisscheibe (bis 1,19 r) liegt ganz in der ebenen Mulde   // Mulde für den Teich
   if (x < C.x - 40 || x > C.x + 25 || z < C.z - 38 || z > C.z + 14) return h;
   const { t, d } = nearest(x, z); if (d > 20) return h;
   const roof = floorY(C.y, t) + high(t) + 2.3;   // Hügel über der Röhre: der Felsmantel soll nirgends frei im Hang stehen
@@ -75,6 +76,7 @@ const SEG = []; for (const [pts, m] of [[S.way, 2.4], [S.after, 2.4], [S.top, 2.
 export function glacierKeep(x, z, r = 0) {
   if (x < -70 || x > 70 || z < -370 || z > -30) return false;
   if (x > C.x - 40 && z < C.z + 14) { const n = nearest(x, z); if (n.d < halfW(n.t) + 4.2 + r && (x - C.x) * FX + (z - C.z) * FZ > -5) return true; }
+  if (lifeKeep(x, z, r)) return true;
   return SEG.some(([ax, az, bx, bz, m]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * t - x, az + dz * t - z) < m + r; });
 }
 
@@ -116,7 +118,7 @@ function foamTex() {
 
 const store = { get() { try { const o = JSON.parse(localStorage.getItem('glacier') || 'null'); if (o) return { tries: o.tries | 0, falls: o.falls | 0, best: +o.best || 0, heart: !!o.heart }; } catch { /* egal */ } return { tries: 0, falls: 0, best: 0, heart: false }; }, set(v) { try { localStorage.setItem('glacier', JSON.stringify(v)); } catch { /* egal */ } } };
 
-export function createGlacier({ scene, player, playerBlockers, ground, clearArea, puff, hearts, audio, glowTex, keys = new Set(), joy = { x: 0 } }) {
+export function createGlacier({ scene, player, playerBlockers, ground, clearArea, puff, hearts, audio, glowTex, keys = new Set(), joy = { x: 0 }, onThing }) {
   const rnd = seeded(1991), root = new THREE.Group(); scene.add(root);
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.25), ...o });   // etwas Eigenlicht: nachts nicht tiefschwarz
   const add = (geo, mat, x, y, z, parent = root) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
@@ -150,7 +152,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   ribbon(0, 0.62, waterMat);
   const foamMat = new THREE.MeshBasicMaterial({ map: foamTex(), transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); foamMat.map.repeat.set(1, 2);
   ribbon(0.02, 0.58, foamMat, 0.02);   // Schaum und Gischt, läuft schneller als das Wasser
-  ribbon(0.55, 1.05, iceMat, 0.04);
+  ribbon(0.55, 1.05, new THREE.MeshLambertMaterial({ color: 0xe9f1f8, emissive: 0x0e1c2e, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 0.04);   // Eisrand: matt-weißer Raureif statt blauem Teppich
   for (let i = 4; i < N; i += 3) for (const s of [-1, 1]) {   // Felsen und Schneehauben am Ufer
     const t = tan(i), x = pts[i].x - t.z * s * (hw(i) + 0.9 + rnd()), z = pts[i].z + t.x * s * (hw(i) + 0.9 + rnd()), r = 0.35 + rnd() * 0.5;
     const rk = add(blob(r), lam(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
@@ -296,8 +298,8 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     for (const px of [-0.9, 0.9]) add(new THREE.BoxGeometry(0.12, 2.1, 0.12), lam(0x7a5432), px, 1.05, 0, g); add(new THREE.PlaneGeometry(2.2, 1.72), new THREE.MeshBasicMaterial({ map: boardTex }), 0, 1.55, 0.07, g); playerBlockers.push({ x, z, r: 0.5 }); clearArea?.(x, z, 1.4); }
 
   // ---- Portal: Felsbrocken rahmen den Bogen, sonst sieht der Mantel wie ein glatter Tunnel aus ----
-  for (const [R, Y, n, big] of [[3.4, 4.3, 9, 0.6], [4.6, 5.6, 9, 0.85], [5.9, 6.9, 7, 1.1]]) for (let k = 0; k < n; k++) {
-    const a = (k + 0.5 * (R > 3)) / (n - 0.001) * Math.PI, r = big * (0.7 + rnd() * 0.55), px = C.x + Math.cos(a) * (R + (rnd() - 0.5) * 0.5), py = C.y - 0.3 + Math.sin(a) * (Y + (rnd() - 0.5) * 0.5), pz = C.z - 0.2 - R * 0.1 + rnd() * 0.5;
+  for (const [R, Y, n, big] of [[3.3, 4.2, 9, 0.6], [4.0, 4.9, 8, 0.75]]) for (let k = 0; k < n; k++) {
+    const a = (k + 0.5 * (R > 3)) / (n - 0.001) * Math.PI, r = big * (0.7 + rnd() * 0.55), px = C.x + Math.cos(a) * (R + (rnd() - 0.5) * 0.5), py = C.y - 0.6 + Math.sin(a) * (Y + (rnd() - 0.5) * 0.3), pz = C.z - 0.2 - R * 0.1 + rnd() * 0.5;
     const m = add(blob(r), lam([0x707988, 0x7d8694, 0x646d7b][k % 3]), px, Math.max(py, ground(px, pz) + r * 0.3), pz); m.scale.set(1.15, 0.9, 0.85); m.rotation.set(rnd() * 0.7, rnd() * 6, rnd() * 0.7);
     if (rnd() < 0.7 && py > C.y + 1.5) add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), px, py + r * 0.55, pz).scale.set(1.2, 0.32, 0.9);
   }
@@ -398,8 +400,9 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     player.x += (WF.x + sway - player.x) * Math.min(1, dt * 8); player.z = Math.min(WF.z + 0.3, faceZ(WF.x, g0 + cl.lift + 1.3) + 0.95);
   }
 
+  const life = createTrailLife({ scene, player, ground, playerBlockers, clearArea, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   function tick(t, dt) {
-    time += dt; waterMat.map.offset.y -= dt * 0.35; foamMat.map.offset.y -= dt * 0.9; climbTick(dt);
+    life.tick(t, dt); time += dt; waterMat.map.offset.y -= dt * 0.35; foamMat.map.offset.y -= dt * 0.9; climbTick(dt);
     if (!rec.top && Math.hypot(player.x - TOPEND.x, player.z - TOPEND.z) < 5) { rec.top = true; save(); toast('🏔 Bergstation erreicht – der ganze Gletscherpfad ist geschafft!'); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 8); }
     const dx = player.x - C.x, dz = player.z - C.z, far = Math.hypot(player.x - cc.x, player.z - cc.z) > 40 && Math.hypot(dx, dz) > 45;
     for (const g of glows) g.material.opacity = 0.26 + 0.07 * Math.sin(time * 1.3 + g.position.x);
@@ -433,7 +436,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     }
   }
   return {
-    wayA, wayA2, wayB, wayC, tick, rec, spot, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), stoneAt: (i) => stones[i] && { x: stones[i].x, z: stones[i].z }, hall,
+    wayA, wayA2, wayB, wayC, tick, rec, life, spot, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), stoneAt: (i) => stones[i] && { x: stones[i].x, z: stones[i].z }, hall,
     blocked: glacierKeep, get lift() { return (cl.mode ? cl.lift + g0 - ground(player.x, player.z) : 0) + bridgeLift(player.x, player.z); }, bridge: { ...Bg, top }, wall: { foot: WF, top: WT, h: LM },
     free: (x, z, r) => !nearWater(x, z) && Math.hypot(x - cc.x, z - cc.z) > 6 + r && nearest(x, z).d > halfW(nearest(x, z).t) + 3 + r,
     info: () => ({ ...rec, riding, stones: stones.map((s) => ({ kind: s.kind, sink: +s.sink.toFixed(2) })), inCave: inCave(player.x, player.z), west: westSign, lift: +((cl.mode ? cl.lift + g0 - ground(player.x, player.z) : 0) + bridgeLift(player.x, player.z)).toFixed(2), climb: { mode: cl.mode, up: cl.up, n: cl.n, stam: +cl.stam.toFixed(2), cp: cl.cp, lift: +cl.lift.toFixed(2), max: +LM.toFixed(2) } }),

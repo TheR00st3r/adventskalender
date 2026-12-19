@@ -4799,6 +4799,7 @@ function takeTool(t) {
       for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (_waves.some((w) => Math.hypot(w.x - x, w.z - z) < w.R + 3.5)) { P.setY(i, heightAt(x, z)); dirty = true; } }
       if (dirty) { P.needsUpdate = true; gg.computeVertexNormals(); } }
     for (const [x0, x1, z0, z1] of PLAETZE.schneewellenBoden) _fine.push(Object.assign([x0, x1, z0, z1], { i0: gAxis.indexOf(x0), i1: gAxis.indexOf(x1) - 1, j0: gAxis.indexOf(z0), j1: gAxis.indexOf(z1) - 1, ax: gAxis }));
+    for (const [x0, x1, z0, z1] of PLAETZE.gletscherBoden) _fine.push(Object.assign([x0, x1, z0, z1], { i0: gAxis.indexOf(x0), i1: gAxis.indexOf(x1) - 1, j0: gAxis.indexOf(z0), j1: gAxis.indexOf(z1) - 1, ax: gAxis }));   // feiner Boden um Bach, Teich und Höhle: Wasser und Felsen sitzen sonst zwischen den groben Dreiecken in der Luft
     features.waves = _waves.map((w) => ({ ...w }));
     // Sternschanze: der Stern von der höchsten Tanne (Nr. 1) hängt dort über einer eigenen Tanne hinter einer Rampe
     starJump = createStarJump({ scene, heightAt, site: PLAETZE.sternschanze, blockers: playerBlockers });
@@ -4985,7 +4986,7 @@ function takeTool(t) {
   }
   { // ---- Gletscherpfad (gletscher.js): vom Ende des Skiwegs außen um den Ostkamm hinauf zu Bach und Höhle (ohne rng()) ----
     const G = meshH || heightAt, far = (list, x, z, d) => list.every((p) => Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= d);
-    glacier = createGlacier({ scene, player, playerBlockers, ground: G, clearArea, puff, hearts: (p, n) => spawnHearts(p, n), audio, glowTex, keys, joy });
+    glacier = createGlacier({ scene, player, playerBlockers, ground: G, clearArea, puff, hearts: (p, n) => spawnHearts(p, n), audio, glowTex, keys, joy, onThing: (id, v) => opts.onThing?.(id, v) });
     train.clearFirs((x, z, r) => glacier.blocked(x, z, r)); for (const c of treeObs.filter((c) => c.r > 0 && glacier.blocked(c.x, c.z, c.r))) clearArea(c.x, c.z, 0);
     for (const way of [glacier.wayA, glacier.wayA2, glacier.wayB, glacier.wayC]) {
       ways.push(buildWay({ scene, heightAt: G, way, style: 'glacier', glowTex, playerBlockers, clearArea, free: (x, z, r) => glacier.free(x, z, r) && skiFree(x, z, r) && far(lampSpots, x, z, r + 0.6), lampBack: way === glacier.wayA ? 8 : 0 }));   // keine Laterne direkt vor der Brückenrampe

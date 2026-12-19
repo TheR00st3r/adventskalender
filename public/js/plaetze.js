@@ -30,6 +30,8 @@ export const PLAETZE = {
     cave: { x: -34, z: -229.5, y: 58.5, dx: 0, dz: -1, len: 24, bend: 2.4, rise: 4 },
     abgrund: [[-49.6, -140.6, -49.6, -128.6, 5, 10], [-49.6, -174, -49.6, -162, 5, 10]],
   },
+  // Feine Bodenstücke [x0, x1, z0, z1] (Vielfache von 3) um Bach mit Teich und um die Höhle des Gletscherpfads
+  gletscherBoden: [[-51, -15, -213, -189], [-54, -15, -261, -216]],
   // Lebende Krippe (crib.js): Stall bei x / z (Abstand r und Winkel a zur Mitte), fx / fz = Platz davor, rot = Drehung
   krippe: { x: 15.2364, z: -15.1691, r: 21.5, a: 5.5, fx: 12.1183, fz: -12.0647, rot: -0.7876 },
   // Dorfwegweiser, in der Reihenfolge der Schildergruppen (village.js teilt die Ziele nach ihrer Richtung auf)
