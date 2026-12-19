@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { PLAETZE } from './plaetze.js';
 import { kotaWay } from './kota.js';
 import { fur } from './schneetroll.js';
+import { fabric } from './detail.js';
 
 const S = PLAETZE.gletscher;
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -28,6 +29,7 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
   const rnd = seeded(4711);
   const lam = (c, e = 0.28) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(e) });   // etwas Eigenlicht: nachts nicht tiefschwarz
   const M = {}, mat = (c, e) => (M[c + '/' + e] ||= lam(c, e));
+  const RK = {}, rockM = (c) => (RK[c] ||= fabric(lam(c), 'rock')), FT = {}, feathM = (c) => (FT[c] ||= fabric(lam(c, 0.4), 'feathers'));   // Gestein mit Schichten, Gefieder mit Federbändern
   const mesh = (g, m, x = 0, y = 0, z = 0, parent = root) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); parent.add(o); return o; };
   const ball = (r, m, sx, sy, sz, x, y, z, parent) => { const o = mesh(new THREE.SphereGeometry(r, 12, 9), m, x, y, z, parent); o.scale.set(sx, sy, sz); return o; };
   const near = (x, z) => Math.hypot(player.x - x, player.z - z);
@@ -92,6 +94,7 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
     const body = new THREE.Group(); body.position.y = 0.8; g.add(body);
     fur(body, sp(0.3), 0x9b8665, 0, 0, 0, 1.0, 0.95, 1.9, 4, 0.06, reg); fur(body, sp(0.22), 0xd8c8a6, 0, -0.1, 0.18, 0.85, 0.7, 1.3, 3, 0.05, reg);   // Zottelfell, heller Bauch
     fur(body, sp(0.18), 0x7a6648, 0, 0.14, -0.1, 1, 0.6, 1.6, 3, 0.05, reg);   // dunkler Aalstrich über dem Rücken
+    for (const sx of [-1, 1]) { fur(body, sp(0.1), 0x6e5b3f, sx * 0.24, -0.04, 0.05, 0.3, 0.45, 2.4, 3, 0.05, reg); fur(body, sp(0.1), 0x5b4a35, sx * 0.17, -0.12, 0.62, 0.9, 1.5, 0.7, 2, 0.04, reg); }   // dunkler Flankenstreif, dunkle Brust
     for (const [x, z] of [[-0.16, 0.42], [0.16, 0.42], [-0.16, -0.42], [0.16, -0.42]]) {   // Beine: Oberschenkel, Gelenk, dünner Lauf, gespaltener Huf
       fur(body, sp(0.075), 0x9b8665, x, -0.2, z, 1, 1.9, 1, 2, 0.04, reg);
       mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.5, 7), dark, x, -0.6, z, body); ball(0.038, dark, 1, 1, 1, x, -0.36, z, body);
@@ -131,14 +134,34 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
     }
   });
 
+  // ---------- Spuren im Schnee: Hasenfährten queren den Weg, Murmeltiere laufen von ihrem Bau weg, ein Fuchs schnürt am Hang entlang ----------
+  {
+    const tr = [], add = (x0, z0, x1, z1, kind, seed) => {
+      const L = Math.hypot(x1 - x0, z1 - z0), n = Math.floor(L / (kind === 'fox' ? 0.55 : 0.4)), dx = (x1 - x0) / L, dz = (z1 - z0) / L;
+      for (let i = 0; i < n; i++) {
+        const u = i / n, w = Math.sin(u * 6 + seed) * 1.3 * Math.sin(u * Math.PI), px = x0 + dx * L * u - dz * w, pz = z0 + dz * L * u + dx * w;
+        const h = Math.atan2(dx - dz * Math.cos(u * 6 + seed) * 0.4, dz + dx * Math.cos(u * 6 + seed) * 0.4), side = kind === 'fox' ? 0 : (i % 2 ? 1 : -1) * 0.1, lead = kind === 'hare' && i % 2 ? 0.28 : 0;
+        const x = px - dz * side + dx * lead, z = pz + dx * side + dz * lead;
+        if (kind === 'hare') tr.push([x, z, h, i % 2 ? 0.1 : 0.06, i % 2 ? 0.2 : 0.11]);   // hinten lange Ballen, vorn kleine
+        else tr.push([x, z, h, kind === 'fox' ? 0.06 : 0.05, kind === 'fox' ? 0.08 : 0.07]);
+      }
+    };
+    PLAN.marmots.forEach((q, i) => add(q.x, q.z, q.x + q.nx * (i % 2 ? -1 : 1) * 12 + q.tx * 3, q.z + q.nz * (i % 2 ? -1 : 1) * 12 + q.tz * 3, 'marmot', i * 2));
+    for (const [d, sd] of [[0.2, 1], [0.35, -1], [0.55, 1], [0.66, -1]]) { const a0 = at(TOTAL * d, -9 * sd), a1 = at(TOTAL * d, 9 * sd); add(a0.x, a0.z, a1.x, a1.z, 'hare', d * 20); }
+    { const a0 = at(TOTAL * 0.45, 7), a1 = at(TOTAL * 0.52, 8); add(a0.x, a0.z, a1.x, a1.z, 'fox', 1.7); }
+    const m = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6b7ca6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), tr.length), o = new THREE.Object3D();
+    tr.forEach(([x, z, h, rx, rz], i) => { o.position.set(x, ground(x, z) + 0.02, z); o.rotation.set(0, h, 0); o.scale.set(rx * 1.5, 1, rz * 1.5); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.frustumCulled = false; root.add(m);
+  }
+
   ticks.push(() => { for (const f of furRegs) { const on = near(f.g.position.x, f.g.position.z) < 30; if (f.on !== on) { f.on = on; for (const m of f.reg) m.visible = on; } } });   // Fell nur in der Nähe
 
   // ---------- Adler: zieht seine Kreise über Höhle und Bergstation ----------
-  const eagle = new THREE.Group(), wingM = new THREE.MeshLambertMaterial({ color: 0x5a4430, emissive: 0x2e2216, side: THREE.DoubleSide }), wings = [];
-  { mesh(new THREE.SphereGeometry(0.35, 10, 8), mat(0x4e3a27, 0.4), 0, 0, 0, eagle).scale.set(0.55, 0.5, 1.7);
+  const eagle = new THREE.Group(), wingM = fabric(new THREE.MeshLambertMaterial({ color: 0x5a4430, emissive: 0x2e2216, side: THREE.DoubleSide }), 'feathers'), wings = [];
+  { mesh(new THREE.SphereGeometry(0.35, 10, 8), feathM(0x4e3a27), 0, 0, 0, eagle).scale.set(0.55, 0.5, 1.7);
     ball(0.17, mat(0xe9dcc0, 0.3), 1, 1, 1.1, 0, 0.04, 0.58, eagle); mesh(new THREE.ConeGeometry(0.06, 0.2, 6), mat(0xe8b830, 0.4), 0, -0.01, 0.78, eagle).rotation.x = Math.PI / 2;
     const tail = mesh(new THREE.CylinderGeometry(0.1, 0.34, 0.6, 3, 1), mat(0x6a5238, 0.4), 0, 0, -0.85, eagle); tail.rotation.set(Math.PI / 2, 0, 0); tail.scale.set(1, 1, 0.12);
-    ball(0.2, mat(0x6a5238, 0.4), 1, 0.9, 1.1, 0, 0.0, 0.42, eagle);   // Halskrause
+    ball(0.2, feathM(0x6a5238), 1, 0.9, 1.1, 0, 0.0, 0.42, eagle);   // Halskrause
     mesh(new THREE.ConeGeometry(0.035, 0.12, 5), mat(0xe8b830, 0.4), 0, -0.09, 0.84, eagle).rotation.x = -2.6;   // Hakenspitze
     for (const s of [-1, 1]) {
       ball(0.028, mat(0x111111, 0.2), 1, 1, 1, s * 0.12, 0.09, 0.66, eagle); mesh(new THREE.BoxGeometry(0.1, 0.02, 0.1), mat(0x4e3a27, 0.4), s * 0.12, 0.13, 0.65, eagle);   // Auge mit Braue
@@ -185,14 +208,14 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
   // ---------- Steinmännchen ----------
   for (const q of PLAN.cairns) {
     const g = new THREE.Group(); g.position.set(q.x, ground(q.x, q.z), q.z); root.add(g);
-    let y = 0; for (let k = 0; k < 4; k++) { const r = 0.2 - k * 0.04, o = ball(r, mat(0x7d8594 + k * 0x050403), 1.25, 0.55, 1.05, (rnd() - 0.5) * 0.04, y + r * 0.45, (rnd() - 0.5) * 0.04, g); o.rotation.y = rnd() * 3; y += r * 0.85; }
+    let y = 0; for (let k = 0; k < 4; k++) { const r = 0.2 - k * 0.04, o = ball(r, rockM(0x7d8594 + k * 0x050403), 1.25, 0.55, 1.05, (rnd() - 0.5) * 0.04, y + r * 0.45, (rnd() - 0.5) * 0.04, g); o.rotation.y = rnd() * 3; y += r * 0.85; }
     ball(0.11, mat(0xf4f8ff, 0.12), 1, 0.35, 1, 0, y + 0.02, 0, g); playerBlockers?.push({ x: q.x, z: q.z, r: 0.22 }); clearArea?.(q.x, q.z, 0.6);
   }
 
   // ---------- Rastplatz: Bank mit Aussicht und eine Laterne ----------
   const makeBench = (q, name, first) => { const g = new THREE.Group(); marks[name] = { x: q.x, z: q.z, ox: -q.nx, oz: -q.nz }; g.position.set(q.x, ground(q.x, q.z), q.z); g.rotation.y = Math.atan2(-q.nx, -q.nz) + Math.PI; root.add(g);   // schaut ins Tal
     const grain = (base) => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'); x.fillStyle = base; x.fillRect(0, 0, 128, 64); for (let i = 0; i < 26; i++) { x.strokeStyle = `rgba(30,15,5,${0.1 + (i % 4) * 0.05})`; x.lineWidth = 1 + (i % 3) * 0.6; x.beginPath(); const y = Math.random() * 64; x.moveTo(0, y); x.bezierCurveTo(40, y + (Math.random() - 0.5) * 6, 80, y + (Math.random() - 0.5) * 6, 128, y + (Math.random() - 0.5) * 4); x.stroke(); } x.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 1; i < 4; i++) x.fillRect(0, i * 16 - 1, 128, 2); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t, emissive: new THREE.Color(base).multiplyScalar(0.18) }); };   // Holzmaserung mit Fugen
-    const wood = grain('#b07a46'), dk = grain('#6a4426');
+    const wood = fabric(grain('#b07a46'), 'wood'), dk = fabric(grain('#6a4426'), 'wood');
     mesh(new THREE.BoxGeometry(1.7, 0.08, 0.5), wood, 0, 0.5, 0, g); mesh(new THREE.BoxGeometry(1.7, 0.4, 0.06), wood, 0, 0.82, -0.24, g).rotation.x = -0.12;
     for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.08, 0.5, 0.45), dk, s * 0.7, 0.25, 0, g);
     ball(0.8, mat(0xf4f8ff, 0.14), 1, 0.07, 0.3, 0, 0.58, 0, g);

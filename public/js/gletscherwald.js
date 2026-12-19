@@ -26,7 +26,12 @@ export function createTrailForest({ root, ground, playerBlockers, keep }) {
   // Tanne: Stamm und drei Etagen mit Schneehauben
   const fir = [[new THREE.CylinderGeometry(0.13, 0.18, 1.0, 6).translate(0, 0.5, 0), 0x5a3a22]];
   [[1.25, 1.8, 1.35], [0.92, 1.7, 2.45], [0.58, 1.5, 3.5]].forEach(([r, h, y], i) => { fir.push([tierGeo(r, h, 6, 12).clone().translate(0, y, 0), 0x1d5a40]); fir.push([tierSnow(r, h, 6, i, 12, 3).clone().translate(0, y, 0), 0xf2f6ff]); });
-  const geo = bake(fir);
+  // weitere Baumformen: schlanke Fichte (fünf enge Etagen), alter Baum mit langem Stamm und schmaler Krone, Jungtanne, kahler Baumstumpf-Wipfel (Windbruch)
+  const tiers = (list, trunk, green) => { const o = [[new THREE.CylinderGeometry(0.11, 0.17, trunk, 6).translate(0, trunk / 2, 0), 0x4f3320]]; list.forEach(([r, h, y], i) => { o.push([tierGeo(r, h, 6, 12).clone().translate(0, y, 0), green]); o.push([tierSnow(r, h, 6, i + 1, 12, 3).clone().translate(0, y, 0), 0xf2f6ff]); }); return o; };
+  const geos = [bake(fir), bake(tiers([[0.95, 1.4, 1.2], [0.8, 1.35, 1.95], [0.65, 1.3, 2.7], [0.5, 1.2, 3.4], [0.35, 1.1, 4.05]], 1.0, 0x1a5238)),
+    bake(tiers([[0.8, 1.3, 2.4], [0.62, 1.2, 3.2], [0.42, 1.1, 3.95]], 2.4, 0x24604a)), bake(tiers([[0.7, 1.1, 0.75], [0.5, 1.0, 1.3]], 0.6, 0x2a6a4a)),
+    bake([[new THREE.CylinderGeometry(0.08, 0.2, 3.6, 5).translate(0, 1.8, 0), 0x6a4a30], [new THREE.CylinderGeometry(0.03, 0.05, 1.1, 4).rotateZ(1.1).translate(0.45, 2.5, 0), 0x6a4a30], [new THREE.CylinderGeometry(0.03, 0.05, 0.9, 4).rotateZ(-1.0).translate(-0.4, 1.8, 0), 0x6a4a30], [tierSnow(0.3, 0.5, 6, 0, 12, 3).clone().translate(0, 3.55, 0), 0xf2f6ff]])];
+  const pickV = (r) => (r < 0.44 ? 0 : r < 0.72 ? 1 : r < 0.84 ? 2 : r < 0.96 ? 3 : 4);
 
   // Verteilung: Haine und Lichtungen aus Rauschen; am Weg dichter Saum (Märchen-Tunnel), um Furt und Teich offen
   const spots = [], grid = new Map(), cell = 2.4, key = (x, z) => Math.floor(x / cell) + ',' + Math.floor(z / cell);
@@ -39,17 +44,21 @@ export function createTrailForest({ root, ground, playerBlockers, keep }) {
     if (keep(x, z, 2.6)) continue;
     const lining = keep(x, z, 7.5);   // am Weg dichter
     if (!lining && rnd() < 0.3) continue;
-    const k = 0.9 + rnd() * rnd() * 1.4 + (rnd() < 0.02 ? 1.2 : 0), q = { x, z, k, a: rnd() * 6.28, h: 0.85 + rnd() * 0.5, y: g };
+    const k = 0.9 + rnd() * rnd() * 1.4 + (rnd() < 0.02 ? 1.2 : 0), q = { x, z, k, a: rnd() * 6.28, h: 0.85 + rnd() * 0.5, y: g, v: pickV(rnd()) };
     if (crowded(x, z, 2.2 * k)) continue;
     spots.push(q); const kk = key(x, z); (grid.get(kk) || grid.set(kk, []).get(kk)).push(q);
   }
-  const trees = new THREE.InstancedMesh(geo, lam(), spots.length), o = new THREE.Object3D(), c = new THREE.Color();
-  spots.forEach((q, i) => {
-    o.position.set(q.x, q.y - 0.12, q.z); o.rotation.set((rnd() - 0.5) * 0.06, q.a, (rnd() - 0.5) * 0.06); o.scale.set(q.k, q.k * q.h, q.k); o.updateMatrix(); trees.setMatrixAt(i, o.matrix);
-    trees.setColorAt(i, c.setScalar(0.8 + rnd() * 0.3));
-    playerBlockers?.push({ x: q.x, z: q.z, r: 0.5 * q.k + 0.2 });
+  const o = new THREE.Object3D(), c = new THREE.Color(), tm = lam();
+  geos.forEach((geo, v) => {
+    const list = spots.filter((q) => q.v === v); if (!list.length) return;
+    const trees = new THREE.InstancedMesh(geo, tm, list.length);
+    list.forEach((q, i) => {
+      o.position.set(q.x, q.y - 0.12, q.z); o.rotation.set((rnd() - 0.5) * 0.06, q.a, (rnd() - 0.5) * 0.06); o.scale.set(q.k, q.k * q.h, q.k); o.updateMatrix(); trees.setMatrixAt(i, o.matrix);
+      trees.setColorAt(i, c.setScalar(0.8 + rnd() * 0.3));
+      playerBlockers?.push({ x: q.x, z: q.z, r: 0.5 * q.k + 0.2 });
+    });
+    trees.instanceMatrix.needsUpdate = true; if (trees.instanceColor) trees.instanceColor.needsUpdate = true; trees.frustumCulled = false; root.add(trees);
   });
-  trees.instanceMatrix.needsUpdate = true; if (trees.instanceColor) trees.instanceColor.needsUpdate = true; trees.frustumCulled = false; root.add(trees);
 
   // Felsen mit Schneehaube, bevorzugt im Saum und an Lichtungsrändern
   const rg = new THREE.DodecahedronGeometry(1).toNonIndexed(); rg.computeVertexNormals();
