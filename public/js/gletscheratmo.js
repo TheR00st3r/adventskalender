@@ -28,7 +28,7 @@ export function createAtmosphere({ root, player, ground, audio, puff, onThing, g
   // ---- Leuchtpilze: Gruppen und kleine Hexenringe am Wegrand, Farbe je Akt; Hut mit Tupfen, leuchtende Lamellen, Stiel, Schein am Boden ----
   const GR = 46, items = [], mp = new Float32Array(GR * 3), mc = new Float32Array(GR * 3);
   for (let i = 0; i < GR; i++) {
-    const d = TOTAL * (0.05 + (i + rnd() * 0.7) / GR * 0.93), q = at(d), off = (rnd() < 0.5 ? -1 : 1) * (2.2 + rnd() * 2.6), bx = q.x + q.nx * off, bz = q.z + q.nz * off, t = tint(d / TOTAL), ring = i % 4 === 3;
+    const d = TOTAL * (0.1 + (i + rnd() * 0.7) / GR * 0.88), q = at(d), off = (rnd() < 0.5 ? -1 : 1) * (2.2 + rnd() * 2.6), bx = q.x + q.nx * off, bz = q.z + q.nz * off, t = tint(d / TOTAL), ring = i % 4 === 3;
     mp.set([bx, ground(bx, bz) + 0.3, bz], i * 3); mc.set([t[0] * 0.8, t[1] * 0.8, t[2] * 0.8], i * 3);
     const cnt = ring ? 6 : 3 + (i % 3);
     for (let j = 0; j < cnt; j++) {

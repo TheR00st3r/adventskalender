@@ -1143,6 +1143,11 @@ export function createWorld(canvas, opts) {
     pathSegs.push({ ax: ux * -r0, az: uz * -r0, bx: ux * -r1, bz: uz * -r1, hw: 0.75 + (n % 3) * 0.06 });
     for (let q = r1; q <= r0; q += 1.2) pathAvoid.push({ x: ux * -q, z: uz * -q, r: 1.7 });   // Freihalte-Kreise entlang des Hauswegs (für Briefkasten, Wegweiser)
   }
+  { const g = PLAETZE.gletscher.way[0], gr = Math.hypot(g[0], g[1]), ux = g[0] / gr, uz = g[1] / gr, ra = Math.atan2(g[1], g[0]), r1 = ROADS[2] + ringOff(ROADS[2], ra) + 0.4;   // Trampelpfad vom Startschild des Gletscherpfads zur äußeren Dorfstraße
+    scene.add(trodStrip(g[0], g[1], ux * r1, uz * r1, 1.8, { fadeStart: 1.5 }));
+    pathSegs.push({ ax: g[0], az: g[1], bx: ux * r1, bz: uz * r1, hw: 0.9 });
+    for (let q = r1; q <= gr; q += 1.2) pathAvoid.push({ x: ux * q, z: uz * q, r: 1.7 });
+  }
   // Dorfplatz: Pflaster mit Schneeresten rund um den Baum
   { const plaza = new THREE.Mesh(new THREE.CircleGeometry(7.5, 80), bumped(new THREE.MeshLambertMaterial({ map: cobbleTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cobbleTex(), 2.2));
     plaza.renderOrder = 3; plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.045; scene.add(plaza);
