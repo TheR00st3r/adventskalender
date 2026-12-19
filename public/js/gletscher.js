@@ -54,7 +54,7 @@ function trasse() {
   const PAD = 9, all = pts.concat(ptsC), X0 = Math.floor(Math.min(...all.map((p) => p.x))) - PAD, Z0 = Math.floor(Math.min(...all.map((p) => p.z))) - PAD;
   const NX = Math.ceil(Math.max(...all.map((p) => p.x))) + PAD - X0 + 1, NZ = Math.ceil(Math.max(...all.map((p) => p.z))) + PAD - Z0 + 1;
   const D = new Float32Array(NX * NZ).fill(99), H = new Float32Array(NX * NZ), Q = new Float32Array(NX * NZ).fill(-3.5);   // Q: größter Einschnitt
-  for (const [list, yf, lim] of [[pts, (n, t) => SM[n - 1] + (SM[n] - SM[n - 1]) * t, -3.5], [ptsC, (n, t) => YC(n - 1 + t), -7]]) for (let n = 1; n < list.length; n++) { const p = list[n - 1], q = list[n], dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz || 1, ci = Math.round(p.x - X0), cj = Math.round(p.z - Z0);
+  for (const [list, yf, lim] of [[pts, (n, t) => SM[n - 1] + (SM[n] - SM[n - 1]) * t, -6], [ptsC, (n, t) => YC(n - 1 + t), -7]]) for (let n = 1; n < list.length; n++) { const p = list[n - 1], q = list[n], dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz || 1, ci = Math.round(p.x - X0), cj = Math.round(p.z - Z0);
     for (let j = cj - PAD; j <= cj + PAD; j++) for (let i = ci - PAD; i <= ci + PAD; i++) { if (i < 0 || j < 0 || i >= NX || j >= NZ) continue;
       const t = Math.max(0, Math.min(1, ((X0 + i - p.x) * dx + (Z0 + j - p.z) * dz) / l2)), d = Math.hypot(X0 + i - p.x - dx * t, Z0 + j - p.z - dz * t), k = j * NX + i;
       if (d < D[k]) { D[k] = d; H[k] = yf(n, t); Q[k] = lim; } } }
@@ -83,7 +83,7 @@ export function glacierShape(x, z, h) {
   const { t, d } = nearest(x, z); if (d > 20) return h;
   h += (floorY(C.y, t) - h) * (1 - ss(halfW(t) + 0.5, halfW(t) + 8, d));
   const roof = floorY(C.y, t) + high(t) + 2.3;   // Hügel über der Röhre (nach der Rinne aufgesetzt): der Felsmantel soll nirgends frei im Hang stehen
-  return roof > h ? h + (roof - h) * ss(0.07, 0.24, t) * (1 - ss(halfW(t) + 1.2 + 1.3 * ss(0.05, 0.25, t), halfW(t) + 8, d)) : h;
+  return roof > h ? h + (roof - h) * ss(0.07, 0.24, t) * (1 - ss(halfW(t) + 1.2 + 1.3 * ss(0.05, 0.25, t), halfW(t) + 6, d)) : h;
 }
 
 // Freizuhaltende Flächen (Höhle samt Mantel, Bach, Weg): der Wald im Skigebiet (skihang.js) und die Welt-Bäume weichen. x / z in Weltkoordinaten
@@ -143,9 +143,9 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const cr = S.creek, cc = S.cross;
   const P = ([x, z]) => ({ x, z }), wayAll = kotaWay(S.way.map(P)), wayB = kotaWay(S.after.map(P)), wayC = kotaWay(S.top.map(P));
   // unter der Brücke läuft kein Weg weiter: der untere Weg endet vor der Rampe und geht dahinter weiter
-  const BR = S.bridge, BLR = 16, cut = (d0, d1) => { const o = []; for (let d = d0; d < d1; d += 2) { const q = wayAll.at(d); o.push([q.x, q.z]); } const q = wayAll.at(d1); o.push([q.x, q.z]); return kotaWay(o.map(P)); };
+  const BR = S.bridge, BLR = 16, cut = (d0, d1, first) => { const o = first ? [first] : []; for (let d = d0; d < d1; d += 2) { const q = wayAll.at(d); o.push([q.x, q.z]); } const q = wayAll.at(d1); o.push([q.x, q.z]); return kotaWay(o.map(P)); };
   let dB = 0, bb = 1e9; for (let d = 0; d <= wayAll.len; d += 0.5) { const q = wayAll.at(d), e = Math.hypot(q.x - BR.x, q.z - BR.z); if (e < bb) { bb = e; dB = d; } }
-  const wayA = cut(0, dB - BLR - 0.5), wayA2 = cut(dB + BLR + 0.5, wayAll.len);
+  const wayA = cut(0, dB - BLR - 0.5), wayA2 = cut(dB + BLR + 0.5, wayAll.len, [BR.x + BR.dx * BLR, BR.z + BR.dz * BLR]);   // der Weg beginnt am Fuß der Treppe (die Brücke ist gerade, der Weg biegt erst dahinter ab)
 
   // ---- Bach: Mittellinie als Bogen, Breite wächst zur Furt hin (Stauteich) ----
   const cv = new THREE.CatmullRomCurve3(cr.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'), N = Math.ceil(cv.getLength() / 1.2), pts = cv.getSpacedPoints(N);
