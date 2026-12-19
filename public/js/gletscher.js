@@ -233,14 +233,14 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   // ---- Höhle ----
   const y0 = C.y;   // Boden am Portal (die Rinne formt glacierShape)
   const ice = new THREE.MeshPhongMaterial({ map: iceTex(), color: 0xbfe6ff, emissive: 0x174f86, emissiveIntensity: 0.9, shininess: 90, specular: 0x9fd6ff });
-  const rock = fabric(new THREE.MeshLambertMaterial({ map: rockTex(), color: 0xffffff, emissive: 0x44546e }), 'rock');
+  const rock = fabric(new THREE.MeshLambertMaterial({ map: rockTex(), color: 0xffffff, emissive: 0x2c3850 }), 'rock');
   const cave = new THREE.Group(); root.add(cave);
   add(tube(y0, 0, true, 0.1, rnd), ice, 0, 0, 0, cave);
-  add(tube(y0, 1.2, false, 0.3, rnd), rock, 0, 0, 0, cave);
+  add(tube(y0, 1.2, false, 0.55, rnd), rock, 0, 0, 0, cave);
   { const p0 = cen(0), M = 24, pos = [], idx = []; const inn = tube(y0, 0, true, 0, rnd).attributes.position, out = tube(y0, 1.2, false, 0, rnd).attributes.position;   // Portalrahmen: Ring zwischen Eis und Fels
     for (let j = 0; j <= M; j++) pos.push(inn.getX(j), inn.getY(j), inn.getZ(j), out.getX(j), out.getY(j), out.getZ(j));
     for (let j = 0; j < M; j++) { const a = j * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g, new THREE.MeshLambertMaterial({ color: 0x9aa4b4, emissive: 0x2a3446, side: THREE.DoubleSide }), 0, 0, 0, cave); void p0; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g, fabric(new THREE.MeshLambertMaterial({ color: 0xaab4c4, emissive: 0x2a3446, side: THREE.DoubleSide }), 'rock'), 0, 0, 0, cave); void p0; }
   { const e = cen(1), n = 24, pos = [e.x, floorY(y0, 1) + high(1) * 0.5, e.z], idx = [], g = tube(y0, 0, true, 0, rnd).attributes.position, last = 72 * 25;   // Abschlusswand
     for (let j = 0; j <= n; j++) pos.push(g.getX(last + j), g.getY(last + j), g.getZ(last + j));
     for (let j = 1; j <= n; j++) idx.push(0, j, j + 1);
@@ -314,10 +314,10 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     sign('🏔 Gipfelplatz – Gletscherpfad geschafft!', E[0] + 0.2, E[1] + 1.4, SUMYAW, 2.2); }
 
   // ---- Portal: Felsbrocken rahmen den Bogen, sonst sieht der Mantel wie ein glatter Tunnel aus ----
-  for (const [R, Y, n, big] of [[3.3, 4.2, 9, 0.6], [4.0, 4.9, 8, 0.75]]) for (let k = 0; k < n; k++) {
+  for (const [R, Y, n, big] of [[2.7, 3.7, 11, 0.45], [3.3, 4.2, 9, 0.6], [4.0, 4.9, 8, 0.75]]) for (let k = 0; k < n; k++) {
     const a = (k + 0.5 * (R > 3)) / (n - 0.001) * Math.PI, r = big * (0.7 + rnd() * 0.55), px = C.x + Math.cos(a) * (R + (rnd() - 0.5) * 0.5), py = C.y - 0.6 + Math.sin(a) * (Y + (rnd() - 0.5) * 0.3), pz = C.z - 0.2 - R * 0.1 + rnd() * 0.5;
-    const m = add(blob(r), rockL([0x707988, 0x7d8694, 0x646d7b][k % 3]), px, Math.max(py, ground(px, pz) + r * 0.3), pz); m.scale.set(1.15, 0.9, 0.85); m.rotation.set(rnd() * 0.7, rnd() * 6, rnd() * 0.7);
-    if (rnd() < 0.7 && py > C.y + 1.5) add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), px, py + r * 0.55, pz).scale.set(1.2, 0.32, 0.9);
+    const m = add(blob(r), rockL([0x8d9199, 0x9b978f, 0x82899a, 0xa39f98][k % 4]), px, Math.max(py, ground(px, pz) + r * 0.3), pz); m.scale.set(1.15, 0.9, 0.85); m.rotation.set(rnd() * 0.7, rnd() * 6, rnd() * 0.7);
+    if (rnd() < 0.9 && py > C.y + 1.0) add(new THREE.SphereGeometry(r * 0.85, 8, 5), lam(0xf2f6ff), px, py + r * 0.55, pz).scale.set(1.25, 0.36, 0.95);
   }
 
   // ---- Abgründe: dunkle Felsbrocken an der Kante, Pfosten mit Seil davor, Warnschild am ersten ----
