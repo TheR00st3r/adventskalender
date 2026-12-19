@@ -43,18 +43,22 @@ function trasse() {
   const Cw = kotaWay(S.top.map(P)), ptsC = []; for (let d = 0; d <= Cw.len; d += 1) ptsC.push(Cw.at(d));
   const YC = (d) => { const f = Math.min(S.topY.length - 1.001, d / 3), i = Math.floor(f); return S.topY[i] + (S.topY[i + 1] - S.topY[i]) * (f - i); };
   let lc = 0, bd = 1e9; pts.forEach((p, i) => { const q = Math.hypot(p.x - S.cross.x, p.z - S.cross.z); if (q < bd) { bd = q; lc = L[i]; } });
-  const Y = (l) => (l <= lc ? S.y0 + (S.yCross - S.y0) * l / lc : S.yCross + (C.y - S.yCross) * (l - lc) / (L.at(-1) - lc));
+  // Höhe der Trasse: folgt der Rampe des Westhangs (Höhe nach z), über ±12 m geglättet, nie fallend; vor dem Hang linear vom Start
+  const M = S.massiv, rampY = (z) => M.y0 + (M.y1 - M.y0) * Math.max(0, Math.min(1, (M.zN - z) / (M.zN - M.zS)));
+  const iN = pts.findIndex((p) => p.z <= M.zN), lN = L[Math.max(1, iN)];
+  const R = pts.map((p, i) => (i < iN ? S.y0 + (M.y0 - S.y0) * L[i] / lN : rampY(p.z))), W = 12, SM = R.map((_, i) => { let a = 0, n = 0; for (let j = Math.max(0, i - W); j <= Math.min(R.length - 1, i + W); j++) { a += R[j]; n++; } return a / n; });
+  for (let i = 1; i < SM.length; i++) SM[i] = Math.max(SM[i], SM[i - 1]); const off = C.y - SM.at(-1); for (let i = 0; i < SM.length; i++) SM[i] += off * L[i] / L.at(-1);
   const PAD = 9, all = pts.concat(ptsC), X0 = Math.floor(Math.min(...all.map((p) => p.x))) - PAD, Z0 = Math.floor(Math.min(...all.map((p) => p.z))) - PAD;
   const NX = Math.ceil(Math.max(...all.map((p) => p.x))) + PAD - X0 + 1, NZ = Math.ceil(Math.max(...all.map((p) => p.z))) + PAD - Z0 + 1;
   const D = new Float32Array(NX * NZ).fill(99), H = new Float32Array(NX * NZ), Q = new Float32Array(NX * NZ).fill(-3.5);   // Q: größter Einschnitt
-  for (const [list, yf, lim] of [[pts, (n, t) => Y(L[n - 1] + (L[n] - L[n - 1]) * t), -3.5], [ptsC, (n, t) => YC(n - 1 + t), -7]]) for (let n = 1; n < list.length; n++) { const p = list[n - 1], q = list[n], dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz || 1, ci = Math.round(p.x - X0), cj = Math.round(p.z - Z0);
+  for (const [list, yf, lim] of [[pts, (n, t) => SM[n - 1] + (SM[n] - SM[n - 1]) * t, -3.5], [ptsC, (n, t) => YC(n - 1 + t), -7]]) for (let n = 1; n < list.length; n++) { const p = list[n - 1], q = list[n], dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz || 1, ci = Math.round(p.x - X0), cj = Math.round(p.z - Z0);
     for (let j = cj - PAD; j <= cj + PAD; j++) for (let i = ci - PAD; i <= ci + PAD; i++) { if (i < 0 || j < 0 || i >= NX || j >= NZ) continue;
       const t = Math.max(0, Math.min(1, ((X0 + i - p.x) * dx + (Z0 + j - p.z) * dz) / l2)), d = Math.hypot(X0 + i - p.x - dx * t, Z0 + j - p.z - dz * t), k = j * NX + i;
       if (d < D[k]) { D[k] = d; H[k] = yf(n, t); Q[k] = lim; } } }
   return (_tr = { X0, Z0, NX, NZ, D, H, Q, len: L.at(-1), lc });
 }
 function trail(x, z, h) {
-  if (x < -75 || x > 70 || z > -25 || z < -360) return h;
+  if (x < -135 || x > 70 || z > -25 || z < -360) return h;
   const T = trasse(), fx = x - T.X0, fz = z - T.Z0; if (fx < 0 || fz < 0 || fx >= T.NX - 1 || fz >= T.NZ - 1) return h;
   const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, a = j * T.NX + i, at = (A) => (A[a] * (1 - tx) + A[a + 1] * tx) * (1 - tz) + (A[a + T.NX] * (1 - tx) + A[a + T.NX + 1] * tx) * tz;
   const d = at(T.D); if (d >= 8) return h;
