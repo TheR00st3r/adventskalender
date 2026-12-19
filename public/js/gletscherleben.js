@@ -137,11 +137,20 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
   { mesh(new THREE.SphereGeometry(0.35, 10, 8), mat(0x4e3a27, 0.4), 0, 0, 0, eagle).scale.set(0.55, 0.5, 1.7);
     ball(0.17, mat(0xe9dcc0, 0.3), 1, 1, 1.1, 0, 0.04, 0.58, eagle); mesh(new THREE.ConeGeometry(0.06, 0.2, 6), mat(0xe8b830, 0.4), 0, -0.01, 0.78, eagle).rotation.x = Math.PI / 2;
     const tail = mesh(new THREE.CylinderGeometry(0.1, 0.34, 0.6, 3, 1), mat(0x6a5238, 0.4), 0, 0, -0.85, eagle); tail.rotation.set(Math.PI / 2, 0, 0); tail.scale.set(1, 1, 0.12);
+    ball(0.2, mat(0x6a5238, 0.4), 1, 0.9, 1.1, 0, 0.0, 0.42, eagle);   // Halskrause
+    mesh(new THREE.ConeGeometry(0.035, 0.12, 5), mat(0xe8b830, 0.4), 0, -0.09, 0.84, eagle).rotation.x = -2.6;   // Hakenspitze
+    for (const s of [-1, 1]) {
+      ball(0.028, mat(0x111111, 0.2), 1, 1, 1, s * 0.12, 0.09, 0.66, eagle); mesh(new THREE.BoxGeometry(0.1, 0.02, 0.1), mat(0x4e3a27, 0.4), s * 0.12, 0.13, 0.65, eagle);   // Auge mit Braue
+      for (let k = -1; k <= 1; k++) mesh(new THREE.ConeGeometry(0.012, 0.14, 4), mat(0x222018, 0.4), s * 0.1 + k * 0.03, -0.27, 0.1 + 0.02 * k, eagle);   // Fänge mit Krallen
+      mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.2, 5), mat(0xe8b830, 0.4), s * 0.1, -0.17, 0.1, eagle);
+    }
+    for (let k = -2; k <= 2; k++) { const f = mesh(new THREE.BoxGeometry(0.1, 0.01, 0.55), mat(k % 2 ? 0x6a5238 : 0xd8c8a8, 0.4), k * 0.09, 0, -1.15, eagle); f.rotation.y = k * 0.13; }   // gefächerter Stoß
     for (const s of [-1, 1]) {
       const sh = [[0, -0.1], [0.9, -0.3], [2.0, -0.18], [2.5, 0.12], [2.15, 0.3], [1.85, 0.2], [1.55, 0.42], [1.2, 0.3], [0.95, 0.5], [0.5, 0.48], [0, 0.4]], pos = [0, 0, 0.1], idx = [];
       for (const [x, z] of sh) pos.push(x * s, 0.05 * Math.sin(x * 2), z); for (let i = 0; i < sh.length - 1; i++) idx.push(0, 1 + i, 2 + i);
       const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setIndex(idx); gg.computeVertexNormals();
-      const w = new THREE.Group(); w.position.set(s * 0.1, 0.04, 0.05); w.add(new THREE.Mesh(gg, wingM)); eagle.add(w); wings.push([w, s]);
+      const w = new THREE.Group(); w.position.set(s * 0.1, 0.04, 0.05); w.add(new THREE.Mesh(gg, wingM)); eagle.add(w); for (let k = 0; k < 5; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.07), wingM); f.position.set(s * (2.0 + k * 0.1), 0.02, 0.2 - k * 0.07); f.rotation.y = s * (0.5 - k * 0.25) * -1; w.add(f); }   // gespreizte Handschwingen
+      wings.push([w, s]);
     }
   }
   eagle.scale.setScalar(2.4); root.add(eagle);
