@@ -8,6 +8,7 @@ import { PLAETZE } from './plaetze.js';
 import { kotaWay } from './kota.js';
 import { toast } from './ui.js';
 import { createTrailLife, lifeKeep } from './gletscherleben.js';
+import { createTrailForest } from './gletscherwald.js';
 
 const S = PLAETZE.gletscher, C = S.cave;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -84,9 +85,9 @@ export function glacierShape(x, z, h) {
 }
 
 // Freizuhaltende Flächen (Höhle samt Mantel, Bach, Weg): der Wald im Skigebiet (skihang.js) und die Welt-Bäume weichen. x / z in Weltkoordinaten
-const SEG = []; for (const [pts, m] of [[S.way, 2.4], [S.after, 2.4], [S.top, 2.6], [S.creek, 4.2], [[[S.wall.x - 5, S.wall.z], [S.wall.x + 5, S.wall.z - 6]], 4], [[S.creek.at(-1), [S.pond.x, S.pond.z]], 5]]) for (let i = 1; i < pts.length; i++) SEG.push([...pts[i - 1], ...pts[i], m]);
+const SEG = []; for (const [pts, m] of [[S.way, 2.4], [S.after, 2.4], [S.top, 2.6], [S.creek, 4.2], [[S.creek.at(-1), [S.pond.x, S.pond.z]], 5]]) for (let i = 1; i < pts.length; i++) SEG.push([...pts[i - 1], ...pts[i], m]);
 export function glacierKeep(x, z, r = 0) {
-  if (x < -70 || x > 70 || z < -370 || z > -30) return false;
+  if (x < -135 || x > 70 || z < -370 || z > -30) return false;
   if (x > C.x - 40 && z < C.z + 14) { const n = nearest(x, z); if (n.d < halfW(n.t) + 4.2 + r && (x - C.x) * FX + (z - C.z) * FZ > -5) return true; }
   if (lifeKeep(x, z, r)) return true;
   return SEG.some(([ax, az, bx, bz, m]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * t - x, az + dz * t - z) < m + r; });
@@ -338,87 +339,12 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     rec.falls++; save(); splash(player.x, player.z); const p = spot(lastSide); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; riding = false;
     toast('Platsch! 💦 Zurück ans Ufer – die Eisschollen kippen, die Felsen halten.');
   }
-  // ---- Kletterwand: Felsstufe im Hang (formt glacierShape); am Fuß auf sie zulaufen = hinaufsteigen, oben zur Kante laufen = am Seil hinunter ----
-  const Wl = S.wall, WF = { x: Wl.x, z: Wl.z + 1.9 }, g0 = ground(WF.x, WF.z), cl = { mode: 0, lift: 0, cool: 0, up: false, n: 0, stam: 1, cp: 0, goal: 0, pL: false, pR: false, sT: 0, msg: 0, mt: 0, mx: 0, mz: 0 };
-  const HOLDS = 14, LEDGE = [4, 9], holdM = [];   // Griffe k = 0 … 13: gerade links (A), ungerade rechts (D); zwei große Ruhegriffe (grün) in der Mitte
-  const faceZ = (x, y) => { let z = Wl.z + 1; while (z > Wl.z - 6 && ground(x, z) < y) z -= 0.05; return z; };
-  const zTop = faceZ(Wl.x, g0 + Wl.h * 0.97), WT = { x: Wl.x, z: zTop - 1.3 }, LM = ground(WT.x, WT.z) - g0;
-  const holdY = (k) => 0.9 + k * (LM - 1.8) / (HOLDS - 1), wallBlk = [];
-  for (let x = Wl.x - 6; x <= Wl.x + 6.01; x += 1.2) wallBlk.push({ x, z: Wl.z + 0.3, r: 0.9 }, { x, z: zTop - 0.4, r: 0.6 }); playerBlockers.push(...wallBlk);   // nicht den Fels hochlaufen, oben nicht abstürzen
-  clearArea?.(Wl.x, Wl.z - 3, 5);
-  {
-    // Felsbrocken, halb im Hang eingegraben und gestaffelt: so wirkt die Stufe wie gewachsener Fels mit Schneeauflage
-    const tints = [0x7d8795, 0x8993a1, 0x717b8a, 0x939dab], capM = lam(0xf2f6ff);
-    for (let y = g0 + 0.4, row = 0; y < g0 + LM + 0.6; y += 1.25, row++) for (let x = Wl.x - 5.5 + (row % 2) * 0.8; x < Wl.x + 5.6; x += 1.6) {
-      const xx = x + (rnd() - 0.5) * 0.6, yy = y + (rnd() - 0.5) * 0.5, z = faceZ(xx, yy); if (z > Wl.z + 1.2 || z < Wl.z - 6) continue;
-      const r = 0.85 + rnd() * 0.65, m = add(blob(r), lam(tints[(rnd() * 4) | 0]), xx, yy, z - 0.05); m.scale.set(1.1 + rnd() * 0.3, 0.8 + rnd() * 0.2, 0.75); m.rotation.set(rnd() * 0.6, rnd() * 6, rnd() * 0.6);
-      if (rnd() < 0.55) { const c = add(new THREE.SphereGeometry(r * 0.78, 8, 5), capM, xx, yy + r * 0.62, z + 0.05); c.scale.set(1.15, 0.3, 0.8); }
-    }
-    for (let k = 0; k < 9; k++) { const x = Wl.x + (k - 4) * 1.35 + (rnd() - 0.5) * 0.5, z = Wl.z + 0.9 + rnd() * 0.8, r = 0.35 + rnd() * 0.45, m = add(blob(r), lam(tints[k % 4]), x, ground(x, z) + r * 0.3, z); m.scale.y = 0.7; m.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.8, 8, 5), capM, x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); }   // Geröll am Fuß
-    const hold = [0xd94a3a, 0xe8b32c, 0x3a8fd9, 0x56b85a];
-    for (let k = 0; k < HOLDS; k++) { const rest = LEDGE.includes(k), x = Wl.x + (rest ? 0 : k % 2 ? 0.5 : -0.5), y = g0 + holdY(k), m = add(new THREE.BoxGeometry(rest ? 1.3 : 0.26, rest ? 0.18 : 0.15, 0.34), lam(rest ? 0x3fae5c : hold[k % 4]), x, y, faceZ(x, y) + 0.62); m.rotation.y = rest ? 0 : (rnd() - 0.5) * 0.4; holdM.push(m); }
-    const ax = Wl.x + 1.4, top = new THREE.Vector3(ax, ground(ax, faceZ(ax, g0 + LM * 0.97)) + 0.1, faceZ(ax, g0 + LM * 0.97) + 0.7), bot = new THREE.Vector3(ax, g0 + 0.05, WF.z - 0.1), d = top.clone().sub(bot);
-    const rope = add(new THREE.CylinderGeometry(0.035, 0.035, d.length(), 6), lam(0xd9c07a), (top.x + bot.x) / 2, (top.y + bot.y) / 2, (top.z + bot.z) / 2); rope.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    add(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), lam(0x5a4632), Wl.x - 1.6, ground(Wl.x - 1.6, WT.z) + 0.8, WT.z - 0.4); add(new THREE.PlaneGeometry(0.7, 0.4), new THREE.MeshBasicMaterial({ color: 0xd8402e, side: THREE.DoubleSide }), Wl.x - 1.25, ground(Wl.x - 1.6, WT.z) + 1.4, WT.z - 0.4);
-    sign('🧗 Kletterwand', WF.x + 1.6, WF.z + 0.9, 0, 1.5);
-  }
-  // Klettern (angelehnt an „The Climb“): Griffe liegen abwechselnd links (A) und rechts (D); auf den nächsten (leuchtenden) Griff mit der richtigen Hand greifen.
-  // Jeder Griff und das Hängen kosten Kraft, an den grünen Ruhegriffen erholt man sich. Ist die Kraft weg, rutscht man zum letzten Ruhegriff zurück.
-  const wallR = wallBlk.map((b) => b.r), wallOff = (on) => wallBlk.forEach((b, i) => { b.r = on ? 0 : wallR[i]; });
-  const holdLift = (n) => Math.max(0, n <= 0 ? 0 : holdY(n - 1) - 1.0), restAt = (n) => n > 0 && LEDGE.includes(n - 1);
-  const hud = document.createElement('div'); hud.style.cssText = 'position:fixed;left:50%;bottom:16%;transform:translateX(-50%);display:none;z-index:20;font:600 15px system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none';
-  hud.innerHTML = '<div style="font-size:28px;margin-bottom:6px"></div><div style="width:220px;height:12px;border:2px solid #fff;border-radius:8px;background:#0006;overflow:hidden"><div style="height:100%;width:100%"></div></div><div style="margin-top:4px;font-size:12px;opacity:.9">Kraft · grüne Griffe: verschnaufen · S = abklettern</div>';
-  document.body.appendChild(hud); const hKey = hud.children[0], hBar = hud.children[1].firstChild;
-  function climbTick(dt) {
-    cl.cool = Math.max(0, cl.cool - dt); cl.msg = Math.max(0, cl.msg - dt);
-    const fw = -player.vx * Math.sin(player.yaw) - player.vz * Math.cos(player.yaw);
-    if (!cl.mode) {
-      if (cl.cool > 0 || player.jy > 0.05) return;
-      if (Math.hypot(player.x - WF.x, player.z - WF.z) < 1.1 && player.vz < -0.25 && fw > 0.25) { cl.up = true; cl.n = 0; cl.cp = 0; cl.goal = 0; cl.lift = 0; cl.stam = 1; cl.sT = 0.6; toast('🧗 Hände abwechselnd: nächster Griff links = A, rechts = D. Auf den grünen Griffen Kraft tanken.', 5000); }
-      else if (Math.hypot(player.x - WT.x, player.z - WT.z) < 1.3 && player.vz > 0.25 && fw > 0.25) { cl.up = false; cl.lift = LM - 0.3; cl.arm = false; toast('🧗 Am Seil hinunter: zurück mit S, weiter mit W.'); }
-      else return;
-      cl.mode = 1; wallOff(true); player.x = WF.x; player.z = WF.z; player.vx = player.vz = 0; player.yaw = 0; player.pitch = 0.45; audio?.step?.(0.6);
-    }
-    let sway = 0;
-    if (cl.mode === 2) {   // oben über die Kante hieven
-      cl.mt = Math.min(1, cl.mt + dt / 0.9); const e = cl.mt * cl.mt * (3 - 2 * cl.mt);
-      player.x = cl.mx + (WT.x - cl.mx) * e; player.z = cl.mz + (WT.z - cl.mz) * e; player.vx = player.vz = 0; player.jy = 0; player.vy = 0;
-      if (cl.mt >= 1) { cl.mode = 0; cl.lift = 0; cl.cool = 1; wallOff(false); hud.style.display = 'none'; player.pitch = -0.12; toast('🧗 Geschafft – Gipfelblick! Zum Seil an der Kante geht es wieder hinunter.'); hearts?.({ x: WT.x, y: ground(WT.x, WT.z) + 1.5, z: WT.z }, 5); }
-      return;
-    }
-    const startMantle = () => { cl.mode = 2; cl.mt = 0; cl.mx = player.x; cl.mz = player.z; cl.lift = LM; hud.style.display = 'none'; };
-    if (cl.up) {
-      const L = keys.has('KeyA') || keys.has('ArrowLeft') || joy.x < -0.5, R = keys.has('KeyD') || keys.has('ArrowRight') || joy.x > 0.5, pL = L && !cl.pL, pR = R && !cl.pR; cl.pL = L; cl.pR = R;
-      const moving = Math.abs(cl.goal - cl.lift) > 0.12, fell = cl.fall > 0; cl.fall = Math.max(0, (cl.fall || 0) - dt);
-      const need = LEDGE.includes(cl.n) ? 0 : cl.n % 2 ? 1 : -1;
-      if ((pL || pR) && !moving && !fell && cl.n < HOLDS) {
-        const got = pR ? 1 : -1;
-        if (!need || need === got) { cl.n++; cl.stam -= 0.05; cl.goal = cl.n >= HOLDS ? LM : holdLift(cl.n); cl.hand = got; audio?.step?.(0.5); if (LEDGE.includes(cl.n - 1)) cl.cp = cl.n; }
-        else { cl.stam -= 0.09; if (!cl.msg) { cl.msg = 4; toast('Andere Hand! Links = A, rechts = D.'); } }
-      }
-      if (fw < -0.25 && !fell) { cl.sT -= dt; if (cl.sT <= 0) { cl.sT = 0.45; if (cl.n <= 0) { cl.mode = 0; cl.cool = 1; wallOff(false); hud.style.display = 'none'; player.z = WF.z + 0.6; player.vx = player.vz = 0; return; } cl.n--; cl.goal = holdLift(cl.n); } } else cl.sT = 0;
-      if (!moving && cl.n >= HOLDS) { startMantle(); return; }
-      cl.stam = Math.min(1, cl.stam + (cl.n === 0 || restAt(cl.n) ? 0.3 : -0.06) * dt * (moving ? 0 : 1));
-      if (cl.stam <= 0 && cl.n > 0) { cl.n = cl.cp; cl.goal = holdLift(cl.n); cl.stam = 0.5; cl.fall = 0.9; cl.cool = 0; toast(cl.cp ? '💦 Kraft weg – zum letzten Ruhegriff abgerutscht!' : '💦 Kraft weg – abgerutscht! Noch mal von unten.'); audio?.pop?.(); }
-      cl.lift += (cl.goal - cl.lift) * Math.min(1, dt * (cl.fall > 0 ? 5 : 8)); sway = (cl.hand || 0) * 0.25;
-      hud.style.display = 'block'; hBar.style.width = Math.max(0, cl.stam * 100) + '%'; hBar.style.background = cl.stam < 0.25 ? '#e0483a' : cl.stam < 0.5 ? '#e8b32c' : '#4fd36a';
-      hKey.textContent = restAt(cl.n) ? '😮‍💨 verschnaufen … ' + (need ? (need < 0 ? 'weiter: A' : 'weiter: D') : '') : need === 0 ? 'A oder D' : need < 0 ? '◀ A' : 'D ▶';
-      holdM.forEach((m, i) => { const nx = i === cl.n; m.scale.setScalar(nx ? 1.25 + 0.2 * Math.sin(time * 8) : 1); m.material.emissive.setHex(nx ? 0x666666 : 0); });
-    } else {   // am Seil: W / S
-      if (Math.abs(fw) < 0.25) cl.arm = true;   // oben erst loslassen, sonst steigt man gleich wieder hinauf
-      cl.lift = Math.max(0, Math.min(LM, cl.lift + (!cl.arm ? 0 : fw > 0.25 ? 1 : fw < -0.25 ? -1 : 0) * dt * 1.5));
-      if (cl.lift >= LM) { startMantle(); return; }
-      if (cl.lift <= 0) { cl.mode = 0; cl.cool = 1; wallOff(false); player.z = WF.z + 0.6; player.vx = player.vz = 0; return; }
-    }
-    player.jy = 0; player.vy = 0; player.vx = player.vz = 0;   // die Wand ist ein Hang, kein Lot: Abstand zum Fels folgt der Wandfläche
-    player.x += (WF.x + sway - player.x) * Math.min(1, dt * 8); player.z = Math.min(WF.z + 0.3, faceZ(WF.x, g0 + cl.lift + 1.3) + 0.95);
-  }
-
+  createTrailForest({ root, ground, playerBlockers, keep: glacierKeep });
   const life = createTrailLife({ scene, player, ground, playerBlockers, clearArea, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   let mist = 0;
   function tick(t, dt) {
     life.tick(t, dt); mist -= dt; if (mist < 0) { mist = 0.7; const e = S.creek.at(-1); if (puff && Math.hypot(player.x - e[0], player.z - e[1]) < 45) puff(new THREE.Vector3(e[0], ground(e[0], e[1]) + 0.3, e[1]), 2); }   // Gischt, wo der Bach in den Teich fällt
-    time += dt; waterMat.map.offset.y -= dt * 0.35; foamMat.map.offset.y -= dt * 0.9; climbTick(dt);
+    time += dt; waterMat.map.offset.y -= dt * 0.35; foamMat.map.offset.y -= dt * 0.9;
     if (!rec.top && Math.hypot(player.x - TOPEND.x, player.z - TOPEND.z) < 5) { rec.top = true; save(); toast('🏔 Bergstation erreicht – der ganze Gletscherpfad ist geschafft!'); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 8); }
     const dx = player.x - C.x, dz = player.z - C.z, far = Math.hypot(player.x - cc.x, player.z - cc.z) > 40 && Math.hypot(dx, dz) > 45;
     for (const g of glows) g.material.opacity = 0.26 + 0.07 * Math.sin(time * 1.3 + g.position.x);
@@ -453,8 +379,8 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   }
   return {
     wayA, wayA2, wayB, wayC, tick, rec, life, spot, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), stoneAt: (i) => stones[i] && { x: stones[i].x, z: stones[i].z }, hall,
-    blocked: glacierKeep, get lift() { return (cl.mode ? cl.lift + g0 - ground(player.x, player.z) : 0) + bridgeLift(player.x, player.z); }, bridge: { ...Bg, top }, wall: { foot: WF, top: WT, h: LM },
+    blocked: glacierKeep, get lift() { return bridgeLift(player.x, player.z); }, bridge: { ...Bg, top },
     free: (x, z, r) => !nearWater(x, z) && Math.hypot(x - cc.x, z - cc.z) > 6 + r && nearest(x, z).d > halfW(nearest(x, z).t) + 3 + r,
-    info: () => ({ ...rec, riding, stones: stones.map((s) => ({ kind: s.kind, sink: +s.sink.toFixed(2) })), inCave: inCave(player.x, player.z), west: westSign, lift: +((cl.mode ? cl.lift + g0 - ground(player.x, player.z) : 0) + bridgeLift(player.x, player.z)).toFixed(2), climb: { mode: cl.mode, up: cl.up, n: cl.n, stam: +cl.stam.toFixed(2), cp: cl.cp, lift: +cl.lift.toFixed(2), max: +LM.toFixed(2) } }),
+    info: () => ({ ...rec, riding, stones: stones.map((s) => ({ kind: s.kind, sink: +s.sink.toFixed(2) })), inCave: inCave(player.x, player.z), west: westSign, lift: +bridgeLift(player.x, player.z).toFixed(2) }),
   };
 }

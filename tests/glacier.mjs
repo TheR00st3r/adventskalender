@@ -78,25 +78,6 @@ try {
   const pm = await me(); check('Höhle: man bleibt in der Röhre (Wände halten)', Math.hypot(pm.x - hall.x, pm.z - hall.z) < 6, J(pm));
   await go(t0.x - (q0.x - t0.x) * 20, t0.z - (q0.z - t0.z) * 20, t0.x, t0.z, 0.0); await sleep(300);
   await W(([x, z]) => window.__advent.world.setPlayer(x + 14, z + 8, 0.6, -0.12), [f.x, f.z]); await sleep(1200); await shot('GL5-aussen');
-  // --- Kletterwand: Felsstufe im Hang ---
-  const wl = await W(() => window.__advent.world.glacier().wall), gz = (x, z) => W(([x, z]) => window.__advent.world.groundAt(x, z), [x, z]);
-  check('Kletterwand: Stufe ist im Gelände (Fuß tiefer als oben)', wl.h > 6, J(wl));
-  await go(wl.foot.x, wl.foot.z + 3, wl.foot.x, wl.foot.z - 5, 0); await sleep(400);
-  await p.keyboard.down('KeyW'); await sleep(2600); await p.keyboard.up('KeyW'); await sleep(300);
-  const c1 = (await info()).climb; check('Kletterwand: Lauf auf den Fuß startet das Klettern', c1.mode === 1 && c1.up, J(c1));
-  await shot('GL6-wand');
-  { // Hände abwechselnd (A links, D rechts; an den Ruhegriffen 4 und 9 egal), an den Ruhegriffen erst Kraft tanken
-    const nl = (n) => ([4, 9].includes(n) ? 'KeyA' : n % 2 ? 'KeyD' : 'KeyA'); let wrong = false;
-    await p.keyboard.press('KeyD', { delay: 120 }); await sleep(300); const w1 = (await info()).climb; wrong = w1.n === 0; check('Klettern: falsche Hand kostet Kraft, kein Griff', wrong, J(w1));
-    for (let k = 0; k < 120; k++) { const c = (await info()).climb; if (c.mode !== 1) break; if (c.n >= 1 && [5, 10].includes(c.n) && c.stam < 0.85) { await sleep(250); continue; } await p.keyboard.press(nl(c.n), { delay: 120 }); await sleep(260); }
-    await sleep(1500); }
-  const c2 = await info(), pt = await me(); check('Kletterwand: oben auf dem Fels angekommen', c2.climb.mode === 0 && Math.hypot(pt.x - wl.top.x, pt.z - wl.top.z) < 1.5, J({ c: c2.climb, pt }));
-  await shot('GL6-gipfel');
-  await go(wl.top.x, wl.top.z - 2.2, wl.top.x, wl.top.z + 5, 0); await sleep(300);
-  await p.keyboard.down('KeyW'); await sleep(1800); await p.keyboard.up('KeyW'); await sleep(400);
-  const c3 = (await info()).climb; check('Kletterwand: an der Kante am Seil hinunter', c3.mode === 1, J({ c3, at: await me() }));
-  await p.keyboard.down('KeyS'); for (let k = 0; k < 220 && (await info()).climb.mode; k++) await sleep(100); await p.keyboard.up('KeyS'); await sleep(500);
-  const c4 = (await info()).climb, pf = await me(); check('Kletterwand: unten wieder zu Fuß', c4.mode === 0 && pf.z > wl.foot.z, J({ c4, pf }));
   check('Keine Seitenfehler', !errs.length, errs.join(' | '));
   await ctx.close();
 } finally {

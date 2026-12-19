@@ -1,0 +1,68 @@
+// Märchenwald am Westhang des Gletscherpfads: Tannengruppen mit Lichtungen, Felsen mit Schneehaube, Schneebüsche.
+// Instanziert (je Sorte ein Zeichenaufruf), feste Startwerte, ohne Wirkung auf den Zufall der übrigen Welt. Wege, Bach, Teich und Wegschmuck bleiben frei (keep).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { tierGeo, tierSnow } from './geom.js';
+import { PLAETZE } from './plaetze.js';
+
+const M = PLAETZE.gletscher.massiv;
+const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+const vnoise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz); return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
+
+function bake(parts) {
+  const list = parts.map(([g, c]) => {
+    g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+  });
+  return mergeGeometries(list, false);
+}
+
+/** keep(x, z, r): true, wo etwas frei bleiben muss (Weg, Bach, Teich, Wegschmuck). Gibt { trees, rocks } (Anzahl) zurück. */
+export function createTrailForest({ root, ground, playerBlockers, keep }) {
+  const rnd = seeded(4242), lam = (o = {}) => new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, ...o });
+  // Tanne: Stamm und drei Etagen mit Schneehauben
+  const fir = [[new THREE.CylinderGeometry(0.13, 0.18, 1.0, 6).translate(0, 0.5, 0), 0x5a3a22]];
+  [[1.25, 1.8, 1.35], [0.92, 1.7, 2.45], [0.58, 1.5, 3.5]].forEach(([r, h, y], i) => { fir.push([tierGeo(r, h, 6, 12).clone().translate(0, y, 0), 0x1d5a40]); fir.push([tierSnow(r, h, 6, i, 12, 3).clone().translate(0, y, 0), 0xf2f6ff]); });
+  const geo = bake(fir);
+
+  // Verteilung: Haine und Lichtungen aus Rauschen; am Weg dichter Saum (Märchen-Tunnel), um Furt und Teich offen
+  const spots = [], grid = new Map(), cell = 2.4, key = (x, z) => Math.floor(x / cell) + ',' + Math.floor(z / cell);
+  const crowded = (x, z, d) => { const i = Math.floor(x / cell), j = Math.floor(z / cell); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const q of grid.get((i + a) + ',' + (j + b)) || []) if (Math.hypot(q.x - x, q.z - z) < d * (q.k + 1) * 0.5 + 0.6) return true; return false; };
+  for (let tries = 0; tries < 26000 && spots.length < 780; tries++) {
+    const x = M.x0 + 6 + rnd() * (M.x1 - M.x0 - 4), z = M.zS - 14 + rnd() * (M.zN - M.zS + 6);
+    if (x < M.x0 + 4 || z > M.zN + 2) continue;
+    const g = ground(x, z), dens = vnoise(x * 0.045, z * 0.045) * 0.7 + vnoise(x * 0.14 + 9, z * 0.14) * 0.3;   // Haine
+    if (dens < 0.42 + 0.1 * rnd()) continue;
+    if (keep(x, z, 2.6)) continue;
+    const lining = keep(x, z, 7.5);   // am Weg dichter
+    if (!lining && rnd() < 0.3) continue;
+    const k = 0.9 + rnd() * rnd() * 1.4 + (rnd() < 0.02 ? 1.2 : 0), q = { x, z, k, a: rnd() * 6.28, h: 0.85 + rnd() * 0.5, y: g };
+    if (crowded(x, z, 2.2 * k)) continue;
+    spots.push(q); const kk = key(x, z); (grid.get(kk) || grid.set(kk, []).get(kk)).push(q);
+  }
+  const trees = new THREE.InstancedMesh(geo, lam(), spots.length), o = new THREE.Object3D(), c = new THREE.Color();
+  spots.forEach((q, i) => {
+    o.position.set(q.x, q.y - 0.12, q.z); o.rotation.set((rnd() - 0.5) * 0.06, q.a, (rnd() - 0.5) * 0.06); o.scale.set(q.k, q.k * q.h, q.k); o.updateMatrix(); trees.setMatrixAt(i, o.matrix);
+    trees.setColorAt(i, c.setScalar(0.8 + rnd() * 0.3));
+    playerBlockers?.push({ x: q.x, z: q.z, r: 0.5 * q.k + 0.2 });
+  });
+  trees.instanceMatrix.needsUpdate = true; if (trees.instanceColor) trees.instanceColor.needsUpdate = true; trees.frustumCulled = false; root.add(trees);
+
+  // Felsen mit Schneehaube, bevorzugt im Saum und an Lichtungsrändern
+  const rg = new THREE.DodecahedronGeometry(1).toNonIndexed(); rg.computeVertexNormals();
+  const nr = rg.attributes.normal, col = new Float32Array(nr.count * 3), cc = new THREE.Color();
+  for (let i = 0; i < nr.count; i++) { cc.set(nr.getY(i) > 0.35 ? 0xe8eefc : 0x5c6577); col.set([cc.r, cc.g, cc.b], i * 3); }
+  rg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const rocks = [];
+  for (let tries = 0; tries < 4000 && rocks.length < 90; tries++) {
+    const x = M.x0 + 6 + rnd() * (M.x1 - M.x0 - 6), z = M.zS - 10 + rnd() * (M.zN - M.zS), k = 0.5 + rnd() * rnd() * 2.4;
+    if (keep(x, z, 2.4 + k) || !keep(x, z, 14) || rocks.some((q) => Math.hypot(q.x - x, q.z - z) < 3 + k)) continue;
+    rocks.push({ x, z, k, a: rnd() * 6.28, b: rnd() });
+  }
+  const rm = new THREE.InstancedMesh(rg, lam({ flatShading: true }), rocks.length);
+  rocks.forEach((q, i) => { o.position.set(q.x, ground(q.x, q.z) + q.k * 0.1, q.z); o.rotation.set(q.b * 0.5, q.a, 0); o.scale.set(q.k, q.k * 0.7, q.k * 0.9); o.updateMatrix(); rm.setMatrixAt(i, o.matrix); if (q.k > 0.85) playerBlockers?.push({ x: q.x, z: q.z, r: q.k * 0.8 }); });
+  rm.instanceMatrix.needsUpdate = true; rm.frustumCulled = false; root.add(rm);
+  return { trees: spots.length, rocks: rocks.length };
+}

@@ -22,7 +22,7 @@ export const PLAETZE = {
     topY: [57.8, 57.9, 58, 58, 58, 58, 58, 59, 60, 61, 62.4, 63.7, 65.1, 66.4, 67.8, 68.9, 70.1, 71.3, 72.3, 73.3, 74.3, 75.5, 76.3, 76.4, 75.8, 75.1, 74.7, 74.8, 75.6, 76.8, 78.1, 79.4, 80.8, 81.9, 82.5, 82.6, 82.4, 82.1, 81.3, 80.3, 79, 77.8, 76.6, 75.7, 74.9, 74.3, 73.9, 73.7, 73.6, 73.4, 73.3, 73.2, 73.3, 73.4, 73.4, 73.4, 73.4, 73.4, 73.4, 73.4, 73.4, 73.4, 73.4, 73.3, 73.2, 73, 73.1, 73.4, 73.8, 74],   // Bretthöhe des oberen Wegs alle 3 m (Steigung höchstens 0,45, Einschnitt in den Hang bis 7 m)
     bridge: { x: -43.3, z: -84.1, dx: -0.1396, dz: -0.9902, h: 5.2 },   // Fußgängerbrücke über das Gleis (PolarXpress) an der Kreuzung mit dem Weg
     creek: [[-81.6, -207.2], [-81.1, -204.3], [-80.6, -201.1], [-80, -197.9], [-79.4, -194.4], [-78.9, -191.5]],
-    cross: { x: -80, z: -197.9 }, wall: { x: -38, z: -131.5, h: 14 },   // Kletterwand an der natürlichen Felsstufe am Fuß des Westkamms, der Weg führt außen herum
+    cross: { x: -80, z: -197.9 },
      pond: { x: -78.4, z: -188.5, y: 40.5, r: 4 },
     // Trasse mit gleichmäßigem Gefälle: Höhe am Start, an der Furt (natürliches Gelände dort) und am Portal (cave.y); dazwischen linear nach Weglänge
     y0: 0, yCross: 47.4,
