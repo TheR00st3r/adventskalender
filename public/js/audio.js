@@ -357,6 +357,20 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       if (!ctx || muted) return;
       tone(f, { dur: 1.5, gain: 0.13 }); tone(f * 2.0, { dur: 0.9, gain: 0.035 }); tone(f * 2.76, { dur: 0.5, gain: 0.03 }); tone(f * 5.4, { dur: 0.16, gain: 0.014 });
     },
+    // Kirchenorgel: Ton hält, solange die Taste gedrückt ist (organOn liefert den Griff, organOff lässt ihn ausklingen); Register 0 Prinzipal, 1 Flöte, 2 Tutti
+    organOn(freq, reg = 0) {
+      if (!ctx || muted) return null;
+      const t = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter(), os = [];
+      lp.type = 'lowpass'; lp.frequency.value = [3200, 1500, 5200][reg] || 3200; g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.085, t + 0.06);
+      for (const [m, v] of [[[1, 1], [2, 0.5], [3, 0.3], [4, 0.2], [0.5, 0.35]], [[1, 1], [2, 0.12], [3, 0.05]], [[1, 1], [2, 0.7], [3, 0.5], [4, 0.4], [6, 0.25], [0.5, 0.5], [8, 0.12]]][reg] || []) {
+        const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine'; o.frequency.value = freq * m; o.detune.value = (Math.random() - 0.5) * 6; og.gain.value = v * 0.5; o.connect(og).connect(lp); o.start(t); os.push(o);
+      }
+      lp.connect(g).connect(master); return { g, os };
+    },
+    organOff(h) {
+      if (!h || !ctx) return; const t = ctx.currentTime; h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(Math.max(h.g.gain.value, 0.0001), t); h.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      for (const o of h.os) o.stop(t + 0.4);
+    },
     chimeOops() { if (!ctx || muted) return; tone(196, { dur: 0.5, gain: 0.06, type: 'triangle', glide: 0.8, when: 0.25 }); },   // daneben: ein sanftes, tiefes „Och“
     canHit(k = 0.5) {   // Dosenwerfen: Blechscheppern, mit mehr Dosen lauter
       if (!ctx || muted) return;

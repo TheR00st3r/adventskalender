@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { mergeStatic, snowLump, softSnow, boxGeo } from './geom.js';
 import { bumped } from './detail.js';
+import { createOrgan } from './orgel.js';
 
 const SHOW = 25, COOL = 60;   // Dauer des Stücks und Pause danach (Sekunden)
 const FACE = 4.3;   // Turmfront (Ortskoordinate z)
@@ -399,8 +400,18 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     ishape(new THREE.OctahedronGeometry(0.1), 0xffd75a, tx, 2.62, tz, 1.5);
     for (let i = 0; i < 16; i++) { const y = 0.7 + i / 16 * 1.6, r = 0.5 * (1 - (y - 0.4) / 2.2) + 0.03, a = i * 2.4; ishape(new THREE.SphereGeometry(0.045, 8, 6), [0xd43a3f, 0xd9a640, 0x2c55b8, 0xf4ecd8][i % 4], tx + Math.cos(a) * r, y, tz + Math.sin(a) * r, 1.3); if (i % 3 === 0) flame(tx + Math.cos(a + 1) * r, y + 0.1, tz + Math.sin(a + 1) * r, 0.16, 0.8); }
     ibox(0.3, 0.2, 0.3, 0xa83036, tx + 0.55, 0.16, tz + 0.3); ibox(0.26, 0.16, 0.26, 0x2c55b8, tx + 0.4, 0.14, tz + 0.62); glow(cur, 0xffd070, 0.25, 1.8, 2.4, tx, 1.5, tz + 0.2); }
-  ibox(0.7, 0.7, 0.4, 0x7a4e2c, 2.3, 0.41, -2.75); for (const x of [2.1, 2.3, 2.5]) { ibox(0.05, 0.2, 0.05, 0xf4ecd8, x, 0.86, -2.75, 1.1); flame(x, 1.0, -2.75, 0.09); }   // Kerzentisch
   cur = g;
+  // Orgel an der rechten Schiffswand (x > 0): Gehäuse mit 18 Pfeifen (leuchten beim Spielen), Spieltisch mit Manual und Notenpult, Bank davor; Bedienung in orgel.js
+  const ORZ = -5.05, orgPipes = [];
+  ibox(0.62, 0.9, 1.9, 0x5a381e, 2.44, 0.45, ORZ); ibox(0.7, 0.06, 1.98, 0x3e2616, 2.44, 0.93, ORZ); ibox(0.64, 0.08, 1.92, 0x3e2616, 2.44, 0.12, ORZ);
+  for (let i = 0; i < 18; i++) { const h = 1.9 - i * 0.065, r = 0.036 + 0.01 * (1 - i / 17), m = add(g, new THREE.CylinderGeometry(r, r, h, 10), new THREE.MeshBasicMaterial({ color: 0xc9b27a }), 2.58, 0.96 + h / 2, ORZ - 0.85 + i * 0.1); m.userData.dyn = true; m.userData.base = new THREE.Color(0xc9b27a).multiplyScalar(0.72); m.userData.hot = new THREE.Color(0xfff2b8); m.material.color.copy(m.userData.base); orgPipes.push(m); }
+  ibox(0.44, 0.78, 1.15, 0x4a2f1b, 2.03, 0.39, ORZ); ibox(0.5, 0.05, 1.2, 0x6a4326, 1.93, 0.82, ORZ); ibox(0.26, 0.035, 0.96, 0xf0e8d8, 1.9, 0.865, ORZ);
+  for (let i = 0; i < 11; i++) ibox(0.26, 0.036, 0.006, 0x5a4a3a, 1.9, 0.866, ORZ - 0.48 + (i + 1) * 0.0873);
+  for (const k of [0, 1, 3, 4, 5, 7, 8]) ibox(0.15, 0.04, 0.05, 0x1a1008, 1.96, 0.88, ORZ - 0.48 + (k + 1) * 0.0873);
+  ibox(0.04, 0.42, 0.9, 0x3a2414, 2.2, 1.12, ORZ).rotation.z = -0.25;
+  for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) ishape(new THREE.CylinderGeometry(0.025, 0.025, 0.05, 8).rotateZ(Math.PI / 2), [0xd9a640, 0xa83036, 0xf4ecd8][i], 1.74, 0.82 + i * 0.07, ORZ + sz * 0.5);
+  ibox(0.4, 0.06, 0.9, 0x4a2f1b, 1.15, 0.45, ORZ); for (const sz of [-1, 1]) ibox(0.36, 0.44, 0.06, 0x3a2414, 1.15, 0.22, ORZ + sz * 0.4);
+  glow(g, 0xffd070, 0.3, 1.3, 1.3, 2.0, 1.35, ORZ); flame(2.0, 1.2, ORZ - 0.3, 0.1); flame(2.0, 1.2, ORZ + 0.3, 0.1);
   for (const [wz, wy, wc] of [[-1.2, 3.4, 0x1f6a40], [-4.2, 3.4, 0x8a6a2a]]) { ishape(new THREE.TorusGeometry(0.42, 0.07, 8, 20).rotateX(Math.PI / 2), wc, 0, wy, wz);   // Adventskranz an vier Ketten vom Gewölbe
     for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = Math.cos(a) * 0.42, z = wz + Math.sin(a) * 0.42; ibox(0.05, 0.2, 0.05, i ? 0xf4ecd8 : 0xe8c4c4, x, wy + 0.14, z, 1.1); flame(x, wy + 0.3, z, 0.1); }
     for (const [x, z] of [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) ibox(0.012, VT - wy - 0.07, 0.012, 0x4a2f1c, x, (wy + 0.07 + VT) / 2, wz + z);
@@ -435,7 +446,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     [-HX, HX, NZ0 - MG, NZ0 + WT + MG], [-APR - 0.4, APR + 0.4, NZ0 - APR - 0.5, NZ0],   // Rückwand samt Chorbogen und die Apsis (nicht begehbar)
     [-HX, -0.8 + MG, NZ1 - WT - MG, NZ1 + MG], [0.8 - MG, HX, NZ1 - WT - MG, NZ1 + MG],   // Schiffsfront mit Durchgang (1,6 m)
     [-TH - MG, -TI + MG, NZ1, 4.3 + MG], [TI - MG, TH + MG, NZ1, 4.3 + MG],   // Seiten der Turmhalle
-    [0.63, HX, -4.25, 1.4], [-HX, -0.63, -4.25, 1.4], [-3.1, -1.5, -3.33 + AZ, -1.87 + AZ], [1.7, 2.9, -3.2 + AZ, -2.3 + AZ], [-1.48, -0.42, -3.18 + AZ, -2.62 + AZ],   // Bänke, Baum, Kerzentisch
+    [0.63, HX, -4.25, 1.4], [-HX, -0.63, -4.25, 1.4], [-3.1, -1.5, -3.33 + AZ, -1.87 + AZ], [1.85 - MG, 2.9, ORZ - 0.95 - MG, ORZ + 0.95 + MG], [-1.48, -0.42, -3.18 + AZ, -2.62 + AZ],   // Bänke, Baum, Orgel
     [-TH - MG, LX[1] + MG, LZ[0] + 0.35, 3.95],   // Leiter: nur vom Fuß her zu betreten (Knopf), nicht von der Seite
   ];
   const FRONT_CLOSED = [[-TH - MG, TH + MG, 4.3 - WT - MG, 4.3 + MG]];
@@ -485,7 +496,9 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   const dOut = wx(0, FACE + 1.0), dIn = wx(0, 3.0), dSee = wx(0, FACE - 0.1);   // zwei Knöpfe, einer für draußen, einer für die Halle; beide schauen auf die Tür
   const doorOut = { x: dOut.x, z: dOut.z, see: { x: dSee.x, z: dSee.z }, w: 0.9, up: 1.1, r: 2.2 * K, label: '🚪 Tür öffnen', action: toggleDoor };
   const doorIn = { x: dIn.x, z: dIn.z, see: { x: dSee.x, z: dSee.z }, w: 0.9, up: 1.1, r: 2.4 * K, label: '🚪 Tür öffnen', action: toggleDoor };
-  things.push(thing, doorOut, doorIn);
+  const ob = wx(1.1, ORZ), os = wx(2.4, ORZ);
+  const organ = createOrgan({ player, audio, pipes: orgPipes, stand: ob, yaw: ROT - Math.PI / 2, onThing });
+  things.push(thing, doorOut, doorIn, { x: ob.x, z: ob.z, see: { x: os.x, z: os.z }, w: 1.0, up: 1.2, r: 1.9 * K, label: '🎹 Orgel spielen', action: () => organ.start() });
 
   function setDoors(k) { S.door = k; for (const d of doors) d.pv.rotation.y = d.s * k * DOOR_A; }   // k 0 = zu, 1 = ganz offen
   function start() {
@@ -500,6 +513,8 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   }
   function update(dt) {
     const t0 = performance.now() / 1000;
+    if (organ.on && Math.hypot(player.x - ob.x, player.z - ob.z) > 1.2) organ.stop();   // weggebeamt oder fortgetragen: nicht weiter Töne fangen
+    organ.update(dt);
     const to = D.open ? 1 : 0; if (D.k !== to) { D.k = clamp(D.k + clamp(to - D.k, -dt * 1.6, dt * 1.6), 0, 1); doorPivot.rotation.y = -ease(D.k) * DOOR_OPEN; }
     doorOut.label = doorIn.label = D.open ? '🚪 Tür schließen' : '🚪 Tür öffnen';
     const hi = T.mode > 0; doorOut.x = hi ? 1e5 : dOut.x; doorIn.x = hi ? 1e5 : dIn.x;   // oben gelten die Knöpfe unten nicht
@@ -519,5 +534,5 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
 
   function inside() { const p = local(); return Math.abs(p.x) < IN + 0.1 && p.z > NZ0 - 1.4 && p.z < 4.3 && T.lift < 8; }   // oben in der Glockenstube schneit es herein
   const place = { x: CX, z: CZ, y: CY, rot: ROT, front: { x: stand.x, z: stand.z }, tower: wx(0, TZ), h: (SY + SH + 1) * K, door: { x: dOut.x, z: dOut.z }, in: wx(0, 2.9), nave: wx(0, NM) };
-  return { place, thing, update, collide, toggleDoor, get lift() { return T.lift * K; }, get tower() { return T; }, climb, inside, get on() { return S.on; }, start, info: () => ({ on: S.on, t: S.t, n: S.n, wait: Math.max(0, S.next - performance.now() / 1000), tower: { ...T }, doors: S.door * DOOR_A, turn: S.turn, door: { open: D.open, k: D.k, label: doorOut.label }, at: local() }) };
+  return { place, thing, update, collide, toggleDoor, stopOrgan: () => organ.stop(), organ, get lift() { return T.lift * K; }, get tower() { return T; }, climb, inside, get on() { return S.on; }, start, info: () => ({ on: S.on, t: S.t, n: S.n, wait: Math.max(0, S.next - performance.now() / 1000), tower: { ...T }, doors: S.door * DOOR_A, turn: S.turn, door: { open: D.open, k: D.k, label: doorOut.label }, at: local() }) };
 }

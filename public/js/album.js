@@ -33,6 +33,8 @@ const LIST = [
   ['grussalle', 'dorf', '💌', 'Alle zehn Grüße', 'Keinen einzigen verpasst.', 'greet-all'],
   ['igloo', 'dorf', '🏠', 'Im Iglu', 'Mal hineinschauen.', 'igloo'],
   ['finder', 'dorf', '💝', 'Ehrlicher Finder', 'Was verloren geht, will heim.', 'lostgift-return'],
+  ['organ', 'dorf', '🎹', 'Organist', 'Auf der Kirchenorgel gespielt.', 'organ-play'],
+  ['organsong', 'dorf', '🎼', 'Orgelkonzert', 'Stille Nacht auf der Orgel gespielt.', 'organ-song'],
   ['lantern', 'dorf', '🏮', 'Laternenkind', 'Mit Licht und Lied durchs Dorf ziehen.', 'lantern-arrive'],
   ['story', 'dorf', '⭐', 'Die Weihnachtsgeschichte', 'An Heiligabend bis zum Ende zuhören.', [['crib-story', (v) => !!v?.born && v.i === v.of]], 'krippe'],
 
