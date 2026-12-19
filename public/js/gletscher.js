@@ -249,7 +249,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const Bg = S.bridge, Lr = BLR, FL = 3.2, gB = ground(Bg.x, Bg.z), top = gB + Bg.h, pt = (u, v = 0) => ({ x: Bg.x + Bg.dx * u - Bg.dz * v, z: Bg.z + Bg.dz * u + Bg.dx * v });
   const gE = [-1, 1].map((sd) => { const q = pt(sd * Lr); return ground(q.x, q.z); });
   const deckY = (u) => { const a = Math.abs(u); return a <= FL ? top : a >= Lr ? gE[u < 0 ? 0 : 1] : top + (gE[u < 0 ? 0 : 1] - top) * (a - FL) / (Lr - FL); };
-  const bridgeLift = (x, z) => { const u = (x - Bg.x) * Bg.dx + (z - Bg.z) * Bg.dz, v = -(x - Bg.x) * Bg.dz + (z - Bg.z) * Bg.dx; if (Math.abs(v) > 1.55 || Math.abs(u) > Lr) return 0; return Math.max(0, deckY(u) - ground(x, z)); };
+  const bridgeLift = (x, z) => { const u = (x - Bg.x) * Bg.dx + (z - Bg.z) * Bg.dz, v = -(x - Bg.x) * Bg.dz + (z - Bg.z) * Bg.dx; if (Math.abs(v) > 1.55 || Math.abs(u) > Lr + 1.5) return 0; return Math.max(0, deckY(u) - ground(x, z)) * Math.min(1, (Lr + 1.5 - Math.abs(u)) / 1.5); };   // am Ende 1,5 m sanft ausblenden statt Absatz (sonst blockiert die Stufenhöhe)
   {
     const plank = lam(0x9a7448), dark = lam(0x4a3320), snow = lam(0xf2f6ff), KU = [-Lr, -FL, FL, Lr];
     const beam = (a, b2, sx, sy, mat) => { const A = new THREE.Vector3(a.x, a.y, a.z), B2 = new THREE.Vector3(b2.x, b2.y, b2.z), m = add(new THREE.BoxGeometry(sx, sy, A.distanceTo(B2)), mat, (A.x + B2.x) / 2, (A.y + B2.y) / 2, (A.z + B2.z) / 2); m.lookAt(B2); return m; };
