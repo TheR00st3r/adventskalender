@@ -36,6 +36,8 @@ const LIST = [
   ['marmot', 'tiere', '🐿️', 'Murmeltier', 'Am Gletscherpfad pfeift eins aus seinem Bau.', 'marmot'],
   ['ibex', 'tiere', '🐐', 'Steinbock', 'Hoch über dem Pfad auf einem Felsen.', 'ibex'],
   ['eagle', 'tiere', '🦅', 'Adler', 'Er zieht über der Gletscherhöhle seine Kreise.', 'eagle'],
+  ['wisp', 'wunder', '✨', 'Lichtwesen', 'Ein Lichtwesen am Gletscherpfad berührt.', 'wisp'],
+  ['wisps', 'wunder', '🌟', 'Lichterkette', 'Zehn Lichtwesen am Gletscherpfad berührt.', [['wisp', (v) => v?.n >= 10]]],
   ['rest', 'dorf', '🪑', 'Rast mit Aussicht', 'Die Bank am Gletscherpfad.', 'rest'],
   ['organ', 'dorf', '🎹', 'Organist', 'Auf der Kirchenorgel gespielt.', 'organ-play'],
   ['organsong', 'dorf', '🎼', 'Orgelkonzert', 'Stille Nacht auf der Orgel gespielt.', 'organ-song'],
