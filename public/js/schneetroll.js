@@ -16,10 +16,10 @@ const shellMat = (color, k, len) => _mats[color + '_' + k + '_' + len] ||= (() =
   if (k) { m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normal * ${(len * k).toFixed(4)} + vec3(0.0, -${(len * k * k * 0.9).toFixed(4)}, 0.0);`); }; m.customProgramCacheKey = () => 'fur' + k + '_' + len; }
   return m;
 })();
-function fur(parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, uv = 5, len = 0.11) {
+export function fur(parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, uv = 5, len = 0.11, reg = shells) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.scale.set(sx, sy, sz);
   const u = geo.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * uv * 2, u.getY(i) * uv);
-  for (let k = 0; k <= SHELLS; k++) { const m = new THREE.Mesh(geo, shellMat(color, k / SHELLS, len)); g.add(m); if (k) shells.push(m); }
+  for (let k = 0; k <= SHELLS; k++) { const m = new THREE.Mesh(geo, shellMat(color, k / SHELLS, len)); g.add(m); if (k) reg.push(m); }
   parent.add(g); return g;
 }
 const smooth = (parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, extra = {}) => { const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, ...extra })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m; };

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { PLAETZE } from './plaetze.js';
 import { kotaWay } from './kota.js';
+import { fur } from './schneetroll.js';
 
 const S = PLAETZE.gletscher;
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -37,15 +38,28 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
   const ticks = [], marks = {};   // marks: benannte Orte für Tests und Kamerafahrten
 
   // ---------- Murmeltier ----------
+  const sp = (r) => new THREE.SphereGeometry(r, 18, 12), furRegs = [];   // Fell-Hüllen je Tier: nur in der Nähe gezeichnet (Bildrate)
   function marmot() {
-    const g = new THREE.Group(), fur = mat(0x8c7050), dark = mat(0x5e482f), light = mat(0xc7ae86), black = new THREE.MeshBasicMaterial({ color: 0x15110d });
+    const g = new THREE.Group(), reg = [], dark = mat(0x5e482f), light = mat(0xc7ae86), black = new THREE.MeshBasicMaterial({ color: 0x15110d }), tooth = mat(0xf4efe2, 0.4), nose = mat(0x3a2a24); furRegs.push({ g, reg });
     const body = new THREE.Group(); g.add(body);
-    ball(0.21, fur, 1, 1.3, 0.95, 0, 0.27, 0, body); ball(0.15, light, 0.9, 1.1, 0.5, 0, 0.28, 0.12, body);   // Rumpf und heller Bauch
+    fur(body, sp(0.21), 0x8c7050, 0, 0.27, 0, 1, 1.3, 0.95, 4, 0.035, reg); fur(body, sp(0.15), 0xc7ae86, 0, 0.27, 0.11, 0.9, 1.15, 0.55, 3, 0.03, reg);   // Rumpf, heller Bauch
+    fur(body, sp(0.12), 0x6e5538, 0, 0.42, -0.1, 1.2, 0.7, 1, 3, 0.03, reg);   // dunklerer Rücken
     const head = new THREE.Group(); head.position.set(0, 0.6, 0.05); body.add(head);
-    ball(0.115, dark, 1, 0.95, 1.05, 0, 0, 0, head); ball(0.06, light, 1, 0.8, 1, 0, -0.03, 0.09, head); ball(0.018, black, 1, 0.8, 1, 0, -0.01, 0.145, head);
-    for (const s of [-1, 1]) { ball(0.014, black, 1, 1, 1, s * 0.055, 0.03, 0.095, head); ball(0.028, dark, 1, 1.2, 0.5, s * 0.085, 0.085, -0.01, head); }
-    for (const s of [-1, 1]) { mesh(new THREE.CylinderGeometry(0.026, 0.02, 0.17, 7), dark, s * 0.11, 0.36, 0.14, body).rotation.x = 0.5; ball(0.03, light, 1, 0.7, 1.2, s * 0.11, 0.27, 0.2, body); ball(0.05, dark, 1, 0.55, 1.4, s * 0.1, 0.035, 0.11, body); }
-    mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.2, 7), dark, 0, 0.1, -0.2, body).rotation.x = 1.0;
+    fur(head, sp(0.115), 0x5e482f, 0, 0, 0, 1.05, 0.95, 1.05, 3, 0.03, reg); fur(head, sp(0.065), 0xc7ae86, 0, -0.035, 0.08, 1.05, 0.8, 1.1, 2, 0.02, reg);   // Kopf und helle Schnauze
+    for (const s of [-1, 1]) fur(head, sp(0.05), 0x7a6040, s * 0.08, -0.025, 0.04, 1, 0.8, 0.9, 2, 0.025, reg);   // Backen
+    ball(0.02, nose, 1.3, 0.9, 1, 0, -0.012, 0.15, head);
+    mesh(new THREE.BoxGeometry(0.028, 0.03, 0.01), tooth, -0.009, -0.062, 0.138, head); mesh(new THREE.BoxGeometry(0.028, 0.03, 0.01), tooth, 0.009, -0.062, 0.138, head);   // die Nagezähne
+    for (const s of [-1, 1]) {
+      ball(0.017, black, 1, 1.1, 0.7, s * 0.058, 0.03, 0.094, head); ball(0.005, new THREE.MeshBasicMaterial({ color: 0xffffff }), 1, 1, 1, s * 0.062, 0.037, 0.106, head);   // Augen mit Glanzpunkt
+      fur(head, sp(0.026), 0x5e482f, s * 0.086, 0.085, -0.01, 1, 1.2, 0.5, 2, 0.02, reg);   // runde kleine Ohren
+      for (const k of [-1, 0, 1]) mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.1, 3), mat(0xe8dcc4, 0.4), s * 0.085, -0.03 + k * 0.014, 0.13, head).rotation.z = Math.PI / 2 + s * k * 0.12;   // Schnurrhaare
+    }
+    for (const s of [-1, 1]) {
+      mesh(new THREE.CylinderGeometry(0.026, 0.02, 0.17, 7), dark, s * 0.11, 0.36, 0.14, body).rotation.x = 0.5;   // Vorderpfoten
+      fur(body, sp(0.032), 0xc7ae86, s * 0.11, 0.27, 0.2, 1, 0.75, 1.2, 2, 0.02, reg); for (const k of [-1, 0, 1]) mesh(new THREE.ConeGeometry(0.006, 0.03, 4), black, s * 0.11 + k * 0.014, 0.255, 0.235, body).rotation.x = Math.PI / 2 + 0.3;   // Krallen
+      fur(body, sp(0.05), 0x5e482f, s * 0.1, 0.035, 0.11, 1, 0.55, 1.4, 2, 0.02, reg);   // Hinterfüße
+    }
+    fur(body, new THREE.CapsuleGeometry(0.04, 0.16, 4, 10), 0x5e482f, 0, 0.12, -0.24, 1, 1, 1, 2, 0.03, reg).rotation.x = 1.1;   // buschiger Schwanz
     ball(0.55, mat(0xe9eefa, 0.12), 1, 0.3, 1, 0, 0, 0, g);   // Schneewulst um den Bau
     const hole = mesh(new THREE.CircleGeometry(0.2, 14).rotateX(-Math.PI / 2), black, 0.5, 0.1, 0.25, g); hole.scale.set(1, 1, 0.7);
     return { g, body, head };
@@ -73,18 +87,30 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
 
   // ---------- Steinbock ----------
   function ibex() {
-    const g = new THREE.Group(), fur = mat(0x9b8665), dark = mat(0x5b4a35), light = mat(0xcdbb98);
+    const g = new THREE.Group(), reg = [], dark = mat(0x5b4a35), light = mat(0xcdbb98), black = new THREE.MeshBasicMaterial({ color: 0x15110d }), horn = mat(0xbfae8a), hoof = mat(0x2b231a, 0.1); furRegs.push({ g, reg });
     const body = new THREE.Group(); body.position.y = 0.8; g.add(body);
-    ball(0.3, fur, 1.0, 0.95, 1.9, 0, 0, 0, body); ball(0.22, light, 0.85, 0.7, 1.3, 0, -0.1, 0.2, body);
-    for (const [x, z] of [[-0.16, 0.42], [0.16, 0.42], [-0.16, -0.42], [0.16, -0.42]]) { mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.78, 7), dark, x, -0.42, z, body); ball(0.045, dark, 1, 0.7, 1.3, x, -0.82, z + 0.02, body); }
+    fur(body, sp(0.3), 0x9b8665, 0, 0, 0, 1.0, 0.95, 1.9, 4, 0.06, reg); fur(body, sp(0.22), 0xd8c8a6, 0, -0.1, 0.18, 0.85, 0.7, 1.3, 3, 0.05, reg);   // Zottelfell, heller Bauch
+    fur(body, sp(0.18), 0x7a6648, 0, 0.14, -0.1, 1, 0.6, 1.6, 3, 0.05, reg);   // dunkler Aalstrich über dem Rücken
+    for (const [x, z] of [[-0.16, 0.42], [0.16, 0.42], [-0.16, -0.42], [0.16, -0.42]]) {   // Beine: Oberschenkel, Gelenk, dünner Lauf, gespaltener Huf
+      fur(body, sp(0.075), 0x9b8665, x, -0.2, z, 1, 1.9, 1, 2, 0.04, reg);
+      mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.5, 7), dark, x, -0.6, z, body); ball(0.038, dark, 1, 1, 1, x, -0.36, z, body);
+      for (const h of [-1, 1]) ball(0.026, hoof, 0.8, 1.1, 1.5, x + h * 0.017, -0.86, z + 0.015, body);
+    }
+    mesh(new THREE.ConeGeometry(0.05, 0.14, 6), dark, 0, 0.12, -0.58, body).rotation.x = -2.3;   // kurzer Stummelschwanz
     const neck = new THREE.Group(); neck.position.set(0, 0.1, 0.52); neck.rotation.x = -0.7; body.add(neck);
-    mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.5, 8), fur, 0, 0.25, 0, neck);
+    fur(neck, new THREE.CylinderGeometry(0.1, 0.15, 0.5, 12), 0x9b8665, 0, 0.25, 0, 1, 1, 1, 3, 0.05, reg);
+    fur(neck, sp(0.12), 0xb8a584, 0, 0.05, 0.02, 1, 1.4, 1.3, 3, 0.07, reg);   // Mähne
     const head = new THREE.Group(); head.position.set(0, 0.52, 0.04); head.rotation.x = 0.7; neck.add(head);
-    ball(0.12, fur, 1, 1, 1.35, 0, 0, 0.04, head); ball(0.07, light, 0.9, 0.9, 1.1, 0, -0.04, 0.17, head); ball(0.03, new THREE.MeshBasicMaterial({ color: 0x15110d }), 1, 1, 1, 0, -0.02, 0.24, head);
-    mesh(new THREE.ConeGeometry(0.035, 0.14, 6), dark, 0, -0.18, 0.12, head).rotation.x = Math.PI;   // Bart
-    for (const s of [-1, 1]) {   // Hörner: gebogen nach hinten
-      const pts = Array.from({ length: 12 }, (_, i) => { const u = i / 11; return new THREE.Vector3(s * (0.06 + 0.07 * Math.sin(u * 2.2)), 0.08 + 0.5 * u - 0.1 * u * u, -0.02 - 0.42 * u * u); });
-      mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, 0.026, 6), mat(0xbfae8a), 0, 0.05, 0.02, head); ball(0.03, dark, 1, 1.5, 0.8, s * 0.1, 0.12, -0.02, head);
+    fur(head, sp(0.12), 0x9b8665, 0, 0, 0.04, 1, 1, 1.35, 3, 0.03, reg); fur(head, sp(0.07), 0xcdbb98, 0, -0.04, 0.17, 0.9, 0.9, 1.15, 2, 0.02, reg);
+    ball(0.03, mat(0x2a211b, 0.1), 1.2, 0.9, 1, 0, -0.02, 0.24, head);   // Nase
+    mesh(new THREE.BoxGeometry(0.05, 0.14, 0.05), dark, 0, 0.03, 0.2, head).rotation.x = 0.1;   // dunkle Gesichtsstreifen
+    fur(head, new THREE.ConeGeometry(0.04, 0.18, 8), 0x4a3b2a, 0, -0.2, 0.12, 1, 1, 1, 2, 0.03, reg).rotation.x = Math.PI;   // Kinnbart
+    for (const s of [-1, 1]) {
+      ball(0.02, new THREE.MeshBasicMaterial({ color: 0xc8a24a }), 1, 1, 0.5, s * 0.1, 0.04, 0.1, head); ball(0.01, black, 1.6, 0.5, 1, s * 0.108, 0.04, 0.105, head);   // Auge mit waagerechter Pupille
+      mesh(new THREE.ConeGeometry(0.035, 0.12, 6), dark, s * 0.12, 0.1, -0.03, head).rotation.z = -s * 1.2;   // Ohren
+      const pts = Array.from({ length: 14 }, (_, i) => { const u = i / 13; return new THREE.Vector3(s * (0.06 + 0.07 * Math.sin(u * 2.2)), 0.08 + 0.5 * u - 0.1 * u * u, -0.02 - 0.42 * u * u); });   // Hörner: gebogen nach hinten, mit Wülsten
+      const cv = new THREE.CatmullRomCurve3(pts); mesh(new THREE.TubeGeometry(cv, 24, 0.028, 7), horn, 0, 0.05, 0.02, head);
+      for (let i = 1; i < 12; i++) { const q = cv.getPoint(i / 12), tg = cv.getTangent(i / 12), r = mesh(new THREE.TorusGeometry(0.03 * (1 - i * 0.035), 0.008, 5, 10), dark, q.x, q.y + 0.05, q.z + 0.02, head); r.lookAt(r.position.clone().add(tg)); }
     }
     return { g, body, neck, head };
   }
@@ -103,6 +129,8 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
       if (!b.seen && d < 14) { b.seen = true; onThing?.('ibex'); }
     }
   });
+
+  ticks.push(() => { for (const f of furRegs) { const on = near(f.g.position.x, f.g.position.z) < 30; if (f.on !== on) { f.on = on; for (const m of f.reg) m.visible = on; } } });   // Fell nur in der Nähe
 
   // ---------- Adler: zieht seine Kreise über Höhle und Bergstation ----------
   const eagle = new THREE.Group(), wingM = new THREE.MeshLambertMaterial({ color: 0x5a4430, emissive: 0x2e2216, side: THREE.DoubleSide }), wings = [];
