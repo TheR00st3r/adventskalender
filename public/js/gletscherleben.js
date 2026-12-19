@@ -22,7 +22,7 @@ const PLAN = {
 };
 export const lifeKeep = (x, z, r = 0) => [...PLAN.marmots.map((q) => [q, 1.4]), ...PLAN.ibex.map((q) => [q, 1.6]), ...PLAN.signs.map((q) => [q, 1.2]), ...PLAN.cairns.map((q) => [q, 0.7]), [PLAN.bank, PLAN.gipfelbank, 2.2]].some(([q, m]) => Math.hypot(q.x - x, q.z - z) < m + r);
 
-let benchThing = null; const sit = { k: 0, n: 0 };   // Sitzhöhe: 0 stehend … 1 sitzend (senkt die Augenhöhe)
+const benches = []; const sit = { k: 0, n: 0 };   // Sitzhöhe: 0 stehend … 1 sitzend (senkt die Augenhöhe)
 export function createTrailLife({ scene, player, ground, playerBlockers, clearArea, audio, puff, onThing, glowTex, things, keys = new Set(), joy = { x: 0, y: 0 } }) {
   const root = new THREE.Group(); scene.add(root);
   const rnd = seeded(4711);
@@ -203,11 +203,11 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
     let seated = false;
     const stand = () => { if (seated) sit.n--; seated = false; blk.r = 0.9; thing.label = '🪑 Hinsetzen und die Aussicht genießen'; };
     const thing = { x: q.x + fx * 0.9, z: q.z + fz * 0.9, see: { x: q.x, z: q.z }, r: 2.8, w: 1.4, label: '🪑 Hinsetzen und die Aussicht genießen', action: () => { if (seated) return stand(); seated = true; sit.n++; blk.r = 0; player.x = q.x; player.z = q.z; player.vx = player.vz = 0; player.yaw = Math.atan2(-fx, -fz); player.pitch = 0.02; thing.label = '🧍 Aufstehen'; onThing?.('rest'); } };
-    things?.push(thing); if (first) benchThing = thing;
+    things?.push(thing); benches.push(thing);
     ticks.push((t, dt) => { if (first) sit.k += ((sit.n > 0 ? 1 : 0) - sit.k) * Math.min(1, dt * 4); if (!seated) return; player.x = q.x; player.z = q.z; player.vx = player.vz = 0; player.jy = 0; player.vy = 0; if (MOVE.some((k) => keys.has(k)) || Math.hypot(joy.x || 0, joy.y || 0) > 0.25) stand(); });
     let seen = false; ticks.push(() => { if (!seen && near(q.x, q.z) < 3.2) { seen = true; onThing?.('rest'); } }); ; };
   sit.n = 0; makeBench(PLAN.bank, 'bank', true);
   makeBench(PLAN.gipfelbank, 'gipfelbank', false);   // Aussichtsbank am Gipfelweg: Blick nach Osten über Skihang und Dorf (nach Westen steht der Kamm)
 
-  return { tick(t, dt) { for (const f of ticks) f(t, dt); }, get lift() { return -0.5 * sit.k; }, bench: () => benchThing, info: () => ({ marmots: marmots.map((m) => ({ x: +m.x.toFixed(1), z: +m.z.toFixed(1), state: m.state, seen: m.seen })), ibex: ibexes.length, eagle: { x: +eagle.position.x.toFixed(1), y: +eagle.position.y.toFixed(1), z: +eagle.position.z.toFixed(1) } }), marmots, ibexes, eagle, marks };
+  return { tick(t, dt) { for (const f of ticks) f(t, dt); }, get lift() { return -0.5 * sit.k; }, bench: (i = 0) => benches[i], info: () => ({ marmots: marmots.map((m) => ({ x: +m.x.toFixed(1), z: +m.z.toFixed(1), state: m.state, seen: m.seen })), ibex: ibexes.length, eagle: { x: +eagle.position.x.toFixed(1), y: +eagle.position.y.toFixed(1), z: +eagle.position.z.toFixed(1) } }), marmots, ibexes, eagle, marks };
 }

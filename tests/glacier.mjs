@@ -73,12 +73,12 @@ try {
   const i5 = await info(); check('Höhle: Gang begehbar, Herz des Gletschers gefunden', i5.inCave && i5.heart, J(i5));
   const pm = await me(); check('Höhle: man bleibt in der Röhre (Wände halten)', Math.hypot(pm.x - hall.x, pm.z - hall.z) < 6, J(pm));
   // Bank: hinsetzen (Augenhöhe sinkt, man bleibt sitzen), Bewegung steht wieder auf
-  { const bn = await W(() => { const t = window.__advent.world.glacier().life.bench(); return { x: t.see.x, z: t.see.z, l: t.label }; });
+  for (const bi of [0, 1]) { const bn = await W((BI) => { const t = window.__advent.world.glacier().life.bench(BI); return { x: t.see.x, z: t.see.z, l: t.label }; }, bi);
     await go(bn.x + 1.5, bn.z + 1.5, bn.x, bn.z); await sleep(400);
-    const s1 = await W(() => { const g = window.__advent.world.glacier(), t = g.life.bench(); t.action(); return { sitting: t.label }; }); await sleep(900);
+    const s1 = await W((BI) => { const g = window.__advent.world.glacier(), t = g.life.bench(BI); t.action(); return { sitting: t.label }; }, bi); await sleep(900);
     const s2 = await W(() => ({ lift: window.__advent.world.glacier().lift })); await p.keyboard.down('KeyW'); await sleep(500); await p.keyboard.up('KeyW'); await sleep(900);
-    const s3 = await W(() => ({ lift: window.__advent.world.glacier().lift, label: window.__advent.world.glacier().life.bench().label }));
-    check('Bank: man kann sich hinsetzen (Augenhöhe sinkt) und mit Laufen wieder aufstehen', /Aufstehen/.test(s1.sitting) && s2.lift < -0.3 && s3.lift > -0.05 && /Hinsetzen/.test(s3.label), J({ s1, s2, s3 })); }
+    const s3 = await W((BI) => ({ lift: window.__advent.world.glacier().lift, label: window.__advent.world.glacier().life.bench(BI).label }), bi);
+    check('Bank ' + bi + ': man kann sich hinsetzen (Augenhöhe sinkt) und mit Laufen wieder aufstehen', /Aufstehen/.test(s1.sitting) && s2.lift < -0.3 && s3.lift > -0.05 && /Hinsetzen/.test(s3.label), J({ s1, s2, s3 })); }
   // Schneetroll Brummel: begrüßen → Tee → ohne Lichtwesen kein Geschenk → mit fünf Lichtwesen Geschenk → kraulen
   await W(() => localStorage.removeItem('troll'));
   const tr = await W(() => { const g = window.__advent.world.glacier(); const r = { ...g.troll.info(), label: g.troll.thing.label, mush: g.atmo.info().mushrooms }; return r; });
