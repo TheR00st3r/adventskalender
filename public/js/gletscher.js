@@ -106,6 +106,12 @@ function waterTex() {
   return cvs(64, 256, (g, w, h) => { g.fillStyle = '#17496e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 38; i++) { g.strokeStyle = `rgba(150,210,245,${0.12 + r() * 0.3})`; g.lineWidth = 1 + r() * 2; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + (r() - 0.5) * 10, y + 14, x + (r() - 0.5) * 10, y + 28, x, y + 30 + r() * 14); g.stroke(); } }, [1, 1]);
 }
 
+function foamTex() {
+  const r = seeded(9);
+  return cvs(64, 256, (g, w, h) => { for (let i = 0; i < 46; i++) { g.strokeStyle = `rgba(255,255,255,${0.25 + r() * 0.5})`; g.lineWidth = 1 + r() * 2.5; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + (r() - 0.5) * 12, y + 12, x + (r() - 0.5) * 12, y + 26, x + (r() - 0.5) * 6, y + 20 + r() * 30); g.stroke(); }
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.5})`; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 2.4, 0, 7); g.fill(); } }, [1, 1]);
+}
+
 const store = { get() { try { const o = JSON.parse(localStorage.getItem('glacier') || 'null'); if (o) return { tries: o.tries | 0, falls: o.falls | 0, best: +o.best || 0, heart: !!o.heart }; } catch { /* egal */ } return { tries: 0, falls: 0, best: 0, heart: false }; }, set(v) { try { localStorage.setItem('glacier', JSON.stringify(v)); } catch { /* egal */ } } };
 
 export function createGlacier({ scene, player, playerBlockers, ground, clearArea, puff, hearts, audio, glowTex, keys = new Set(), joy = { x: 0 } }) {
@@ -140,12 +146,20 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const waterMat = new THREE.MeshBasicMaterial({ map: waterTex(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const iceMat = new THREE.MeshLambertMaterial({ map: iceTex(), color: 0xcfe0ee, emissive: 0x16304a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   ribbon(0, 0.62, waterMat);
+  const foamMat = new THREE.MeshBasicMaterial({ map: foamTex(), transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); foamMat.map.repeat.set(1, 2);
+  ribbon(0.02, 0.58, foamMat, 0.02);   // Schaum und Gischt, läuft schneller als das Wasser
   ribbon(0.55, 1.05, iceMat, 0.04);
   for (let i = 4; i < N; i += 3) for (const s of [-1, 1]) {   // Felsen und Schneehauben am Ufer
     const t = tan(i), x = pts[i].x - t.z * s * (hw(i) + 0.9 + rnd()), z = pts[i].z + t.x * s * (hw(i) + 0.9 + rnd()), r = 0.35 + rnd() * 0.5;
     const rk = add(new THREE.DodecahedronGeometry(r, 0), lam(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
     add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); clearArea?.(x, z, r + 0.2);
   }
+  // Felsen mitten im Wasser (Strömung bricht sich) und Eiskristalle am Ufer
+  for (let i = 3; i < N - 2; i += 3) { const t = tan(i), o = (rnd() - 0.5) * hw(i) * 1.1, x = pts[i].x - t.z * o, z = pts[i].z + t.x * o, r = 0.22 + rnd() * 0.3;
+    const rk = add(new THREE.DodecahedronGeometry(r, 0), lam(0x68717f), x, wy(x, z) + r * 0.2, z); rk.scale.y = 0.75; rk.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.75, 7, 4), lam(0xf2f6ff), x, wy(x, z) + r * 0.5, z).scale.set(1, 0.35, 1);
+    if (i % 2) { const f = add(new THREE.RingGeometry(r * 1.05, r * 1.6, 12).rotateX(-Math.PI / 2), foamMat, x, wy(x, z) + 0.05, z); f.material = foamMat; } }
+  for (let i = 5; i < N - 1; i += 4) for (const sd of [-1, 1]) { const t = tan(i), o = sd * (hw(i) + 0.25 + rnd() * 0.3), x = pts[i].x - t.z * o, z = pts[i].z + t.x * o;
+    for (let k = 0; k < 3; k++) { const h = 0.3 + rnd() * 0.55, c = add(new THREE.ConeGeometry(0.07 + rnd() * 0.05, h, 5), iceMat, x + (rnd() - 0.5) * 0.35, ground(x, z) + h / 2 - 0.02, z + (rnd() - 0.5) * 0.35); c.rotation.set((rnd() - 0.5) * 0.5, 0, (rnd() - 0.5) * 0.5); } }
   for (const p of pts.map((p, i) => [p, i]).filter(([, i]) => i % 7 === 3)) clearArea?.(p[0].x, p[0].z, hw(p[1]) + 1.4);
 
   { // Quelle: Felsen und Eiszapfen am Anfang, am Ende ein paar Steine im Schnee
@@ -169,12 +183,12 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   // ---- Trittsteine: vier Stück quer durch den Stauteich ----
   const tc = tan(sc), nrm = { x: -tc.z, z: tc.x }, side = (x, z) => Math.sign((x - pts[sc].x) * nrm.x + (z - pts[sc].z) * nrm.z);
   const westSign = side(S.way.at(-1)[0], S.way.at(-1)[1]);   // auf dieser Seite kommt man an
-  const rockG = new THREE.DodecahedronGeometry(1, 0), floeG = new THREE.CylinderGeometry(1, 0.92, 0.18, 14), rockM = lam(0x7c8592), capM = lam(0xf4f8ff), floeM = new THREE.MeshLambertMaterial({ color: 0xe6f4ff, emissive: 0x2d5878 });
+  const rockG = new THREE.DodecahedronGeometry(1, 0), floeG = new THREE.CylinderGeometry(1, 0.92, 0.18, 14), rockM = lam(0x7c8592), capM = lam(0xf4f8ff), floeC = new THREE.Color(0xe6f4ff), warnC = new THREE.Color(0xff8a78);
   const stones = [[-2.8, 'rock', 0.55], [-0.95, 'floe', 0.62], [0.95, 'rock', 0.55], [2.8, 'floe', 0.62]].map(([u, kind, r], i) => {
     const x = pts[sc].x + nrm.x * u * westSign + tc.x * (i % 2 ? 0.3 : -0.3), z = pts[sc].z + nrm.z * u * westSign + tc.z * (i % 2 ? 0.3 : -0.3), y = wy(x, z), g = new THREE.Group(); g.position.set(x, y, z); root.add(g);
     if (kind === 'rock') { const m = add(rockG, rockM, 0, 0.05, 0, g); m.scale.set(r, 0.3, r); m.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.82, 10, 5), capM, 0, 0.27, 0, g).scale.set(1, 0.22, 1); }
-    else add(floeG, floeM, 0, 0.12, 0, g).scale.set(r, 1, r);
-    return { x, z, y, r, kind, g, top: kind === 'rock' ? 0.34 : 0.22, stand: 0, sink: 0, down: 0 };
+    else add(floeG, new THREE.MeshLambertMaterial({ color: 0xe6f4ff, emissive: 0x2d5878 }), 0, 0.12, 0, g).scale.set(r, 1, r);
+    return { x, z, bx: x, bz: z, ph: i * 1.7, y, r, kind, g, top: kind === 'rock' ? 0.34 : 0.22, stand: 0, sink: 0, down: 0 };
   });
   { const f = pts[sc]; for (const sd of [-1, 1]) { const x = f.x + nrm.x * sd * (hw(sc) + 1.2), z = f.z + nrm.z * sd * (hw(sc) + 1.2); clearArea?.(x, z, 1.4); } }
 
@@ -378,7 +392,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   }
 
   function tick(t, dt) {
-    time += dt; waterMat.map.offset.y -= dt * 0.35; climbTick(dt);
+    time += dt; waterMat.map.offset.y -= dt * 0.35; foamMat.map.offset.y -= dt * 0.9; climbTick(dt);
     if (!rec.top && Math.hypot(player.x - TOPEND.x, player.z - TOPEND.z) < 5) { rec.top = true; save(); toast('🏔 Bergstation erreicht – der ganze Gletscherpfad ist geschafft!'); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 8); }
     const dx = player.x - C.x, dz = player.z - C.z, far = Math.hypot(player.x - cc.x, player.z - cc.z) > 40 && Math.hypot(dx, dz) > 45;
     for (const g of glows) g.material.opacity = 0.26 + 0.07 * Math.sin(time * 1.3 + g.position.x);
@@ -392,9 +406,14 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     for (const s of stones) {
       const k = s.kind === 'floe' ? s.sink : 0; s.g.rotation.z = k * 0.9; s.g.rotation.x = s.kind === 'floe' && s.stand > 0.4 && s.down <= 0 ? Math.sin(time * 38) * 0.05 : 0; s.g.position.y = s.y - k * 0.5;
       if (s.down > 0) { s.down -= dt; if (s.down <= 0) { s.sink = 0; s.stand = 0; } else s.sink = Math.min(1, s.sink + dt * 2); }
-      else if (s.stand > 1.1 && s.kind === 'floe') { s.down = 3; }
+      else if (s.stand > 0.9 && s.kind === 'floe') { s.down = 3; }
+      if (s.kind === 'floe') {   // Schollen treiben quer zur Strömung hin und her: Sprung will getimt sein; sie färben sich rot, bevor sie kippen
+        const nx = s.bx + tc.x * Math.sin(time * 0.9 + s.ph) * 0.45, nz = s.bz + tc.z * Math.sin(time * 0.9 + s.ph) * 0.45;
+        if (s.carry && !air) { player.x += nx - s.x; player.z += nz - s.z; } s.x = nx; s.z = nz; s.g.position.x = nx; s.g.position.z = nz;
+        s.g.children[0].material.color.copy(floeC).lerp(warnC, Math.min(1, s.stand / 0.9));
+      }
       const here = !air && Math.hypot(player.x - s.x, player.z - s.z) < s.r + 0.12 && s.sink < 0.4;
-      if (here) { on = s; if (s.kind === 'floe') s.stand += dt; } else if (s.kind === 'floe' && s.down <= 0) s.stand = Math.max(0, s.stand - dt);
+      s.carry = here; if (here) { on = s; if (s.kind === 'floe') s.stand += dt; } else if (s.kind === 'floe' && s.down <= 0) s.stand = Math.max(0, s.stand - dt);
     }
     if (air) return;
     if (on) { if (!riding) { riding = true; rideT = time; rec.tries++; save(); } return; }
