@@ -14,13 +14,14 @@ const at = (d, off) => { const q = d < _A.len ? _A.at(d) : _B.at(d - _A.len); re
 const PLAN = {
   marmots: [[0.2, 5.5], [0.42, -6], [0.6, 5], [0.86, -5.5]].map(([d, off]) => at(TOTAL * d, off)),
   ibex: [[0.33, -9, 1], [0.7, 10, 0.92], [0.7, 12.5, 0.7]].map(([d, off, sc]) => ({ ...at(TOTAL * d, off), sc })),
-  signs: [70, TOTAL * 0.34, TOTAL * 0.62].map((d) => ({ ...at(d, -2.7), d })),
+  signs: [TOTAL * 0.34, TOTAL * 0.62].map((d) => ({ ...at(d, -2.7), d })),
   cairns: Array.from({ length: Math.floor((TOTAL - 50) / 31) }, (_, k) => { const d = 40 + 31 * k; return { ...at(d, (k % 2 ? 2.4 : -2.4) + (_r() - 0.5) * 0.5), d }; }),
   bank: at(TOTAL * 0.5, -2.8),
 };
 export const lifeKeep = (x, z, r = 0) => [...PLAN.marmots.map((q) => [q, 1.4]), ...PLAN.ibex.map((q) => [q, 1.6]), ...PLAN.signs.map((q) => [q, 1.2]), ...PLAN.cairns.map((q) => [q, 0.7]), [PLAN.bank, 2.2]].some(([q, m]) => Math.hypot(q.x - x, q.z - z) < m + r);
 
-export function createTrailLife({ scene, player, ground, playerBlockers, clearArea, audio, puff, onThing, glowTex }) {
+let benchThing = null; const sit = { k: 0 };   // Sitzhöhe: 0 stehend … 1 sitzend (senkt die Augenhöhe)
+export function createTrailLife({ scene, player, ground, playerBlockers, clearArea, audio, puff, onThing, glowTex, things, keys = new Set(), joy = { x: 0, y: 0 } }) {
   const root = new THREE.Group(); scene.add(root);
   const rnd = seeded(4711);
   const lam = (c, e = 0.28) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(e) });   // etwas Eigenlicht: nachts nicht tiefschwarz
@@ -134,10 +135,11 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t, emissive: 0x6a4a28 });
   };
   for (const q of PLAN.signs) {
-    const d = q.d, total = TOTAL, g = new THREE.Group(); marks['schild' + Object.keys(marks).length] = { x: q.x, z: q.z, tx: q.tx, tz: q.tz }; g.position.set(q.x, ground(q.x, q.z), q.z); g.rotation.y = Math.atan2(-q.tx, -q.tz); root.add(g);   // Bretter zeigen dem Bergsteiger entgegen
+    const d = q.d, total = TOTAL, g = new THREE.Group(), a = at(d - 7, 0), f = at(d + 12, 0), ax = q.x - a.x, az = q.z - a.z, al = Math.hypot(ax, az) || 1;
+    const rx = az / al, rz = -ax / al, turn = ((f.x - q.x) * rx + (f.z - q.z) * rz) / (Math.hypot(f.x - q.x, f.z - q.z) || 1);   // Pfeil nach dem, was der Wanderer von hier aus sieht: rechts, links oder geradeaus
+    marks['schild' + Object.keys(marks).length] = { x: q.x, z: q.z, tx: ax / al, tz: az / al }; g.position.set(q.x, ground(q.x, q.z), q.z); g.rotation.y = Math.atan2(-ax, -az); root.add(g);   // Bret zeigt dem Wanderer entgegen
     mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.3, 7), mat(0x5a3a1e), 0, 1.15, 0, g);
-    mesh(new THREE.BoxGeometry(1.5, 0.34, 0.06), sign('Gletscherhöhle ➜', Math.round((total - d) / 5) * 5 + ' m'), 0.15, 1.95, 0.06, g).rotation.z = 0.03;
-    mesh(new THREE.BoxGeometry(1.2, 0.3, 0.06), sign('⬅ Dorf', Math.round(d / 5) * 5 + ' m'), -0.1, 1.5, 0.06, g).rotation.z = -0.04;
+    mesh(new THREE.BoxGeometry(1.5, 0.34, 0.06), sign('Gletscherhöhle ' + (turn > 0.35 ? '➜' : turn < -0.35 ? '⬅' : '⬆'), Math.round((total - d) / 5) * 5 + ' m'), 0.15, 1.95, 0.06, g).rotation.z = 0.03;
     ball(0.22, mat(0xf4f8ff, 0.12), 1, 0.4, 1, 0, 2.32, 0, g);
     playerBlockers?.push({ x: q.x, z: q.z, r: 0.25 }); clearArea?.(q.x, q.z, 1.2);
   }
@@ -151,14 +153,21 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
 
   // ---------- Rastplatz: Bank mit Aussicht und eine Laterne ----------
   { const q = PLAN.bank, g = new THREE.Group(); marks.bank = { x: q.x, z: q.z, ox: -q.nx, oz: -q.nz }; g.position.set(q.x, ground(q.x, q.z), q.z); g.rotation.y = Math.atan2(-q.nx, -q.nz) + Math.PI; root.add(g);   // schaut ins Tal
-    const wood = mat(0x8a5a32, 0.2), dk = mat(0x4e3019, 0.2);
+    const grain = (base) => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'); x.fillStyle = base; x.fillRect(0, 0, 128, 64); for (let i = 0; i < 26; i++) { x.strokeStyle = `rgba(30,15,5,${0.1 + (i % 4) * 0.05})`; x.lineWidth = 1 + (i % 3) * 0.6; x.beginPath(); const y = Math.random() * 64; x.moveTo(0, y); x.bezierCurveTo(40, y + (Math.random() - 0.5) * 6, 80, y + (Math.random() - 0.5) * 6, 128, y + (Math.random() - 0.5) * 4); x.stroke(); } x.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 1; i < 4; i++) x.fillRect(0, i * 16 - 1, 128, 2); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t, emissive: new THREE.Color(base).multiplyScalar(0.18) }); };   // Holzmaserung mit Fugen
+    const wood = grain('#b07a46'), dk = grain('#6a4426');
     mesh(new THREE.BoxGeometry(1.7, 0.08, 0.5), wood, 0, 0.5, 0, g); mesh(new THREE.BoxGeometry(1.7, 0.4, 0.06), wood, 0, 0.82, -0.24, g).rotation.x = -0.12;
     for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.08, 0.5, 0.45), dk, s * 0.7, 0.25, 0, g);
     ball(0.8, mat(0xf4f8ff, 0.14), 1, 0.07, 0.3, 0, 0.58, 0, g);
     mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.0, 6), dk, 1.3, 1.0, -0.1, g); mesh(new THREE.BoxGeometry(0.2, 0.28, 0.2), new THREE.MeshBasicMaterial({ color: 0xffd48a }), 1.3, 2.1, -0.1, g); mesh(new THREE.ConeGeometry(0.17, 0.14, 4), dk, 1.3, 2.32, -0.1, g);
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex?.(), color: 0xffb25a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.6, 2.6, 1); gl.position.set(1.3, 2.1, -0.1); g.add(gl);
-    playerBlockers?.push({ x: q.x, z: q.z, r: 0.9 }); clearArea?.(q.x, q.z, 2);
+    const blk = { x: q.x, z: q.z, r: 0.9 }; playerBlockers?.push(blk); clearArea?.(q.x, q.z, 2);
+    const fx = Math.sin(g.rotation.y), fz = Math.cos(g.rotation.y), MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+    let seated = false; sit.k = 0;
+    const stand = () => { seated = false; blk.r = 0.9; thing.label = '🪑 Hinsetzen und die Aussicht genießen'; };
+    const thing = { x: q.x + fx * 0.9, z: q.z + fz * 0.9, see: { x: q.x, z: q.z }, r: 2.8, w: 1.4, label: '🪑 Hinsetzen und die Aussicht genießen', action: () => { if (seated) return stand(); seated = true; blk.r = 0; player.x = q.x; player.z = q.z; player.vx = player.vz = 0; player.yaw = Math.atan2(-fx, -fz); player.pitch = 0.02; thing.label = '🧍 Aufstehen'; onThing?.('rest'); } };
+    things?.push(thing); benchThing = thing;
+    ticks.push((t, dt) => { sit.k += ((seated ? 1 : 0) - sit.k) * Math.min(1, dt * 4); if (!seated) return; player.x = q.x; player.z = q.z; player.vx = player.vz = 0; player.jy = 0; player.vy = 0; if (MOVE.some((k) => keys.has(k)) || Math.hypot(joy.x || 0, joy.y || 0) > 0.25) stand(); });
     let seen = false; ticks.push(() => { if (!seen && near(q.x, q.z) < 3.2) { seen = true; onThing?.('rest'); } }); }
 
-  return { tick(t, dt) { for (const f of ticks) f(t, dt); }, info: () => ({ marmots: marmots.map((m) => ({ x: +m.x.toFixed(1), z: +m.z.toFixed(1), state: m.state, seen: m.seen })), ibex: ibexes.length, eagle: { x: +eagle.position.x.toFixed(1), y: +eagle.position.y.toFixed(1), z: +eagle.position.z.toFixed(1) } }), marmots, ibexes, eagle, marks };
+  return { tick(t, dt) { for (const f of ticks) f(t, dt); }, get lift() { return -0.5 * sit.k; }, bench: () => benchThing, info: () => ({ marmots: marmots.map((m) => ({ x: +m.x.toFixed(1), z: +m.z.toFixed(1), state: m.state, seen: m.seen })), ibex: ibexes.length, eagle: { x: +eagle.position.x.toFixed(1), y: +eagle.position.y.toFixed(1), z: +eagle.position.z.toFixed(1) } }), marmots, ibexes, eagle, marks };
 }

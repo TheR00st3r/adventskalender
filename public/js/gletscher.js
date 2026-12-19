@@ -278,7 +278,6 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   };
   const a0 = wayA.at(5);   // Startschild kurz hinter dem Abzweig
   sign('🥾 Gletscherpfad', a0.x - a0.nx * 1.5, a0.z - a0.nz * 1.5, Math.atan2(-a0.tx, -a0.tz));
-  { const w = pts[sc]; sign('Brücklein über den Bach', w.x + nrm.x * westSign * (hw(sc) + 3.4) + tc.x * 2.4, w.z + nrm.z * westSign * (hw(sc) + 3.4) + tc.z * 2.4, Math.atan2(-nrm.x * westSign, -nrm.z * westSign), 1.7); }
   sign('🧊 Gletscherhöhle', C.x - FX * 7.5 + RX * 3.6, C.z - FZ * 7.5 + RZ * 3.6, Math.atan2(FX, FZ) + Math.PI, 1.6);
 
   // ---- Brücke über das Gleis: durchgehende Balken (Deck, Geländer), Stützen nur außerhalb der Gleisbreite; Höhe über dem Boden liefert bridgeLift (zählt in world.js zur Augenhöhe) ----
@@ -302,14 +301,14 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   }
 
   // ---- Gipfelplatz am Ende des Weges (Bergstation): Kreuz auf Steinhaufen, Bänke, Schild; das Ankommen wird gemerkt ----
-  const E = S.top.at(-1), TOPEND = { x: E[0], z: E[1] };
+  const E = S.top.at(-1), TOPEND = { x: E[0], z: E[1] }, E1 = S.top.at(-4), SUMYAW = Math.atan2(E1[0] - E[0], E1[1] - E[1]);   // Gipfelschild schaut dem Ankommenden entgegen
   { const g = new THREE.Group(); g.position.set(E[0] + 2.5, ground(E[0] + 2.5, E[1] - 1.5), E[1] - 1.5); root.add(g); const wood = lam(0x6a4a2c), stone = lam(0x7d8795), cap = lam(0xf2f6ff);
     for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28, r = 0.5 + rnd() * 0.4, m = add(blob(r), stone, Math.cos(a) * 1.1, r * 0.35, Math.sin(a) * 1.1, g); m.scale.y = 0.75; m.rotation.y = rnd() * 6; if (k % 2) add(new THREE.SphereGeometry(r * 0.8, 8, 5), cap, Math.cos(a) * 1.1, r * 0.78, Math.sin(a) * 1.1, g).scale.set(1, 0.35, 1); }
     add(new THREE.BoxGeometry(0.2, 3.4, 0.2), wood, 0, 1.9, 0, g); add(new THREE.BoxGeometry(1.4, 0.2, 0.2), wood, 0, 2.7, 0, g); add(new THREE.BoxGeometry(0.28, 0.1, 0.28), cap, 0, 3.64, 0, g); playerBlockers.push({ x: g.position.x, z: g.position.z, r: 1.5 });
     for (const sd of [-1, 1]) { const x = E[0] + 2.5 + sd * 4.2, z = E[1] - 1.5 + 1.2, b = new THREE.Group(); b.position.set(x, ground(x, z), z); b.rotation.y = -sd * 0.35; root.add(b); add(new THREE.BoxGeometry(1.7, 0.1, 0.5), wood, 0, 0.5, 0, b); add(new THREE.BoxGeometry(1.7, 0.45, 0.08), wood, 0, 0.8, -0.25, b); for (const px of [-0.7, 0.7]) add(new THREE.BoxGeometry(0.1, 0.5, 0.4), wood, px, 0.25, 0, b); playerBlockers.push({ x, z, r: 0.7 }); clearArea?.(x, z, 1.2); }
     for (let k = 0; k < 7; k++) { const x = E[0] + 2.5 + (rnd() - 0.5) * 11, z = E[1] - 4 - rnd() * 3, r = 0.5 + rnd() * 0.8, m = add(blob(r), stone, x, ground(x, z) + r * 0.3, z); m.scale.y = 0.7; add(new THREE.SphereGeometry(r * 0.8, 8, 5), cap, x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); }
     clearArea?.(g.position.x, g.position.z, 5);
-    sign('🏔 Gipfelplatz – Gletscherpfad geschafft!', E[0] + 0.2, E[1] + 1.4, Math.PI, 2.2); sign('Gletscherpfad ⟵ Westkamm, Höhle, Bach', E[0] - 2.4, E[1] + 1.8, Math.PI, 2); }
+    sign('🏔 Gipfelplatz – Gletscherpfad geschafft!', E[0] + 0.2, E[1] + 1.4, SUMYAW, 2.2); }
 
   // ---- Portal: Felsbrocken rahmen den Bogen, sonst sieht der Mantel wie ein glatter Tunnel aus ----
   for (const [R, Y, n, big] of [[3.3, 4.2, 9, 0.6], [4.0, 4.9, 8, 0.75]]) for (let k = 0; k < n; k++) {
@@ -335,7 +334,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   createTrailForest({ root, ground, playerBlockers, keep: glacierKeep });
   const atmo = createAtmosphere({ root, player, ground, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   atmoRef = atmo;
-  const life = createTrailLife({ scene, player, ground, playerBlockers, clearArea, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
+  const life = createTrailLife({ scene, player, ground, playerBlockers, clearArea, things, keys, joy, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   let mist = 0;
   function tick(t, dt) {
     life.tick(t, dt); atmo.tick(t, dt); troll.tick(t, dt); mist -= dt; if (mist < 0) { mist = 0.7; const e = S.creek.at(-1); if (puff && Math.hypot(player.x - e[0], player.z - e[1]) < 45) puff(new THREE.Vector3(e[0], ground(e[0], e[1]) + 0.3, e[1]), 2); }   // Gischt, wo der Bach in den Teich fällt
@@ -358,7 +357,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   }
   return {
     wayA, wayA2, wayB, wayC, tick, rec, life, atmo, troll, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), hall,
-    bankAt: (sd) => pcu(sd * (BL + 2.2)), blocked: glacierKeep, get lift() { return Math.max(bridgeLift(player.x, player.z), creekLift(player.x, player.z)); }, bridge: { ...Bg, top },
+    bankAt: (sd) => pcu(sd * (BL + 2.2)), blocked: glacierKeep, get lift() { return Math.max(bridgeLift(player.x, player.z), creekLift(player.x, player.z)) + life.lift; }, bridge: { ...Bg, top },
     free: (x, z, r) => !nearWater(x, z) && Math.hypot(x - cc.x, z - cc.z) > 6 + r && nearest(x, z).d > halfW(nearest(x, z).t) + 3 + r,
     info: () => ({ ...rec, wetHits, creekLift: +creekLift(player.x, player.z).toFixed(2), cu: (({ u, v }) => ({ u: +u.toFixed(2), v: +v.toFixed(2) }))(creekUV(player.x, player.z)), bridgeCreek: { x: cp.x, z: cp.z, len: +(2 * BL).toFixed(1) }, inCave: inCave(player.x, player.z), west: westSign, lift: +bridgeLift(player.x, player.z).toFixed(2) }),
   };
