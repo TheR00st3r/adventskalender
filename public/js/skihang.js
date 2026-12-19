@@ -13,7 +13,7 @@ import { mergeStatic, drapeOnGrid, tierGeo, tierSnow, softSnow, snowBox } from '
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
 
-const XC = 28, ZB = -92, HB = 4.5;
+import { XC, ZB, HB, JUMP, makeJumpProfile, jumpK, jumpM, hillK, HILL_SHIFT, createJump } from './skisprung.js';
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -27,6 +27,7 @@ const P0 = -30, PS = 0.5, PROF = [], PMAX = 236;
 { const grade = (s) => { if (s <= 0) return 0; for (let i = 1; i < GRADE.length; i++) if (s <= GRADE[i][0]) { const [a, ga] = GRADE[i - 1], [b, gb] = GRADE[i], t = (s - a) / (b - a); return ga + (gb - ga) * t * t * (3 - 2 * t); } return GRADE.at(-1)[1]; };
   let h = 0; for (let s = P0; s <= PMAX + 1; s += PS) { PROF.push(h); h += grade(s + PS / 2) * PS; } }
 const prof = (s) => { const f = (Math.max(P0, Math.min(PMAX, s)) - P0) / PS, i = Math.floor(f), t = f - i; return PROF[i] + (PROF[i + 1] - PROF[i]) * t; };
+const JP = makeJumpProfile(HB + prof(40), (s) => HB + prof(s));   // Skisprung (skisprung.js): Höhenprofil der Schanzenbahn, hier nur fürs Gelände
 // Zwei lange Abfahrten ab der Bergstation östlich vorbei, unter dem Lift hindurch zurück in den Zielauslauf: die Umfahrung außen um den ganzen
 // Ostkamm (in weiten Kehren, dadurch flacher) und die Kammabfahrt oben auf dem Grat. Stützpunkte [s, w], s aufsteigend; dazwischen weich
 const spline = (pts) => {
@@ -73,23 +74,25 @@ export const pw = (s) => PARK.w + 20 * (1 - ss(0, 34, s));   // Mittellinie samt
 const parkK = (s) => ss(30, 46, s) * (1 - ss(132, 148, s));
 // Gewicht des Geländes (0 = natürlicher Boden): unten schmal (Gleis und Rodelhang bleiben unberührt), nach oben so breit, dass beide Kämme darauf stehen; je höher, desto breiter läuft die Außenflanke aus
 export function skiMask(x, z) {
-  const w = x - XC, s = ZB - z; if (s < -20 || s > 220 || w < -110 || w > 136) return 0;
+  const w = x - XC, s = ZB - z; if (s < -20 || s > 220 || w < -175 || w > 136) return 0;
   const along = ss(-20, -12, s) * (1 - ss(200, 218, s)); if (along <= 0) return 0;
-  const Wm = w < 0 ? 20 + Math.min(30, Math.max(0, s + 12)) * 0.8 + 16 * ss(30, 60, s) + 18 * parkK(s) : 20 + 24 * ss(-20, -6, s) + 20 * ss(10, 40, s) + 46 * ss(20, 36, s) * (1 - ss(170, 192, s));
+  const Wm = w < 0 ? 20 + Math.min(30, Math.max(0, s + 12)) * 0.8 + 16 * ss(30, 60, s) + 18 * parkK(s) + HILL_SHIFT * hillK(s) : 20 + 24 * ss(-20, -6, s) + 20 * ss(10, 40, s) + 46 * ss(20, 36, s) * (1 - ss(170, 192, s));
   return along * (1 - ss(Wm, Wm + 8 + 0.35 * Math.max(0, prof(s)), Math.abs(w)));
 }
 // Kessel: die Piste liegt im Talboden, West- und Ostkamm steigen daneben an (Grat leicht gezackt); der Westkamm beginnt erst weiter oben (Abstand zum Gleis)
 export function skiShape(x, z, h) {
-  const m = skiMask(x, z); if (m <= 0) return h;
+  const m = skiMask(x, z), wj = x - XC, sj = ZB - z, jw = jumpK(sj) * jumpM(sj, wj);   // jw: Skisprung-Bahn, unabhängig von der Skikessel-Maske (damit der Auslauf unten sauber in den Boden übergeht)
+  if (m <= 0 && jw <= 0) return h;
   const w = x - XC, s = ZB - z, rough = 0.2 * Math.sin(s * 0.09 + (w > 0 ? 2 : 0)) + 0.1 * Math.sin(s * 0.23);
   // Westkamm: innen am Funpark vorbei. Ostkamm: oben ein befahrbarer Grat (Kammabfahrt, w 54..66), der nach oben flach ausläuft, sodass es auf ihm
   // durchgehend bergab geht; seine Zacken sitzen nur an den Flanken
-  const foot = 30 + 18 * parkK(s);
+  const foot = 30 + 18 * parkK(s) + HILL_SHIFT * hillK(s);
   const wall = w < 0 ? 15 * ss(foot, foot + 24, -w) * ss(30, 60, s) : 15 * ss(38, 54, w) * (1 - ss(66, 80, w)) * ss(42, 88, s) * (1 - ss(60, 142, s));
   const crest = 1 + rough * (w > 0 ? ss(6, 16, Math.abs(w - 60)) : 1);
   const ramp = ss(137, 145, s) * (1 - ss(146, 154, s)) * (1 - ss(2.5, 6, Math.abs(w - LIFT.wU)));   // Schneerampe am Ausstieg oben
   const H = HB + prof(s) + ramp + wall * crest + 0.45 * ss(12, 24, Math.abs(w - wc(s))) * Math.sin(x * 0.23 + z * 0.11) * Math.sin(z * 0.19 - x * 0.07);   // abseits der Piste leicht gewellt
-  return h + (H - h) * m;
+  const b = h + (H - h) * m;   // Gelände ohne Skisprung
+  return b + (JP.yAt(s) - b) * jw;   // Skisprung: Bahn und Böschung westlich vom Funpark
 }
 // Ausläufer des Ostkamms bis über das Gleis (dort der Bergtunnel, train.js): [x, z, Gipfelhöhe]; quer dazu fällt er auf 0, damit die Portale frei stehen.
 // Liegt nicht in naturalHeight, sondern kommt erst mit der Bahn dazu (sonst stiege das Gleis mit).
@@ -109,7 +112,7 @@ const LIFT = { wU: 29, wD: 32.2, wC: 30.6, R: 1.6, sB: -6, sT: 147, v: 4.5, n: 3
 LIFT.LUP = LIFT.sT - LIFT.sB; LIFT.ARC = Math.PI * LIFT.R; LIFT.LOOP = 2 * LIFT.LUP + 2 * LIFT.ARC; LIFT.gap = LIFT.LOOP / LIFT.n;
 LIFT.sOff = LIFT.sT - 2.5;   // Ausstieg oben (bergauf) bzw. Einstieg oben (talwärts)
 const STOPS = { up: { on: -3.5 - LIFT.sB, off: LIFT.sOff - LIFT.sB }, down: { on: LIFT.LUP + LIFT.ARC + (LIFT.sT - LIFT.sOff), off: LIFT.LUP + LIFT.ARC + (LIFT.sT + 3.5) } };
-const ZONE = { w0: -62, w1: 116, s0: -34, s1: 188 };   // Skigebiet (unten schmaler, siehe inside)
+const ZONE = { w0: -125, w1: 116, s0: -34, s1: 188 };   // Skigebiet (unten schmaler, siehe inside)
 // Après-Ski-Hütte auf dem Gipfelplateau (gebaut in apreski.js): Mitte (s, w), yaw = Drehung um die Hochachse in Weltkoordinaten (0 = Front talwärts, also +z),
 // halfW quer (x/w), halfD längs (z/s). Der Platz ist eben (Plateau s 144–166), frei von Bäumen, Felsen, Lift, Masten und Start; vom Liftausstieg (s 144,5, w 27) zu Fuß
 // oder auf Ski erreichbar, von der Front fährt man talwärts zur Startlinie (s 140).
@@ -152,7 +155,7 @@ const rampH = (x, z) => obstAt(x, z)?.h || 0;
 
 export function planSki() {
   return {
-    XC, ZB, HB, W, LOC, wc, wr, wk, pw, ROUTE, PARK, OBST, PARKEL, HALF, LIFT, STOPS, ZONE, GATES, START, FINISH, KICK, HUT, rampH,
+    XC, ZB, HB, W, LOC, wc, JUMP, JP, wr, wk, pw, ROUTE, PARK, OBST, PARKEL, HALF, LIFT, STOPS, ZONE, GATES, START, FINISH, KICK, HUT, rampH,
     // Blickrichtung (hd, wie R.hd: Fahrt ist -sin/-cos) von (ax, az) nach (bx, bz)
     yawTo: (ax, az, bx, bz) => Math.atan2(-(bx - ax), -(bz - az)),
     inside: (x, z) => { const { s, w } = LOC(x, z); return w >= (s < 10 ? -30 : ZONE.w0) && w <= (s < 10 ? 90 : ZONE.w1) && s >= ZONE.s0 && s <= ZONE.s1; },
@@ -225,8 +228,8 @@ function gearParts(kind, c1, c2, o = {}) {
   for (const x of o.single ? [0] : [-0.13, 0.13]) {
     for (const [a, b, c] of bands) parts.push([sweep(prof3('ski', a, b, Math.max(2, Math.round((b - a) * 44))), T, x), c]);
     parts.push([sweep(prof3('ski', 0, 1, 44).map((s) => ({ ...s, y: s.y - 0.004, hw: s.hw + 0.002 })), 0.005, x), dark]);   // Belag mit Stahlkante
-    const y = 0.027;   // Bindung: Platte, Vorderbacken, Fersenautomat, Skistopper
-    parts.push([BX(0.062, 0.014, 0.46, x, y + 0.007, 0.03), 0x9aa3b8], [BX(0.07, 0.05, 0.08, x, y + 0.035, -0.17), bind], [BX(0.05, 0.03, 0.05, x, y + 0.045, -0.12), 0xd8dde8],
+    const y = 0.027;   // Bindung: Platte, Vorderbacken, Fersenautomat, Skistopper (o.nobind: ohne, für die Ego-Ansicht beim Skispringen)
+    if (!o.nobind) parts.push([BX(0.062, 0.014, 0.46, x, y + 0.007, 0.03), 0x9aa3b8], [BX(0.07, 0.05, 0.08, x, y + 0.035, -0.17), bind], [BX(0.05, 0.03, 0.05, x, y + 0.045, -0.12), 0xd8dde8],
       [BX(0.075, 0.065, 0.11, x, y + 0.04, 0.2), bind], [BX(0.07, 0.025, 0.05, x, y + 0.08, 0.23), c2], [BX(0.008, 0.012, 0.09, x - 0.042, y + 0.005, 0.15, 0.35), 0x9aa3b8], [BX(0.008, 0.012, 0.09, x + 0.042, y + 0.005, 0.15, 0.35), 0x9aa3b8]);
     if (o.boots) parts.push([BX(0.1, 0.12, 0.3, x, y + 0.08, 0.02), o.boots], [BX(0.11, 0.17, 0.15, x, y + 0.22, 0.07, -0.18), o.boots], [BX(0.112, 0.025, 0.04, x, y + 0.13, -0.05), 0xd8dde8], [BX(0.115, 0.025, 0.04, x, y + 0.24, 0.05), 0xd8dde8]);
   }
@@ -249,6 +252,8 @@ export function createSki(env) {
   const rnd = mulberry(7919);
   const way = [];   // Funpark samt Auslauf und beide Abfahrten: [s, w, freier Umkreis]
   for (let s = -8; s <= PARK.s1 + 6; s += 2) way.push([s, pw(s), PARK.half + 2]);
+  for (let s = JUMP.s0 - 6; s <= JUMP.sTop + 8; s += 2) way.push([s, JUMP.w, JUMP.half + 7]);   // Schanzenbahn mit Böschung
+  for (let w = 16; w >= JUMP.w + 4; w -= 3) way.push([JUMP.sTop + 3, w, 3.6]);   // Fußweg vom Gipfelplateau (nördlich an der Hütte vorbei) zum Turmfuß
   for (const [f, from, r] of [[wr, ROUTE[0][0], 8], [wk, RIDGE[0][0], 7]]) for (const p of along(f, from, ROUTE.at(-1)[0] + 4, 2)) way.push([p.s, p.w, r]);
   const free = (s, w, m = 0) => way.some(([ws, ww, r]) => Math.hypot(ws - s, ww - w) < r + m);
   for (const [s, w, r] of way) for (let d = -r + 2; d <= r - 2; d += 3) { const p = W(s, w + d); clearArea(p.x, p.z, 2.4); }
@@ -629,7 +634,7 @@ export function createSki(env) {
   const shown = {}, put = (el, k, t) => { if (el && shown[k] !== t) el.textContent = shown[k] = t; };
   let statusT = 0; const status = (t, hold = 2.6) => { put(elStatus, 'st', t); statusT = hold; };
   function paint() {
-    const on = R.state !== 'off'; document.body.classList.toggle('ski', on); document.body.classList.toggle('ski-lift', R.state === 'lift'); if (hud) hud.hidden = !on; paintBalance(); if (!on) { if (btnBoost) btnBoost.hidden = true; padBoost = false; return; }
+    const on = R.state !== 'off'; document.body.classList.toggle('ski', on); document.body.classList.toggle('ski-lift', R.state === 'lift'); if (hud) hud.hidden = !on || R.state === 'jump'; paintBalance(); if (!on) { if (btnBoost) btnBoost.hidden = true; padBoost = false; return; }
     put(elGear, 'g', R.state === 'lift' ? '🚡 Sessellift' : R.gear ? GEAR[R.gear].icon + ' ' + GEAR[R.gear].name : '🚶 zu Fuß');
     const v = Math.hypot(R.vx, R.vz) * 3.6; put(elSpeed, 'v', R.state === 'gear' ? (R.boost > 0.5 ? '💨 ' : '') + Math.round(v) + ' km/h' : ''); if (elSpeed) elSpeed.hidden = R.state !== 'gear';
     if (btnBoost) btnBoost.hidden = R.state !== 'gear';
@@ -655,6 +660,24 @@ export function createSki(env) {
   const aBack = { label: '↩️ Ausrüstung zurückgeben', action: () => stop() }, aOff = { label: '🛑 Abschnallen', action: () => stop() };
   let prompt = null; const setP = (t) => { if (t !== prompt) { prompt = t; setPrompt(t); } };
 
+  // ---- Skisprung (skisprung.js): Schanze westlich vom Funpark; der Sprung ist ein eigener Zustand ('jump') mit eigener Kamera und Anzeige ----
+  const jump = createJump({ scene, camera, player, grp, audio, puff, heightAt, W, LOC, JP, things, playerBlockers, onThing, buildVillager, gearGeo, hooks: { status, leave: () => leaveJump() } });
+  const tJump = { x: jump.foot.x, z: jump.foot.z, r: 6.5, w: 4.5, label: '🎿 Skispringen', action: () => startJump() }, aJump = { label: '🎿 Skispringen', action: () => startJump() };
+  things.push(tJump);
+  function startJump() {
+    if (R.state === 'off' && !canStart()) return;
+    if (R.state === 'queue' || R.state === 'lift' || R.state === 'jump') return;
+    if (R.state === 'off') { onStart?.(); R.x = player.x; R.z = player.z; R.y = gH(R.x, R.z); R.vx = R.vz = R.vy = 0; R.air = false; R.hd = player.yaw; R.steer = 0; R.gear = null; }
+    R.keep = R.gear; R.state = 'jump'; R.run = null; R.grind = null; for (const m of Object.values(gearMesh)) m.visible = false;
+    prompt = undefined; setP(null); jump.start(); paint();
+  }
+  function leaveJump() {   // nach dem Springen: dort weitergehen, wo man ausgelaufen ist, Blick zum Dorf; vor dem Sprung: an den Fuß des Turms. Ausrüstung von vorher (oder zu Fuß)
+    if (R.state !== 'jump') return;
+    const e = jump.exitAt(); jump.stop(); const p = e.landed ? e : jump.foot; R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.vx = R.vz = R.vy = 0; R.air = false;
+    R.hd = e.landed ? Math.atan2(p.x, p.z) : Math.PI; R.steer = 0; player.x = p.x; player.z = p.z; player.yaw = R.hd; player.pitch = -0.12; R.lastYaw = R.hd;
+    R.gear = R.keep; R.keep = null; R.state = 'gear'; if (R.gear) { gearMesh[R.gear].visible = true; poseGear(0, 0); paint(); } else stop(true);
+  }
+
   // Ständer an der Gipfelhütte (apreski.js meldet sie an): bei wenig Tempo daneben gibt es „in den Ständer stellen“
   const racks = [];
   function addRack(rk) {
@@ -673,6 +696,7 @@ export function createSki(env) {
   }
   function stop(quiet = false) {
     if (R.state === 'off') return;
+    if (R.state === 'jump') { jump.stop(); R.gear = R.keep || null; R.keep = null; R.state = 'gear'; const p = jump.foot; R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); }
     if (R.state === 'lift') { if (!quiet) return; const p = W(-4, L.wU - 3); R.x = p.x; R.z = p.z; }   // vom Sessel springt man nicht ab (nur Abbruch von außen: Übersicht, Türchen)
     if (R.chair) leaveSeat();
     const had = R.gear; R.state = 'off'; R.gear = null; R.run = null; R.grind = null; for (const m of Object.values(gearMesh)) m.visible = false;
@@ -716,6 +740,7 @@ export function createSki(env) {
   }
   function drive(dt) {
     const inp = readInput();
+    if (R.state === 'jump') return jump.drive(dt, inp);
     if (R.state === 'lift') return rideChair(dt, inp);
     if (R.state === 'queue') {
       look(dt, inp); R.waitT += dt;
@@ -754,7 +779,7 @@ export function createSki(env) {
     // Knopf: Lift, Rückgabe am Verleih, Abschnallen im Stand
     const d = (q) => Math.hypot(q.x - R.x, q.z - R.z);
     const rk = sp < 3 && !R.run && racks.find((q) => d(q) < 3);
-    setP(R.grind ? null : rk ? rk[R.gear] : sp < 5 && d(tLift) < 3.2 ? aLift : sp < 5 && d(tDown) < 3.2 ? aDown : sp < 3 && d(rack.c) < 3.6 ? aBack : sp < 1.6 && !R.run ? aOff : null);
+    setP(R.grind ? null : rk ? rk[R.gear] : sp < 5 && d(tJump) < 6.5 ? aJump : sp < 5 && d(tLift) < 3.2 ? aLift : sp < 5 && d(tDown) < 3.2 ? aDown : sp < 3 && d(rack.c) < 3.6 ? aBack : sp < 1.6 && !R.run ? aOff : null);
   }
   // Tricks: in der Luft lenken = drehen, „zurück“ = Salto, ⤴️ bzw. Leertaste = Griff. Was beim Absprung schon gedrückt war, zählt erst nach dem Loslassen.
   const SPIN = 6.5, FLIP = 0.8, TAU = Math.PI * 2;
@@ -871,6 +896,7 @@ export function createSki(env) {
     status('🛹 ' + g.e.name + (done ? ' gestanden' : '') + ' · ' + pts + ' Punkte', 2.4); onThing?.('ski-trick', { ...R.lastTrick, kind: R.gear });
   }
   function hop() {
+    if (R.state === 'jump') { jump.press(); return true; }
     if (R.state === 'gear' && R.grind) { leaveElem(GEAR[R.gear].hop, false); audio?.whoosh?.(); return true; }
     if (R.state === 'gear' && R.air && !R.auto) { if (!T.grab && R.airT > 0.12) { T.grab = true; audio?.pop?.(); } return true; }
     if (R.state === 'gear' && !R.air) { R.air = true; R.vy = Math.max(0, R.vyG) + GEAR[R.gear].hop; R.airT = 0; R.ax = R.x; R.az = R.z; R.hops++; audio?.whoosh?.(); return true; }
@@ -1065,9 +1091,9 @@ export function createSki(env) {
   const band = (s0, s1, c, h) => Array.from({ length: 25 }, (_, i) => { const s = s1 - i * (s1 - s0) / 24; return [W(s, c(s) - h), W(s, c(s) + h)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); });
   const place = { extra: [band(-6, PARK.s1, pw, PARK.half), lane(wr, ROUTE[0][0], 6), lane(wk, RIDGE[0][0], 4.5)], x: XC, z: ZB - 70, base: W(-6, 0), lift: [W(L.sB, L.wC), W(L.sT, L.wC)], shop: W(shop.s, shop.w), hut: W(HUT.s, HUT.w), outline: [W(-9, wc(-9) - HALF), W(sTop, wc(sTop) - HALF), W(sTop, wc(sTop) + HALF), W(-9, wc(-9) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), piste: Array.from({ length: 31 }, (_, i) => { const s = sTop - i * (sTop + 8) / 30; return [W(s, wc(s) - HALF), W(s, wc(s) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); }) };
   return {
-    place, plan, update, drive, hop, stop, equip, queueUp, addRack,
+    place, plan, update, drive, hop, stop, equip, queueUp, addRack, jump, startJump, leaveJump,
     get busy() { return R.state !== 'off'; }, get riding() { return R.state === 'lift'; },
-    escape: () => { if (R.state === 'queue' && R.gear) { R.state = 'gear'; paint(); } else if (R.state === 'gear' || R.state === 'queue') stop(); else if (R.state === 'lift') status('Vom Sessel springt man nicht ab – oben steigst du aus. 🙂', 2.5); },
+    escape: () => { if (R.state === 'jump') leaveJump(); else if (R.state === 'queue' && R.gear) { R.state = 'gear'; paint(); } else if (R.state === 'gear' || R.state === 'queue') stop(); else if (R.state === 'lift') status('Vom Sessel springt man nicht ab – oben steigst du aus. 🙂', 2.5); },
     pick: npcs.map((n) => n.g), figs: npcs.map((n) => n.fig),
     info: () => { const { s, w } = LOC(R.x, R.z); return { state: R.state, gear: R.gear, x: R.x, z: R.z, y: R.y, s, w, v: Math.hypot(R.vx, R.vz), vx: R.vx, vz: R.vz, hd: R.hd, air: R.air, hops: R.hops, boost: R.boost, boostIn: !!R.boostIn, pad: padBoost, vTop: R.vTop, airs: R.airs.slice(), tricks: R.tricks, lastTrick: R.lastTrick, grind: R.grind && { kind: R.grind.e.kind, a: R.grind.a, bal: R.grind.bal }, lastRoute: R.lastRoute, spin: T.spin, flip: T.flip, grab: T.grab, downs: R.downs, lifts: R.lifts, dir: R.dir, run: R.run && { ...R.run, gates: [...R.run.gates] }, last: R.lastRun || null, record: readRec(), seat: R.chair ? R.chair.i : -1, prompt: prompt?.label || null,
       npcs: npcs.map((n) => ({ name: n.name, kind: n.kind, state: n.state, x: n.x, z: n.z, y: n.y, s: LOC(n.x, n.z).s, w: LOC(n.x, n.z).w, air: n.air })), chairs: chairs.map((c) => ({ s: c.pos.s, w: c.pos.w, y: c.pos.y, seat: c.seat.map((q) => q === 'me' ? 'me' : q ? q.name : null) })), visible: grp.visible }; },
