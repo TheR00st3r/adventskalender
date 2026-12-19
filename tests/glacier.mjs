@@ -39,7 +39,7 @@ try {
   for (let i = 0; i + 4 < pts.length; i += 4) {
     const a = pts[i], c = pts[i + 4], d = Math.hypot(c.x - a.x, c.z - a.z); if (d > 12 || [a, c].some((q) => Math.hypot(q.x - cr0.x, q.z - cr0.z) < 6)) continue;   // die Brücke wird weiter unten geprüft
     { const sl = Math.abs((await h(c.x, c.z)) - (await h(a.x, a.z))) / d; if (sl > maxSlope) { maxSlope = sl; worst = { a, c }; } }
-    await go(a.x, a.z, c.x, c.z); await p.keyboard.down('Shift'); await p.keyboard.down('KeyW'); await sleep(Math.max(300, d / 4.6 * 1000)); await p.keyboard.up('KeyW'); await p.keyboard.up('Shift');
+    await go(a.x, a.z, c.x, c.z); await sleep(i < 40 ? 700 : 150); await p.keyboard.down('Shift'); await p.keyboard.down('KeyW'); await sleep(Math.max(300, d / 4.6 * 1000)); await p.keyboard.up('KeyW'); await p.keyboard.up('Shift');
     const q = await me(); if (Math.hypot(q.x - c.x, q.z - c.z) > 2.6) { stuck = { from: a, to: c, at: q }; break; }
   }
   check('Weg: lässt sich abgehen (kein Baum, Fels oder Rand im Weg)', !stuck, J(stuck || {}));

@@ -13,9 +13,15 @@ const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed
 // Orte (nur Weglänge und Abstand, kein Gelände nötig): der Wald im Skigebiet und die Welt-Bäume weichen über lifeKeep
 const _A = kotaWay(S.way.map(([x, z]) => ({ x, z }))), _B = kotaWay(S.after.map(([x, z]) => ({ x, z }))), TOTAL = _A.len + _B.len, _r = seeded(99);
 const at = (d, off) => { const q = d < _A.len ? _A.at(d) : _B.at(d - _A.len); return { x: q.x + q.nx * off, z: q.z + q.nz * off, tx: q.tx, tz: q.tz, nx: q.nx, nz: q.nz, ox: q.nx * Math.sign(off), oz: q.nz * Math.sign(off) }; };   // off > 0: links vom Weg (Gehrichtung bergauf)
+const WSEG = []; for (const pts of [S.way, S.after, S.top]) for (let i = 1; i < pts.length; i++) WSEG.push([...pts[i - 1], ...pts[i]]);
+const wayDist = (x, z) => Math.min(...WSEG.map(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * t - x, az + dz * t - z); }));
 const PLAN = {
   marmots: [[0.2, 5.5], [0.42, -6], [0.6, 5], [0.86, -5.5]].map(([d, off]) => at(TOTAL * d, off)),
-  ibex: [[0.33, -9, 1], [0.7, 10, 0.92], [0.7, 12.5, 0.7]].map(([d, off, sc]) => ({ ...at(TOTAL * d, off), sc })),
+  ibex: [[0.33, -9, 1], [0.7, 10, 0.92], [0.703, 12.5, 0.7]].map(([d, off, sc]) => {   // Kehren liegen eng beisammen: den Platz suchen, der von jedem Wegstück (auch den anderen Kehren) mindestens 7,5 m entfernt ist
+    const sgn = Math.sign(off); let best = null;
+    for (let k = 0; k < 14 && !best; k++) for (const sg of k ? [sgn, -sgn] : [sgn]) { const q = at(TOTAL * d, sg * (Math.abs(off) + k * 1.3)); if (wayDist(q.x, q.z) >= 7.5) { best = q; break; } }
+    return { ...(best || at(TOTAL * d, off)), sc };
+  }),
   signs: [TOTAL * 0.34, TOTAL * 0.62].map((d) => ({ ...at(d, -2.7), d })),
   cairns: Array.from({ length: Math.floor((TOTAL - 50) / 31) }, (_, k) => { const d = 40 + 31 * k; return { ...at(d, (k % 2 ? 2.4 : -2.4) + (_r() - 0.5) * 0.5), d }; }),
   bank: at(TOTAL * 0.5, -2.8),
@@ -94,7 +100,7 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
     const body = new THREE.Group(); body.position.y = 0.8; g.add(body);
     fur(body, sp(0.3), 0x9b8665, 0, 0, 0, 1.0, 0.95, 1.9, 4, 0.06, reg); fur(body, sp(0.22), 0xd8c8a6, 0, -0.1, 0.18, 0.85, 0.7, 1.3, 3, 0.05, reg);   // Zottelfell, heller Bauch
     fur(body, sp(0.18), 0x7a6648, 0, 0.14, -0.1, 1, 0.6, 1.6, 3, 0.05, reg);   // dunkler Aalstrich über dem Rücken
-    for (const sx of [-1, 1]) { fur(body, sp(0.1), 0x6e5b3f, sx * 0.24, -0.04, 0.05, 0.3, 0.45, 2.4, 3, 0.05, reg); fur(body, sp(0.1), 0x5b4a35, sx * 0.17, -0.12, 0.62, 0.9, 1.5, 0.7, 2, 0.04, reg); }   // dunkler Flankenstreif, dunkle Brust
+    for (const sx of [-1, 1]) { fur(body, sp(0.1), 0x867251, sx * 0.25, -0.05, 0.05, 0.22, 0.4, 2.2, 3, 0.05, reg); }   // schmaler, weicher Flankenstreif (die Brust bleibt hell wie der Hals)   // dunkler Flankenstreif, dunkle Brust
     for (const [x, z] of [[-0.16, 0.42], [0.16, 0.42], [-0.16, -0.42], [0.16, -0.42]]) {   // Beine: Oberschenkel, Gelenk, dünner Lauf, gespaltener Huf
       fur(body, sp(0.075), 0x9b8665, x, -0.2, z, 1, 1.9, 1, 2, 0.04, reg);
       mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.5, 7), dark, x, -0.6, z, body); ball(0.038, dark, 1, 1, 1, x, -0.36, z, body);
@@ -112,7 +118,7 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
     for (const s of [-1, 1]) {
       ball(0.02, new THREE.MeshBasicMaterial({ color: 0xc8a24a }), 1, 1, 0.5, s * 0.1, 0.04, 0.1, head); ball(0.01, black, 1.6, 0.5, 1, s * 0.108, 0.04, 0.105, head);   // Auge mit waagerechter Pupille
       mesh(new THREE.ConeGeometry(0.035, 0.12, 6), dark, s * 0.12, 0.1, -0.03, head).rotation.z = -s * 1.2;   // Ohren
-      const pts = Array.from({ length: 14 }, (_, i) => { const u = i / 13; return new THREE.Vector3(s * (0.06 + 0.07 * Math.sin(u * 2.2)), 0.08 + 0.5 * u - 0.1 * u * u, -0.02 - 0.42 * u * u); });   // Hörner: gebogen nach hinten, mit Wülsten
+      const pts = Array.from({ length: 14 }, (_, i) => { const u = i / 13; return new THREE.Vector3(s * (0.05 + 0.07 * Math.sin(u * 2.2)), 0.0 + 0.5 * u - 0.1 * u * u, -0.02 - 0.42 * u * u); });   // Hörner: gebogen nach hinten, mit Wülsten
       const cv = new THREE.CatmullRomCurve3(pts); mesh(new THREE.TubeGeometry(cv, 24, 0.028, 7), horn, 0, 0.05, 0.02, head);
       for (let i = 1; i < 12; i++) { const q = cv.getPoint(i / 12), tg = cv.getTangent(i / 12), r = mesh(new THREE.TorusGeometry(0.03 * (1 - i * 0.035), 0.008, 5, 10), dark, q.x, q.y + 0.05, q.z + 0.02, head); r.lookAt(r.position.clone().add(tg)); }
     }
@@ -197,7 +203,7 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
   };
   for (const q of PLAN.signs) {
     const d = q.d, total = TOTAL, g = new THREE.Group(), a = at(d - 7, 0), f = at(d + 12, 0), ax = q.x - a.x, az = q.z - a.z, al = Math.hypot(ax, az) || 1;
-    const rx = az / al, rz = -ax / al, turn = ((f.x - q.x) * rx + (f.z - q.z) * rz) / (Math.hypot(f.x - q.x, f.z - q.z) || 1);   // Pfeil nach dem, was der Wanderer von hier aus sieht: rechts, links oder geradeaus
+    const rx = -az / al, rz = ax / al, turn = ((f.x - q.x) * rx + (f.z - q.z) * rz) / (Math.hypot(f.x - q.x, f.z - q.z) || 1);   // Pfeil nach dem, was der Wanderer von hier aus sieht: rechts, links oder geradeaus
     marks['schild' + Object.keys(marks).length] = { x: q.x, z: q.z, tx: ax / al, tz: az / al }; g.position.set(q.x, ground(q.x, q.z), q.z); g.rotation.y = Math.atan2(-ax, -az); root.add(g);   // Bret zeigt dem Wanderer entgegen
     mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.3, 7), mat(0x5a3a1e), 0, 1.15, 0, g);
     mesh(new THREE.BoxGeometry(1.5, 0.34, 0.06), sign('Gletscherhöhle ' + (turn > 0.35 ? '➜' : turn < -0.35 ? '⬅' : '⬆'), Math.round((total - d) / 5) * 5 + ' m'), 0.15, 1.95, 0.06, g).rotation.z = 0.03;
