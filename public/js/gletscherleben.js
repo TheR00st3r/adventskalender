@@ -18,10 +18,11 @@ const PLAN = {
   signs: [TOTAL * 0.34, TOTAL * 0.62].map((d) => ({ ...at(d, -2.7), d })),
   cairns: Array.from({ length: Math.floor((TOTAL - 50) / 31) }, (_, k) => { const d = 40 + 31 * k; return { ...at(d, (k % 2 ? 2.4 : -2.4) + (_r() - 0.5) * 0.5), d }; }),
   bank: at(TOTAL * 0.5, -2.8),
+  gipfelbank: { x: -5.2, z: -263, nx: 0.9, nz: 0.43 },
 };
-export const lifeKeep = (x, z, r = 0) => [...PLAN.marmots.map((q) => [q, 1.4]), ...PLAN.ibex.map((q) => [q, 1.6]), ...PLAN.signs.map((q) => [q, 1.2]), ...PLAN.cairns.map((q) => [q, 0.7]), [PLAN.bank, 2.2]].some(([q, m]) => Math.hypot(q.x - x, q.z - z) < m + r);
+export const lifeKeep = (x, z, r = 0) => [...PLAN.marmots.map((q) => [q, 1.4]), ...PLAN.ibex.map((q) => [q, 1.6]), ...PLAN.signs.map((q) => [q, 1.2]), ...PLAN.cairns.map((q) => [q, 0.7]), [PLAN.bank, PLAN.gipfelbank, 2.2]].some(([q, m]) => Math.hypot(q.x - x, q.z - z) < m + r);
 
-let benchThing = null; const sit = { k: 0 };   // Sitzhöhe: 0 stehend … 1 sitzend (senkt die Augenhöhe)
+let benchThing = null; const sit = { k: 0, n: 0 };   // Sitzhöhe: 0 stehend … 1 sitzend (senkt die Augenhöhe)
 export function createTrailLife({ scene, player, ground, playerBlockers, clearArea, audio, puff, onThing, glowTex, things, keys = new Set(), joy = { x: 0, y: 0 } }) {
   const root = new THREE.Group(); scene.add(root);
   const rnd = seeded(4711);
@@ -189,7 +190,7 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
   }
 
   // ---------- Rastplatz: Bank mit Aussicht und eine Laterne ----------
-  { const q = PLAN.bank, g = new THREE.Group(); marks.bank = { x: q.x, z: q.z, ox: -q.nx, oz: -q.nz }; g.position.set(q.x, ground(q.x, q.z), q.z); g.rotation.y = Math.atan2(-q.nx, -q.nz) + Math.PI; root.add(g);   // schaut ins Tal
+  const makeBench = (q, name, first) => { const g = new THREE.Group(); marks[name] = { x: q.x, z: q.z, ox: -q.nx, oz: -q.nz }; g.position.set(q.x, ground(q.x, q.z), q.z); g.rotation.y = Math.atan2(-q.nx, -q.nz) + Math.PI; root.add(g);   // schaut ins Tal
     const grain = (base) => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'); x.fillStyle = base; x.fillRect(0, 0, 128, 64); for (let i = 0; i < 26; i++) { x.strokeStyle = `rgba(30,15,5,${0.1 + (i % 4) * 0.05})`; x.lineWidth = 1 + (i % 3) * 0.6; x.beginPath(); const y = Math.random() * 64; x.moveTo(0, y); x.bezierCurveTo(40, y + (Math.random() - 0.5) * 6, 80, y + (Math.random() - 0.5) * 6, 128, y + (Math.random() - 0.5) * 4); x.stroke(); } x.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 1; i < 4; i++) x.fillRect(0, i * 16 - 1, 128, 2); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t, emissive: new THREE.Color(base).multiplyScalar(0.18) }); };   // Holzmaserung mit Fugen
     const wood = grain('#b07a46'), dk = grain('#6a4426');
     mesh(new THREE.BoxGeometry(1.7, 0.08, 0.5), wood, 0, 0.5, 0, g); mesh(new THREE.BoxGeometry(1.7, 0.4, 0.06), wood, 0, 0.82, -0.24, g).rotation.x = -0.12;
@@ -199,12 +200,14 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex?.(), color: 0xffb25a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.6, 2.6, 1); gl.position.set(1.3, 2.1, -0.1); g.add(gl);
     const blk = { x: q.x, z: q.z, r: 0.9 }; playerBlockers?.push(blk); clearArea?.(q.x, q.z, 2);
     const fx = Math.sin(g.rotation.y), fz = Math.cos(g.rotation.y), MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-    let seated = false; sit.k = 0;
-    const stand = () => { seated = false; blk.r = 0.9; thing.label = '🪑 Hinsetzen und die Aussicht genießen'; };
-    const thing = { x: q.x + fx * 0.9, z: q.z + fz * 0.9, see: { x: q.x, z: q.z }, r: 2.8, w: 1.4, label: '🪑 Hinsetzen und die Aussicht genießen', action: () => { if (seated) return stand(); seated = true; blk.r = 0; player.x = q.x; player.z = q.z; player.vx = player.vz = 0; player.yaw = Math.atan2(-fx, -fz); player.pitch = 0.02; thing.label = '🧍 Aufstehen'; onThing?.('rest'); } };
-    things?.push(thing); benchThing = thing;
-    ticks.push((t, dt) => { sit.k += ((seated ? 1 : 0) - sit.k) * Math.min(1, dt * 4); if (!seated) return; player.x = q.x; player.z = q.z; player.vx = player.vz = 0; player.jy = 0; player.vy = 0; if (MOVE.some((k) => keys.has(k)) || Math.hypot(joy.x || 0, joy.y || 0) > 0.25) stand(); });
-    let seen = false; ticks.push(() => { if (!seen && near(q.x, q.z) < 3.2) { seen = true; onThing?.('rest'); } }); }
+    let seated = false;
+    const stand = () => { if (seated) sit.n--; seated = false; blk.r = 0.9; thing.label = '🪑 Hinsetzen und die Aussicht genießen'; };
+    const thing = { x: q.x + fx * 0.9, z: q.z + fz * 0.9, see: { x: q.x, z: q.z }, r: 2.8, w: 1.4, label: '🪑 Hinsetzen und die Aussicht genießen', action: () => { if (seated) return stand(); seated = true; sit.n++; blk.r = 0; player.x = q.x; player.z = q.z; player.vx = player.vz = 0; player.yaw = Math.atan2(-fx, -fz); player.pitch = 0.02; thing.label = '🧍 Aufstehen'; onThing?.('rest'); } };
+    things?.push(thing); if (first) benchThing = thing;
+    ticks.push((t, dt) => { if (first) sit.k += ((sit.n > 0 ? 1 : 0) - sit.k) * Math.min(1, dt * 4); if (!seated) return; player.x = q.x; player.z = q.z; player.vx = player.vz = 0; player.jy = 0; player.vy = 0; if (MOVE.some((k) => keys.has(k)) || Math.hypot(joy.x || 0, joy.y || 0) > 0.25) stand(); });
+    let seen = false; ticks.push(() => { if (!seen && near(q.x, q.z) < 3.2) { seen = true; onThing?.('rest'); } }); ; };
+  sit.n = 0; makeBench(PLAN.bank, 'bank', true);
+  makeBench(PLAN.gipfelbank, 'gipfelbank', false);   // Aussichtsbank am Gipfelweg: Blick nach Osten über Skihang und Dorf (nach Westen steht der Kamm)
 
   return { tick(t, dt) { for (const f of ticks) f(t, dt); }, get lift() { return -0.5 * sit.k; }, bench: () => benchThing, info: () => ({ marmots: marmots.map((m) => ({ x: +m.x.toFixed(1), z: +m.z.toFixed(1), state: m.state, seen: m.seen })), ibex: ibexes.length, eagle: { x: +eagle.position.x.toFixed(1), y: +eagle.position.y.toFixed(1), z: +eagle.position.z.toFixed(1) } }), marmots, ibexes, eagle, marks };
 }
