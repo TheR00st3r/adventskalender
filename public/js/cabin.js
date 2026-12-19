@@ -8,6 +8,7 @@ import { lookScore } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { mergeStatic, tierGeo, tierSnow } from './geom.js';
 import { SONGS, hz } from './songs.js';
+import { woodMats, logGeometry } from './props.js';
 
 const SIPS = 5, F = 0.2, FR = F + 0.07, W = 3.64, D = 3.14, MG = 0.28, DOOR_OPEN = 1.35;   // F: Fußboden im Hausmodell; W, D: Stammachsen (blockhaus.py)
 // Hindernisse in der Stube [x0, x1, z0, z1]: Kamin, Katzenkorb, Holzkorb, Baum mit Geschenken, Lesesessel mit Stehlampe, Küche, Fensterbank, Regal, Grammophon, Sofa, Tischchen, Garderobe
@@ -278,9 +279,18 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   // ---------- Tun ----------
   let seated = false, boost = 0, brew = 0, catT = 0, song = null, songT = 0, songNo = 0, windowI = 0, shelfI = 0, bedI = 0, chestI = 0, here = false, cam = null, prompt = null;
   const tell = (t) => onThing?.('cabin-hint', t);
+  // Ein Scheit fliegt im Bogen vom Holzkorb ins Feuer (wie am Lagerfeuer im Dorf); das Aufflammen kommt erst beim Eintreffen
+  let toss = -1, logM = null; const BASKET = new THREE.Vector3(-1.45, 0.45, -2.7);
   function addLog() {
+    if (toss >= 0) return;
     if (boost > 20) return tell('Das Feuer prasselt schon kräftig. 🔥');
-    boost = Math.min(30, boost + 18); audio?.log?.(); onThing?.('cabin-fire');
+    if (!logM) { logM = new THREE.Mesh(logGeometry(), woodMats()); logM.scale.setScalar(0.55); roomG.add(logM); }
+    toss = 0; logM.visible = true;
+  }
+  function tossTick(dt) {
+    if (toss < 0) return; toss += dt / 0.55; const k = Math.min(1, toss), f = K.fire;
+    logM.position.set(BASKET.x + (f.x - BASKET.x) * k, BASKET.y + (f.y + 0.1 - BASKET.y) * k + Math.sin(k * Math.PI) * 0.7, BASKET.z + (f.z - BASKET.z) * k); logM.rotation.set(0, 0.5, k * 5);
+    if (k >= 1) { toss = -1; logM.visible = false; boost = Math.min(30, boost + 18); audio?.log?.(); audio?.flare?.(); onThing?.('cabin-fire'); }
   }
   function makeCocoa() {
     if (brew > 0) return;
@@ -376,7 +386,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if (blocked) return;
     tPlay.label = song ? '⏹️ Platte anhalten' : acts.play.label;
     // Feuer: Flammen steigen, nach dem Nachlegen höher und heller
-    boost = Math.max(0, boost - dt); const k = 1 + Math.min(1, boost / 8) * 0.75, flick = Math.sin(t * 11) * 0.5 + Math.sin(t * 23.7) * 0.3 + Math.sin(t * 5.1) * 0.4;
+    tossTick(dt); boost = Math.max(0, boost - dt); const k = 1 + Math.min(1, boost / 8) * 0.75, flick = Math.sin(t * 11) * 0.5 + Math.sin(t * 23.7) * 0.3 + Math.sin(t * 5.1) * 0.4;
     for (const s of flames) { const u = s.userData, ph = (t * u.sp + u.ph) % 1, sz = u.s * (1 - ph * 0.72) * (0.8 + 0.2 * k);
       s.position.set(K.fire.x + u.x * (1 - ph * 0.5) + Math.sin(t * 6 + u.ph * 20) * 0.025 * ph, K.fire.y + 0.08 + ph * 0.42 * k * (u.s > 0.15 ? 1 : 0.7), K.fire.z + u.z);
       s.scale.set(sz, sz * 1.55, 1); s.material.opacity = Math.min(1, ph * 7) * (1 - ph) * 0.8; }
