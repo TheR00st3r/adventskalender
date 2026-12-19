@@ -3068,9 +3068,7 @@ export function createWorld(canvas, opts) {
         for (const m of rockInst[c.set]) { m.setMatrixAt(c.i, zero); m.instanceMatrix.needsUpdate = true; }
         rockSpots.splice(n, 1); const bi = playerBlockers.findIndex((q) => q.x === c.x && q.z === c.z); if (bi >= 0) playerBlockers.splice(bi, 1); }
       sled.lane = { x: sx, z: sz, ux, uz, L, edge: SLED_EDGE }; }
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), lambert(0x6a4326)); pole.position.set(sx + 1.2, heightAt(sx, sz) + 1.1, sz); scene.add(pole);
-    const flagM = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.4), new THREE.MeshBasicMaterial({ color: hot(0xff4a4a, 1.0), side: THREE.DoubleSide })); flagM.position.set(sx + 1.55, heightAt(sx, sz) + 2.0, sz); scene.add(flagM); sled.flag = flagM;
-    things.push({ x: sx, z: sz, w: 2.0, r: 3.4, label: '🛷 Rodeln!', action: () => startSled() }); }
+  }   // Start ohne Schild, Fahne und Knopf: die Rodelbahn ist abgeschafft (startSled bleibt für die Tests)
   function startSled() {
     if (mode !== 'walk' || uiBlocked() || curl.on || snow.on || indoor.on || train.on) return; sled.on = true; sled.v = 1.5; sled.snd = 0; player.x = sled.x; player.z = sled.z; player.yaw = sled.yaw; player.pitch = -0.08; wtween = null; player.vx = player.vz = 0; player.jy = 0; player.vy = 0; player.lay = 0;
     sled.dx = -sled.x / Math.hypot(sled.x, sled.z); sled.dz = -sled.z / Math.hypot(sled.x, sled.z); opts.onThing?.('sled-start');

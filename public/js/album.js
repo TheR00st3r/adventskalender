@@ -37,7 +37,6 @@ const LIST = [
   ['story', 'dorf', '⭐', 'Die Weihnachtsgeschichte', 'An Heiligabend bis zum Ende zuhören.', [['crib-story', (v) => !!v?.born && v.i === v.of]], 'krippe'],
 
   ['snowman', 'spass', '⛄', 'Schneemann gebaut', 'Drei Kugeln und ein Gesicht.', [['snowman-ready'], ['snowman-done']]],
-  ['sled', 'spass', '🛷', 'Rodelpartie', 'Oben am Hügel geht es los.', [['sled-start'], ['sled-end']]],
   ['mobile', 'spass', '🏍️', 'Schneemobil', 'Brumm!', 'snowmobile-start'],
   ['race', 'spass', '🏁', 'Rennfahrer', 'Ein Rennen ins Ziel bringen.', 'race-end'],
   ['lift', 'spass', '🚡', 'Sessellift', 'Im Norden geht es bergauf.', 'lift-ride'],
