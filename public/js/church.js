@@ -473,7 +473,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
       if (m === x - x0) x = x0; else if (m === x1 - x) x = x1; else if (m === z - z0) z = z0; else z = z1;
     }
     player.x = CX + (x * cR + z * sR) * K; player.z = CZ + (-x * sR + z * cR) * K;
-    if (x < LX[1] && z < LZ[0] + 0.4 && z > LZ[0] - 0.1 && player.vx * sR + player.vz * cR > 0.3) climb();   // am Leiterfuß in Richtung Leiter laufen
+    if (x > LX[0] - 0.4 && x < LX[1] && z < LZ[0] + 0.4 && z > LZ[0] - 0.1 && player.vx * sR + player.vz * cR > 0.3) climb();   // am Leiterfuß in Richtung Leiter laufen
   }
   const stand = wx(0, FACE + 4.0), see = wx(0, FACE + 0.4);   // etwas Abstand: Balkon und Sprechblase passen zugleich ins Bild
   const S = { on: false, t: 0, next: 0, n: 0, bell: 0, door: 0, turn: 0 };
