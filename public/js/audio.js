@@ -162,7 +162,7 @@ export function wolfHowl(ctx, out, { when = 0, v = 1, pan = 0, n = 3, far = 0 } 
 }
 
 export function createAudio({ ctx: given = null, bare = false } = {}) {   // given/bare: eigener (z. B. Offline-)Kontext ohne Wind, Feuer und Glocken – nur für Messungen
-  let ctx = null, master = null, roomSend = null, windGain = null, windFilt = null, fireGain = null, fire = null, started = false;
+  let ctx = null, master = null, roomSend = null, caveSend = null, windGain = null, windFilt = null, fireGain = null, fire = null, started = false;
   let vol = 1; try { const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) vol = v; } catch { /* egal */ }
   let muted = false; try { muted = localStorage.getItem('sound') === 'off'; } catch { /* egal */ }
   let brookG = null, noiseBuf = null, nextAmb = 0, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null;
@@ -211,6 +211,8 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     master.connect(lim);
     roomSend = ctx.createGain(); roomSend.gain.value = 0; const roomWet = ctx.createGain(); roomWet.gain.value = 0.6;
     master.connect(roomSend); roomSend.connect(reverb(ctx, 'room', 1.1, 0.3, 3)).connect(roomWet).connect(out);   // kurzer, dumpfer Hall (Holzstube, ca. 0,5 s hörbar)
+    caveSend = ctx.createGain(); caveSend.gain.value = 0; const caveWet = ctx.createGain(); caveWet.gain.value = 0.7;
+    master.connect(caveSend); caveSend.connect(reverb(ctx, 'cave', 3.2, 0.9, 1.2)).connect(caveWet).connect(out);   // Gletscherhöhle: langer, heller Hall
     // Wind
     const ws = loopNoise(); windFilt = ctx.createBiquadFilter(); windFilt.type = 'lowpass'; windFilt.frequency.value = 400; windFilt.Q.value = 0.7;
     windGain = ctx.createGain(); windGain.gain.value = 0.03; ws.connect(windFilt).connect(windGain).connect(master);
@@ -259,6 +261,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     isMuted: () => muted,
     raw: () => (ctx && master ? { ctx, out: master } : null),   // eigener Klang-Bus (Hüttenmusik, apreski.js) hängt am master: Stumm und Lautstärke gelten mit
     onStart: (fn) => { listeners.add(fn); },
+    cave(on) { caveSend?.gain.setTargetAtTime(on ? 0.6 : 0, ctx.currentTime, 0.5); },   // Eishöhle: langer Hall zu/aus
     setMuted(m) {
       muted = m; try { localStorage.setItem('sound', m ? 'off' : 'on'); } catch { /* egal */ }
       if (master) master.gain.setTargetAtTime(m ? 0 : 0.9 * vol, ctx.currentTime, 0.08);

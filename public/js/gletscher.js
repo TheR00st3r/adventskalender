@@ -348,7 +348,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     heart.rotation.y += dt * 0.8; heart.position.y += Math.sin(time * 1.7) * dt * 0.05;
     if (far) { light.intensity = 0; return; }
     const inside = inCave(player.x, player.z); light.intensity += ((inside ? 9 : 4) - light.intensity) * Math.min(1, dt * 3);
-    if (inside !== caveWas) { caveWas = inside; if (inside && !rec.heart) toast('❄️ Die Gletscherhöhle: Das Eis leuchtet – geh bis ganz nach hinten!'); }
+    if (inside !== caveWas) { caveWas = inside; audio?.cave?.(inside); if (inside && !rec.heart) toast('❄️ Die Gletscherhöhle: Das Eis leuchtet – geh bis ganz nach hinten!'); }
     if (inside && !rec.heart && Math.hypot(player.x - hall.x, player.z - hall.z) < 2.2) { rec.heart = true; save(); toast('💙 Du hast das Herz des Gletschers gefunden!'); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 8); }
     if (player.jy > 0.03) return;
     if (nearWater(player.x, player.z) && !onCreekBridge(player.x, player.z)) {   // Wasser ist eisig: zurück ans Ufer, der Hinweis zeigt die Brücke
