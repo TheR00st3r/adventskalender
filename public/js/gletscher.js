@@ -83,7 +83,7 @@ export function glacierShape(x, z, h) {
   const { t, d } = nearest(x, z); if (d > 20) return h;
   const roof = floorY(C.y, t) + high(t) + 2.3;   // Hügel über der Röhre: der Felsmantel soll nirgends frei im Hang stehen
   if (roof > h) h += (roof - h) * ss(0.03, 0.14, t) * (1 - ss(halfW(t) + 2.5, halfW(t) + 8, d)) * (1 - ss(-1, 2.5, x - cen(t).x));   // nur auf der Westseite (dort fällt der Hang ab)
-  return h + (floorY(C.y, t) - h) * (1 - ss(halfW(t) + 0.5, halfW(t) + 4.5, d));
+  return h + (floorY(C.y, t) - h) * (1 - ss(halfW(t) + 0.5, halfW(t) + 8, d));
 }
 
 // Freizuhaltende Flächen (Höhle samt Mantel, Bach, Weg): der Wald im Skigebiet (skihang.js) und die Welt-Bäume weichen. x / z in Weltkoordinaten
