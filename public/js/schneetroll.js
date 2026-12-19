@@ -5,15 +5,18 @@ import * as THREE from 'three';
 
 const SHELLS = 7;
 let _noise; const noiseTex = () => _noise ||= (() => {   // Fellhärchen: viele helle Punkte auf dunklem Grund, die Schalen stanzen sie aus
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256); g.globalCompositeOperation = 'lighten';
   let s = 12345; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 4200; i++) { const v = 110 + r() * 145 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(r() * 128, r() * 128, 0.5 + r() * 0.7, 0, 6.3); g.fill(); }
+  for (let i = 0; i < 1500; i++) {   // Haarbüschel: weiche Punkte unterschiedlicher Höhe; mit steigender Schale bleiben nur die hohen, schmaler werdenden übrig (spitz auslaufende, unterschiedlich lange Strähnen)
+    const x = r() * 256, y = r() * 256, R = 2 + r() * 2.6, v = 105 + r() * 150 | 0;
+    for (const [dx, dy] of [[0, 0], [-256, 0], [256, 0], [0, -256], [0, 256]]) { const q = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, R); q.addColorStop(0, `rgb(${v},${v},${v})`); q.addColorStop(1, '#000'); g.fillStyle = q; g.fillRect(x + dx - R, y + dy - R, 2 * R, 2 * R); }
+  }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 })();
 let _mot; const mottleTex = () => _mot ||= (() => {   // Fellzeichnung: weiche dunkle und helle Flecken, dazu feine Strähnen (jede Schale zeigt dasselbe Muster, so bleibt es beim Fell stehen)
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, 128, 128);
   let s = 777; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 46; i++) { const x = r() * 128, y = r() * 128, R = 6 + r() * 16, v = r() < 0.55 ? 120 : 255; for (const [dx, dy] of [[0, 0], [-128, 0], [128, 0], [0, -128], [0, 128]]) { const q = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, R); q.addColorStop(0, `rgba(${v},${v},${v},0.3)`); q.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } }
+  for (let i = 0; i < 46; i++) { const x = r() * 128, y = r() * 128, R = 6 + r() * 16, v = r() < 0.55 ? 185 : 255; for (const [dx, dy] of [[0, 0], [-128, 0], [128, 0], [0, -128], [0, 128]]) { const q = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, R); q.addColorStop(0, `rgba(${v},${v},${v},0.3)`); q.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } }
   for (let i = 0; i < 900; i++) { const v = r() < 0.5 ? 150 + r() * 40 : 225 + r() * 30; g.strokeStyle = `rgba(${v},${v},${v},0.35)`; g.lineWidth = 0.8; const x = r() * 128, y = r() * 128; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 3, y + 3 + r() * 5); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
@@ -65,10 +68,10 @@ export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers,
   const mouth = smooth(head, new THREE.TorusGeometry(0.13, 0.017, 6, 16, Math.PI), 0x1c2a40, 0, -0.15, 0.46, 1.2, 1, 1); mouth.rotation.z = Math.PI;
   for (const s of [-1, 1]) smooth(head, new THREE.ConeGeometry(0.035, 0.12, 6), 0xf6f6ea, s * 0.11, -0.17, 0.5, 1, 1, 1).rotation.x = Math.PI * 0.95;   // zwei kleine Hauer
   // Schal
-  const scarf = smooth(hunch, new THREE.TorusGeometry(0.38, 0.09, 10, 22), 0xc23a3a, 0, 1.06, 0.18, 1.1, 1, 0.9); scarf.rotation.x = Math.PI / 2 - 0.2;
+  const scarf = smooth(hunch, new THREE.TorusGeometry(0.4, 0.09, 10, 22), 0xc23a3a, 0, 0.97, 0.14, 1.1, 1, 0.9); scarf.rotation.x = Math.PI / 2 - 0.2;
   smooth(hunch, new THREE.BoxGeometry(0.15, 0.44, 0.06), 0xc23a3a, 0.22, 0.82, 0.42, 1, 1, 1).rotation.z = 0.15;
   // lange Arme mit großen Pranken, breite Füße
-  const arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * 0.64, 1.0, 0.0); hunch.add(a); fur(a, sph(0.2), FUR, s * 0.12, -0.3, 0.06, 0.95, 2.1, 0.95, 4, 0.14); fur(a, sph(0.2), LIGHT, s * 0.14, -0.72, 0.1, 1.15, 1, 1.1, 3, 0.12); for (const k of [-1, 0, 1]) smooth(a, new THREE.ConeGeometry(0.03, 0.12, 5), ICE, s * 0.14 + k * 0.08, -0.9, 0.2, 1, 1, 1, { emissive: 0x3a86c0 }).rotation.x = Math.PI * 0.8; a.rotation.z = s * 0.18; return a; });
+  const arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * 0.52, 1.02, 0.04); hunch.add(a); fur(hunch, sph(0.3), FUR, s * 0.5, 1.0, 0.0, 1, 0.95, 1, 4, 0.14); a.rotation.x = -0.28; fur(a, sph(0.2), FUR, s * 0.09, -0.27, 0.05, 1.1, 1.8, 1.1, 4, 0.14); fur(a, sph(0.2), LIGHT, s * 0.1, -0.64, 0.1, 1.15, 0.95, 1.1, 3, 0.12); for (const k of [-1, 0, 1]) smooth(a, new THREE.ConeGeometry(0.03, 0.12, 5), ICE, s * 0.1 + k * 0.08, -0.82, 0.2, 1, 1, 1, { emissive: 0x3a86c0 }).rotation.x = Math.PI * 0.8; a.rotation.z = s * 0.05; return a; });
   for (const s of [-1, 1]) fur(T, sph(0.26), FUR, s * 0.32, 0.14, 0.18, 1, 0.6, 1.4, 3, 0.1);
   T.scale.setScalar(1.18);
 
@@ -145,8 +148,8 @@ export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers,
     T.rotation.y += Math.max(-1, Math.min(1, dy * 0.9)) * Math.min(1, dt * 2.5) * Math.min(1, Math.abs(dy) * 3 + 0.05);
     head.rotation.z = Math.sin(t * 0.7) * 0.05 + (happy > 0 ? Math.sin(t * 6) * 0.08 : 0);
     blink -= dt; const closed = blink < 0.12 && blink > 0; for (const e of eyes) e.scale.y = closed ? 0.12 : 1.2; if (blink < 0) blink = 2.5 + Math.random() * 3;
-    if (wave > 0) { wave -= dt; arms[1].rotation.z = 2.3 + Math.sin(t * 10) * 0.35; } else arms[1].rotation.z += (0.18 - arms[1].rotation.z) * Math.min(1, dt * 5);
-    arms[0].rotation.z = -0.18 - (tea > 0 ? 0.5 + Math.sin(t * 2) * 0.1 : 0);
+    if (wave > 0) { wave -= dt; arms[1].rotation.z = 2.3 + Math.sin(t * 10) * 0.35; } else arms[1].rotation.z += (0.05 - arms[1].rotation.z) * Math.min(1, dt * 5);
+    arms[0].rotation.z = -0.05 - (tea > 0 ? 0.5 + Math.sin(t * 2) * 0.1 : 0);
     if (happy > 0) happy -= dt; if (tea > 0) tea -= dt;
     mouth.scale.set(1.2 + (happy > 0 ? 0.3 : 0), 1 + (happy > 0 ? 0.6 : 0), 1);
     steam.forEach((sp, i) => { const u = ((t * 0.35 + i / steam.length) % 1); sp.position.set(0.17 + Math.sin(u * 6 + i) * 0.03, 0.68 + u * 0.9, 0); sp.scale.setScalar(0.12 + u * 0.35); sp.material.opacity = 0.32 * Math.sin(u * Math.PI); });
