@@ -4613,7 +4613,7 @@ function takeTool(t) {
     const site = structuredClone(PLAETZE.blockhaus);
       cabin = createCabin({
         scene, camera, canvas, player, things, playerBlockers, figBlockers: blockers, audio, heightAt, glowTex, softTex, touch: touchCapable, site, clearArea,
-        hearts: (p, n) => spawnHearts(p, n), onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks,
+        hearts: (p, n) => spawnHearts(p, n), hasTree: () => grove.n > 0, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks,
       });
       features.cabin = cabin.place; colliders = null;
       village.addWay({ name: 'Unser Häuschen', x: cabin.place.x, z: cabin.place.z }); village.setWays((k) => !shut(k));

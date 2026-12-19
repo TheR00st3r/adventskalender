@@ -17,6 +17,7 @@ try {
   const errs = [];
   const open = async (opts) => {
     const p = await (await b.newContext(opts)).newPage(); p.on('pageerror', (e) => errs.push(e.message));
+    await p.addInitScript(() => { if (!localStorage.getItem('grove')) localStorage.setItem('grove', '{"n":1}'); });   // Christbaum steht erst, wenn ein Baum gefällt wurde
     const W = (fn, a) => p.evaluate(fn, a);
     const boot = async () => { await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 180000 }); await sleep(1500); };
     await boot();
