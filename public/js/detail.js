@@ -84,7 +84,7 @@ const EXTRA = {   // Muster im Objektraum (vFp): rock = Gesteinsschichten und Ri
   wood: `float k = 1.0 - smoothstep(0.25, 0.6, length(fwidth(vFp)) * 10.0);
   float g1 = fN(vec3(vFp.x * 2.0, vFp.y * 26.0, vFp.z * 26.0)), g2 = fN(vec3(vFp.x * 26.0, vFp.y * 26.0, vFp.z * 2.0)), w = fN(vFp * 1.6 + 3.0), kn = 1.0 - smoothstep(0.0, 0.09, length(fract(vFp.xz * 1.3 + fN(vFp * 2.0)) - 0.5));
   diffuseColor.rgb *= (0.78 + 0.3 * mix(g1, g2, 0.5) + 0.25 * (w - 0.5)) * (1.0 - 0.35 * kn * k);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.3, 0.14) * 0.9, smoothstep(0.58, 0.8, fN(vFp * 3.4 + 7.0)) * 0.55 * k);   // Moos`,
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.3, 0.14) * 0.9, smoothstep(0.58, 0.8, fN(vFp * 3.4 + 7.0)) * 0.55 * k);`,   // wood: letzte Zeile = Moos (kein // im GLSL: dahinter steht die schließende Klammer),
 };
 export function fabric(mat, kind) {
   const code = EXTRA[kind] || (kind === 'knit' ? KNIT : FOLDS);
@@ -92,7 +92,8 @@ export function fabric(mat, kind) {
     sh.uniforms.uFab = U;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = transformed;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp; uniform float uFab;\n' + FN).replace('#include <map_fragment>', `#include <map_fragment>
-{ ${code} }`);
+{ ${code}
+}`);
   };
   mat.customProgramCacheKey = () => 'fabric-' + kind;
   mat.needsUpdate = true; return mat;

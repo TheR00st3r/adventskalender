@@ -19,7 +19,7 @@ const b = await chromium.launch({ args: GL });
 try {
   const ctx = await b.newContext({ viewport: { width: 1000, height: 680 } });
   if (!(process.env.TEST_GPU ? process.env.TEST_GPU !== '0' : process.platform === 'win32')) await ctx.addInitScript(() => { try { localStorage.setItem('gfx', 'niedrig'); } catch {} });
-  const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(120000);
+  const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (/Shader Error/.test(m.text())) errs.push(m.text().slice(0, 200)); });   // ein Shaderfehler lässt Objekte still verschwinden p.setDefaultTimeout(120000);
   await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 180000 }); await sleep(1200);
   await p.evaluate(() => { document.getElementById('admin')?.remove(); localStorage.removeItem('glacier'); window.__advent.world.setMode('walk'); });
   const W = (fn, a) => p.evaluate(fn, a), info = () => W(() => window.__advent.world.glacierInfo()), shot = (n) => p.screenshot({ path: path.join(shots, n + '.png') });
