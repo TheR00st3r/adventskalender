@@ -285,7 +285,11 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     boardTex.needsUpdate = true;
   }
   drawBoard();
-  { const w = pts[sc], x = w.x + nrm.x * westSign * (hw(sc) + 2.6) - tc.x * 2.4, z = w.z + nrm.z * westSign * (hw(sc) + 2.6) - tc.z * 2.4, g = new THREE.Group(); g.position.set(x, ground(x, z), z); g.rotation.y = Math.atan2(-nrm.x * westSign, -nrm.z * westSign); root.add(g);
+  { // Tafel am Ankunftsufer (nicht überm Wasser), mit der Vorderseite zum ankommenden Weg
+    const w = pts[sc], wp = S.way.at(-1); let best = null;
+    for (const off of [3.4, 4.2]) for (const al of [-3.4, -4.4, 3.6, 4.6, -2.4]) { const x = w.x + nrm.x * westSign * (hw(sc) + off) + tc.x * al, z = w.z + nrm.z * westSign * (hw(sc) + off) + tc.z * al;
+      if (side(x, z) !== westSign || pts.some((p, i) => Math.hypot(p.x - x, p.z - z) < hw(i) + 2.2)) continue; best = best || { x, z }; }
+    const { x, z } = best || { x: w.x + nrm.x * westSign * (hw(sc) + 3.4) - tc.x * 3.4, z: w.z + nrm.z * westSign * (hw(sc) + 3.4) - tc.z * 3.4 }, g = new THREE.Group(); g.position.set(x, ground(x, z), z); g.rotation.y = Math.atan2(wp[0] - x, wp[1] - z); root.add(g);
     for (const px of [-0.9, 0.9]) add(new THREE.BoxGeometry(0.12, 2.1, 0.12), lam(0x7a5432), px, 1.05, 0, g); add(new THREE.PlaneGeometry(2.2, 1.72), new THREE.MeshBasicMaterial({ map: boardTex }), 0, 1.55, 0.07, g); playerBlockers.push({ x, z, r: 0.5 }); clearArea?.(x, z, 1.4); }
 
   // ---- Portal: Felsbrocken rahmen den Bogen, sonst sieht der Mantel wie ein glatter Tunnel aus ----
