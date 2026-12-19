@@ -44,6 +44,7 @@ const LIST = [
   ['piste', 'spass', '🎿', 'Pistenzauber', 'Auf Ski vom Gipfel ins Tal.', [['ski-down', kind('ski')]]],
   ['board', 'spass', '🏂', 'Brettlfahrer', 'Auf dem Snowboard ins Tal.', [['ski-down', kind('board')]]],
   ['trick', 'spass', '🤸', 'Trickkiste', 'Einen Trick im Funpark sauber stehen.', [['ski-trick', () => true]]],
+  ['sprung', 'spass', '🎿', 'Schanzenspringer', 'Von der Skisprungschanze sauber landen.', [['ski-jump', (v) => v?.dist > 0]]],
   ['rundherum', 'spass', '⛰️', 'Um den Berg', 'Die lange Umfahrung bis ins Ziel fahren.', [['ski-route', () => true]]],
   ['slalom', 'spass', '⏱️', 'Torlauf', 'Alle zehn Tore erwischen.', [['ski-run', (v) => v?.missed === 0]]],
   ['gaudi', 'spass', '🎉', 'Hüttengaudi', 'Oben am Gipfel im Takt mittanzen.', [['apres-game', (v) => v?.hits >= 12]]],

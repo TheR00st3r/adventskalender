@@ -6,8 +6,8 @@
 export const WELT = {
   radius: 96,
   gebiete: [
-    // Skikessel und Ausläufer: Rand auf den Innenflanken der Kämme, man kommt nicht dahinter
-    [[-2, -72], [-8, -112], [-38, -134], [-38, -236], [-22, -262], [3, -282], [56, -282], [80, -262], [142, -234], [142, -130], [112, -106], [101, -96], [101, -68], [94, -32], [90, -8], [60, -40], [30, -72]],
+    // Skikessel und Ausläufer: Rand auf den Innenflanken der Kämme, man kommt nicht dahinter (im Westen samt Skisprung-Bahn und ihrem Auslauf, skisprung.js: von der Dorfseite aus begehbar, Westkamm bei x ≈ −85)
+    [[-2, -72], [-30, -78], [-76, -84], [-76, -262], [-45, -282], [3, -282], [56, -282], [80, -262], [142, -234], [142, -130], [112, -106], [101, -96], [101, -68], [94, -32], [90, -8], [60, -40], [30, -72]],
   ],
 };
 
