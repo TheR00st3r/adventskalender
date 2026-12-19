@@ -61,7 +61,15 @@ function trail(x, z, h) {
   return h + Math.max(at(T.Q), Math.min(3.5, at(T.H) - h)) * (1 - ss(2.2, 6.5, d));   // der Weg folgt dem Hang: Einschnitt in den Hang ja, aber kaum Aufschüttung (kein Damm)
 }
 export const trassenInfo = () => { const T = trasse(); return { len: T.len, lc: T.lc }; };
+// Westhang: Rampe vom Tiefland (Nord) hinauf zur Kronenhöhe des Westkamms (Süd); der Kamm bleibt als Schirm zum Funpark
+function massiv(x, z, h) {
+  const M = S.massiv; if (x < M.x0 - 4 || x > M.x1 + 10 || z > M.zN + 12 || z < M.zS - 22) return h;
+  const t = Math.max(0, Math.min(1, (M.zN - z) / (M.zN - M.zS))), wave = 1.4 * Math.sin(x * 0.11 + z * 0.07) * Math.sin(z * 0.13 + 1) * ss(0.05, 0.3, t);
+  const tgt = M.y0 + (M.y1 - M.y0) * t + wave, w = ss(M.x0, M.x0 + 16, x) * (1 - ss(M.x1, M.x1 + 8, x)) * (1 - ss(M.zN, M.zN + 12, z));
+  return h + Math.max(0, tgt - h) * w * ss(M.zS - 18, M.zS - 2, z);
+}
 export function glacierShape(x, z, h) {
+  h = massiv(x, z, h);
   { const B = S.bridge, f = ss(12, 22, Math.hypot(x - B.x, z - B.z)); h = h + (trail(x, z, abgrund(x, z, h)) - h) * f; }   // am Gleis bleibt das Gleisbett, wie es ist
   { const P = S.pond, d = Math.hypot(x - P.x, z - P.z), R = P.r * 1.3 + 0.6; if (d < R + 2.2) h += (P.y - 0.05 - h) * (1 - ss(R, R + 2, d)); }   // Eisscheibe (bis 1,19 r) liegt ganz in der ebenen Mulde   // Mulde für den Teich
   if (x < C.x - 40 || x > C.x + 25 || z < C.z - 38 || z > C.z + 14) return h;
