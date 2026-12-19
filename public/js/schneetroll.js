@@ -3,14 +3,14 @@
 // Ereignisse (Album): troll, trolltea, trollgift. Fortschritt in localStorage 'troll'.
 import * as THREE from 'three';
 
-const SHELLS = 11;
+const SHELLS = 7;
 let _noise; const noiseTex = () => _noise ||= (() => {   // Fellhärchen: viele helle Punkte auf dunklem Grund, die Schalen stanzen sie aus
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
   let s = 12345; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 4200; i++) { const v = 110 + r() * 145 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(r() * 128, r() * 128, 0.5 + r() * 0.7, 0, 6.3); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 })();
-const _mats = {};
+const _mats = {}, shells = [];   // shells: alle Haar-Hüllen, nur in der Nähe sichtbar (Bildrate)
 const shellMat = (color, k, len) => _mats[color + '_' + k + '_' + len] ||= (() => {   // k 0 = Haut, bis 1 = Haarspitzen
   const m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.92 + 0.25 * k), emissive: new THREE.Color(color).multiplyScalar(0.3), alphaMap: k ? noiseTex() : null, alphaTest: k ? 0.12 + 0.5 * k : 0 });
   if (k) { m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normal * ${(len * k).toFixed(4)} + vec3(0.0, -${(len * k * k * 0.9).toFixed(4)}, 0.0);`); }; m.customProgramCacheKey = () => 'fur' + k + '_' + len; }
@@ -19,7 +19,7 @@ const shellMat = (color, k, len) => _mats[color + '_' + k + '_' + len] ||= (() =
 function fur(parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, uv = 5, len = 0.11) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.scale.set(sx, sy, sz);
   const u = geo.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * uv * 2, u.getY(i) * uv);
-  for (let k = 0; k <= SHELLS; k++) g.add(new THREE.Mesh(geo, shellMat(color, k / SHELLS, len)));
+  for (let k = 0; k <= SHELLS; k++) { const m = new THREE.Mesh(geo, shellMat(color, k / SHELLS, len)); g.add(m); if (k) shells.push(m); }
   parent.add(g); return g;
 }
 const smooth = (parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, extra = {}) => { const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, ...extra })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m; };
@@ -100,9 +100,9 @@ export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers,
   label(); things?.push(thing);
 
   // ---- Bewegung ----
-  const q = new THREE.Vector3(); let blink = 2, nextSteam = 0;
+  const q = new THREE.Vector3(); let blink = 2, nextSteam = 0, furOn = true;
   function tick(t, dt) {
-    const d = Math.hypot(player.x - x, player.z - z); root.visible = d < 70; if (!root.visible) return;
+    const d = Math.hypot(player.x - x, player.z - z); root.visible = d < 30; const near = d < 7.5; if (near !== furOn) { furOn = near; for (const m of shells) m.visible = near; } if (!root.visible) return;
     label();
     const br = Math.sin(t * 1.6); body.scale.y = 1.05 + br * 0.015; head.position.y = 1.28 + br * 0.012;
     // Kopf und Körper wenden sich dem Besucher zu (sanft, nicht ganz herum)
