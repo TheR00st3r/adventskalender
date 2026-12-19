@@ -10,9 +10,16 @@ let _noise; const noiseTex = () => _noise ||= (() => {   // Fellhärchen: viele 
   for (let i = 0; i < 4200; i++) { const v = 110 + r() * 145 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(r() * 128, r() * 128, 0.5 + r() * 0.7, 0, 6.3); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 })();
+let _mot; const mottleTex = () => _mot ||= (() => {   // Fellzeichnung: weiche dunkle und helle Flecken, dazu feine Strähnen (jede Schale zeigt dasselbe Muster, so bleibt es beim Fell stehen)
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, 128, 128);
+  let s = 777; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 46; i++) { const x = r() * 128, y = r() * 128, R = 6 + r() * 16, v = r() < 0.55 ? 120 : 255; for (const [dx, dy] of [[0, 0], [-128, 0], [128, 0], [0, -128], [0, 128]]) { const q = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, R); q.addColorStop(0, `rgba(${v},${v},${v},0.3)`); q.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } }
+  for (let i = 0; i < 900; i++) { const v = r() < 0.5 ? 150 + r() * 40 : 225 + r() * 30; g.strokeStyle = `rgba(${v},${v},${v},0.35)`; g.lineWidth = 0.8; const x = r() * 128, y = r() * 128; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 3, y + 3 + r() * 5); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
 const _mats = {}, shells = [];   // shells: alle Haar-Hüllen, nur in der Nähe sichtbar (Bildrate)
 const shellMat = (color, k, len) => _mats[color + '_' + k + '_' + len] ||= (() => {   // k 0 = Haut, bis 1 = Haarspitzen
-  const m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.92 + 0.25 * k), emissive: new THREE.Color(color).multiplyScalar(0.3), alphaMap: k ? noiseTex() : null, alphaTest: k ? 0.12 + 0.5 * k : 0 });
+  const m = new THREE.MeshLambertMaterial({ map: mottleTex(), color: new THREE.Color(color).multiplyScalar((0.92 + 0.25 * k) * 1.2), emissive: new THREE.Color(color).multiplyScalar(0.3), alphaMap: k ? noiseTex() : null, alphaTest: k ? 0.12 + 0.5 * k : 0 });
   if (k) { m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normal * ${(len * k).toFixed(4)} + vec3(0.0, -${(len * k * k * 0.9).toFixed(4)}, 0.0);`); }; m.customProgramCacheKey = () => 'fur' + k + '_' + len; }
   return m;
 })();

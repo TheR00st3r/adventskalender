@@ -14,7 +14,7 @@ import { createSpriteBatches } from './spritebatch.js';
 import { firFrond, frondMaterial, firGarland, snowDrift, snowRoll, snowLump } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial, woodMats, logGeometry } from './props.js';
 import { createContacts } from './contact.js';
-import { grain, bumped, setDetail, sparkle, drifts, figureShader } from './detail.js';
+import { grain, bumped, setDetail, sparkle, drifts, terrain, foliage, figureShader } from './detail.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCurling } from './curling.js';
 import { createIceCarving } from './icecarve.js';
@@ -693,7 +693,7 @@ function buildTree(scale = 1) {
     });
     g.rotation.z = (rng() - 0.5) * 0.05;
   }
-  mergeStatic(g); g.scale.setScalar(scale * (kind === 'birch' ? 1 : 1)); g.userData.sway = 0.4 + rng() * 0.8; g.userData.kind = kind; return g;
+  mergeStatic(g); if (kind !== 'birch') g.traverse((o) => { if (o.isMesh && o.material.vertexColors) foliage(o.material); }); g.scale.setScalar(scale * (kind === 'birch' ? 1 : 1)); g.userData.sway = 0.4 + rng() * 0.8; g.userData.kind = kind; return g;
 }
 // Junge Tanne fürs Wäldchen (zum Selberschlagen): dicht und buschig, sechs Astetagen mit Schneehauben, Ursprung am Boden, Modellhöhe 2,1 m
 const FIR_H = 2.1;
@@ -973,7 +973,7 @@ export function createWorld(canvas, opts) {
     return fx + fz <= 1 ? ha + (hb - ha) * fx + (hc - ha) * fz : hd + (hc - hd) * (1 - fx) + (hb - hd) * (1 - fz);
   };
   meshH.axis = gAxis;
-  const ground = new THREE.Mesh(gg, drifts(sparkle(lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })))); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
+  const ground = new THREE.Mesh(gg, terrain(drifts(sparkle(lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }))))); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
 
   // Berge am Horizont (zwei Reihen, Silhouetten im Dunst)
   const mtn = [];

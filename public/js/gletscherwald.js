@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tierGeo, tierSnow } from './geom.js';
 import { PLAETZE } from './plaetze.js';
+import { foliage } from './detail.js';
 
 const M = PLAETZE.gletscher.massiv;
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -21,7 +22,7 @@ function bake(parts) {
 
 /** keep(x, z, r): true, wo etwas frei bleiben muss (Weg, Bach, Teich, Wegschmuck). Gibt { trees, rocks } (Anzahl) zurück. */
 export function createTrailForest({ root, ground, playerBlockers, keep }) {
-  const rnd = seeded(4242), lam = (o = {}) => new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, ...o });
+  const rnd = seeded(4242), lam = (o = {}) => foliage(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, ...o }));
   // Tanne: Stamm und drei Etagen mit Schneehauben
   const fir = [[new THREE.CylinderGeometry(0.13, 0.18, 1.0, 6).translate(0, 0.5, 0), 0x5a3a22]];
   [[1.25, 1.8, 1.35], [0.92, 1.7, 2.45], [0.58, 1.5, 3.5]].forEach(([r, h, y], i) => { fir.push([tierGeo(r, h, 6, 12).clone().translate(0, y, 0), 0x1d5a40]); fir.push([tierSnow(r, h, 6, i, 12, 3).clone().translate(0, y, 0), 0xf2f6ff]); });
