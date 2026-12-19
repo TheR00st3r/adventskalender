@@ -107,13 +107,13 @@ function rockTex() {
 }
 function waterTex() {
   const r = seeded(5);
-  return cvs(64, 256, (g, w, h) => { g.fillStyle = '#17496e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 38; i++) { g.strokeStyle = `rgba(150,210,245,${0.12 + r() * 0.3})`; g.lineWidth = 1 + r() * 2; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + (r() - 0.5) * 10, y + 14, x + (r() - 0.5) * 10, y + 28, x, y + 30 + r() * 14); g.stroke(); } }, [1, 1]);
+  return cvs(64, 256, (g, w, h) => { g.fillStyle = '#1f5f8c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(150,210,245,${0.05 + r() * 0.13})`; g.lineWidth = 1 + r() * 2; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + (r() - 0.5) * 10, y + 14, x + (r() - 0.5) * 10, y + 28, x, y + 30 + r() * 14); g.stroke(); } }, [1, 1]);
 }
 
 function foamTex() {
   const r = seeded(9);
-  return cvs(64, 256, (g, w, h) => { for (let i = 0; i < 46; i++) { g.strokeStyle = `rgba(255,255,255,${0.25 + r() * 0.5})`; g.lineWidth = 1 + r() * 2.5; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + (r() - 0.5) * 12, y + 12, x + (r() - 0.5) * 12, y + 26, x + (r() - 0.5) * 6, y + 20 + r() * 30); g.stroke(); }
-    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.5})`; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 2.4, 0, 7); g.fill(); } }, [1, 1]);
+  return cvs(64, 256, (g, w, h) => { for (let i = 0; i < 22; i++) { g.strokeStyle = `rgba(255,255,255,${0.2 + r() * 0.35})`; g.lineWidth = 1 + r() * 2.5; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + (r() - 0.5) * 12, y + 12, x + (r() - 0.5) * 12, y + 26, x + (r() - 0.5) * 6, y + 20 + r() * 30); g.stroke(); }
+    for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.4})`; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 2.4, 0, 7); g.fill(); } }, [1, 1]);
 }
 
 const store = { get() { try { const o = JSON.parse(localStorage.getItem('glacier') || 'null'); if (o) return { tries: o.tries | 0, falls: o.falls | 0, best: +o.best || 0, heart: !!o.heart }; } catch { /* egal */ } return { tries: 0, falls: 0, best: 0, heart: false }; }, set(v) { try { localStorage.setItem('glacier', JSON.stringify(v)); } catch { /* egal */ } } };
@@ -135,7 +135,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   // ---- Bach: Mittellinie als Bogen, Breite wächst zur Furt hin (Stauteich) ----
   const cv = new THREE.CatmullRomCurve3(cr.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'), N = Math.ceil(cv.getLength() / 1.2), pts = cv.getSpacedPoints(N);
   let sc = 0, bd = 1e9; pts.forEach((p, i) => { const d = Math.hypot(p.x - cc.x, p.z - cc.z); if (d < bd) { bd = d; sc = i; } });
-  const hw = (i) => (1.15 + 1.75 * Math.exp(-(((i - sc) * 1.2) ** 2) / 14)) * (0.1 + 0.9 * ss(0, 9, i) * 1);   // am Anfang schmal (Quelle), unten mündet er in den Teich
+  const hw = (i) => (1.15 + 1.75 * Math.exp(-(((i - sc) * 1.2) ** 2) / 14)) * (0.1 + 0.9 * ss(0, 9, i)) * (1 - 0.5 * ss(N - 8, N, i));   // am Anfang schmal (Quelle), unten mündet er in den Teich
   const tan = (i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: (b.x - a.x) / l, z: (b.z - a.z) / l }; };
   const wy = (x, z) => ground(x, z) + 0.07;
   function ribbon(inner, outer, mat, lift = 0) {   // Streifen zwischen zwei Abständen zur Mittellinie (beide Seiten), Abstände in Bruchteilen der halben Breite
@@ -150,7 +150,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const waterMat = new THREE.MeshBasicMaterial({ map: waterTex(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const iceMat = new THREE.MeshLambertMaterial({ map: iceTex(), color: 0xcfe0ee, emissive: 0x16304a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   ribbon(0, 0.62, waterMat);
-  const foamMat = new THREE.MeshBasicMaterial({ map: foamTex(), transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); foamMat.map.repeat.set(1, 2);
+  const foamMat = new THREE.MeshBasicMaterial({ map: foamTex(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); foamMat.map.repeat.set(1, 2);
   ribbon(0.02, 0.58, foamMat, 0.02);   // Schaum und Gischt, läuft schneller als das Wasser
   ribbon(0.55, 1.05, new THREE.MeshLambertMaterial({ color: 0xe9f1f8, emissive: 0x0e1c2e, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 0.04);   // Eisrand: matt-weißer Raureif statt blauem Teppich
   for (let i = 4; i < N; i += 3) for (const s of [-1, 1]) {   // Felsen und Schneehauben am Ufer
