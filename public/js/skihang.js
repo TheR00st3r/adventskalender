@@ -528,7 +528,7 @@ export function createSki(env) {
     const mg = new THREE.Group(); grp.add(mg); const glow = [];
     const masts = [];
     for (let s = -2; s <= START.s + 2; s += 16) for (const side of [-19.5, 19.5]) if (!free(s, wc(s) + side, -2)) masts.push([s, wc(s) + side, side]);
-    for (let s = 40; s <= 140; s += 20) masts.push([s, PARK.w - PARK.half - 2, -1]);
+    for (let s = 40; s <= 140; s += 20) if (!glacierKeep(XC + PARK.w - PARK.half - 2, ZB - s, 2.5)) masts.push([s, PARK.w - PARK.half - 2, -1]);   // nicht mitten auf den Gletscherpfad
     // Masten der Abfahrten stehen quer zur Spur (Außenseite bzw. links vom Kamm) und nirgends, wo eine Spur vorbeikommt
     for (const [f, side, from, to, step] of [[wr, 1, 40, 220, 20], [wk, -1, 56, 208, 24]]) for (let s = from; s <= to; s += step) {
       const k = f(s + 0.5) - f(s - 0.5), len = Math.hypot(1, k), ms = s - side * k / len * 9, mw = f(s) + side / len * 9;
