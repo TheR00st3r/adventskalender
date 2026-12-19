@@ -1939,10 +1939,10 @@ export function createWorld(canvas, opts) {
     const SR = 6.3, DA = 0.27, obs = [...blockers.filter((b) => b.r < 6), ...extraBlockers, ...things.filter((t) => Math.hypot(t.x, t.z) < 15).map((t) => ({ x: t.x, z: t.z, r: 0.8 }))];
     let bb = { c: -1e9, a: 0 };
     for (let a = 0; a < 6.283; a += 0.03) { let c = 99; for (let i = -2; i <= 2; i++) { const x = Math.cos(a + i * DA) * SR, z = Math.sin(a + i * DA) * SR; for (const o of obs) c = Math.min(c, Math.hypot(o.x - x, o.z - z) - o.r); } c -= 0.3 * Math.abs(Math.atan2(Math.sin(a - best.a), Math.cos(a - best.a))); if (c > bb.c) bb = { c, a }; }   // bei Gleichstand: auf der Seite des Wäldchens
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 1; i++) {   // ein einziger Platz: der Baum steht in der Hütte (grove.toCabin verschiebt ihn dorthin)
       const a = bb.a + (i - 2) * DA, x = Math.cos(a) * SR, z = Math.sin(a) * SR, sg = new THREE.Group(); sg.position.set(x, 0, z); sg.rotation.y = -a; scene.add(sg);
-      const blk = { x, z, r: 0 }; extraBlockers.push(blk); blockers.push({ x, z, r: 0.7 });
-      const s = { i, x, z, a, g: sg, blk, tree: null, d: {}, deco: null, glow: null };
+      const blk = { x, z, r: 0 }, bk = { x, z, r: 0.7 }; extraBlockers.push(blk); blockers.push(bk);
+      const s = { i, x, z, a, g: sg, blk, bk, tree: null, d: {}, deco: null, glow: null };
       s.thing = { x, z, r: 0, w: 0.9, prio: true, lock: 'grove', label: '🎄 Baum schmücken', action: () => slotAction(s) }; things.push(s.thing);   // erst mit Baum erreichbar (r > 0)
       grove.slots.push(s);
     }
@@ -1990,9 +1990,9 @@ export function createWorld(canvas, opts) {
       const [n, x, z, lie] = LAY[D.id], m = grove.decorMesh(n); m.position.set(x, 0.816 + (lie === 1 ? 0.046 : lie === 2 ? 0.047 : 0), z); if (lie) m.rotation.z = -Math.PI / 2; if (lie === 2) m.rotation.y = 0.35;
       mergeStatic(m); m.userData.dyn = true; tg.add(m);
       const w = tg.localToWorld(new THREE.Vector3(x + (lie === 1 ? 0.15 : lie === 2 ? -0.056 : 0), 0.85, z));
-      grove.table.items[D.id] = { m, x: w.x, y: w.y, z: w.z };
+      grove.table.items[D.id] = { m, x: w.x, y: w.y, z: w.z, loc: [x + (lie === 1 ? 0.15 : lie === 2 ? -0.056 : 0), 0.85, z] };
     }
-    mergeStatic(tg); extraBlockers.push({ x: tbl.x, z: tbl.z, r: 0.85, lock: 'grove' }); blockers.push({ x: tbl.x, z: tbl.z, r: 1.0 });
+    const tb1 = { x: tbl.x, z: tbl.z, r: 0.85, lock: 'grove' }, tb2 = { x: tbl.x, z: tbl.z, r: 1.0 }; mergeStatic(tg); extraBlockers.push(tb1); blockers.push(tb2);
     { const ox = Math.cos(tbl.a), oz = Math.sin(tbl.a); grove.table.out = { x: ox, z: oz };
       grove.things.table = { x: tbl.x + ox * 0.9, z: tbl.z + oz * 0.9, see: { x: tbl.x, z: tbl.z }, w: 1.4, r: 1.6, prio: true, lock: 'grove', label: '🎄 Christbaumschmuck', action: () => tableAction() }; things.push(grove.things.table); }
     // Schmuck in der Hand: dieselben Teile wie auf dem Tisch, je eigene Haltung
@@ -2021,12 +2021,23 @@ export function createWorld(canvas, opts) {
     };
     // Gespeicherter Stand: je Platz { k, h, d }; alte Stände (ohne Plätze, evtl. n > 5) -> die letzten 5 Bäume, geschmückt wie früher
     const okD = (d) => { const o = {}; if (d && typeof d === 'object') for (const D of DECOR) { const v = Math.max(0, Math.min(D.max, d[D.id] | 0)); if (v) o[D.id] = v; } return o; };
-    if (Array.isArray(saved?.p)) saved.p.slice(0, 5).forEach((e, i) => { if (e && typeof e === 'object') { const k = Math.max(0, e.k | 0); placeOnPlaza(i, k, buildFir(mulberry32(900 + k)), Math.max(1.4, Math.min(2.7, +e.h || 2)), okD(e.d)); } });
-    else for (let k = Math.max(0, grove.n - 5); k < grove.n; k++) placeOnPlaza(k % 5, k, buildFir(mulberry32(900 + k)), 1.6 + ((k * 0.37) % 1) * 0.9, { balls: 2, lights: 1, top: 1 });
+    { const e = Array.isArray(saved?.p) && saved.p.find((q) => q && typeof q === 'object');   // früher fünf Plätze auf dem Dorfplatz: der erste belegte kommt in die Hütte
+      if (e) { const k = Math.max(0, e.k | 0); placeOnPlaza(0, k, buildFir(mulberry32(900 + k)), Math.max(1.4, Math.min(2.7, +e.h || 2)), okD(e.d)); }
+      else if (!Array.isArray(saved?.p) && grove.n > 0) { const k = grove.n - 1; placeOnPlaza(0, k, buildFir(mulberry32(900 + k)), 1.6 + ((k * 0.37) % 1) * 0.9, { balls: 2, lights: 1, top: 1 }); } }
     grove.pickle = grove.slots.findIndex((s) => s.tree && s.d.pickle); for (const s of grove.slots) if (s.d.pickle && s.i !== grove.pickle) { delete s.d.pickle; grove.dress(s); }   // es gibt genau eine Gurke
     grove.table.items.pickle.m.visible = grove.pickle < 0;
     grove.pickleSeen = !!saved?.gk; grove.wood = Math.max(0, saved?.w | 0); grove.setPile(grove.wood);
     grove.placed = grove.slots.filter((s) => s.tree).length;
+    grove.toCabin = (at, fy) => {   // Hütte steht erst nach dem Gelände fest: Baum und Schmucktisch in die Stube (at: Hauskoordinaten -> Welt; Tisch an der Eingangswand links, Baum in der rechten vorderen Ecke)
+      const s = grove.slots[0], p = at(2.7, 1.8), q = at(1.7, 1.8), L = Math.hypot(q.x - p.x, q.z - p.z);
+      Object.assign(s, { x: p.x, z: p.z, out: { x: (q.x - p.x) / L, z: (q.z - p.z) / L } }); s.g.position.set(p.x, fy, p.z);
+      for (const o of [s.blk, s.bk, s.thing]) { o.x = p.x; o.z = p.z; } s.thing.see = { x: p.x, z: p.z }; s.thing.lvl = 0;
+      const t = at(-1.85, 2.5), f = at(-1.85, 1.5), T = grove.table, ft = grove.things.table, fl = Math.hypot(f.x - t.x, f.z - t.z), out = { x: (f.x - t.x) / fl, z: (f.z - t.z) / fl };   // Vorderseite des Tischs (+z lokal) in die Stube
+      T.g.position.set(t.x, fy, t.z); T.g.rotation.y = Math.atan2(out.x, out.z); T.g.updateMatrixWorld(true);
+      Object.assign(T, { x: t.x, z: t.z, out }); for (const o of [tb1, tb2]) { o.x = t.x; o.z = t.z; }
+      for (const id in T.items) { const it = T.items[id], w = T.g.localToWorld(new THREE.Vector3(...it.loc)); it.x = w.x; it.y = w.y; it.z = w.z; }
+      Object.assign(ft, { x: t.x + out.x * 0.9, z: t.z + out.z * 0.9, r: 1.2, lvl: 0 }); ft.see = { x: t.x, z: t.z };
+    };
     grove.saveState = () => { try { localStorage.setItem('grove', JSON.stringify({ n: grove.n, axe: grove.nAxe, saw: grove.nSaw, w: grove.wood, gk: grove.pickleSeen ? 1 : 0,
       s: grove.spots.map((sp) => sp.state === 'tree' ? [+sp.g.toFixed(2), sp.side, sp.stump && sp.stump.visible ? +(sp.stumpK || 1).toFixed(2) : 0] : [0, sp.side ^ 1, +(sp.stumpK || 1).toFixed(2)]),   // gefällt, aber nicht abgeholt: gilt beim Neuladen als abgeholt
       p: grove.slots.map((s) => s.tree ? { k: s.k, h: +s.h.toFixed(2), d: s.d } : 0) })); } catch { /* egal */ } };
@@ -3786,7 +3797,7 @@ function takeTool(t) {
     const mound = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 6), SNOWM); mound.scale.set(1, 0.18, 1); hold.add(mound);
     mergeStatic(hold);
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc860, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.6, 2.6, 1); gl.position.y = 1.2 * kk + 0.2; hold.add(gl);   // Schein der Lichterkette
-    s.g.add(hold); Object.assign(s, { tree: hold, T: tree.userData.tiers || [], h, k, d: { ...d }, glow: gl, deco: null }); s.blk.r = 0.6; s.thing.r = 1.3;
+    s.g.add(hold); Object.assign(s, { tree: hold, T: tree.userData.tiers || [], h, k, d: { ...d }, glow: gl, deco: null }); s.blk.r = 0.6; s.thing.r = 1.9;
     grove.dress(s);
   }
   function collect(sp) {
@@ -3794,8 +3805,8 @@ function takeTool(t) {
     const tree = sp.tree; sp.pivot.remove(tree); scene.remove(sp.root);
     placeOnPlaza(i, grove.n, tree, sp.h); grove.placed = grove.slots.filter((s) => s.tree).length;
     regrow(sp);
-    const s = grove.slots[i], L = Math.hypot(s.x, s.z), ox = s.x / L, oz = s.z / L;   // vor den Baum stellen, Blick auf den Baum (Dorfmitte dahinter)
-    player.x = ox * 9.2; player.z = oz * 9.2; player.yaw = Math.atan2(ox, oz); player.pitch = 0.02; player.vx = player.vz = 0; wtween = null; collidePlayer();
+    const op = cabin.outsidePose();   // der Baum steht in der Hütte: der Spieler kommt vor der Haustür wieder zu sich
+    player.x = op.x - Math.sin(op.yaw) * 2; player.z = op.z - Math.cos(op.yaw) * 2; player.yaw = op.yaw + Math.PI; player.pitch = 0.02; player.vx = player.vz = 0; wtween = null; collidePlayer();
     const back = grove.tool; if (back) { grove.tool = null; showHeld(); }   // das Werkzeug wandert von selbst zurück an den Ständer (im Dunkel der Überblendung)
     grove.saveState(); grove.last = 'taken'; opts.onThing?.('grove-taken', { n: grove.n, placed: grove.placed, tool: sp.fellTool, back });
   }
@@ -4613,9 +4624,9 @@ function takeTool(t) {
     const site = structuredClone(PLAETZE.blockhaus);
       cabin = createCabin({
         scene, camera, canvas, player, things, playerBlockers, figBlockers: blockers, audio, heightAt, glowTex, softTex, touch: touchCapable, site, clearArea,
-        hearts: (p, n) => spawnHearts(p, n), hasTree: () => grove.n > 0, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks,
+        hearts: (p, n) => spawnHearts(p, n), onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks,
       });
-      features.cabin = cabin.place; colliders = null;
+      features.cabin = cabin.place; colliders = null; grove.toCabin(cabin.place.at, cabin.place.floorY);
       village.addWay({ name: 'Unser Häuschen', x: cabin.place.x, z: cabin.place.z }); village.setWays((k) => !shut(k));
 
   }
@@ -5097,12 +5108,12 @@ function takeTool(t) {
       stand: { axe: { x: grove.things.axe.x, z: grove.things.axe.z, label: grove.things.axe.label, onRack: grove.rack.axe.visible }, saw: { x: grove.things.saw.x, z: grove.things.saw.z, label: grove.things.saw.label, onRack: grove.rack.saw.visible } },
       chop: grove.chop && { i: grove.chop.sp.i, tool: grove.chop.tool, swing: grove.chop.sw, sawing: grove.chop.saw },
       spots: grove.spots.map((sp) => ({ i: sp.i, x: sp.pos.x, z: sp.pos.z, h: sp.h, g: sp.g, hp: sp.hp, state: sp.state, fallT: sp.fall ? sp.fall.t : 0, label: sp.thing.label, thing: { x: sp.thing.x, z: sp.thing.z }, stump: sp.stump && sp.stump.visible ? { x: sp.stump.position.x, z: sp.stump.position.z } : null })),
-      slots: grove.slots.map((s) => ({ x: s.x, z: s.z, filled: !!s.tree, k: s.k ?? null, d: { ...s.d }, label: s.thing.label, r: s.thing.r, parts: s.deco ? s.deco.children.length : 0, glow: !!(s.glow && s.glow.visible) })),
+      slots: grove.slots.map((s) => ({ x: s.x, z: s.z, out: s.out, filled: !!s.tree, k: s.k ?? null, d: { ...s.d }, label: s.thing.label, r: s.thing.r, parts: s.deco ? s.deco.children.length : 0, glow: !!(s.glow && s.glow.visible) })),
       wood: grove.wood, item: grove.item, pickle: grove.pickle, heldVisible: Object.keys(grove.held).filter((n) => grove.held[n].visible),
       table: { x: grove.table.x, z: grove.table.z, a: grove.table.a, thing: { x: grove.things.table.x, z: grove.things.table.z, r: grove.things.table.r, label: grove.things.table.label }, sel: grove.table.sel,
         items: Object.fromEntries(DECOR.map((D) => [D.id, { x: grove.table.items[D.id].x, z: grove.table.items[D.id].z, onTable: grove.table.items[D.id].m.visible }])) } }),
     forceFell: (i) => { const sp = grove.spots[i]; if (!sp || sp.state !== 'tree' || sp.g < 0.5) return false; const a = Math.atan2(grove.z, grove.x); fellTree(sp, { fx: Math.cos(a), fz: Math.sin(a), tool: 'axe' }); sp.fall.t = 99; return true; },   // Abkürzung für Tests: sofort umfallen lassen
     groveAct: (i) => groveSpotAction(grove.spots[i]),
     decorStand: (id, d = 0.95) => { const it = grove.table.items[id], o = grove.table.out, x = it.x + o.x * d, z = it.z + o.z * d; player.x = x; player.z = z; player.yaw = Math.atan2(-(it.x - x), -(it.z - z)); player.pitch = -0.55; player.vx = player.vz = 0; wtween = null; },   // vor den Tisch, Blick aufs Teil
-    slotStand: (i, d = 1.05) => { const s = grove.slots[i], L = Math.hypot(s.x, s.z), x = s.x + s.x / L * d, z = s.z + s.z / L * d; player.x = x; player.z = z; player.yaw = Math.atan2(s.x / L, s.z / L); player.pitch = 0.1; player.vx = player.vz = 0; wtween = null; } };
+    slotStand: (i, d = 1.3) => { const s = grove.slots[i], x = s.x + s.out.x * d, z = s.z + s.out.z * d; player.x = x; player.z = z; player.yaw = Math.atan2(s.out.x, s.out.z); player.pitch = 0.1; player.vx = player.vz = 0; wtween = null; } };
 }

@@ -138,7 +138,7 @@ let news = '';   // zuletzt gemeldete Freischaltung (die Mitternachtsprüfung h�
 function onThing(id, v) {
   track(id, v);
   album?.note(id, v);
-  if (world?.cabinHere?.() && !String(id).startsWith('cabin')) return;   // im Häuschen keine Meldungen von draußen
+  if (world?.cabinHere?.() && !/^(cabin|decor)/.test(String(id))) return;   // (Schmücken geschieht in der Hütte)   // im Häuschen keine Meldungen von draußen
   if (id === 'advent') ui.toast(v ? 'Der Adventskranz brennt mit ' + v + ' Kerze' + (v > 1 ? 'n' : '') + ' 🕯️ – jeden Advents-Sonntag kommt eine dazu.' : 'Noch brennt keine Kerze – am 1. Advent geht es los. 🕯️', 6000);
   else if (id === 'sign') ui.toast(v > 0 ? 'Noch ' + v + ' Tag' + (v === 1 ? '' : 'e') + ' bis Heiligabend. 🎄' : 'Heute ist Heiligabend! 🎅', 5000);
   else if (id === 'snowking') { ui.confetti(); ui.toast((state.config.special && state.config.special.snowKingMessage) || '7 Treffer! Du bist Schneeball-Champion ❄️👑', 6000); }
@@ -272,15 +272,14 @@ function onThing(id, v) {
   else if (id === 'grove-start') { if (!v.hp) ui.toast(v.tool === 'axe' ? '🪓 Ausholen … und zuschlagen! Fünf Hiebe braucht es. (Loslaufen = Pause)' : '🪚 Säge ansetzen … ' + (TOUCH ? 'Knopf halten' : 'E halten') + ', bis der Baum kippt. (Loslaufen = Pause)', 4000); }
   else if (id === 'grove-felled') {
     ui.chime();
-    if (v.full) ui.toast((v.tool === 'axe' ? 'Baaaum fällt! 🌲💨 ' : 'Sauber gesägt! 🪚🌲 ') + 'Aber der Dorfplatz ist voll – fünf Bäume sind genug, sonst wird es um den großen Baum zu eng. Diesen machen wir zu Brennholz fürs Lagerfeuer. 🪵', 8000);
+    if (v.full) ui.toast((v.tool === 'axe' ? 'Baaaum fällt! 🌲💨 ' : 'Sauber gesägt! 🪚🌲 ') + 'Aber in der Hütte steht schon ein Baum – dieser hier wird Brennholz fürs Lagerfeuer und den Kamin. 🪵', 8000);
     else ui.toast(v.tool === 'axe' ? 'Baaaum fällt! 🌲💨 Fünf saubere Hiebe – ein echter Holzfäller! Jetzt kannst du ihn mitnehmen.' : 'Sauber gesägt! 🪚🌲 Ein gerader Schnitt wie vom Förster persönlich. Jetzt kannst du ihn mitnehmen.', 6000);
   }
   else if (id === 'grove-taken') {
-    if (v.n === 1 || v.placed === 5) ui.confetti();
-    ui.toast(v.placed === 5 ? '🎄🎄🎄🎄🎄 Fünf Bäume – jetzt ist der Dorfplatz voll! Weitere Bäume kannst du fällen, sie werden zu Brennholz. Jetzt aber: schmücken!'
-      : '🎄 Dein Baum steht jetzt auf dem Dorfplatz – noch ganz nackig! Am Tisch daneben liegt Christbaumschmuck: nimm dir etwas und häng es an. ' + (v.n === 1 ? 'Dein allererster selbst geschlagener Weihnachtsbaum!' : '(' + v.placed + ' von 5 Plätzen belegt)') + (v.back === 'axe' ? ' Die Axt steckt wieder im Hackklotz. 🪓' : v.back === 'saw' ? ' Die Säge hängt wieder am Gestell. 🪚' : ''), 8000);
+    ui.confetti();
+    ui.toast('🎄 Dein Baum steht jetzt in der Hütte – noch ganz nackig! Am Tisch daneben liegt Christbaumschmuck: nimm dir etwas und häng es an. Dein allererster selbst geschlagener Weihnachtsbaum! Weitere Bäume werden Brennholz.' + (v.back === 'axe' ? ' Die Axt steckt wieder im Hackklotz. 🪓' : v.back === 'saw' ? ' Die Säge hängt wieder am Gestell. 🪚' : ''), 8000);
   }
-  else if (id === 'grove-wood') ui.toast('🪵 Der Dorfplatz ist voll – fünf Bäume sind genug! Dieser Baum wird Brennholz fürs Lagerfeuer (schau mal auf den Holzstapel). Im Wäldchen wächst alles nach.', 6500);
+  else if (id === 'grove-wood') ui.toast('🪵 In der Hütte steht schon ein Baum – einer ist genug! Dieser Baum wird Brennholz fürs Lagerfeuer (schau mal auf den Holzstapel). Im Wäldchen wächst alles nach.', 6500);
   else if (id === 'decor-take') ui.toast(v.em + ' ' + v.name + ' in der Hand – jetzt an einem Baum ' + (TOUCH ? 'den Knopf drücken' : 'E drücken') + '.' + (v.tool ? (v.tool === 'axe' ? ' (Die Axt' : ' (Die Säge') + ' bringt ein Wichtel zum Hackklotz zurück.)' : ''), 4000);
   else if (id === 'decor-back') ui.toast(v.em + ' ' + v.name + ' liegt wieder auf dem Tisch.', 2500);
   else if (id === 'decor-hint') ui.toast('🎄 Hol dir erst Schmuck: Auf dem Tisch nebenan liegen Kugeln, Lichterkette, Lametta, Spitze, Zuckerstangen, Lebkuchen … und noch etwas Besonderes.', 5500);
@@ -538,7 +537,7 @@ async function boot() {
       + (TOUCH ? 'Joystick = Gas und Lenken · ✕ Verlassen = abbrechen. ' : '<kbd>W</kbd> Gas · <kbd>S</kbd> Bremse · <kbd>A</kbd><kbd>D</kbd> lenken · <kbd>Shift</kbd> Turbo · <kbd>Esc</kbd> oder ✕ Verlassen = abbrechen. ') + 'Rundenzeiten, Platz und dein Rekord stehen oben; am Ende gibt es „Nochmal“.'
       + when('grove', '<h3 style="margin-top:14px">Weihnachtsbaum selbst schlagen</h3>🌲 Im Tannenwäldchen am Dorfrand (Trampelpfad vom äußeren Ringweg) liegen am Hackklotz eine 🪓 Axt und eine 🪚 Handsäge. '
       + (TOUCH ? 'Werkzeug nehmen, an einer Tanne den Knopf drücken: mit der Axt ist jeder Druck ein Hieb, die Säge sägt, solange du den Knopf hältst. ' : 'Werkzeug nehmen, an einer Tanne <kbd>E</kbd>: mit der Axt ist jeder Druck ein Hieb, die Säge sägt, solange du <kbd>E</kbd> hältst. ')
-      + 'Loslaufen macht eine Pause. Den gefällten Baum mitnehmen – er steht dann auf dem Dorfplatz (Platz für fünf Bäume; danach wird jeder weitere Baum Brennholz).'
+      + 'Loslaufen macht eine Pause. Den gefällten Baum mitnehmen – er steht dann geschmückt in der Hütte (jeder weitere Baum wird Brennholz).'
       + '<h3 style="margin-top:14px">Christbaum schmücken</h3>🎄 Neben den Bäumen steht ein Tisch mit Schmuck. Schau auf ein Teil und ' + (TOUCH ? 'drück den Knopf' : 'drück <kbd>E</kbd>') + ' = nehmen, dann an einem Baum anbringen. '
       + 'Kugeln (3×), Zuckerstangen und Lebkuchen (je 2×) kommen rundenweise dazu; Lichterkette, Lametta und Spitze je einmal. Dasselbe Teil an einem vollen Baum nimmt es wieder ab. '
       + '🥒 Die Weihnachtsgurke gibt es nur ein einziges Mal – versteck sie gut!')

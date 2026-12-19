@@ -62,7 +62,7 @@ function lightAt(p, n, out) {
   if ((ox || oz) && (od > 0.5 || (n.y > 0.5 && p.y < 0.1) || (Math.abs(p.x) > 3.3 && Math.abs(p.z) > 2.8 && od > -0.3))) { out[0] *= 0.12; out[1] *= 0.12; out[2] *= 0.12; }
 }
 
-export function createCabin({ scene, camera, canvas, player, things, playerBlockers, figBlockers, audio, hearts, onThing, setPrompt, canStart, onStart, heightAt, glowTex, softTex, compile, touch, site, clearArea, hasTree = () => true }) {
+export function createCabin({ scene, camera, canvas, player, things, playerBlockers, figBlockers, audio, hearts, onThing, setPrompt, canStart, onStart, heightAt, glowTex, softTex, compile, touch, site, clearArea }) {
   const S = readState(); const save = () => { try { localStorage.setItem('cabin', JSON.stringify(S)); } catch { /* egal */ } };
   const { x: HX, z: HZ, rot: ROT } = site, cR = Math.cos(ROT), sR = Math.sin(ROT);
   const wx = (lx, lz) => ({ x: HX + lx * cR + lz * sR, z: HZ - lx * sR + lz * cR });   // Hauskoordinaten (+z = Veranda zum Dorf) -> Welt
@@ -340,7 +340,6 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     loo: { label: '🚽 Hinsetzen und durchs Herz schauen', action: () => sitLoo() },
     fire: { label: '🔥 Holz nachlegen', action: () => addLog() },
     cat: { label: '🐈 Katze kraulen', action: () => petCat() },
-    tree: { label: '🎄 Baumlichter umschalten', action: () => lights() },
     cocoa: { label: '☕ Kakao für zwei kochen', action: () => makeCocoa() },
     play: { label: '🎶 Schallplatte auflegen', action: () => music() },
     window: { label: '🪟 Aus dem Fenster schauen', action: () => tell(WINDOW_LINES[windowI++ % WINDOW_LINES.length]) },
@@ -353,7 +352,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   };
   // Knöpfe in der Stube (x, z in Raumkoordinaten · see: Blickziel · w: halbe Breite · r: Reichweite)
   const spot = (a, x, z, w, r, see = [x, z], lvl = 0) => { const p = wx(x, z), s = wx(see[0], see[1]); const t = { x: p.x, z: p.z, see: { x: s.x, z: s.z }, w, up: 0.9, r, lvl, label: a.label, action: a.action }; things.push(t); return t; };
-  spot(acts.sofa, 0.8, 0.5, 1.4, 1.9, [0, 0.45]); spot(acts.fire, 0, -1.6, 1.0, 1.4, [0, -2.4]); spot(acts.cat, 1.2, -1.4, 0.5, 1.2, [1.65, -1.95]); const treeSpot = spot(acts.tree, 1.3, 1.9, 0.8, 1.7, [2.7, 1.8]);
+  spot(acts.sofa, 0.8, 0.5, 1.4, 1.9, [0, 0.45]); spot(acts.fire, 0, -1.6, 1.0, 1.4, [0, -2.4]); spot(acts.cat, 1.2, -1.4, 0.5, 1.2, [1.65, -1.95]); 
   spot(acts.cocoa, 2.2, -1.5, 0.9, 1.3, [3.15, -1.5]); const tPlay = spot(acts.play, -2.1, 1.15, 0.6, 1.3, [-3.1, 1.15]); spot(acts.window, -2.6, -0.35, 0.8, 1.4, [-3.5, -0.35]); spot(acts.map, 2.3, 0.4, 0.9, 1.5, [MAP_AT.x, MAP_AT.z]); spot(acts.shelf, -2.4, -2.2, 0.7, 1.3, [-3.3, -2.3]);
   { const p = k2h(5.8, 1.7), s = k2h(5.8, 0.9); spot(acts.loo, p.x, p.z, 0.8, 1.3, [s.x, s.z]); }
   spot(acts.bed, 0.3, -1.9, 1.0, 1.7, [1.5, -2.05], 1); spot(acts.chest, -1.2, -2.2, 0.7, 1.6, [-2.55, -2.37], 1);
@@ -370,7 +369,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   }
   const fireW = wx(0, -2.5);
   function update(dt, blocked) {
-    const tr = hasTree(); treeSpot.gone = !tr; if (K.tree) K.tree.visible = tr; if (K.treeLights) K.treeLights.visible = tr;   // Baum erst, wenn einer gefällt wurde
+    if (K.tree) K.tree.visible = false; if (K.treeLights) K.treeLights.visible = false;   // der Baum der Stube ist der selbst gefällte (world.js, grove.toCabin)
     const t = performance.now() / 1000, near = Math.hypot(player.x - HX, player.z - HZ);
     for (const s of smoke) { const ph = (t * 0.13 + s.userData.ph) % 1; s.position.set(smokeAt.x + Math.sin(t * 0.8 + s.userData.ph * 9) * 0.1, smokeAt.y + ph * 3.2, smokeAt.z + ph * 0.8); const sc = 0.35 + ph * 1.35; s.scale.set(sc, sc, 1); s.material.opacity = (1 - ph) * Math.min(1, ph * 6) * 0.45; }
     shine.color.setHex(0xffd98a).multiplyScalar(1.9 + Math.sin(t * 2.3) * 0.18);
@@ -411,7 +410,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   }
   const api = {
     get on() { return seated; }, get inside() { return false; }, get seated() { return seated; }, interior: null, enter: () => {}, exit: () => { if (seated) standUp(); lvl = 0; onSt = false; liftV = 0; }, get here() { return here; }, get level() { return lvl; }, get lift() { return liftV; }, walk, update, collide, escape: () => standUp(), covers: (x, z) => { const dx = x - HX, dz = z - HZ; if (dx * dx + dz * dz > 64) return false; const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR; return Math.abs(lx) < W + 0.3 && Math.abs(lz) < D + 0.3; }, tap: () => false, station: () => null, toggleDoor,
-    place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW, from: site.from, at: wx, kat, klo: kat(5.8, 2.9) }, house,
+    place: { x: HX, z: HZ, floorY: FLOOR_Y, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW, from: site.from, at: wx, kat, klo: kat(5.8, 2.9) }, house,
     outsidePose: () => ({ x: DOOR.x, z: DOOR.z, yaw: OUT_YAW, pitch: -0.05 }),
     fireDist: () => (here ? Math.hypot(player.x - fireW.x, player.z - fireW.z) * 2.2 : 99),
     // Hilfen für automatische Tests
