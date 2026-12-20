@@ -7,7 +7,7 @@ const SERIF = 'Georgia, "Palatino Linotype", serif';
 export function drawMap(g, S, o) {
   const { world, doors } = o, feat = world.features, op = world.isOpen, C = S / 2, k = S / 900, kb = k * (o.boost || 1), big = !!o.big, v = feat.village;
   // Ausschnitt: das ganze Land (Piste, Rennstrecke, Bahn …) soll innerhalb der Berge liegen
-  const ext = [feat.cabin, feat.apreski, feat.herd, feat.ski?.base, ...(feat.ski ? [...feat.ski.piste.flat(), ...(feat.ski.extra || []).flat(2)].map((q) => (Array.isArray(q) ? { x: q[0], z: q[1] } : q)) : []), ...(feat.race?.pts || []).map(([x, z]) => ({ x, z })), ...(feat.train?.pts || []).map(([x, z]) => ({ x, z })), ...(v?.loop || []).map(([x, z]) => ({ x, z })), ...doors.map((d) => world.houseInfo(d.n))].filter((q) => q && Number.isFinite(q.x));
+  const ext = [feat.cabin, feat.apreski, feat.herd, feat.ski?.base, feat.ski?.jump, ...(feat.ski ? [...feat.ski.piste.flat(), ...(feat.ski.extra || []).flat(2)].map((q) => (Array.isArray(q) ? { x: q[0], z: q[1] } : q)) : []), ...(feat.race?.pts || []).map(([x, z]) => ({ x, z })), ...(feat.train?.pts || []).map(([x, z]) => ({ x, z })), ...(v?.loop || []).map(([x, z]) => ({ x, z })), ...doors.map((d) => world.houseInfo(d.n))].filter((q) => q && Number.isFinite(q.x));
   ext.push({ x: -32, z: -32 }, { x: 32, z: 32 });
   const x0 = Math.min(...ext.map((q) => q.x)), x1 = Math.max(...ext.map((q) => q.x)), z0 = Math.min(...ext.map((q) => q.z)), z1 = Math.max(...ext.map((q) => q.z));
   const RA = Math.max(x1 - x0, z1 - z0) / 2 / 0.7, cxA = (x0 + x1) / 2, czA = (z0 + z1) / 2, vw = o.view || { cx: cxA, cz: czA, R: RA }, cx = vw.cx, cz = vw.cz, R = vw.R, sc = S / (2 * R), scA = S / (2 * RA), ms = sc / scA;
@@ -78,6 +78,7 @@ export function drawMap(g, S, o) {
   if (v?.bookshop) sign(v.bookshop.x, v.bookshop.z, '#2f5f8e', '📖', 'Buchhandlung');
   if (v?.crib && op('krippe')) sign(v.crib.x, v.crib.z, '#1d2f63', '⭐', 'Krippe');
   if (feat.ski) sign(feat.ski.base.x, feat.ski.base.z, '#2a3a6e', '⛷️', 'Skihang');
+  if (feat.ski?.jump) sign(feat.ski.jump.x, feat.ski.jump.z, '#2a3a6e', '🎿', 'Skisprung');
   if (feat.glacier) sign(feat.glacier.x, feat.glacier.z, '#1d4a72', '🧊', 'Gletscherhöhle');
   if (feat.apreski) sign(feat.apreski.x, feat.apreski.z, '#7a4a2a', '🎉', 'Après-Ski');
   if (feat.herd) sign(feat.herd.x, feat.herd.z, '#6a4a2e', '🦌', 'Rentiere');
