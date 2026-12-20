@@ -35,9 +35,9 @@ export function makeJumpProfile(y40, low) {   // low(s): Höhe der Piste unterha
 }
 
 // Gewicht entlang der Bahn: unten und oben läuft das Profil in den natürlichen Boden aus
-export const jumpK = (s) => ss(-14, 4, s) * (1 - ss(140, 158, s));   // unten läuft die Landefläche genau wie die Piste in den Boden des Tals aus
+export const jumpK = (s) => ss(-14, 4, s) * (1 - ss(176, 220, s));   // unten läuft die Landefläche genau wie die Piste in den Boden des Tals aus
 // Gewicht quer: ebener Streifen, dann Böschung (am Tisch breiter)
-export const jumpM = (s, w) => 1 - ss(JUMP.half, JUMP.half + JUMP.bank + JUMP.bankTop * ss(90, 128, s) + 8 * (1 - ss(10, 40, s)), Math.abs(w - JUMP.w));
+export const jumpM = (s, w) => 1 - ss(JUMP.half, JUMP.half + JUMP.bank + JUMP.bankTop * ss(90, 128, s) + 16 * ss(128, 160, s) + 8 * (1 - ss(10, 40, s)), Math.abs(w - JUMP.w));   // oben trägt der Berg den Turm (Boden bleibt bis hinter den Startbalken auf Tischhöhe, fällt dann auf der Rückseite ab)
 
 // ======================= Physik (rein rechnerisch, ohne Grafik: lässt sich in Node durchrechnen) =======================
 export const G = 9.81;

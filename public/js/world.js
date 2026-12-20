@@ -954,7 +954,7 @@ export function createWorld(canvas, opts) {
   // Boden als ungleichmäßiges Gitter: im ebenen Dorf (|x|,|z| < 30) grob, in der Hügelzone dicht (3 m, wie die Höhenfunktion es braucht), weit draußen im Dunst wieder grob.
   // Das spart gegenüber dem 200x200-Gitter rund 60.000 Dreiecke; die Gitterlinien in der Hügelzone liegen eng genug, dass Objekte auf heightAt() nicht schweben.
   // Durchgehend 3 m bis -312: dieselbe Achse gilt für x und z, und im Streifen -30..30 liegen jetzt Piste (Skikessel) und Bergtunnel
-  const gAxis = [-400, -380]; for (let v = -360; v < 150; v += 3) gAxis.push(v);   // bis -360 dicht: der Gletscherpfad reicht bis z = -330 for (let v = 150; v <= 220; v += 10) gAxis.push(v);
+  const gAxis = [-400, -380]; for (let v = -360; v < 150; v += 3) gAxis.push(v);; for (let v = 150; v <= 210; v += 3) gAxis.push(v); gAxis.push(240, 400);   // bis -360 dicht: der Gletscherpfad reicht bis z = -330; im Osten bis 210 dicht (Skisprung, skisprung.js), dahinter grob
   const gg = (() => {
     const N = gAxis.length, pos = new Float32Array(N * N * 3), uv = new Float32Array(N * N * 2), idx = [];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, x = gAxis[i], z = gAxis[j]; pos[k * 3] = x; pos[k * 3 + 1] = heightAt(x, z); pos[k * 3 + 2] = z; uv[k * 2] = (x + 220) / 440; uv[k * 2 + 1] = 1 - (z + 220) / 440; }
