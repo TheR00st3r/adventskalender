@@ -10,7 +10,7 @@ const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 
 // Lage: Mitte der Bahn, halbe Breite des ebenen Streifens, Böschung zu beiden Seiten (zum Tisch hin breiter, dort wird aufgeschüttet)
 export const JUMP = {
-  w: 150, half: 9, bank: 12, bankTop: 8,
+  w: 175, half: 9,
   sLip: 128,      // Schanzenkante (Tisch endet hier)
   sTop: 164,      // oberes Ende des Anlaufs (Startbalken)
   s0: 26,         // ab hier schmiegt sich das Profil an den natürlichen Boden
@@ -34,10 +34,17 @@ export function makeJumpProfile(y40, low) {   // low(s): Höhe der Piste unterha
   return { yAt, slopeAt: grade, yLip: yAt(JUMP.sLip) };
 }
 
-// Gewicht entlang der Bahn: unten und oben läuft das Profil in den natürlichen Boden aus
-export const jumpK = (s) => ss(-14, 4, s) * (1 - ss(176, 220, s));   // unten läuft die Landefläche genau wie die Piste in den Boden des Tals aus
-// Gewicht quer: ebener Streifen, dann Böschung (am Tisch breiter)
-export const jumpM = (s, w) => 1 - ss(JUMP.half, JUMP.half + JUMP.bank + JUMP.bankTop * ss(90, 128, s) + 16 * ss(128, 160, s) + 8 * (1 - ss(10, 40, s)), Math.abs(w - JUMP.w));   // oben trägt der Berg den Turm (Boden bleibt bis hinter den Startbalken auf Tischhöhe, fällt dann auf der Rückseite ab)
+// Der Schanzenberg: Bahn und Landefläche liegen in einer Rinne an der Flanke eines Berges. Die Flanken steigen seitlich noch etwas an (höher, je weiter oben),
+// fallen dann weit zum Umland ab; hinter dem Turm läuft der Berg auf der Rückseite aus. Unten geht die Landefläche wie die Piste in den Talboden über.
+export const JUMP_REACH = { q: 9 + 95, s0: -14, s1: 262 };   // Grenzen des Berges (|w − Mitte|, s): außerhalb bleibt der Boden unverändert
+export function jumpShape(s, w, b, yAt) {
+  const q = Math.abs(w - JUMP.w); if (s <= JUMP_REACH.s0 || s >= JUMP_REACH.s1 || q >= JUMP_REACH.q) return b;
+  const H = JUMP.half, rel = Math.max(0, yAt(s) - HB) * (1 - ss(176, 250, s));        // Höhe der Bahn über dem Talboden (hinter dem Turm läuft sie aus)
+  const rim = 0.34 * ss(36, 130, s) * ss(H, H + 26, q), cross = (1 + rim) * (1 - ss(H + 28, H + 90, q));   // Rinne, Flanken mit Rand, dann Abfall nach außen
+  const rock = 3.2 * ss(H + 8, H + 34, q) * (1 - ss(H + 60, H + 90, q)) * ss(30, 120, s) * (Math.sin(s * 0.075 + q * 0.06) + 0.6 * Math.sin(s * 0.19 - q * 0.11 + 1));   // Felsrippen an den Flanken
+  const Hm = HB + rel * cross + rock * (rel / 60) + (b - HB) * ss(H + 22, H + 80, q);
+  return b + (Hm - b) * ss(JUMP_REACH.s0, 4, s);
+}
 
 // ======================= Physik (rein rechnerisch, ohne Grafik: lässt sich in Node durchrechnen) =======================
 export const G = 9.81;

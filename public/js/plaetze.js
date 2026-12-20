@@ -8,8 +8,8 @@ export const WELT = {
   gebiete: [
     // Skikessel und Ausläufer: Rand auf den Innenflanken der Kämme, man kommt nicht dahinter
     [[-2, -72], [-30, -76], [-142, -80], [-142, -252], [-44.5, -252], [-44.5, -316], [-22, -342], [3, -362], [56, -362], [80, -342], [142, -314], [142, -130], [112, -106], [101, -96], [101, -68], [94, -32], [90, -8], [60, -40], [30, -72]],
-    // Skisprung (skisprung.js) östlich außerhalb von Ostkamm und Umfahrung (Bahn x ≈ 157…199): Zugang vom Dorfrand im Osten
-    [[88, 24], [102, -18], [146, -62], [152, -84], [152, -268], [206, -268], [206, -84], [196, -62], [160, -40], [128, 10], [106, 40]],
+    // Skisprung (skisprung.js) östlich außerhalb von Ostkamm und Umfahrung (Bahn x ≈ 195…213, Berg x ≈ 125…285): Zugang vom Dorfrand im Osten
+    [[88, 24], [102, -18], [146, -62], [176, -72], [176, -272], [232, -272], [232, -72], [206, -50], [160, -36], [128, 10], [106, 40]],
   ],
 };
 

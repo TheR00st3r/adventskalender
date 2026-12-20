@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
 import { glacierKeep } from './gletscher.js';
 
-import { XC, ZB, HB, JUMP, makeJumpProfile, jumpK, jumpM, createJump } from './skisprung.js';
+import { XC, ZB, HB, JUMP, makeJumpProfile, jumpShape, JUMP_REACH, createJump } from './skisprung.js';
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -83,8 +83,8 @@ export function skiMask(x, z) {
 }
 // Kessel: die Piste liegt im Talboden, West- und Ostkamm steigen daneben an (Grat leicht gezackt); der Westkamm beginnt erst weiter oben (Abstand zum Gleis)
 export function skiShape(x, z, h) {
-  const m = skiMask(x, z), wj = x - XC, sj = ZB - z, jw = jumpK(sj) * jumpM(sj, wj);   // jw: Skisprung-Bahn, unabhängig von der Skikessel-Maske (damit der Auslauf unten sauber in den Boden übergeht)
-  if (m <= 0 && jw <= 0) return h;
+  const m = skiMask(x, z), wj = x - XC, sj = ZB - z, jw = sj > JUMP_REACH.s0 && sj < JUMP_REACH.s1 && Math.abs(wj - JUMP.w) < JUMP_REACH.q;   // jw: im Schanzenberg (unabhängig von der Skikessel-Maske, damit der Auslauf unten sauber in den Boden übergeht)
+  if (m <= 0 && !jw) return h;
   const w = x - XC, s = ZB - z, rough = 0.2 * Math.sin(s * 0.09 + (w > 0 ? 2 : 0)) + 0.1 * Math.sin(s * 0.23);
   // Westkamm: innen am Funpark vorbei. Ostkamm: oben ein befahrbarer Grat (Kammabfahrt, w 54..66), der nach oben flach ausläuft, sodass es auf ihm
   // durchgehend bergab geht; seine Zacken sitzen nur an den Flanken
@@ -94,7 +94,7 @@ export function skiShape(x, z, h) {
   const ramp = ss(217, 225, s) * (1 - ss(226, 234, s)) * (1 - ss(2.5, 6, Math.abs(w - LIFT.wU)));   // Schneerampe am Ausstieg oben
   const H = HB + prof(s) + ramp + wall * crest + 0.45 * ss(12, 24, Math.abs(w - wc(s))) * Math.sin(x * 0.23 + z * 0.11) * Math.sin(z * 0.19 - x * 0.07);   // abseits der Piste leicht gewellt
   const b = h + (H - h) * m;   // Gelände ohne Skisprung
-  return b + (JP.yAt(s) - b) * jw;   // Skisprung: Bahn und Böschung westlich vom Funpark
+  return jumpShape(s, w, b, JP.yAt);   // Skisprung: Schanzenberg östlich außerhalb
 }
 // Ausläufer des Ostkamms bis über das Gleis (dort der Bergtunnel, train.js): [x, z, Gipfelhöhe]; quer dazu fällt er auf 0, damit die Portale frei stehen.
 // Liegt nicht in naturalHeight, sondern kommt erst mit der Bahn dazu (sonst stiege das Gleis mit).
@@ -254,7 +254,7 @@ export function createSki(env) {
   const rnd = mulberry(7919);
   const way = [];   // Funpark samt Auslauf und beide Abfahrten: [s, w, freier Umkreis]
   for (let s = -8; s <= PARK.s1 + 6; s += 2) way.push([s, pw(s), PARK.half + 2]);
-  for (let s = JUMP.s0 - 6; s <= JUMP.sTop + 8; s += 2) way.push([s, JUMP.w, JUMP.half + 7]);   // Schanzenbahn mit Böschung
+  for (let s = JUMP.s0 - 6; s <= JUMP.sTop + 8; s += 2) way.push([s, JUMP.w, JUMP.half + 12]);   // Schanzenbahn mit Flanken
   for (const [f, from, r] of [[wr, ROUTE[0][0], 8], [wk, RIDGE[0][0], 7]]) for (const p of along(f, from, ROUTE.at(-1)[0] + 4, 2)) way.push([p.s, p.w, r]);
   const free = (s, w, m = 0) => way.some(([ws, ww, r]) => Math.hypot(ws - s, ww - w) < r + m) || glacierKeep(XC + w, ZB - s, m);   // auch der Gletscherpfad mit Bach und Höhle (gletscher.js) bleibt frei
   for (const [s, w, r] of way) for (let d = -r + 2; d <= r - 2; d += 3) { const p = W(s, w + d); clearArea(p.x, p.z, 2.4); }
@@ -1092,7 +1092,7 @@ export function createSki(env) {
   const sTop = START.s + 6;
   const lane = (f, s0, h) => along(f, s0, ROUTE.at(-1)[0], 3).reverse().map((q) => [-h, h].map((o) => { const p = W(q.s + o * q.ns, q.w + o * q.nw); return [+p.x.toFixed(1), +p.z.toFixed(1)]; }));
   const band = (s0, s1, c, h) => Array.from({ length: 25 }, (_, i) => { const s = s1 - i * (s1 - s0) / 24; return [W(s, c(s) - h), W(s, c(s) + h)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); });
-  const place = { jump: { x: jump.foot.x, z: jump.foot.z, k: [W(JUMP.sLip - 70, JUMP.w - JUMP.half), W(JUMP.sLip - 70, JUMP.w + JUMP.half)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), tower: [W(JUMP.sLip, JUMP.w), W(JUMP.sTop, JUMP.w)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), way: [[92, 14], [104, -12], [128, -40], [152, -66], [176, -80]] }, extra: [band(-6, PARK.s1, pw, PARK.half), band(-6, JUMP.sTop - 4, () => JUMP.w, JUMP.half + 3), lane(wr, ROUTE[0][0], 6), lane(wk, RIDGE[0][0], 4.5)], x: XC, z: ZB - 70, base: W(-6, 0), lift: [W(L.sB, L.wC), W(L.sT, L.wC)], shop: W(shop.s, shop.w), hut: W(HUT.s, HUT.w), outline: [W(-9, wc(-9) - HALF), W(sTop, wc(sTop) - HALF), W(sTop, wc(sTop) + HALF), W(-9, wc(-9) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), piste: Array.from({ length: 31 }, (_, i) => { const s = sTop - i * (sTop + 8) / 30; return [W(s, wc(s) - HALF), W(s, wc(s) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); }) };
+  const place = { jump: { x: jump.foot.x, z: jump.foot.z, k: [W(JUMP.sLip - 70, JUMP.w - JUMP.half), W(JUMP.sLip - 70, JUMP.w + JUMP.half)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), tower: [W(JUMP.sLip, JUMP.w), W(JUMP.sTop, JUMP.w)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), way: [[92, 14], [104, -12], [128, -40], [152, -62], [180, -72], [203, -80]] }, extra: [band(-6, PARK.s1, pw, PARK.half), band(-6, JUMP.sTop - 4, () => JUMP.w, JUMP.half + 3), lane(wr, ROUTE[0][0], 6), lane(wk, RIDGE[0][0], 4.5)], x: XC, z: ZB - 70, base: W(-6, 0), lift: [W(L.sB, L.wC), W(L.sT, L.wC)], shop: W(shop.s, shop.w), hut: W(HUT.s, HUT.w), outline: [W(-9, wc(-9) - HALF), W(sTop, wc(sTop) - HALF), W(sTop, wc(sTop) + HALF), W(-9, wc(-9) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), piste: Array.from({ length: 31 }, (_, i) => { const s = sTop - i * (sTop + 8) / 30; return [W(s, wc(s) - HALF), W(s, wc(s) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); }) };
   return {
     place, plan, update, drive, hop, stop, equip, queueUp, addRack, jump, startJump, leaveJump,
     get busy() { return R.state !== 'off'; }, get riding() { return R.state === 'lift'; },
