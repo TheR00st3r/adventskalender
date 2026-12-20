@@ -169,14 +169,14 @@ function reliefOf(world, cx, cz, R) {
   const key = world.heightAt && [cx, cz, R].map((v) => v.toFixed(1)).join(); if (_relief?.key === key) return _relief.cv;
   const N = 256, st = 2 * R / N, H = new Float32Array((N + 2) * (N + 2));
   for (let j = 0; j < N + 2; j++) for (let i = 0; i < N + 2; i++) H[j * (N + 2) + i] = world.heightAt(cx - R + (i - 0.5) * st, cz - R + (j - 0.5) * st);
-  const M2 = N + 2, tmp = new Float32Array(H.length);   // Gelände glätten (Kleinwellen des Bodens sollen nicht als Streifen erscheinen): zweimal Kastenfilter, Radius 4
-  for (let pass = 0; pass < 2; pass++) { for (const [src, dst, step, line] of [[H, tmp, 1, M2], [tmp, H, M2, 1]]) for (let j = 0; j < M2; j++) for (let i = 0; i < M2; i++) { let s = 0, n = 0; for (let d = -4; d <= 4; d++) { const ii = (step === 1 ? i : j) + d; if (ii < 0 || ii >= M2) continue; s += src[step === 1 ? j * M2 + ii : ii * M2 + i]; n++; } dst[j * M2 + i] = s / n; } }
+  const M2 = N + 2, tmp = new Float32Array(H.length);   // Gelände glätten (Kleinwellen des Bodens sollen nicht als Streifen erscheinen): dreimal Kastenfilter, Radius 6
+  for (let pass = 0; pass < 3; pass++) { for (const [src, dst, step, line] of [[H, tmp, 1, M2], [tmp, H, M2, 1]]) for (let j = 0; j < M2; j++) for (let i = 0; i < M2; i++) { let s = 0, n = 0; for (let d = -6; d <= 6; d++) { const ii = (step === 1 ? i : j) + d; if (ii < 0 || ii >= M2) continue; s += src[step === 1 ? j * M2 + ii : ii * M2 + i]; n++; } dst[j * M2 + i] = s / n; } }
   const cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), im = c.createImageData(N, N), L = [-0.6, 0.7, -0.5], ln = Math.hypot(...L);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const a = (j + 1) * (N + 2) + i + 1, h = H[a], dx = (H[a + 1] - H[a - 1]) / (2 * st), dz = (H[a + N + 2] - H[a - N - 2]) / (2 * st), nl = Math.hypot(dx, 1, dz);
     const lit = (-dx * L[0] + L[1] - dz * L[2]) / (nl * ln);
-    const dl = lit - 0.67, e = Math.min(1, h / 40), s = Math.max(-0.5, Math.min(1, (dl > 0 ? Math.max(0, dl - 0.05) : Math.min(0, dl + 0.05)) * 3.2)), o = (j * N + i) * 4;   // 0,67 = flach
-    const base = [246 - 22 * e, 249 - 18 * e, 255 - 8 * e], k = s >= 0 ? 1 : 1 + 0.42 * s;
+    const dl = lit - 0.67, e = Math.min(1, Math.max(0, h) / 60), s = Math.max(-0.6, Math.min(1, dl * Math.abs(dl) / (Math.abs(dl) + 0.06) * 4.5)), o = (j * N + i) * 4;   // 0,67 = flach
+    const e2 = e * e * (3 - 2 * e), base = [240 - 40 * e2, 245 - 32 * e2, 253 - 14 * e2], k = 1 + 0.3 * Math.min(0, s) + 0.07 * Math.max(0, s);
     im.data[o] = Math.min(255, base[0] * k - (s < 0 ? -s * 10 : 0)); im.data[o + 1] = Math.min(255, base[1] * k - (s < 0 ? -s * 6 : 0)); im.data[o + 2] = Math.min(255, base[2] * (s < 0 ? 1 + 0.2 * s : 1)); im.data[o + 3] = 255;
   }
   c.putImageData(im, 0, 0); _relief = { key, cv }; return cv;
