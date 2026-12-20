@@ -298,6 +298,7 @@ export function createSki(env) {
       if (!plan.inside(W(s, w).x, W(s, w).z) && rnd() < 0.6) continue;
       const p = W(s, w); if (skiMask(p.x, p.z) < 0.25 && s < 10) continue;                // nicht ins Dorfland hinunter
       if (near(p.x, p.z, 2.6)) continue;
+      if (Math.max(Math.abs(meshH(p.x + 1, p.z) - meshH(p.x - 1, p.z)), Math.abs(meshH(p.x, p.z + 1) - meshH(p.x, p.z - 1))) > 1.6) continue;   // Gefälle über 80 %: Felswand (Westkamm), dort stünden Tannen im Nichts
       spots.push({ x: p.x, z: p.z, k: 0.75 + rnd() * 0.75, a: rnd() * 6.28 });
     }
     const inst = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true }), spots.length), o = new THREE.Object3D();
@@ -324,7 +325,7 @@ export function createSki(env) {
     const spots = [];
     for (let tries = 0; tries < 2000 && spots.length < 110; tries++) {
       const s = 25 + rnd() * 260, w = rnd() < 0.5 ? -(38 + rnd() * 40) : 46 + rnd() * 24, p = W(s, w);
-      if (skiMask(p.x, p.z) > 0.5 && !free(s, w, 2)) spots.push({ x: p.x, z: p.z, k: 0.7 + rnd() * rnd() * 2.6, a: rnd() * 6.28, b: rnd() });
+      if (skiMask(p.x, p.z) > 0.5 && !free(s, w, 2) && Math.max(Math.abs(meshH(p.x + 1, p.z) - meshH(p.x - 1, p.z)), Math.abs(meshH(p.x, p.z + 1) - meshH(p.x, p.z - 1))) <= 1.6) spots.push({ x: p.x, z: p.z, k: 0.7 + rnd() * rnd() * 2.6, a: rnd() * 6.28, b: rnd() });
     }
     const inst = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true, flatShading: true }), spots.length), o = new THREE.Object3D();
     spots.forEach((q, i) => { o.position.set(q.x, meshH(q.x, q.z), q.z); o.rotation.set(q.b * 0.5, q.a, 0); o.scale.set(q.k, q.k * 0.75, q.k * 0.9); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); if (plan.inside(q.x, q.z)) playerBlockers.push({ x: q.x, z: q.z, r: q.k * 0.8 }); });

@@ -39,12 +39,13 @@ export function createTrailForest({ root, ground, playerBlockers, keep }) {
   for (let tries = 0; tries < 60000 && spots.length < 1300; tries++) {
     const x = M.x0 + 6 + rnd() * (X1 - M.x0 - 6), z = M.zS - 14 + rnd() * (M.zN - M.zS + 6);   // bis X1: auch am Weg östlich des Westhangs (zur Höhle hin) Wald
     if (x < M.x0 + 4 || z > M.zN + 2) continue;
-    const g = ground(x, z), dens = vnoise(x * 0.045, z * 0.045) * 0.7 + vnoise(x * 0.14 + 9, z * 0.14) * 0.3;   // Haine
+    const dens = vnoise(x * 0.045, z * 0.045) * 0.7 + vnoise(x * 0.14 + 9, z * 0.14) * 0.3;   // Haine
     if (dens < 0.14 + 0.06 * rnd()) continue;   // nur noch wenige, kleine Lichtungen
     const k = 0.9 + rnd() * rnd() * 1.4 + (rnd() < 0.02 ? 1.2 : 0);
     if (keep(x, z, 1.3 + 0.6 * k)) continue;   // Stamm gut neben dem Weg, die Äste dürfen darüber ragen (Waldweg)
-    const q = { x, z, k, a: rnd() * 6.28, h: 0.85 + rnd() * 0.5, y: g, v: pickV(rnd()) };
     if (crowded(x, z, 1.9 * k)) continue;
+    const g = ground(x, z); if (Math.max(Math.abs(ground(x + 1, z) - ground(x - 1, z)), Math.abs(ground(x, z + 1) - ground(x, z - 1))) > 1.6) continue;   // Gefälle über 80 %: Felswand oder Steilhang, dort stünden Bäume im Nichts
+    const q = { x, z, k, a: rnd() * 6.28, h: 0.85 + rnd() * 0.5, y: g, v: pickV(rnd()) };
     spots.push(q); const kk = key(x, z); (grid.get(kk) || grid.set(kk, []).get(kk)).push(q);
   }
   const o = new THREE.Object3D(), c = new THREE.Color(), tm = lam();

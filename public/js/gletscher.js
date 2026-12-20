@@ -8,6 +8,7 @@ import { PLAETZE } from './plaetze.js';
 import { kotaWay } from './kota.js';
 import { toast } from './ui.js';
 import { createTrailLife, lifeKeep } from './gletscherleben.js';
+import { createTales, taleKeep } from './gletschermaerchen.js';
 import { createTrailForest } from './gletscherwald.js';
 import { createSnowTroll } from './schneetroll.js';
 import { createAtmosphere } from './gletscheratmo.js';
@@ -74,10 +75,11 @@ function trail(x, z, h) {
 export const trassenInfo = () => { const T = trasse(); return { len: T.len, lc: T.lc }; };
 // Westhang: Rampe vom Tiefland (Nord) hinauf zur Kronenhöhe des Westkamms (Süd); der Kamm bleibt als Schirm zum Funpark
 function massiv(x, z, h) {
-  const M = S.massiv; if (x < M.x0 - 4 || x > M.x1 + 10 || z > M.zN + 12 || z < M.zS - 22) return h;
+  const M = S.massiv; if (x < M.x0 - 4 || x > M.x1 + 10 || z > M.zN + 12 || z < M.zS - 6 - (M.y1 + 4) / 0.8) return h;
   const t = Math.max(0, Math.min(1, (M.zN - z) / (M.zN - M.zS))), wave = 1.4 * Math.sin(x * 0.11 + z * 0.07) * Math.sin(z * 0.13 + 1) * ss(0.05, 0.3, t);
-  const tgt = M.y0 + (M.y1 - M.y0) * t + wave, w = ss(M.x0, M.x0 + 16, x) * (1 - ss(M.x1, M.x1 + 8, x)) * (1 - ss(M.zN, M.zN + 12, z));
-  return h + Math.max(0, tgt - h) * w * ss(M.zS - 18, M.zS - 2, z);
+  // hinter der Krone (südlich zS): 6 m eben, dann eine gleichmäßige Flanke (80 %) ins Tiefland statt einer Abbruchkante neben dem oberen Weg
+  const tgt = M.y0 + (M.y1 - M.y0) * t + wave - 0.8 * Math.max(0, M.zS - 6 - z), w = ss(M.x0, M.x0 + 16, x) * (1 - ss(M.x1, M.x1 + 8, x)) * (1 - ss(M.zN, M.zN + 12, z));
+  return h + Math.max(0, tgt - h) * w;
 }
 // Brückenrampen: Damm unter dem Deck, Böschung seitlich; Endhöhen kommen aus dem Gelände vor der Rampe (base), nicht aus ground() (sonst Kreislauf)
 const BRL = 16, BFL = 3.2;
@@ -113,7 +115,7 @@ const SEG = []; for (const [pts, m] of [[S.way, 2.4], [S.after, 2.4], [S.top, 2.
 export function glacierKeep(x, z, r = 0) {
   if (x < -150 || x > 70 || z < -370 || z > -30) return false;
   if (x > C.x - 40 && z < C.z + 14) { const n = nearest(x, z); if (n.d < halfW(n.t) + 4.2 + r && (x - C.x) * FX + (z - C.z) * FZ > -5) return true; }
-  if (lifeKeep(x, z, r)) return true;
+  if (lifeKeep(x, z, r) || taleKeep(x, z, r)) return true;
   return SEG.some(([ax, az, bx, bz, m]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * t - x, az + dz * t - z) < m + r; });
 }
 
@@ -445,10 +447,11 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const forest = createTrailForest({ root, ground, playerBlockers, keep: glacierKeep });
   const atmo = createAtmosphere({ trees: forest.spots, skipFog: (x, z) => Math.hypot(x - C.x, z - C.z) < C.len + 18, root, player, ground, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   atmoRef = atmo;
+  const tales = createTales({ scene, player, ground, playerBlockers, clearArea, audio, glowTex, things, onThing, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n) });   // Märchenstationen am Weg
   const life = createTrailLife({ scene, player, ground, playerBlockers, clearArea, things, keys, joy, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   let mist = 0;
   function tick(t, dt) {
-    life.tick(t, dt); atmo.tick(t, dt); troll.tick(t, dt); mist -= dt; if (mist < 0) { mist = 0.7; const e = S.creek.at(-1); if (puff && Math.hypot(player.x - e[0], player.z - e[1]) < 45) puff(new THREE.Vector3(e[0], ground(e[0], e[1]) + 0.3, e[1]), 2); }   // Gischt, wo der Bach in den Teich fällt
+    life.tick(t, dt); tales.tick(t, dt); atmo.tick(t, dt); troll.tick(t, dt); mist -= dt; if (mist < 0) { mist = 0.7; const e = S.creek.at(-1); if (puff && Math.hypot(player.x - e[0], player.z - e[1]) < 45) puff(new THREE.Vector3(e[0], ground(e[0], e[1]) + 0.3, e[1]), 2); }   // Gischt, wo der Bach in den Teich fällt
     time += dt; waterMat.map.offset.y -= dt * 0.35; foamMat.map.offset.y -= dt * 0.9;
     if (!rec.top && Math.hypot(player.x - TOPEND.x, player.z - TOPEND.z) < 5) { rec.top = true; save(); toast('🏔 Bergstation erreicht – der ganze Gletscherpfad ist geschafft!'); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 8); }
     const dx = player.x - C.x, dz = player.z - C.z, far = Math.hypot(player.x - cc.x, player.z - cc.z) > 40 && Math.hypot(dx, dz) > 45;
@@ -466,9 +469,9 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     lastGood = { x: player.x, z: player.z };
   }
   return {
-    wayA, wayA2, wayB, wayC, forest: { trees: forest.trees, rocks: forest.rocks }, tick, rec, life, atmo, troll, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), hall,
+    wayA, wayA2, wayB, wayC, tales, forest: { trees: forest.trees, rocks: forest.rocks }, tick, rec, life, atmo, troll, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), hall,
     collide, bankAt: (sd) => pcu(sd * (BL + 2.2)), blocked: glacierKeep, get lift() { return Math.max(bridgeLift(player.x, player.z), creekLift(player.x, player.z)) + life.lift; }, bridge: { ...Bg, top },
-    free: (x, z, r) => !nearWater(x, z) && Math.hypot(x - cc.x, z - cc.z) > 6 + r && nearest(x, z).d > halfW(nearest(x, z).t) + 3 + r,
+    free: (x, z, r) => !taleKeep(x, z, r, false) && !nearWater(x, z) && Math.hypot(x - cc.x, z - cc.z) > 6 + r && nearest(x, z).d > halfW(nearest(x, z).t) + 3 + r,
     info: () => ({ ...rec, wetHits, creekLift: +creekLift(player.x, player.z).toFixed(2), cu: (({ u, v }) => ({ u: +u.toFixed(2), v: +v.toFixed(2) }))(creekUV(player.x, player.z)), bridgeCreek: { x: cp.x, z: cp.z, len: +(2 * BL).toFixed(1) }, inCave: inCave(player.x, player.z), west: westSign, lift: +bridgeLift(player.x, player.z).toFixed(2) }),
   };
 }

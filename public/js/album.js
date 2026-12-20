@@ -41,6 +41,7 @@ const LIST = [
   ['trolltea', 'wunder', '🍵', 'Eisblumentee', 'Bei Brummel einen Tee getrunken.', 'trolltea'],
   ['trollgift', 'wunder', '🎁', 'Gletscherherz-Splitter', 'Von Brummel beschenkt worden.', 'trollgift'],
   ['wisps', 'wunder', '🌟', 'Lichterkette', 'Zehn Lichtwesen am Gletscherpfad berührt.', [['wisp', (v) => v?.n >= 10]]],
+  ['maerchen', 'wunder', '🍄', 'Märchenwald', 'Alle zehn Märchenorte am Gletscherpfad entdecken.', [['maerchen', (v) => v?.n >= 10]]],
   ['rest', 'dorf', '🪑', 'Rast mit Aussicht', 'Die Bank am Gletscherpfad.', 'rest'],
   ['organ', 'dorf', '🎹', 'Organist', 'Auf der Kirchenorgel gespielt.', 'organ-play'],
   ['organsong', 'dorf', '🎼', 'Orgelkonzert', 'Stille Nacht auf der Orgel gespielt.', 'organ-song'],
