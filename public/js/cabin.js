@@ -8,6 +8,7 @@ import { lookScore } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { mergeStatic, tierGeo, tierSnow } from './geom.js';
 import { SONGS, hz } from './songs.js';
+import { woodMats, logGeometry } from './props.js';
 
 const SIPS = 5, F = 0.2, FR = F + 0.07, W = 3.64, D = 3.14, MG = 0.28, DOOR_OPEN = 1.35;   // F: Fußboden im Hausmodell; W, D: Stammachsen (blockhaus.py)
 // Hindernisse in der Stube [x0, x1, z0, z1]: Kamin, Katzenkorb, Holzkorb, Baum mit Geschenken, Lesesessel mit Stehlampe, Küche, Fensterbank, Regal, Grammophon, Sofa, Tischchen, Garderobe
@@ -240,7 +241,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     const room = hasModel('blockstube') ? instance('blockstube') : fallbackRoom(); room.updateMatrixWorld(true);
     K.shine = new THREE.MeshBasicMaterial({ color: hot(0xffd98a, 1.9) }); K.ember = new THREE.MeshBasicMaterial({ color: hot(0xff6a20, 1.5) }); K.treeMat = new THREE.MeshBasicMaterial({ vertexColors: true }); K.sky = new THREE.MeshBasicMaterial({ vertexColors: true }); K.sky.name = 'sky';   // Name bleibt, damit bakeRoom ihn auslässt
     room.traverse((o) => { if (!o.isMesh) return; const nm = o.material.name; if (nm === 'ember') o.material = K.ember; else if (nm === 'sky') o.material = K.sky; else if (nm === 'shine') o.material = K.shine; });
-    for (const nm of ['cat', 'catHead', 'mugs', 'kettle', 'record', 'treeLights']) K[nm] = room.getObjectByName(nm);
+    for (const nm of ['cat', 'catHead', 'mugs', 'kettle', 'record', 'treeLights', 'tree']) K[nm] = room.getObjectByName(nm);
     const anchor = (nm, x, y, z) => { const o = room.getObjectByName(nm); return o ? o.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(x, y, z); };
     K.fire = anchor('fireAnchor', 0, 0.27, -2.69); K.mug = anchor('mugAnchor', 0, 0.56, -0.73); K.spout = anchor('kettleAnchor', 2.78, 1.07, 1.17); K.catAt = anchor('catAnchor', 1.62, 0.45, -2.45); K.horn = anchor('hornAnchor', -2.85, 1.28, 1.32);
     if (K.treeLights) { K.treeLights.traverse((o) => { if (!o.isMesh) return; o.geometry = o.geometry.clone(); o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count * 3), 3)); o.material = K.treeMat; treeMeshes.push(o); }); paintTree(); }
@@ -278,9 +279,18 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   // ---------- Tun ----------
   let seated = false, boost = 0, brew = 0, catT = 0, song = null, songT = 0, songNo = 0, windowI = 0, shelfI = 0, bedI = 0, chestI = 0, here = false, cam = null, prompt = null;
   const tell = (t) => onThing?.('cabin-hint', t);
+  // Ein Scheit fliegt im Bogen vom Holzkorb ins Feuer (wie am Lagerfeuer im Dorf); das Aufflammen kommt erst beim Eintreffen
+  let toss = -1, logM = null; const BASKET = new THREE.Vector3(-1.45, 0.45, -2.7);
   function addLog() {
+    if (toss >= 0) return;
     if (boost > 20) return tell('Das Feuer prasselt schon kräftig. 🔥');
-    boost = Math.min(30, boost + 18); audio?.log?.(); onThing?.('cabin-fire');
+    if (!logM) { logM = new THREE.Mesh(logGeometry(), woodMats()); logM.scale.setScalar(0.55); roomG.add(logM); }
+    toss = 0; logM.visible = true;
+  }
+  function tossTick(dt) {
+    if (toss < 0) return; toss += dt / 0.55; const k = Math.min(1, toss), f = K.fire;
+    logM.position.set(BASKET.x + (f.x - BASKET.x) * k, BASKET.y + (f.y + 0.1 - BASKET.y) * k + Math.sin(k * Math.PI) * 0.7, BASKET.z + (f.z - BASKET.z) * k); logM.rotation.set(0, 0.5, k * 5);
+    if (k >= 1) { toss = -1; logM.visible = false; boost = Math.min(30, boost + 18); audio?.log?.(); audio?.flare?.(); onThing?.('cabin-fire'); }
   }
   function makeCocoa() {
     if (brew > 0) return;
@@ -330,7 +340,6 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     loo: { label: '🚽 Hinsetzen und durchs Herz schauen', action: () => sitLoo() },
     fire: { label: '🔥 Holz nachlegen', action: () => addLog() },
     cat: { label: '🐈 Katze kraulen', action: () => petCat() },
-    tree: { label: '🎄 Baumlichter umschalten', action: () => lights() },
     cocoa: { label: '☕ Kakao für zwei kochen', action: () => makeCocoa() },
     play: { label: '🎶 Schallplatte auflegen', action: () => music() },
     window: { label: '🪟 Aus dem Fenster schauen', action: () => tell(WINDOW_LINES[windowI++ % WINDOW_LINES.length]) },
@@ -343,7 +352,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   };
   // Knöpfe in der Stube (x, z in Raumkoordinaten · see: Blickziel · w: halbe Breite · r: Reichweite)
   const spot = (a, x, z, w, r, see = [x, z], lvl = 0) => { const p = wx(x, z), s = wx(see[0], see[1]); const t = { x: p.x, z: p.z, see: { x: s.x, z: s.z }, w, up: 0.9, r, lvl, label: a.label, action: a.action }; things.push(t); return t; };
-  spot(acts.sofa, 0.8, 0.5, 1.4, 1.9, [0, 0.45]); spot(acts.fire, 0, -1.6, 1.0, 1.4, [0, -2.4]); spot(acts.cat, 1.2, -1.4, 0.5, 1.2, [1.65, -1.95]); spot(acts.tree, 1.3, 1.9, 0.8, 1.7, [2.7, 1.8]);
+  spot(acts.sofa, 0.8, 0.5, 1.4, 1.9, [0, 0.45]); spot(acts.fire, 0, -1.6, 1.0, 1.4, [0, -2.4]); spot(acts.cat, 1.2, -1.4, 0.5, 1.2, [1.65, -1.95]); 
   spot(acts.cocoa, 2.2, -1.5, 0.9, 1.3, [3.15, -1.5]); const tPlay = spot(acts.play, -2.1, 1.15, 0.6, 1.3, [-3.1, 1.15]); spot(acts.window, -2.6, -0.35, 0.8, 1.4, [-3.5, -0.35]); spot(acts.map, 2.3, 0.4, 0.9, 1.5, [MAP_AT.x, MAP_AT.z]); spot(acts.shelf, -2.4, -2.2, 0.7, 1.3, [-3.3, -2.3]);
   { const p = k2h(5.8, 1.7), s = k2h(5.8, 0.9); spot(acts.loo, p.x, p.z, 0.8, 1.3, [s.x, s.z]); }
   spot(acts.bed, 0.3, -1.9, 1.0, 1.7, [1.5, -2.05], 1); spot(acts.chest, -1.2, -2.2, 0.7, 1.6, [-2.55, -2.37], 1);
@@ -360,6 +369,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   }
   const fireW = wx(0, -2.5);
   function update(dt, blocked) {
+    if (K.tree) K.tree.visible = false; if (K.treeLights) K.treeLights.visible = false;   // der Baum der Stube ist der selbst gefällte (world.js, grove.toCabin)
     const t = performance.now() / 1000, near = Math.hypot(player.x - HX, player.z - HZ);
     for (const s of smoke) { const ph = (t * 0.13 + s.userData.ph) % 1; s.position.set(smokeAt.x + Math.sin(t * 0.8 + s.userData.ph * 9) * 0.1, smokeAt.y + ph * 3.2, smokeAt.z + ph * 0.8); const sc = 0.35 + ph * 1.35; s.scale.set(sc, sc, 1); s.material.opacity = (1 - ph) * Math.min(1, ph * 6) * 0.45; }
     shine.color.setHex(0xffd98a).multiplyScalar(1.9 + Math.sin(t * 2.3) * 0.18);
@@ -376,7 +386,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if (blocked) return;
     tPlay.label = song ? '⏹️ Platte anhalten' : acts.play.label;
     // Feuer: Flammen steigen, nach dem Nachlegen höher und heller
-    boost = Math.max(0, boost - dt); const k = 1 + Math.min(1, boost / 8) * 0.75, flick = Math.sin(t * 11) * 0.5 + Math.sin(t * 23.7) * 0.3 + Math.sin(t * 5.1) * 0.4;
+    tossTick(dt); boost = Math.max(0, boost - dt); const k = 1 + Math.min(1, boost / 8) * 0.75, flick = Math.sin(t * 11) * 0.5 + Math.sin(t * 23.7) * 0.3 + Math.sin(t * 5.1) * 0.4;
     for (const s of flames) { const u = s.userData, ph = (t * u.sp + u.ph) % 1, sz = u.s * (1 - ph * 0.72) * (0.8 + 0.2 * k);
       s.position.set(K.fire.x + u.x * (1 - ph * 0.5) + Math.sin(t * 6 + u.ph * 20) * 0.025 * ph, K.fire.y + 0.08 + ph * 0.42 * k * (u.s > 0.15 ? 1 : 0.7), K.fire.z + u.z);
       s.scale.set(sz, sz * 1.55, 1); s.material.opacity = Math.min(1, ph * 7) * (1 - ph) * 0.8; }
@@ -400,7 +410,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   }
   const api = {
     get on() { return seated; }, get inside() { return false; }, get seated() { return seated; }, interior: null, enter: () => {}, exit: () => { if (seated) standUp(); lvl = 0; onSt = false; liftV = 0; }, get here() { return here; }, get level() { return lvl; }, get lift() { return liftV; }, walk, update, collide, escape: () => standUp(), covers: (x, z) => { const dx = x - HX, dz = z - HZ; if (dx * dx + dz * dz > 64) return false; const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR; return Math.abs(lx) < W + 0.3 && Math.abs(lz) < D + 0.3; }, tap: () => false, station: () => null, toggleDoor,
-    place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW, from: site.from, at: wx, kat, klo: kat(5.8, 2.9) }, house,
+    place: { x: HX, z: HZ, floorY: FLOOR_Y, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW, from: site.from, at: wx, kat, klo: kat(5.8, 2.9) }, house,
     outsidePose: () => ({ x: DOOR.x, z: DOOR.z, yaw: OUT_YAW, pitch: -0.05 }),
     fireDist: () => (here ? Math.hypot(player.x - fireW.x, player.z - fireW.z) * 2.2 : 99),
     // Hilfen für automatische Tests

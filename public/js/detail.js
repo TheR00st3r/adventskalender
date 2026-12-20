@@ -68,13 +68,32 @@ const KNIT = `float u = atan(vFp.x, vFp.z) * 4.8, v = vFp.y * 34.0, a = abs(frac
   diffuseColor.rgb *= 1.0 + (st - 0.45) * 0.55 * k * uFab;`;
 const FOLDS = `float a = atan(vFp.x, vFp.z), low = 1.0 - smoothstep(0.4, 0.82, vFp.y);
   diffuseColor.rgb *= 1.0 + (sin(a * 11.0 + sin(vFp.y * 9.0)) * 0.17 * low + sin(a * 23.0 + vFp.y * 31.0) * 0.04) * uFab;`;
+export const FN = /* glsl */`
+float fH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float fN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(fH(i), fH(i + vec3(1, 0, 0)), f.x), mix(fH(i + vec3(0, 1, 0)), fH(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(fH(i + vec3(0, 0, 1)), fH(i + vec3(1, 0, 1)), f.x), mix(fH(i + vec3(0, 1, 1)), fH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
+const EXTRA = {   // Muster im Objektraum (vFp): rock = Gesteinsschichten und Risse, feathers = Federbänder mit dunklen Spitzen und Schuppen, wood = verwittertes Holz mit Moos und Astlöchern
+  rock: `float k = 1.0 - smoothstep(0.25, 0.6, length(fwidth(vFp)) * 9.0);
+  float s = fN(vFp * vec3(1.1, 3.4, 1.1)), cr = 1.0 - smoothstep(0.0, 0.045, abs(fN(vFp * 2.6 + 4.0) - 0.5)), w = fN(vFp * 0.8 + 9.0);
+  diffuseColor.rgb *= (0.68 + 0.55 * s) * (1.0 - 0.5 * cr * k) * mix(vec3(1.0), vec3(1.2, 1.08, 0.92), smoothstep(0.45, 0.8, w) * 0.7);`,
+  feathers: `float k = 1.0 - smoothstep(0.25, 0.6, length(fwidth(vFp)) * 8.0);
+  float row = vFp.z * 14.0 + fN(vFp * 3.0) * 1.4, f = fract(row), band = smoothstep(0.0, 0.25, f) * (1.0 - smoothstep(0.7, 1.0, f));
+  float tip = smoothstep(1.4, 2.6, abs(vFp.x)), sc = fN(vFp * vec3(18.0, 10.0, 18.0));
+  diffuseColor.rgb *= (0.62 + 0.55 * band + 0.2 * (sc - 0.5)) * (1.0 - 0.55 * tip * k) * (1.0 + 0.0 * k);`,
+  wood: `float k = 1.0 - smoothstep(0.25, 0.6, length(fwidth(vFp)) * 10.0);
+  float g1 = fN(vec3(vFp.x * 2.0, vFp.y * 26.0, vFp.z * 26.0)), g2 = fN(vec3(vFp.x * 26.0, vFp.y * 26.0, vFp.z * 2.0)), w = fN(vFp * 1.6 + 3.0), kn = 1.0 - smoothstep(0.0, 0.09, length(fract(vFp.xz * 1.3 + fN(vFp * 2.0)) - 0.5));
+  diffuseColor.rgb *= (0.78 + 0.3 * mix(g1, g2, 0.5) + 0.25 * (w - 0.5)) * (1.0 - 0.35 * kn * k);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.3, 0.14) * 0.9, smoothstep(0.58, 0.8, fN(vFp * 3.4 + 7.0)) * 0.55 * k);`,   // wood: letzte Zeile = Moos (kein // im GLSL: dahinter steht die schließende Klammer),
+};
 export function fabric(mat, kind) {
-  const code = kind === 'knit' ? KNIT : FOLDS;
+  const code = EXTRA[kind] || (kind === 'knit' ? KNIT : FOLDS);
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uFab = U;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = transformed;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp; uniform float uFab;').replace('#include <map_fragment>', `#include <map_fragment>
-{ ${code} }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp; uniform float uFab;\n' + FN).replace('#include <map_fragment>', `#include <map_fragment>
+{ ${code}
+}`);
   };
   mat.customProgramCacheKey = () => 'fabric-' + kind;
   mat.needsUpdate = true; return mat;
@@ -144,4 +163,76 @@ if (uSpark > 0.5) {
   };
   mat.customProgramCacheKey = () => 'sparkle';
   mat.needsUpdate = true; return mat;
+}
+
+
+
+/** Bäume und Felsen aus Vertexfarben (Wald am Westhang, Weltbäume nach mergeStatic): die Farbe verrät den Teil – braun = Rinde (Längsfurchen, Platten),
+ *  grün = Nadeln (Büschel, Strähnen, sonnige gelbgrüne Spitzen), dunkles Blaugrau = Fels (Schichten, Risse), hell = Schnee (feine Schatten). Objektraum, keine UVs. */
+export function foliage(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFab = U;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = transformed;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp; uniform float uFab;\n' + FN)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+#ifdef USE_COLOR
+{ vec3 vc = vColor.rgb; float k = (1.0 - smoothstep(0.25, 0.6, length(fwidth(vFp)) * 12.0)) * uFab, a = atan(vFp.x, vFp.z);
+  if (vc.r > vc.g * 1.15 && vc.r > vc.b * 1.4) {
+    float n1 = fN(vec3(a * 2.0, vFp.y * 1.1, 0.0)), fr = sin(a * 11.0 + n1 * 5.0 + vFp.y * 0.8) * 0.5 + 0.5, pl = fN(vec3(a * 5.0, vFp.y * 4.0, 2.0));
+    diffuseColor.rgb *= 1.0 + ((fr - 0.5) * 0.9 + (pl - 0.5) * 0.5) * k;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.4, 0.26), smoothstep(0.62, 0.85, fN(vFp * vec3(3.0, 1.4, 3.0) + 5.0)) * 0.6 * k);   // Flechten
+  } else if (vc.g > vc.r * 1.25) {
+    float c1 = fN(vFp * vec3(4.0, 3.0, 4.0)), c2 = fN(vFp * vec3(13.0, 9.0, 13.0)), st = sin(a * 18.0 + c1 * 6.0) * 0.5 + 0.5;
+    diffuseColor.rgb *= 1.0 + ((c1 - 0.5) * 0.5 + (c2 - 0.5) * 0.35 + (st - 0.5) * 0.25) * k;
+    diffuseColor.rgb += vec3(0.05, 0.045, -0.01) * smoothstep(0.55, 0.9, c1) * k;
+  } else if (vc.b > vc.r * 1.12 && max(vc.r, max(vc.g, vc.b)) < 0.6) {
+    float s = fN(vFp * vec3(2.0, 7.0, 2.0)), cr = 1.0 - smoothstep(0.0, 0.05, abs(fN(vFp * 4.5) - 0.5));
+    diffuseColor.rgb *= (0.7 + 0.6 * s) * (1.0 - 0.45 * cr * k);
+  } else { diffuseColor.rgb *= 1.0 + (fN(vFp * 7.0) - 0.5) * 0.14 * k; }
+}
+#endif`);
+  };
+  mat.customProgramCacheKey = () => 'foliage';
+  mat.needsUpdate = true; return mat;
+}
+
+/** Geländeschichten für den Schneeboden (nach drifts() anwenden): steile Hänge werden zu Fels (waagerechte Schichten, Risse, Schneeleisten auf den Absätzen, Weltraum statt UV – nichts wird gestreckt),
+ *  flache Flächen wechseln großräumig zwischen Pulver, Harsch und Eisglasur, und die Kachel der Bodentextur wird durch eine zweite Abtastung aufgebrochen. */
+export function terrain(mat) {
+  const before = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    before.call(mat, sh, r);
+    sh.uniforms.uTer = U;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNw = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSw;', `varying vec3 vSw; varying vec3 vNw; uniform float uTer; float gRa = 0.0, gH = 0.0;
+float tN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453), c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + 1.0, vec2(127.1, 311.7))) * 43758.5453);
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  #ifdef USE_MAP
+    diffuseColor.rgb *= 0.88 + 0.24 * texture2D(map, vMapUv * 0.231 + vec2(0.37, 0.11)).r;
+  #endif
+  float sl = 1.0 - clamp(vNw.y, 0.0, 1.0), far = 1.0 - smoothstep(40.0, 120.0, length(vViewPosition)), on = step(0.5, uTer);
+  vec3 wp = vSw;
+  float wob = (tN(wp.xz * 0.07) - 0.5) * 0.16 + (tN(wp.xz * 0.31) - 0.5) * 0.07;
+  float ra = smoothstep(0.2, 0.42, sl + wob);
+  float st = sin(wp.y * 0.95 + tN(wp.xz * 0.05) * 6.0 + tN(vec2(wp.x + wp.z, wp.y * 0.6) * 0.9) * 2.0) * 0.5 + 0.5;
+  float cr = tN(vec2(wp.x + wp.z, wp.y * 0.8) * 1.5), gr = tN(vec2(wp.x + wp.z, wp.y * 1.9) * 3.0) * far + 0.5 * (1.0 - far);
+  vec3 rc = mix(vec3(0.20, 0.23, 0.31), vec3(0.42, 0.46, 0.57), st * 0.55 + cr * 0.45) * (0.8 + 0.4 * gr);
+  rc *= mix(vec3(1.0), vec3(1.3, 1.12, 0.92), smoothstep(0.4, 0.75, tN(wp.xz * 0.045 + 3.0)) * 0.7);   // warme Eisen-/Sandsteinbänder zwischen dem Blaugrau
+  ra *= 1.0 - 0.8 * smoothstep(0.78, 0.96, st) * (1.0 - smoothstep(0.38, 0.6, sl));   // Schnee bleibt auf den Absätzen liegen
+  ra *= on; gRa = ra; gH = (st * 0.6 + gr * 0.3 + (1.0 - abs(cr - 0.5) * 2.0) * 0.25) * ra;
+  float v1 = tN(wp.xz * 0.02), v2 = tN(wp.xz * 0.09 + 11.0);
+  vec3 tint = mix(vec3(0.9, 0.94, 1.0), vec3(1.02, 1.0, 0.97), smoothstep(0.35, 0.65, v1));   // Harsch kühl, Pulver warm
+  tint = mix(tint, vec3(0.8, 0.92, 1.04), smoothstep(0.62, 0.8, v2) * 0.7);   // Eisglasur
+  diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), tint, on), rc, ra);
+}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (gRa > 0.01) { float h = gH * 0.32 * (1.0 - smoothstep(15.0, 45.0, length(vViewPosition)));
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
+  normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`);
+  };
+  mat.customProgramCacheKey = () => 'sparkle-drifts-terrain';
+  return mat;
 }

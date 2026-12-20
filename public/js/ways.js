@@ -54,7 +54,7 @@ export function curveWay(a, b, { s = 0, bow = 0 } = {}) {
   return { a, b, len, at, pts: raw.filter((_, i) => i % 4 === 0).map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) })) };
 }
 
-export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free }) {
+export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free, lampBack = 0 }) {
   const station = style === 'station', rnd = seeded(station ? 4711 : 1224), W = station ? 2.0 : 1.7, { len, at } = way;
   const root = new THREE.Group(), solid = new THREE.Group(); root.add(solid); scene.add(root);
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
@@ -66,7 +66,9 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   const side = (d, off) => { const p = at(d), x = p.x + p.nx * off, z = p.z + p.nz * off; return { x, z, y: heightAt(x, z), p }; };
   // unregelmäßige Schneehaufen (zwei Formen), damit die Wälle nicht nach aufgereihten Kugeln aussehen
   const lumps = [0, 1].map((v) => { const g = new THREE.SphereGeometry(1, 16, 11), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.2 * Math.sin(3.1 * x + v * 2) * Math.sin(2.7 * z + 1 + v) + 0.12 * Math.sin(5.3 * z + 4.1 * y + v * 3) + 0.08 * Math.sin(7 * x - 3 * z); P.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g; });
-  const taken = [];
+  const taken = [], trail = []; for (let d = 0; d <= len; d += 0.5) trail.push({ d, ...at(d) });
+  // Spitzkehre: Wall und Tritte an der Innenseite würden sonst auf dem anderen Wegstück liegen
+  const onPath = (q, d, m) => trail.some((t) => Math.abs(t.d - d) > 2.5 && Math.hypot(t.x - q.x, t.z - q.z) < width(t.d) / 2 + m);
   const room = (q, r) => free(q.x, q.z, r) && taken.every((t) => Math.hypot(t.x - q.x, t.z - q.z) > t.r + r);
   const claim = (q, r, block = 0) => { taken.push({ x: q.x, z: q.z, r }); clearArea(q.x, q.z, r + 0.3); if (block) playerBlockers.push({ x: q.x, z: q.z, r: block }); };
   const glows = [];
@@ -101,8 +103,9 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     }) });
     for (let d = 1.1, k = 0; d < len - 0.5; d += 0.66, k++) {
       const q = side(d, (k % 2 ? 0.17 : -0.17) + (rnd() - 0.5) * 0.1), r = 0.2 + rnd() * 0.075, turn = rnd() * 6;
-      put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r).rotation.y = turn; put(top, face, q.x, q.y + 0.077, q.z, r, 1, r).rotation.y = turn;
-      if (rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snow, q.x + Math.cos(a) * r * 0.72, q.y + 0.07, q.z + Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34).rotation.y = -a + Math.PI / 2; }
+      const sparse = (style !== 'cabin' && (k * 7919) % 100 > 6) || onPath(q, d, 0.1);   // Baumstämme als Trittscheiben nur vor der eigenen Hütte, sonst vereinzelt
+      if (!sparse) { put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r).rotation.y = turn; put(top, face, q.x, q.y + 0.077, q.z, r, 1, r).rotation.y = turn; }
+      if (!sparse && rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snow, q.x + Math.cos(a) * r * 0.72, q.y + 0.07, q.z + Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34).rotation.y = -a + Math.PI / 2; }
     }
   } else {   // Bordsteine
     const stone = [lam(0x7d7f94), lam(0x91909f), lam(0x6c6f88)];
@@ -111,9 +114,9 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   // Schneewälle links und rechts, an Querungen (Loipe) offen
   for (const k of [-1, 1]) for (let d = 1.2; d < len - (station ? 2.4 : 3.2); d += 0.21 + rnd() * 0.13) {
     const end = smooth(1.2, 2.6, d) * smooth(0, 1.2, len - (station ? 2.4 : 3.2) - d), r = (0.13 + rnd() * 0.12 + 0.09 * Math.max(0, Math.sin(d * 1.3 + k * 2))) * (0.55 + 0.45 * end), q = side(d, k * (width(d) / 2 + 0.06 + rnd() * 0.16));
-    if (!free(q.x, q.z, r * 0.5)) continue;
+    if (!free(q.x, q.z, r * 0.5) || onPath(q, d, r)) continue;
     const o = put(lumps[(rnd() * 2) | 0], snow, q.x, q.y - 0.025, q.z, r * 1.4, r * (0.42 + rnd() * 0.22), r * 0.95); o.rotation.y = Math.atan2(q.p.tx, q.p.tz) + Math.PI / 2 + (rnd() - 0.5) * 0.6;
-    if (rnd() < 0.3) { const c = side(d + rnd() * 0.3, k * (width(d) / 2 + 0.34 + rnd() * 0.25)); if (free(c.x, c.z, 0.1)) put(lumps[(rnd() * 2) | 0], snow, c.x, c.y - 0.03, c.z, 0.07 + rnd() * 0.08, 0.06, 0.07 + rnd() * 0.07).rotation.y = rnd() * 6; }
+    if (rnd() < 0.3) { const c = side(d + rnd() * 0.3, k * (width(d) / 2 + 0.34 + rnd() * 0.25)); if (free(c.x, c.z, 0.1) && !onPath(c, d, 0.1)) put(lumps[(rnd() * 2) | 0], snow, c.x, c.y - 0.03, c.z, 0.07 + rnd() * 0.08, 0.06, 0.07 + rnd() * 0.07).rotation.y = rnd() * 6; }
   }
 
   // ---------- Tore und Schilder am Anfang ----------
@@ -176,7 +179,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
 
   // ---------- Laternen ----------
   if (!station) {
-    for (let d = len - 1.4, k = 0; d > 2.2 && k < 5; d -= 3.1, k++) {
+    for (let d = len - 1.4 - lampBack, k = 0; d > 2.2 && k < 5; d -= 3.1, k++) {
       const q = side(d, (k % 2 ? 1 : -1) * (width(d) / 2 + 0.36)); if (!room(q, 0.3)) continue;
       const { x, y, z } = q;
       put(new THREE.CylinderGeometry(0.045, 0.065, 0.86, 7), wood, x, y + 0.43, z); put(box, dark, x, y + 0.86, z, 0.2, 0.035, 0.2); put(box, warm, x, y + 0.98, z, 0.14, 0.2, 0.14);

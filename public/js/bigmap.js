@@ -78,6 +78,7 @@ export function drawMap(g, S, o) {
   if (v?.bookshop) sign(v.bookshop.x, v.bookshop.z, '#2f5f8e', '📖', 'Buchhandlung');
   if (v?.crib && op('krippe')) sign(v.crib.x, v.crib.z, '#1d2f63', '⭐', 'Krippe');
   if (feat.ski) sign(feat.ski.base.x, feat.ski.base.z, '#2a3a6e', '⛷️', 'Skihang');
+  if (feat.glacier) sign(feat.glacier.x, feat.glacier.z, '#1d4a72', '🧊', 'Gletscherhöhle');
   if (feat.apreski) sign(feat.apreski.x, feat.apreski.z, '#7a4a2a', '🎉', 'Après-Ski');
   if (feat.herd) sign(feat.herd.x, feat.herd.z, '#6a4a2e', '🦌', 'Rentiere');
   if (feat.race) sign(feat.race.start.x, feat.race.start.z, '#444b5c', '🏁', 'Rennstrecke');

@@ -63,7 +63,6 @@ const WORD = 'WUNDER';      // jede ganze Runde ein Loch = ein Buchstabe
 
 // Sehenswürdigkeiten: Ansage, wenn der erste Wagen s erreicht; slow = [von, bis, Tempo] (Mitte des Zuges)
 export const SIGHTS = [
-  { s: 92, id: 'sled', text: '🛷 Links am Hang oben: die Rodelbahn! Wer traut sich nachher?' },
   { s: 145, id: 'viaduct', text: '🌉 Gleich geht es über das Viadukt – schaut mal hinunter in die Senke!', slow: [150, 210, 2.9] },
   { s: 222, id: 'wolves', text: '🐺 Psst … der Wolfswald. Hört ihr sie heulen? Keine Sorge, die singen nur.', slow: [226, 306, 3.1] },
   { s: 322, id: 'pond', text: '⛸️ Links unten der große Teich zum Schlittschuhlaufen, gleich daneben die Eisstockbahn mit ihrer Bande.', textFor: pondText },
@@ -876,7 +875,7 @@ export function createTrain(opts) {
   // sled = Schneemobil: es passt durch die Röhre des Tunnelbergs (seitlich geführt, ein Trichter am Portal); zu Fuß bleibt der Berg zu
   const BORE = 1.45, E_T = TL / 2 + 0.7;
   const inBore = (q) => Math.abs(q.x) < E_T + 0.3 && Math.abs(q.z) < 2.0;
-  function collide(sled = false) {
+  function collide(sled = false, above = false) {   // above: auf der Fußgängerbrücke, über dem Zug
     if (IN.on) return;
     const sx = player.x - STA.O.x, sz = player.z - STA.O.z;
     if (sx * sx + sz * sz < 1024) {   // bis über das Westende des Bahnsteigs hinaus
@@ -891,14 +890,14 @@ export function createTrain(opts) {
     let bore = false;
     { const q = TUN.local(player.x, player.z);
       if (sled && inBore(q)) { bore = true; if (Math.abs(q.z) > BORE) { q.z = clamp(q.z, -BORE, BORE); const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } }
-      else if (Math.abs(q.x) < TL / 2 + 5 && Math.abs(q.z) < 12) { let hit = false; for (const e of [-1, 1]) hit = pushOut(q, e > 0 ? TL / 2 : -E_T, e > 0 ? E_T : -TL / 2, -8, 8, 0.3) || hit; if (hit) { const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } } }
+      else if (!above && Math.abs(q.x) < TL / 2 + 5 && Math.abs(q.z) < 12) { let hit = false; for (const e of [-1, 1]) hit = pushOut(q, e > 0 ? TL / 2 : -E_T, e > 0 ? E_T : -TL / 2, -8, 8, 0.3) || hit; if (hit) { const w = TUN.world(q.x, q.z); player.x = w.x; player.z = w.z; } } }
     setBore(bore);
     // Viadukt-Pfeiler (nur unten in der Senke spürbar; oben läuft man über den Damm)
-    { const q = VIA.local(player.x, player.z); if (q.x > VA0 - SV - 4 && q.x < VA1 - SV + 4 && Math.abs(q.z) < 9) for (let s = VA0; s <= VA1 + 0.1; s += 8) {   // je Pfeiler eigene Lage (hinten liegt das Gleis schon im Bogen)
+    if (!above) { const q = VIA.local(player.x, player.z); if (q.x > VA0 - SV - 4 && q.x < VA1 - SV + 4 && Math.abs(q.z) < 9) for (let s = VA0; s <= VA1 + 0.1; s += 8) {   // je Pfeiler eigene Lage (hinten liegt das Gleis schon im Bogen)
       path.at(s, _q); const dx = player.x - _q.x, dz = player.z - _q.z, p = { x: dx * _q.hx + dz * _q.hz, z: dx * _q.hz - dz * _q.hx };
       if (pushOut(p, -0.85, 0.85, -2.0, 2.0)) { player.x = _q.x + p.x * _q.hx + p.z * _q.hz; player.z = _q.z + p.x * _q.hz - p.z * _q.hx; } } }
     // der Zug selbst
-    if (trainG.visible && !bore) for (const v of vehicles) {   // in der Röhre kein Schieben durch den Zug (zu eng; vor der Nordpol-Freischaltung fährt man durch ihn hindurch)
+    if (trainG.visible && !bore && !above) for (const v of vehicles) {   // in der Röhre kein Schieben durch den Zug (zu eng; vor der Nordpol-Freischaltung fährt man durch ihn hindurch)
       const dx = player.x - v.g.position.x, dz = player.z - v.g.position.z; if (dx * dx + dz * dz > 49) continue;
       const c = Math.cos(v.yaw), s = Math.sin(v.yaw), q = { x: dx * c - dz * s, z: dx * s + dz * c };
       if (pushOut(q, -1.65, 1.65, -v.len, v.len)) { player.x = v.g.position.x + q.x * c + q.z * s; player.z = v.g.position.z - q.x * s + q.z * c; }

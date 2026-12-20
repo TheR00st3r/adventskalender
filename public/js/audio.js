@@ -162,10 +162,10 @@ export function wolfHowl(ctx, out, { when = 0, v = 1, pan = 0, n = 3, far = 0 } 
 }
 
 export function createAudio({ ctx: given = null, bare = false } = {}) {   // given/bare: eigener (z. B. Offline-)Kontext ohne Wind, Feuer und Glocken – nur für Messungen
-  let ctx = null, master = null, roomSend = null, windGain = null, windFilt = null, fireGain = null, fire = null, started = false;
+  let ctx = null, master = null, roomSend = null, caveSend = null, windGain = null, windFilt = null, fireGain = null, fire = null, started = false;
   let vol = 1; try { const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) vol = v; } catch { /* egal */ }
   let muted = false; try { muted = localStorage.getItem('sound') === 'off'; } catch { /* egal */ }
-  let noiseBuf = null, nextAmb = 0, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null;
+  let brookG = null, noiseBuf = null, nextAmb = 0, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null;
   const listeners = new Set();
   // Räumlicher Klang: jede Quelle hat einen Platz (spots) mit Lautstärke nach Abstand und Links/Rechts nach Blickrichtung; via leitet tone/burst dorthin
   let via = null, ear = null, firePan = null;
@@ -211,6 +211,8 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     master.connect(lim);
     roomSend = ctx.createGain(); roomSend.gain.value = 0; const roomWet = ctx.createGain(); roomWet.gain.value = 0.6;
     master.connect(roomSend); roomSend.connect(reverb(ctx, 'room', 1.1, 0.3, 3)).connect(roomWet).connect(out);   // kurzer, dumpfer Hall (Holzstube, ca. 0,5 s hörbar)
+    caveSend = ctx.createGain(); caveSend.gain.value = 0; const caveWet = ctx.createGain(); caveWet.gain.value = 0.7;
+    master.connect(caveSend); caveSend.connect(reverb(ctx, 'cave', 3.2, 0.9, 1.2)).connect(caveWet).connect(out);   // Gletscherhöhle: langer, heller Hall
     // Wind
     const ws = loopNoise(); windFilt = ctx.createBiquadFilter(); windFilt.type = 'lowpass'; windFilt.frequency.value = 400; windFilt.Q.value = 0.7;
     windGain = ctx.createGain(); windGain.gain.value = 0.03; ws.connect(windFilt).connect(windGain).connect(master);
@@ -259,6 +261,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     isMuted: () => muted,
     raw: () => (ctx && master ? { ctx, out: master } : null),   // eigener Klang-Bus (Hüttenmusik, apreski.js) hängt am master: Stumm und Lautstärke gelten mit
     onStart: (fn) => { listeners.add(fn); },
+    cave(on) { caveSend?.gain.setTargetAtTime(on ? 0.6 : 0, ctx.currentTime, 0.5); },   // Eishöhle: langer Hall zu/aus
     setMuted(m) {
       muted = m; try { localStorage.setItem('sound', m ? 'off' : 'on'); } catch { /* egal */ }
       if (master) master.gain.setTargetAtTime(m ? 0 : 0.9 * vol, ctx.currentTime, 0.08);
@@ -357,6 +360,20 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       if (!ctx || muted) return;
       tone(f, { dur: 1.5, gain: 0.13 }); tone(f * 2.0, { dur: 0.9, gain: 0.035 }); tone(f * 2.76, { dur: 0.5, gain: 0.03 }); tone(f * 5.4, { dur: 0.16, gain: 0.014 });
     },
+    // Kirchenorgel: Ton hält, solange die Taste gedrückt ist (organOn liefert den Griff, organOff lässt ihn ausklingen); Register 0 Prinzipal, 1 Flöte, 2 Tutti
+    organOn(freq, reg = 0) {
+      if (!ctx || muted) return null;
+      const t = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter(), os = [];
+      lp.type = 'lowpass'; lp.frequency.value = [3200, 1500, 5200][reg] || 3200; g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.085, t + 0.06);
+      for (const [m, v] of [[[1, 1], [2, 0.5], [3, 0.3], [4, 0.2], [0.5, 0.35]], [[1, 1], [2, 0.12], [3, 0.05]], [[1, 1], [2, 0.7], [3, 0.5], [4, 0.4], [6, 0.25], [0.5, 0.5], [8, 0.12]]][reg] || []) {
+        const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine'; o.frequency.value = freq * m; o.detune.value = (Math.random() - 0.5) * 6; og.gain.value = v * 0.5; o.connect(og).connect(lp); o.start(t); os.push(o);
+      }
+      lp.connect(g).connect(master); return { g, os };
+    },
+    organOff(h) {
+      if (!h || !ctx) return; const t = ctx.currentTime; h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(Math.max(h.g.gain.value, 0.0001), t); h.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      for (const o of h.os) o.stop(t + 0.4);
+    },
     chimeOops() { if (!ctx || muted) return; tone(196, { dur: 0.5, gain: 0.06, type: 'triangle', glide: 0.8, when: 0.25 }); },   // daneben: ein sanftes, tiefes „Och“
     canHit(k = 0.5) {   // Dosenwerfen: Blechscheppern, mit mehr Dosen lauter
       if (!ctx || muted) return;
@@ -405,6 +422,16 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     rustle() { if (!ctx || muted) return; for (let i = 0; i < 4; i++) burst({ freq: rnd(2500, 5200), q: 0.8, dur: rnd(0.05, 0.12), gain: 0.05, when: i * 0.07 }); },   // Papiertüte raschelt
     splat() { if (!ctx || muted) return; burst({ freq: 420, q: 0.7, dur: 0.14, gain: 0.22 }); burst({ freq: 3000, q: 0.5, dur: 0.06, gain: 0.06, type: 'highpass', when: 0.01 }); },
     hoot(v = 0.6) { if (!ctx || muted) return; tone(392, { dur: 0.45, gain: 0.05 * v, glide: 0.82 }); tone(392, { dur: 0.5, gain: 0.05 * v, glide: 0.8, when: 0.55 }); },
+    marmot() { if (!ctx || muted) return; tone(2350, { dur: 0.16, gain: 0.05, glide: 1.3 }); tone(2500, { dur: 0.26, gain: 0.05, glide: 1.45, when: 0.2 }); },   // Murmeltier pfeift gellend: kurz, dann ein langer Pfiff nach oben
+    wisp() { if (!ctx || muted) return; for (const [f, w] of [[1568, 0], [2093, 0.09], [2637, 0.18]]) tone(f, { dur: 0.5, gain: 0.035, when: w, type: 'sine' }); },   // Lichtwesen: drei zarte, steigende Glöckchen
+    troll() { if (!ctx || muted) return; tone(110, { dur: 0.7, gain: 0.07, glide: 1.25, type: 'triangle' }); tone(165, { dur: 0.5, gain: 0.03, glide: 1.2, when: 0.08, type: 'sine' }); },   // Brummel brummt: tiefer, weicher Brummton
+    glimmer(i = 0) { if (!ctx || muted) return; const f = [1319, 1568, 1760, 2093, 2349][i % 5]; tone(f, { dur: 1.1, gain: 0.018, type: 'sine' }); tone(f * 1.5, { dur: 0.8, gain: 0.006, when: 0.05, type: 'sine' }); },   // Glöckchen im Märchenwald
+    brook(v = 0) {   // Bachplätschern: gefiltertes Rauschen, Lautstärke 0..1 nach Nähe zum Wasser
+      if (!ctx || muted) return;
+      if (!brookG) { const s = loopNoise(), f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.8; brookG = ctx.createGain(); brookG.gain.value = 0; s.connect(f).connect(brookG).connect(master); }
+      brookG.gain.setTargetAtTime(0.03 * v, ctx.currentTime, 0.3);
+    },
+    eagle(v = 0.6) { if (!ctx || muted) return; for (const [w, f] of [[0, 2300], [0.34, 2100], [0.62, 1900], [0.92, 1750]]) tone(f, { dur: 0.3, gain: 0.03 * v, glide: 0.78, when: w, type: 'triangle' }); },   // Adlerruf: fallende, helle Rufe, klirrend
     chirp() { if (!ctx || muted) return; for (let i = 0; i < 3; i++) tone(2800 + Math.random() * 900, { dur: 0.09, gain: 0.025, when: i * 0.11, glide: 1.25, type: 'triangle' }); },
     grunt(v = 1) {   // zufriedenes Rentier-Grunzen: drei tiefe, gedämpfte Stöße mit Abwärts-Glide, dazu ein leises Schnauben
       if (!ctx || muted) return;

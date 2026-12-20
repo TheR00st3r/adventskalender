@@ -1,4 +1,4 @@
-// Skisprung am Skihang: parallel zum Funpark, westlich davon. Rein rechnerischer Teil (Gelände und Profil) und – weiter unten – Schanze und Spiel.
+// Skisprung am Skihang: parallel zur Piste, östlich außerhalb von Ostkamm und Umfahrung. Rein rechnerischer Teil (Gelände und Profil) und – weiter unten – Schanze und Spiel.
 // Lokale Koordinaten wie in skihang.js: s = Meter hangaufwärts ab der Talkante, w = Meter quer zur Pistenmitte (x = XC + w, z = ZB - s), talwärts = +z.
 // EIN Höhenprofil jumpY(s) für Gelände, Schanzenbau und Spiel: so passen Anblick und Weite immer zusammen.
 
@@ -10,7 +10,7 @@ const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 
 // Lage: Mitte der Bahn, halbe Breite des ebenen Streifens, Böschung zu beiden Seiten (zum Tisch hin breiter, dort wird aufgeschüttet)
 export const JUMP = {
-  w: -80, half: 9, bank: 12, bankTop: 8,
+  w: 150, half: 9, bank: 12, bankTop: 8,
   sLip: 128,      // Schanzenkante (Tisch endet hier)
   sTop: 164,      // oberes Ende des Anlaufs (Startbalken)
   s0: 26,         // ab hier schmiegt sich das Profil an den natürlichen Boden
@@ -38,9 +38,6 @@ export function makeJumpProfile(y40, low) {   // low(s): Höhe der Piste unterha
 export const jumpK = (s) => ss(-14, 4, s) * (1 - ss(140, 158, s));   // unten läuft die Landefläche genau wie die Piste in den Boden des Tals aus
 // Gewicht quer: ebener Streifen, dann Böschung (am Tisch breiter)
 export const jumpM = (s, w) => 1 - ss(JUMP.half, JUMP.half + JUMP.bank + JUMP.bankTop * ss(90, 128, s) + 8 * (1 - ss(10, 40, s)), Math.abs(w - JUMP.w));
-// Verbreiterung des Skigebiets nach Westen (Kamm rückt nach außen)
-export const hillK = (s) => ss(14, 34, s) * (1 - ss(170, 190, s));
-export const HILL_SHIFT = 48;
 
 // ======================= Physik (rein rechnerisch, ohne Grafik: lässt sich in Node durchrechnen) =======================
 export const G = 9.81;
@@ -111,6 +108,7 @@ export const planJump = () => ({ JUMP, TUNE, foot: { s: JUMP.sTop + 6, w: JUMP.w
 
 export function createJump(env) {
   const { scene, camera, player, grp, audio, puff, heightAt, W, LOC, JP, things, playerBlockers, onThing, buildVillager, gearGeo, hooks } = env;
+  const jgrp = new THREE.Group(); grp.add(jgrp);   // alles von hier: nur in Sichtweite zeichnen (skihang.js update)
   const RAISE = 1.3, yGnd = JP.yLip, yLip = yGnd + RAISE, inrun = makeInrun(yLip), WJ = JUMP.w;   // Die Kante liegt RAISE über dem Hang: man läuft nicht auf die Rampe, sie ist eine feste Wand
   const posW = (s, w = WJ) => W(s, w);
   const gY = (s, w = WJ) => { const p = W(s, w); return heightAt(p.x, p.z); };
@@ -143,7 +141,7 @@ export function createJump(env) {
     const g0 = gY(s) - 0.5; for (let y = g0 + 4; y < top - 0.3; y += 4.5) parts.push([boxAt(2.4, 0.1, 0.1, p.x, y, p.z), DARK]);
   }
   for (let s = JUMP.sLip - 0.8; s <= JUMP.sTop + 5; s += 1.2) { const q = posW(s); playerBlockers.push({ x: q.x, z: q.z, r: 1.6 }); }   // zu Fuß nicht hinein
-  const body = new THREE.Mesh(bake(parts), lam(0xffffff, { vertexColors: true })); body.frustumCulled = false; grp.add(body);
+  const body = new THREE.Mesh(bake(parts), lam(0xffffff, { vertexColors: true })); jgrp.add(body);
 
   // ---------------- Aufsprunghang: Weitenlinien (K-Punkt rot), Zahlen, Fähnchen ----------------
   const distS = (d) => { let s = JUMP.sLip; while (s > 26 && jumpDist(s, JP.yAt(s), yLip) < d) s -= 0.25; return s; };
@@ -156,19 +154,19 @@ export function createJump(env) {
   const markMat = (c) => bas(c, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide });
   const mk = [];
   for (let d = 20; d <= 100; d += 10) { const s = distS(d), red = d === K_DIST; mk.push([lineGeo(s, s - (red ? 0.9 : 0.5), JUMP.half), red ? 0xe5484d : 0x4a86e8]); }
-  for (const [g, c] of mk) { const m = new THREE.Mesh(g, markMat(c)); m.frustumCulled = false; grp.add(m); }
+  for (const [g, c] of mk) { const m = new THREE.Mesh(g, markMat(c)); jgrp.add(m); }
   for (let d = 30; d <= 90; d += 10) {   // Zahlen am Rand (Sprite)
     const t = cvs(128, 64, (c, w, h) => { c.fillStyle = d === K_DIST ? '#e5484d' : '#2a5fc2'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 5; c.strokeRect(4, 4, w - 8, h - 8); c.fillStyle = '#fff'; c.font = 'bold 40px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(d), w / 2, h / 2 + 2); });
-    for (const side of [-1, 1]) { const p = posW(distS(d), WJ + side * (JUMP.half + 1.2)), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, fog: true })); sp.position.set(p.x, heightAt(p.x, p.z) + 1.5, p.z); sp.scale.set(2.2, 1.1, 1); grp.add(sp); }
+    for (const side of [-1, 1]) { const p = posW(distS(d), WJ + side * (JUMP.half + 1.2)), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, fog: true })); sp.position.set(p.x, heightAt(p.x, p.z) + 1.5, p.z); sp.scale.set(2.2, 1.1, 1); jgrp.add(sp); }
   }
   { const fl = [];   // Fähnchenstangen beidseits des Hangs
     for (let s = JUMP.sLip - 6; s > 40; s -= 7) for (const side of [-1, 1]) { const p = posW(s, WJ + side * (JUMP.half + 0.6)), y = heightAt(p.x, p.z), c = Math.round((JUMP.sLip - s) / 7) % 2 ? 0xe5484d : 0x2f7de0;
       fl.push([new THREE.CylinderGeometry(0.04, 0.04, 2.6, 5).translate(p.x, y + 1.3, p.z), 0x5c6479], [boxAt(0.04, 0.45, 0.8, p.x, y + 2.2, p.z + 0.4), c]); }
-    const m = new THREE.Mesh(bake(fl), lam(0xffffff, { vertexColors: true })); grp.add(m); }
+    const m = new THREE.Mesh(bake(fl), lam(0xffffff, { vertexColors: true })); jgrp.add(m); }
 
   // ---------------- Schilder: Wegweiser zur Schanze und Tafel am Turmfuß ----------------
   const sign = (s, w, text, sub, yaw) => {
-    const p = W(s, w), y = heightAt(p.x, p.z), g = new THREE.Group(); g.position.set(p.x, y, p.z); g.rotation.y = yaw; grp.add(g);
+    const p = W(s, w), y = heightAt(p.x, p.z), g = new THREE.Group(); g.position.set(p.x, y, p.z); g.rotation.y = yaw; jgrp.add(g);
     const tex = cvs(512, 256, (c, ww, h) => { c.fillStyle = '#2a3a6e'; c.fillRect(0, 0, ww, h); c.strokeStyle = '#fff'; c.lineWidth = 8; c.strokeRect(8, 8, ww - 16, h - 16); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 66px Georgia, serif'; c.fillText(text, ww / 2, 90); c.font = '36px system-ui, sans-serif'; c.fillText(sub, ww / 2, 175); });
     for (const x of [-0.9, 0.9]) { const o = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), lam(0x6a4326)); o.position.set(x, 1.2, 0); g.add(o); }
     for (const f of [1, -1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.0), bas(0xffffff, { map: tex })); b.position.set(0, 2.0, f * 0.035); b.rotation.y = f > 0 ? 0 : Math.PI; g.add(b); }
@@ -176,10 +174,9 @@ export function createJump(env) {
   };
   const foot = planJump().foot, fp = W(foot.s, foot.w);
   sign(foot.s + 1.5, foot.w + 2.2, 'Skisprung', '🎿 Anlauf · Absprung · Flug', Math.PI / 2);
-  sign(JUMP.sTop - 6, 18, 'Skisprung', '⬅ links, hinter dem Funpark', 0);   // am Liftausstieg, von dort aus gut zu sehen
 
   // ---------------- Der Springer ----------------
-  const jumper = new THREE.Group(); jumper.rotation.order = 'YXZ'; jumper.visible = false; grp.add(jumper);
+  const jumper = new THREE.Group(); jumper.rotation.order = 'YXZ'; jumper.visible = false; jgrp.add(jumper);
   const fig = buildVillager({ coat: 0xe5484d, hat: 0xffffff, scarf: 0xffc83d, hair: 0x6a4a30 }); fig.scale.setScalar(0.9); fig.visible = false; jumper.add(fig);   // Ego-Ansicht: nur die eigenen Ski sind zu sehen
   const skiL = new THREE.Mesh(gearGeo('ski', 0xe5484d, 0xffffff, { single: true, nobind: true }), lam(0xffffff, { vertexColors: true })), skiR = new THREE.Mesh(gearGeo('ski', 0xe5484d, 0xffffff, { single: true, nobind: true }), lam(0xffffff, { vertexColors: true }));
   // Jeder Ski hängt an einem Drehpunkt am Skiende (Heck): im Flug spreizen die Spitzen zum V, die Enden bleiben beieinander
@@ -307,6 +304,6 @@ export function createJump(env) {
   }
 
   const info = () => ({ ttc: S.ttc, grace: S.grace, wob: S.wob, cam: S.cam.toArray(), look: S.camL.toArray(), jp: jumper.position.toArray(), phase: S.phase, t: S.t, h: S.c?.h, opt: S.c ? crouchOpt(S.c.t) : 0, q: S.c?.q, v: S.r?.v, xr: S.r ? S.r.s - JUMP.sLip : 0, fl: S.fl && { ...S.fl }, bal: S.bal && { ...S.bal }, take: S.take, dist: S.dist, result: S.result, best: best.best, ground: S.fl ? S.fl.y - JP.yAt(S.fl.s) : null });
-  const api = { exitAt: () => ({ x: jumper.position.x, z: jumper.position.z, landed: ['outrun', 'result', 'crash', 'crashed'].includes(S.phase) }), start, stop, press, drive, info, get on() { return S.phase !== 'off'; }, get phase() { return S.phase; }, foot: fp, yLip, setAuto: (f) => { S.auto = f; }, hold: (c, l) => { S.hold = c && [c, l]; }, tune: TUNE, jp: JP, inrun };
+  const api = { exitAt: () => ({ x: jumper.position.x, z: jumper.position.z, landed: ['outrun', 'result', 'crash', 'crashed'].includes(S.phase) }), start, stop, press, drive, info, get on() { return S.phase !== 'off'; }, get phase() { return S.phase; }, foot: fp, group: jgrp, yLip, setAuto: (f) => { S.auto = f; }, hold: (c, l) => { S.hold = c && [c, l]; }, tune: TUNE, jp: JP, inrun };
   return api;
 }
