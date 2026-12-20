@@ -11,7 +11,7 @@ import { createTrailLife, lifeKeep } from './gletscherleben.js';
 import { createTrailForest } from './gletscherwald.js';
 import { createSnowTroll } from './schneetroll.js';
 import { createAtmosphere } from './gletscheratmo.js';
-import { fabric } from './detail.js';
+import { fabric, FN } from './detail.js';
 
 const S = PLAETZE.gletscher, C = S.cave;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -66,7 +66,10 @@ function trail(x, z, h) {
   const T = trasse(), fx = x - T.X0, fz = z - T.Z0; if (fx < 0 || fz < 0 || fx >= T.NX - 1 || fz >= T.NZ - 1) return h;
   const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, a = j * T.NX + i, at = (A) => (A[a] * (1 - tx) + A[a + 1] * tx) * (1 - tz) + (A[a + T.NX] * (1 - tx) + A[a + T.NX + 1] * tx) * tz;
   const d = at(T.D); if (d >= 8) return h;
-  return h + Math.max(at(T.Q), Math.min(3.5, at(T.H) - h)) * (1 - ss(2.2, 6.5, d));   // der Weg folgt dem Hang: Einschnitt in den Hang ja, aber kaum Aufschüttung (kein Damm)
+  // der Weg folgt dem Hang: Einschnitt ja, Aufschüttung abseits nur bis 3,5 m (kein hoher Damm) – unter dem Weg selbst (bis 2,8 m) aber voll und mit
+  // weicher Böschung, sonst hängt seine Talseite am Steilhang (z. B. an der Flanke des Höhlenhügels)
+  const fill = at(T.H) > h;
+  return h + Math.max(at(T.Q), Math.min(3.5 + 8 * (1 - ss(2.8, 7, d)), at(T.H) - h)) * (fill ? 1 - ss(2.6, 8, d) : 1 - ss(2.2, 6.5, d));
 }
 export const trassenInfo = () => { const T = trasse(); return { len: T.len, lc: T.lc }; };
 // Westhang: Rampe vom Tiefland (Nord) hinauf zur Kronenhöhe des Westkamms (Süd); der Kamm bleibt als Schirm zum Funpark
@@ -76,7 +79,24 @@ function massiv(x, z, h) {
   const tgt = M.y0 + (M.y1 - M.y0) * t + wave, w = ss(M.x0, M.x0 + 16, x) * (1 - ss(M.x1, M.x1 + 8, x)) * (1 - ss(M.zN, M.zN + 12, z));
   return h + Math.max(0, tgt - h) * w * ss(M.zS - 18, M.zS - 2, z);
 }
-export function glacierShape(x, z, h) {
+// Brückenrampen: Damm unter dem Deck, Böschung seitlich; Endhöhen kommen aus dem Gelände vor der Rampe (base), nicht aus ground() (sonst Kreislauf)
+const BRL = 16, BFL = 3.2;
+let _br = null;
+function bridgeY(base) {
+  if (_br || !base) return _br;
+  const B = S.bridge, at = (u) => { const x = B.x + B.dx * u, z = B.z + B.dz * u; return glacierBody(x, z, base(x, z)); };
+  const yc = at(0); return (_br = { top: yc + B.h, e: [at(-BRL), at(BRL)] });
+}
+export const resetBridge = () => { _br = null; };   // world.js ruft das, sobald Gleis und Skiweg im Gelände sind (frühere Höhenabfragen kennen sie noch nicht)
+export const bridgeDeckY =(u) => { const a = Math.abs(u), { top, e } = _br, g = e[u < 0 ? 0 : 1]; return a <= BFL ? top : a >= BRL ? g : top + (g - top) * (a - BFL) / (BRL - BFL); };
+export function glacierShape(x, z, h, base) {
+  h = glacierBody(x, z, h); bridgeY(base);
+  const B = S.bridge, dx = x - B.x, dz = z - B.z; if (Math.abs(dx) > 40 || Math.abs(dz) > 40) return h;
+  const u = dx * B.dx + dz * B.dz, v = -dx * B.dz + dz * B.dx, a = Math.abs(u); if (a > BRL + 5 || Math.abs(v) > 6) return h;
+  const wu = ss(BFL + 2, BFL + 6, a) * (1 - ss(BRL, BRL + 5, a)), wv = 1 - ss(2.2, 5.8, Math.abs(v));
+  return h + (bridgeDeckY(Math.min(a, BRL) * Math.sign(u)) - 0.45 * (1 - ss(BRL - 3, BRL + 1, a)) - h) * wu * wv;
+}
+function glacierBody(x, z, h) {
   h = massiv(x, z, h);
   { const B = S.bridge, f = ss(12, 22, Math.hypot(x - B.x, z - B.z)); h = h + (trail(x, z, abgrund(x, z, h)) - h) * f; }   // am Gleis bleibt das Gleisbett, wie es ist
   { const P = S.pond, d = Math.hypot(x - P.x, z - P.z), R = P.r * 1.3 + 0.6; if (d < R + 2.2) h += (P.y - 0.05 - h) * (1 - ss(R, R + 2, d)); }   // Eisscheibe (bis 1,19 r) liegt ganz in der ebenen Mulde   // Mulde für den Teich
@@ -89,6 +109,7 @@ export function glacierShape(x, z, h) {
 
 // Freizuhaltende Flächen (Höhle samt Mantel, Bach, Weg): der Wald im Skigebiet (skihang.js) und die Welt-Bäume weichen. x / z in Weltkoordinaten
 const SEG = []; for (const [pts, m] of [[S.way, 2.4], [S.after, 2.4], [S.top, 2.6], [S.creek, 4.2], [[S.creek.at(-1), [S.pond.x, S.pond.z]], 5]]) for (let i = 1; i < pts.length; i++) SEG.push([...pts[i - 1], ...pts[i], m]);
+{ const B = S.bridge, e = 16 + 7; SEG.push([B.x - B.dx * e, B.z - B.dz * e, B.x + B.dx * e, B.z + B.dz * e, 7]); }   // Brücke samt Rampenfüßen und Wegbogen dahinter (BRL = 16)
 export function glacierKeep(x, z, r = 0) {
   if (x < -150 || x > 70 || z < -370 || z > -30) return false;
   if (x > C.x - 40 && z < C.z + 14) { const n = nearest(x, z); if (n.d < halfW(n.t) + 4.2 + r && (x - C.x) * FX + (z - C.z) * FZ > -5) return true; }
@@ -97,11 +118,11 @@ export function glacierKeep(x, z, r = 0) {
 }
 
 // ---------- Netz der Höhle: Röhre mit halbrundem Querschnitt, um die Mittellinie gezogen ----------
-function tube(y0, grow, inward, noise, rnd) {
+function tube(y0, grow, inward, noise, rnd) {   // der Wandfuß (j = 0, N) reicht 0,7 m unter den Boden: keine Spalte, wo das Gelände etwas tiefer liegt
   const M = 72, N = 24, pos = [], uv = [], idx = [];
   for (let i = 0; i <= M; i++) { const edge = i > 0 && i < M ? 1 : 0; const t = i / M, c = cen(t), hw = halfW(t) + grow, hh = high(t) + grow * 1.2, fy = floorY(y0, t);
     for (let j = 0; j <= N; j++) { const u = -Math.cos(Math.PI * j / N), a = Math.sin(Math.PI * j / N), n = edge * noise * (Math.sin(t * 40 + j * 0.55) + Math.sin(t * 17 - j * 0.9 + 1) + 0.6 * Math.sin(t * 71 + j * 1.3)) * (j === 0 || j === N ? 0.3 : 1);   // weiche, langwellige Beulen statt Zacken
-      pos.push(c.x + RX * u * (hw + n), fy + hh * a + n * a, c.z + RZ * u * (hw + n)); uv.push(j / N * 2, t * C.len / 4); } }
+      pos.push(c.x + RX * u * (hw + n), fy + hh * a + n * a - (j === 0 || j === N ? 0.7 : 0), c.z + RZ * u * (hw + n)); uv.push(j / N * 2, t * C.len / 4); } }
   for (let i = 0; i < M; i++) for (let j = 0; j < N; j++) { const a = i * (N + 1) + j, b = a + N + 1; if (inward) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
@@ -117,9 +138,52 @@ function iceTex() {
     for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(255,255,255,${0.1 + r() * 0.3})`; g.beginPath(); g.arc(r() * w, r() * h, 0.8 + r() * 2.4, 0, 7); g.fill(); }   // eingefrorene Luftblasen
   }, [2, 3]);
 }
-function rockTex() {
-  const r = seeded(77);
-  return cvs(128, 128, (g, w, h) => { g.fillStyle = '#6f7684'; g.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { const v = 90 + r() * 70 | 0; g.fillStyle = `rgba(${v},${v + 4},${v + 14},0.5)`; g.beginPath(); g.arc(r() * w, r() * h, 2 + r() * 9, 0, 7); g.fill(); } for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(240,246,255,0.7)'; g.fillRect(r() * w, r() * h, 6 + r() * 14, 2 + r() * 3); } }, [3, 4]);
+// ---------- Leuchtendes Gletschereis (Shader, Weltraum): Auswaschungsmulden (Zellen mit hellen Graten), wellige Jahresschichten, langsam wandernde
+// Polarlicht-Tönung, darüber huschende Lichtadern (Kaustik) und ein heller Saum an streifenden Flächen. cells = Mulden (Wände), sonst glatter (Boden).
+const ICE_T = { value: 0 };
+const ICE_FN = FN + /* glsl */`
+uniform float uIceT; varying vec3 vIw, vIn;
+vec3 iH3(vec3 p) { p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6))); return fract(sin(p) * 43758.5453); }
+vec2 iCells(vec3 p) { vec3 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 g = vec3(float(x), float(y), float(z)); float d = length(g + iH3(i + g) - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+  return vec2(d1, d2); }`;
+const ICE_FRAG = /* glsl */`{
+  vec3 p = vIw; float T = uIceT;
+  float strata = fN(vec3(p.x * 0.35, p.y * 2.6 + fN(p * 0.45) * 3.5, p.z * 0.35));
+  float ceilF = smoothstep(0.1, -0.9, vIn.y);
+#ifdef ICE_CELLS
+  vec2 c = iCells(p * 0.95 + fN(p * 0.5) * 0.9); float dimple = smoothstep(0.0, 0.9, c.x), rim = (1.0 - smoothstep(0.0, 0.18, c.y - c.x)) * 0.5;
+#else
+  float dimple = 0.5 + 0.5 * fN(p * 0.9), rim = 0.0;
+#endif
+  vec3 deep = vec3(0.03, 0.2, 0.52), mid = vec3(0.14, 0.58, 0.9), pale = vec3(0.7, 0.95, 1.0);
+  vec3 base = mix(deep, mid, dimple * dimple * 0.8 + strata * 0.2); base = mix(base, pale, rim * 0.3 + ceilF * 0.12 + smoothstep(0.7, 0.95, strata) * 0.25);
+  float a = fN(p * 0.16 + vec3(0.0, T * 0.05, T * 0.035));
+  base *= mix(vec3(1.0), mix(vec3(0.35, 1.05, 0.85), vec3(0.95, 0.6, 1.05), smoothstep(0.4, 0.72, a)), 0.4);
+  float cau = smoothstep(0.58, 0.9, fN(p * 0.55 + vec3(T * 0.12, T * 0.05, T * 0.09))) * (0.6 + 0.4 * sin(T * 0.8 + p.y));
+  float fres = pow(clamp(1.0 - abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 2.5);
+  diffuseColor.rgb = base * 0.18;
+  totalEmissiveRadiance = uIceGlow * (base * (0.26 + 0.14 * strata) + vec3(0.5, 0.88, 1.0) * (cau * 0.28 + fres * 0.08));
+}`;
+function iceGlow(mat, cells = true, glow = 1) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uIceT = ICE_T; sh.uniforms.uIceGlow = { value: glow };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIw, vIn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvIw = (modelMatrix * vec4(transformed, 1.0)).xyz; vIn = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uIceGlow;\n' + (cells ? '#define ICE_CELLS\n' : '') + ICE_FN).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + ICE_FRAG);
+  };
+  mat.customProgramCacheKey = () => 'iceglow-' + cells; mat.needsUpdate = true; return mat;
+}
+// Färbt ein Netz nach seinen Normalen: Flächen, die nach oben schauen, tragen Schnee, steile sind Fels bzw. Eis (low-poly Kanten bleiben sichtbar)
+function snowCap(g, side, lim = [0.35, 0.6], tone = () => 1, snow = [0.94, 0.97, 1.0]) {
+  const N = g.attributes.normal, P = g.attributes.position, col = [];
+  for (let i = 0; i < N.count; i++) { const k = ss(lim[0], lim[1], N.getY(i)), v = tone(P.getX(i), P.getY(i), P.getZ(i)); for (let c = 0; c < 3; c++) col.push(side[c] * v * (1 - k) + snow[c] * k); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
+}
+// Findling: unregelmäßig verbeulter Ikosaeder (Facetten), oben verschneit; eigene Zufallsfolge je Stein
+function boulder(seed) {
+  const r = seeded(seed), g = new THREE.IcosahedronGeometry(1, 1), P = g.attributes.position, f = [r() * 6, r() * 6, r() * 6];
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.22 * Math.sin(x * 2.1 + f[0]) * Math.cos(z * 1.8 + f[1]) + 0.14 * Math.sin(y * 3.1 + x * 1.3 + f[2]); P.setXYZ(i, x * k, Math.max(-0.35, y) * k * 0.75, z * k); }
+  g.computeVertexNormals(); return snowCap(g, [0.42, 0.45, 0.52], [0.45, 0.7], (x, y, z) => 0.8 + 0.3 * Math.sin(x * 4 + z * 3 + f[0]));
 }
 function waterTex() {
   const r = seeded(5);
@@ -132,7 +196,7 @@ function foamTex() {
     for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.4})`; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 2.4, 0, 7); g.fill(); } }, [1, 1]);
 }
 
-const store = { get() { try { const o = JSON.parse(localStorage.getItem('glacier') || 'null'); if (o) return { tries: o.tries | 0, falls: o.falls | 0, best: +o.best || 0, heart: !!o.heart }; } catch { /* egal */ } return { tries: 0, falls: 0, best: 0, heart: false }; }, set(v) { try { localStorage.setItem('glacier', JSON.stringify(v)); } catch { /* egal */ } } };
+const store = { get() { try { const o = JSON.parse(localStorage.getItem('glacier') || 'null'); if (o) return { tries: o.tries | 0, falls: o.falls | 0, best: +o.best || 0, top: !!o.top }; } catch { /* egal */ } return { tries: 0, falls: 0, best: 0, top: false }; }, set(v) { try { localStorage.setItem('glacier', JSON.stringify(v)); } catch { /* egal */ } } };
 
 export function createGlacier({ scene, player, playerBlockers, ground, clearArea, puff, hearts, audio, glowTex, things, keys = new Set(), joy = { x: 0 }, onThing }) {
   const rnd = seeded(1991), root = new THREE.Group(); scene.add(root);
@@ -145,9 +209,19 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const cr = S.creek, cc = S.cross;
   const P = ([x, z]) => ({ x, z }), wayAll = kotaWay(S.way.map(P)), wayB = kotaWay(S.after.map(P)), wayC = kotaWay(S.top.map(P));
   // unter der Brücke läuft kein Weg weiter: der untere Weg endet vor der Rampe und geht dahinter weiter
-  const BR = S.bridge, BLR = 16, cut = (d0, d1, first) => { const o = first ? [first] : []; for (let d = d0; d < d1; d += 2) { const q = wayAll.at(d); o.push([q.x, q.z]); } const q = wayAll.at(d1); o.push([q.x, q.z]); return kotaWay(o.map(P)); };
-  let dB = 0, bb = 1e9; for (let d = 0; d <= wayAll.len; d += 0.5) { const q = wayAll.at(d), e = Math.hypot(q.x - BR.x, q.z - BR.z); if (e < bb) { bb = e; dB = d; } }
-  const wayA = cut(0, dB - BLR - 0.5), wayA2 = cut(dB + BLR + 0.5, wayAll.len, [BR.x + BR.dx * BLR, BR.z + BR.dz * BLR]);   // der Weg beginnt am Fuß der Treppe (die Brücke ist gerade, der Weg biegt erst dahinter ab)
+  const BR = S.bridge, BLR = BRL, foot = (s) => [BR.x + BR.dx * BLR * s, BR.z + BR.dz * BLR * s];
+  const near = (p, d0, d1) => { let dm = d0, bb = 1e9; for (let d = d0; d <= d1; d += 0.5) { const q = wayAll.at(d), e = Math.hypot(q.x - p[0], q.z - p[1]); if (e < bb) { bb = e; dm = d; } } return dm; };
+  const dB = near([BR.x, BR.z], 0, wayAll.len);
+  // die Wege enden genau am Fuß der Rampe, in Richtung der Brücke: der letzte Wegpunkt davor liegt mindestens 3 m vor dem Fuß, sonst knickt der Weg seitlich weg
+  const cut = (d0, d1, first = [], last) => { const o = [...first]; for (let d = d0; d <= d1; d += 2) { const q = wayAll.at(d); o.push([q.x, q.z]); } if (last) o.push(last); return kotaWay(o.map(P)); };
+  const fA = foot(-1), fB = foot(1), dA = near(fA, 0, dB), dC = near(fB, dB, wayAll.len);
+  // drüben läuft der Weg quer zur Brücke weiter: vom Fuß im Viertelkreis (Radius = Abstand des Wegs vom Fuß) auf ihn einbiegen, statt im Knick
+  const uv = (q) => { const dx = q.x - BR.x, dz = q.z - BR.z; return [dx * BR.dx + dz * BR.dz, -dx * BR.dz + dz * BR.dx]; }, xz = (u, v) => [BR.x + BR.dx * u - BR.dz * v, BR.z + BR.dz * u + BR.dx * v];
+  let dE = dC; while (dE < wayAll.len && Math.hypot(wayAll.at(dE).x - fB[0], wayAll.at(dE).z - fB[1]) < 14) dE += 0.5;
+  const [uE, vE] = uv(wayAll.at(dE)), sv = Math.sign(vE) || 1, rr = Math.max(3, Math.min(8, uE - BLR)), arc = [];
+  for (let k = 0; k <= 4; k++) { const t = k / 4 * Math.PI / 2; arc.push(xz(BLR + rr * Math.sin(t), sv * rr * (1 - Math.cos(t)))); }
+  while (dE < wayAll.len && uv(wayAll.at(dE))[1] * sv < rr + 2.5) dE += 0.5;
+  const wayA = cut(0, dA - 3, [], fA), wayA2 = cut(dE, wayAll.len, arc);   // der Weg beginnt am Fuß der Treppe (die Brücke ist gerade, der Weg biegt erst dahinter ab)
 
   // ---- Bach: Mittellinie als Bogen, Breite wächst zur Furt hin (Stauteich) ----
   const cv = new THREE.CatmullRomCurve3(cr.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'), N = Math.ceil(cv.getLength() / 1.2), pts = cv.getSpacedPoints(N);
@@ -232,35 +306,68 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
 
   // ---- Höhle ----
   const y0 = C.y;   // Boden am Portal (die Rinne formt glacierShape)
-  const ice = new THREE.MeshPhongMaterial({ map: iceTex(), color: 0xbfe6ff, emissive: 0x174f86, emissiveIntensity: 0.9, shininess: 90, specular: 0x9fd6ff });
-  const rock = fabric(new THREE.MeshLambertMaterial({ map: rockTex(), color: 0xffffff, emissive: 0x2c3850 }), 'rock');
+  const ice = iceGlow(new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 70, specular: 0x6fa8d0, side: THREE.DoubleSide }));   // beidseitig: schräg am Gletschermund vorbei sieht man die Rückseite statt ins Freie
   const cave = new THREE.Group(); root.add(cave);
-  add(tube(y0, 0, true, 0.1, rnd), ice, 0, 0, 0, cave);
-  add(tube(y0, 1.2, false, 0.55, rnd), rock, 0, 0, 0, cave);
-  { const p0 = cen(0), M = 24, pos = [], idx = []; const inn = tube(y0, 0, true, 0, rnd).attributes.position, out = tube(y0, 1.2, false, 0, rnd).attributes.position;   // Portalrahmen: Ring zwischen Eis und Fels
-    for (let j = 0; j <= M; j++) pos.push(inn.getX(j), inn.getY(j), inn.getZ(j), out.getX(j), out.getY(j), out.getZ(j));
-    for (let j = 0; j < M; j++) { const a = j * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g, fabric(new THREE.MeshLambertMaterial({ color: 0xaab4c4, emissive: 0x2a3446, side: THREE.DoubleSide }), 'rock'), 0, 0, 0, cave); void p0; }
+  add(tube(y0, 0, true, 0.16, rnd), ice, 0, 0, 0, cave);
+  // Außenhaut: Gletschereis, oben verschneit (statt glattem Felsrohr); verschwindet weiter hinten im Hügel
+  add(snowCap(tube(y0, 1.2, false, 0.6, rnd), [0.55, 0.74, 0.88], [0.3, 0.62], (x, y, z) => 0.85 + 0.15 * Math.sin(y * 3.1 + x * 0.7)), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x10233a, side: THREE.DoubleSide }), 0, 0, 0, cave);
+  { // Gletschermund: dicker, unregelmäßiger Wulst um den Eingang (innen blaues Eis, oben eine überhängende Schneewechte), deckt die Kanten von Eis und Außenhaut ab
+    const c = cen(0), fy = floorY(y0, 0), hw0 = halfW(0), hh0 = high(0), NA = 56, NB = 18, pos = [], idx = [];
+    for (let j = 0; j <= NA; j++) { const a = Math.PI * j / NA, u = -Math.cos(a), s = Math.sin(a), top = ss(0.35, 0.95, s), r0 = 0.45 + 0.4 * top + 0.08 * Math.sin(a * 5) + 0.05 * Math.sin(a * 9 + 1);
+      for (let k = 0; k <= NB; k++) { const b = Math.PI * 2 * k / NB, wob = 1 + 0.1 * Math.sin(a * 6 + b) + 0.05 * Math.sin(a * 11 - b * 2 + 2), ro = 0.6 + Math.cos(b) * r0 * wob, ax = -0.25 + Math.sin(b) * r0 * 0.85 * wob;   // vorn (zum Hang hin) hängt die Wechte weiter über
+        pos.push(c.x + RX * u * (hw0 + ro) + FX * ax, fy + s * (hh0 + ro * 1.2), c.z + RZ * u * (hw0 + ro) + FZ * ax); } }
+    for (let j = 0; j < NA; j++) for (let k = 0; k < NB; k++) { const q = j * (NB + 1) + k, r = q + NB + 1; idx.push(q, r, q + 1, q + 1, r, r + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    add(snowCap(g, [0.42, 0.72, 0.92], [0.15, 0.5], (x, y) => 0.75 + 0.25 * ss(fy, fy + hh0, y)), new THREE.MeshPhongMaterial({ vertexColors: true, emissive: 0x13304c, shininess: 40, specular: 0x355570 }), 0, 0, 0, cave);
+    // Findlinge an den Flanken und vor dem Eingang, halb im Schnee
+    const stoneM = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x161c28 });
+    [[-1, 1.2, -0.4, 1.25], [-1, 2.6, 0.9, 0.85], [-1, 1.6, -2.6, 0.6], [1, 1.3, -0.2, 1.1], [1, 2.9, -1.4, 0.75], [1, 1.9, 1.3, 0.95], [-1, 4.2, -4.5, 0.5], [1, 3.8, -5.2, 0.45]].forEach(([sd, ro, ax, r], k) => {
+      const x = c.x + RX * sd * (hw0 + ro) + FX * ax, z = c.z + RZ * sd * (hw0 + ro) + FZ * ax, m = add(boulder(400 + k * 17), stoneM, x, ground(x, z) - r * 0.12, z, cave);
+      m.scale.set(r * 1.35, r, r * 1.05); m.rotation.y = k * 1.9; playerBlockers.push({ x, z, r: r * 1.1 }); clearArea?.(x, z, r * 1.4); });
+  }
   { const e = cen(1), n = 24, pos = [e.x, floorY(y0, 1) + high(1) * 0.5, e.z], idx = [], g = tube(y0, 0, true, 0, rnd).attributes.position, last = 72 * 25;   // Abschlusswand
     for (let j = 0; j <= n; j++) pos.push(g.getX(last + j), g.getY(last + j), g.getZ(last + j));
     for (let j = 1; j <= n; j++) idx.push(0, j, j + 1);
-    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setIndex(idx); cg.computeVertexNormals(); add(cg, new THREE.MeshPhongMaterial({ color: 0x9fdcff, emissive: 0x1b5a96, side: THREE.DoubleSide, shininess: 80 }), 0, 0, 0, cave); }
+    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setIndex(idx); cg.computeVertexNormals(); add(cg, iceGlow(new THREE.MeshPhongMaterial({ color: 0xffffff, side: THREE.DoubleSide, shininess: 70 }), true, 1.15), 0, 0, 0, cave); }
   // Eisboden: folgt dem gerenderten Gelände (ground), damit nichts durchschaut
   { const M = 72, K = 6, M0 = 7, P = [], I = [], Cc = []; for (let i = -M0; i <= M; i++) { const t = i / M, c = cen(t), w = halfW(Math.max(0, t)) + 1.0 + (t < 0 ? 1.2 * (1 + t * M / M0) : 0); for (let k = 0; k <= K; k++) { const o = (-1 + 2 * k / K) * w, x = c.x + RX * o, z = c.z + RZ * o; P.push(x, Math.min(ground(x, z), t > 0 ? floorY(y0, t) : 1e9) + (t < 0.1 ? 0.14 : 0.06), z);
         const al = ss(-M0 / M, 0.03, t) * (t < 0.1 ? 1 - ss(0.0, 0.55, Math.abs(o) / w) * (1 - ss(0, 0.1, t)) : 1); Cc.push(1, 1, 1, al); }   // Auslauf vor dem Portal: der Eisboden blendet weich in den Schnee aus, keine gerade Kante
       if (i < M) for (let k = 0; k < K; k++) { const q = (i + M0) * (K + 1) + k, r = q + K + 1; I.push(q, r, q + 1, q + 1, r, r + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 4)); g.setIndex(I); g.computeVertexNormals();
-    add(g, new THREE.MeshPhongMaterial({ color: 0xcbeaff, vertexColors: true, transparent: true, depthWrite: false, emissive: 0x1d5a8e, shininess: 40, specular: 0x4a7aa0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 0, 0, 0, cave); }
+    add(g, iceGlow(new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, shininess: 60, specular: 0x6a9ac0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), false, 0.75), 0, 0, 0, cave); }
   // Eiszapfen am Portal und Kristalle an den Wänden
-  const cone = new THREE.ConeGeometry(1, 1, 6), crysM = new THREE.MeshBasicMaterial({ color: 0xa8e6ff, transparent: true, opacity: 0.85 }), crysW = new THREE.MeshBasicMaterial({ color: 0xff9ad8, transparent: true, opacity: 0.8 });
-  for (let i = 0; i < 26; i++) { const t = 0.01 + 0.04 * rnd() + (i % 2) * 0.01, c = cen(t), u = -0.8 + 1.6 * rnd(), a = Math.sqrt(1 - u * u), l = 0.4 + rnd() * 0.6;   // Zapfen hängen von der Decke
-    const m = add(cone, new THREE.MeshPhongMaterial({ color: 0xd8f2ff, emissive: 0x2a6aa0, shininess: 100 }), c.x + RX * u * halfW(t), floorY(y0, t) + high(t) * a - l / 2 + 0.05, c.z + RZ * u * halfW(t), cave); m.scale.set(0.09 + rnd() * 0.07, l, 0.09 + rnd() * 0.07); m.rotation.x = Math.PI; }
-  for (let i = 0; i < 16; i++) { const t = 0.12 + i * 0.055, c = cen(t), sd = i % 2 ? 1 : -1, w = halfW(t) - 0.05, h = 0.5 + rnd() * 0.9, cluster = i % 5 === 4;
-    for (let k = 0; k < 3; k++) { const m = add(cone, cluster ? crysW : crysM, c.x + RX * sd * (w - 0.1 + k * 0.05), floorY(y0, t) + 0.35 + k * 0.2, c.z + RZ * sd * (w - 0.1 + k * 0.05), cave); m.scale.set(0.1 + rnd() * 0.08, h * (1 - k * 0.2), 0.1 + rnd() * 0.08); m.rotation.z = -sd * (0.6 + rnd() * 0.5) * (k - 1) * 0.5 + sd * 0.35; m.rotation.y = rnd() * 6; }
-    if (glowTex) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: cluster ? 0xff8ad8 : [0x7fd0ff, 0xffd08a, 0x9ab0ff][i % 3], transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(c.x + RX * sd * (w - 0.3), floorY(y0, t) + 1.1, c.z + RZ * sd * (w - 0.3)); sp.scale.set(1.9, 1.9, 1); cave.add(sp); glows.push(sp); } }
+  // Gradient von dunkler Wurzel zu leuchtender Spitze (Farbwerte über 1 lassen die Spitzen im Bloom glühen)
+  const tipGlow = (g, lo, hi) => { const P = g.attributes.position, col = []; g.computeBoundingBox(); const { min, max } = g.boundingBox; for (let i = 0; i < P.count; i++) { const k = (P.getY(i) - min.y) / (max.y - min.y); col.push(lo + (hi - lo) * k, lo + (hi - lo) * k, lo + (hi - lo) * k); } g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g; };
+  const zapf = tipGlow(new THREE.ConeGeometry(1, 1, 6), 0.55, 1.25);   // Zapfen hängen kopfüber: die Spitze (nach dem Drehen unten) leuchtet
+  const crys = tipGlow(new THREE.LatheGeometry([[0, 0], [0.85, 0.06], [1, 0.7], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 6).translate(0, -0.5, 0), 0.35, 1.5);   // Sechskantprisma mit Spitze
+  const zapfM = new THREE.MeshBasicMaterial({ color: 0xbfeaff, vertexColors: true, transparent: true, opacity: 0.88 });
+  const crysM = new THREE.MeshBasicMaterial({ color: 0x9fe4ff, vertexColors: true, transparent: true, opacity: 0.9 }), crysW = new THREE.MeshBasicMaterial({ color: 0xffa6e0, vertexColors: true, transparent: true, opacity: 0.9 }), crysG = new THREE.MeshBasicMaterial({ color: 0xa6ffd8, vertexColors: true, transparent: true, opacity: 0.9 });
+  for (let i = 0; i < 40; i++) { const t = i < 28 ? 0.005 + 0.05 * rnd() : 0.15 + 0.7 * rnd(), c = cen(t), u = -0.85 + 1.7 * rnd(), a = Math.sqrt(1 - u * u), l = (i < 28 ? 0.35 + rnd() * 0.85 : 0.2 + rnd() * 0.4) * (0.6 + 0.4 * a);   // am Eingang ein Vorhang aus Zapfen, im Gang vereinzelte
+    const m = add(zapf, zapfM, c.x + RX * u * halfW(t) * 0.97, floorY(y0, t) + high(t) * a - l / 2 + 0.08, c.z + RZ * u * halfW(t) * 0.97, cave); const w = 0.05 + rnd() * 0.06; m.scale.set(w, l, w); m.rotation.x = Math.PI; }
+  for (let i = 0; i < 16; i++) { const t = 0.12 + i * 0.055, c = cen(t), sd = i % 2 ? 1 : -1, w = halfW(t) - 0.05, h = 0.5 + rnd() * 0.9, kind = i % 5 === 4 ? 1 : i % 7 === 3 ? 2 : 0, mat = [crysM, crysW, crysG][kind];
+    for (let k = 0; k < 4; k++) { const m = add(crys, mat, c.x + RX * sd * (w - 0.12 + k * 0.04) + FX * (k - 1.5) * 0.12, floorY(y0, t) + 0.3 + (k === 1 ? 0.15 : 0), c.z + RZ * sd * (w - 0.12 + k * 0.04) + FZ * (k - 1.5) * 0.12, cave); m.scale.set(0.09 + rnd() * 0.06, h * (1 - Math.abs(k - 1) * 0.22), 0.09 + rnd() * 0.06); m.rotation.z = sd * (0.25 + (k - 1.5) * 0.3); m.rotation.y = rnd() * 6; }
+    if (glowTex) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: [0x7fd0ff, 0xff8ad8, 0x7fffc8][kind], transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(c.x + RX * sd * (w - 0.3), floorY(y0, t) + 0.8, c.z + RZ * sd * (w - 0.3)); sp.scale.set(1.9, 1.9, 1); cave.add(sp); glows.push(sp); } }
+  // Lichtschächte: aus leuchtenden Spalten in der Decke fällt sanftes Licht schräg herab (offene Kegel, nach unten ausgeblendet, additiv)
+  const shafts = [];
+  for (const [t, u, col] of [[0.24, 0.62, 0x9fe8ff], [0.46, -0.6, 0xb8ffe6], [0.66, 0.6, 0xd9c4ff], [0.8, -0.62, 0x9fe8ff], [0.95, 0.55, 0xffe2b8]]) {
+    const c = cen(t), x = c.x + RX * u * halfW(t), z = c.z + RZ * u * halfW(t), top = floorY(y0, t) + high(t) * Math.sqrt(1 - u * u) - 0.1, h = top - floorY(y0, t);
+    const g = new THREE.CylinderGeometry(0.15, 0.6, h, 14, 4, true).translate(0, -h / 2, 0), P = g.attributes.position, cc = [];
+    for (let i = 0; i < P.count; i++) { const k = 1 + P.getY(i) / h; cc.push(k, k, k); }   // oben hell, unten 0
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
+    const m = add(g, new THREE.MeshBasicMaterial({ color: col, vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), x, top, z, cave); m.rotation.set(0, 0, -0.12 * u);   // unten leicht zur Mitte geneigt, der Weg bleibt frei
+    shafts.push(m);
+    if (glowTex) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: col, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(1.6, 1.6, 1); sp.position.set(x, top - 0.1, z); cave.add(sp); glows.push(sp); }
+  }
+  // Eisstaub: glitzernde Kristalle schweben langsam durch Gang und Halle (Punkte, im Shader bewegt und funkelnd)
+  (() => { const n = 220, P = [], Ph = [];
+    for (let i = 0; i < n; i++) { const t = 0.02 + 0.96 * rnd(), c = cen(t), u = (rnd() * 2 - 1) * 0.85, a = rnd() * Math.sqrt(1 - u * u) * 0.9; P.push(c.x + RX * u * halfW(t), floorY(y0, t) + 0.2 + a * high(t), c.z + RZ * u * halfW(t)); Ph.push(rnd() * 6.283); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aPh', new THREE.Float32BufferAttribute(Ph, 1));
+    const m = new THREE.ShaderMaterial({ uniforms: { uIceT: ICE_T }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'uniform float uIceT; attribute float aPh; varying float vA; void main() { vec3 p = position + vec3(sin(uIceT * 0.3 + aPh) * 0.25, sin(uIceT * 0.21 + aPh * 2.0) * 0.18, cos(uIceT * 0.27 + aPh) * 0.25); vec4 mv = modelViewMatrix * vec4(p, 1.0); vA = pow(0.5 + 0.5 * sin(uIceT * 2.2 + aPh * 5.0), 3.0); gl_PointSize = (18.0 + 30.0 * vA) / -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'varying float vA; void main() { float d = length(gl_PointCoord - 0.5); float s = max(0.0, 1.0 - d * 2.0); s = s * s + 0.6 * max(0.0, 1.0 - abs(gl_PointCoord.x - 0.5) * 14.0) * max(0.0, 1.0 - d * 2.0) + 0.6 * max(0.0, 1.0 - abs(gl_PointCoord.y - 0.5) * 14.0) * max(0.0, 1.0 - d * 2.0); gl_FragColor = vec4(vec3(0.75, 0.93, 1.0) * s * (0.25 + 0.95 * vA), 1.0); }' });
+    const pts = new THREE.Points(g, m); pts.frustumCulled = false; cave.add(pts); return pts; })();
   const light = new THREE.PointLight(0x8fd4ff, 0, 16, 1.6); { const c = cen(0.55); light.position.set(c.x, floorY(y0, 0.55) + 2, c.z); cave.add(light); }
-  const hall = cen(0.9); const heart = add(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xbff0ff }), hall.x, floorY(y0, 0.9) + 1.35, hall.z, cave); heart.scale.y = 1.5;   // das Herz des Gletschers
-  if (glowTex) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9fe0ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(4, 4, 1); heart.add(sp); }
+  const hall = cen(0.9);   // Haupthalle hinten in der Höhle (dort wohnt Brummel)
   const trollAt = (() => { const c = cen(0.88), w = halfW(0.88) - 1.5, f = cen(0.74); return { x: c.x + RX * w, z: c.z + RZ * w, f }; })();   // Brummel sitzt am Rand der Haupthalle und schaut zum Eingang
   let atmoRef = null;
   const troll = createSnowTroll({ parent: cave, x: trollAt.x, y: floorY(y0, 0.88), z: trollAt.z, face: trollAt.f, out: { x: RX, z: RZ }, player, playerBlockers, things, audio, hearts, onThing, toast, glowTex, wisps: () => atmoRef?.info().wisps || 0 });
@@ -271,6 +378,15 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   playerBlockers.push(...blk);
   for (let i = 0; i <= 12; i++) { const c = cen(i / 12); clearArea?.(c.x, c.z, halfW(i / 12) + 3.2); }
   const inCave = (x, z) => { const { t, d } = nearest(x, z); return d < halfW(t) + 0.3 && (x - C.x) * FX + (z - C.z) * FZ > 0; };
+  // In der Röhre: glatte Wand statt der Kreise (zwischen denen kam man bis hinter das Eis – die Kamera ruckelte und sah nach draußen).
+  // Abstand 0,75 m: Beulen der Eiswand (bis 0,4 m nach innen) plus Nahebene der Kamera
+  const e1 = cen(1), e0 = cen(0.98), el = Math.hypot(e1.x - e0.x, e1.z - e0.z), ET = { x: (e1.x - e0.x) / el, z: (e1.z - e0.z) / el };
+  const collide = () => {
+    if ((player.x - C.x) * FX + (player.z - C.z) * FZ <= 0.3) return;
+    const { t, d } = nearest(player.x, player.z), lim = halfW(t) - 0.75; if (d > halfW(t) + 1.5) return;
+    if (d > lim) { const c = cen(t), k = lim / d; player.x = c.x + (player.x - c.x) * k; player.z = c.z + (player.z - c.z) * k; }
+    const s = (player.x - e1.x) * ET.x + (player.z - e1.z) * ET.z; if (s > -0.8) { player.x -= (s + 0.8) * ET.x; player.z -= (s + 0.8) * ET.z; }   // Abschlusswand
+  };
 
   // ---- Schilder ----
   const sign = (text, x, z, yaw, w = 1.5) => {
@@ -284,9 +400,8 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   sign('🧊 Gletscherhöhle', C.x - FX * 7.5 + RX * 3.6, C.z - FZ * 7.5 + RZ * 3.6, Math.atan2(FX, FZ) + Math.PI, 1.6);
 
   // ---- Brücke über das Gleis: durchgehende Balken (Deck, Geländer), Stützen nur außerhalb der Gleisbreite; Höhe über dem Boden liefert bridgeLift (zählt in world.js zur Augenhöhe) ----
-  const Bg = S.bridge, Lr = BLR, FL = 3.2, gB = ground(Bg.x, Bg.z), top = gB + Bg.h, pt = (u, v = 0) => ({ x: Bg.x + Bg.dx * u - Bg.dz * v, z: Bg.z + Bg.dz * u + Bg.dx * v });
-  const gE = [-1, 1].map((sd) => { const q = pt(sd * Lr); return ground(q.x, q.z); });
-  const deckY = (u) => { const a = Math.abs(u); return a <= FL ? top : a >= Lr ? gE[u < 0 ? 0 : 1] : top + (gE[u < 0 ? 0 : 1] - top) * (a - FL) / (Lr - FL); };
+  const Bg = S.bridge, Lr = BLR, FL = BFL, top = _br.top, pt = (u, v = 0) => ({ x: Bg.x + Bg.dx * u - Bg.dz * v, z: Bg.z + Bg.dz * u + Bg.dx * v });
+  const deckY = bridgeDeckY;
   const bridgeLift = (x, z) => { const u = (x - Bg.x) * Bg.dx + (z - Bg.z) * Bg.dz, v = -(x - Bg.x) * Bg.dz + (z - Bg.z) * Bg.dx; if (Math.abs(v) > 1.55 || Math.abs(u) > Lr + 1.5) return 0; return Math.max(0, deckY(u) - ground(x, z)) * Math.min(1, (Lr + 1.5 - Math.abs(u)) / 1.5); };   // am Ende 1,5 m sanft ausblenden statt Absatz (sonst blockiert die Stufenhöhe)
   {
     const plank = woodL(0x9a7448), dark = woodL(0x4a3320), snow = lam(0xf2f6ff), KU = [-Lr, -FL, FL, Lr];
@@ -313,13 +428,6 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     clearArea?.(g.position.x, g.position.z, 5);
     sign('🏔 Gipfelplatz – Gletscherpfad geschafft!', E[0] + 0.2, E[1] + 1.4, SUMYAW, 2.2); }
 
-  // ---- Portal: Felsbrocken rahmen den Bogen, sonst sieht der Mantel wie ein glatter Tunnel aus ----
-  for (const [R, Y, n, big] of [[2.7, 3.7, 11, 0.45], [3.3, 4.2, 9, 0.6], [4.0, 4.9, 8, 0.75]]) for (let k = 0; k < n; k++) {
-    const a = (k + 0.5 * (R > 3)) / (n - 0.001) * Math.PI, r = big * (0.7 + rnd() * 0.55), px = C.x + Math.cos(a) * (R + (rnd() - 0.5) * 0.5), py = C.y - 0.6 + Math.sin(a) * (Y + (rnd() - 0.5) * 0.3), pz = C.z - 0.2 - R * 0.1 + rnd() * 0.5;
-    const m = add(blob(r), rockL([0x8d9199, 0x9b978f, 0x82899a, 0xa39f98][k % 4]), px, Math.max(py, ground(px, pz) + r * 0.3), pz); m.scale.set(1.15, 0.9, 0.85); m.rotation.set(rnd() * 0.7, rnd() * 6, rnd() * 0.7);
-    if (rnd() < 0.9 && py > C.y + 1.0) add(new THREE.SphereGeometry(r * 0.85, 8, 5), lam(0xf2f6ff), px, py + r * 0.55, pz).scale.set(1.25, 0.36, 0.95);
-  }
-
   // ---- Abgründe: dunkle Felsbrocken an der Kante, Pfosten mit Seil davor, Warnschild am ersten ----
   { const darkRock = rockL(0x6c7584), post = woodL(0x6a4326), rope = lam(0xcfc3a0), lipRock = new THREE.DodecahedronGeometry(1, 0);
     ABG.forEach(([ax, az, bx, bz, r], k) => {
@@ -334,8 +442,8 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   // ---- Lauf ----
   const nearWater = (x, z, m = 0) => { let b = 1e9, w = 1; for (let i = 0; i <= N; i++) { const d = Math.hypot(pts[i].x - x, pts[i].z - z); if (d < b) { b = d; w = hw(i); } } return b < w * (m ? 1.2 : 0.8) + m; };
   let lastGood = null, caveWas = false, time = 0, hintT = -99, wetHits = 0;
-  createTrailForest({ root, ground, playerBlockers, keep: glacierKeep });
-  const atmo = createAtmosphere({ root, player, ground, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
+  const forest = createTrailForest({ root, ground, playerBlockers, keep: glacierKeep });
+  const atmo = createAtmosphere({ trees: forest.spots, skipFog: (x, z) => Math.hypot(x - C.x, z - C.z) < C.len + 18, root, player, ground, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   atmoRef = atmo;
   const life = createTrailLife({ scene, player, ground, playerBlockers, clearArea, things, keys, joy, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   let mist = 0;
@@ -345,11 +453,10 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     if (!rec.top && Math.hypot(player.x - TOPEND.x, player.z - TOPEND.z) < 5) { rec.top = true; save(); toast('🏔 Bergstation erreicht – der ganze Gletscherpfad ist geschafft!'); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 8); }
     const dx = player.x - C.x, dz = player.z - C.z, far = Math.hypot(player.x - cc.x, player.z - cc.z) > 40 && Math.hypot(dx, dz) > 45;
     for (const g of glows) g.material.opacity = 0.26 + 0.07 * Math.sin(time * 1.3 + g.position.x);
-    heart.rotation.y += dt * 0.8; heart.position.y += Math.sin(time * 1.7) * dt * 0.05;
     if (far) { light.intensity = 0; return; }
-    const inside = inCave(player.x, player.z); light.intensity += ((inside ? 9 : 4) - light.intensity) * Math.min(1, dt * 3);
-    if (inside !== caveWas) { caveWas = inside; audio?.cave?.(inside); if (inside && !rec.heart) toast('❄️ Die Gletscherhöhle: Das Eis leuchtet – geh bis ganz nach hinten!'); }
-    if (inside && !rec.heart && Math.hypot(player.x - hall.x, player.z - hall.z) < 2.2) { rec.heart = true; save(); toast('💙 Du hast das Herz des Gletschers gefunden!'); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 8); }
+    ICE_T.value = time; for (let i = 0; i < shafts.length; i++) shafts[i].material.opacity = 0.16 + 0.06 * Math.sin(time * 0.7 + i * 1.9);
+    const inside = inCave(player.x, player.z); light.intensity += ((inside ? 3.5 : 2.5) - light.intensity) * Math.min(1, dt * 3);
+    if (inside !== caveWas) { caveWas = inside; audio?.cave?.(inside); if (inside && !troll.info().met) toast('❄️ Die Gletscherhöhle: Das Eis leuchtet – geh bis ganz nach hinten!'); }   // bis Brummel begrüßt ist
     if (player.jy > 0.03) return;
     if (nearWater(player.x, player.z) && !onCreekBridge(player.x, player.z)) {   // Wasser ist eisig: zurück ans Ufer, der Hinweis zeigt die Brücke
       if (lastGood) { player.x = lastGood.x; player.z = lastGood.z; } player.vx = player.vz = 0; wetHits++;
@@ -359,8 +466,8 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     lastGood = { x: player.x, z: player.z };
   }
   return {
-    wayA, wayA2, wayB, wayC, tick, rec, life, atmo, troll, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), hall,
-    bankAt: (sd) => pcu(sd * (BL + 2.2)), blocked: glacierKeep, get lift() { return Math.max(bridgeLift(player.x, player.z), creekLift(player.x, player.z)) + life.lift; }, bridge: { ...Bg, top },
+    wayA, wayA2, wayB, wayC, forest: { trees: forest.trees, rocks: forest.rocks }, tick, rec, life, atmo, troll, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), hall,
+    collide, bankAt: (sd) => pcu(sd * (BL + 2.2)), blocked: glacierKeep, get lift() { return Math.max(bridgeLift(player.x, player.z), creekLift(player.x, player.z)) + life.lift; }, bridge: { ...Bg, top },
     free: (x, z, r) => !nearWater(x, z) && Math.hypot(x - cc.x, z - cc.z) > 6 + r && nearest(x, z).d > halfW(nearest(x, z).t) + 3 + r,
     info: () => ({ ...rec, wetHits, creekLift: +creekLift(player.x, player.z).toFixed(2), cu: (({ u, v }) => ({ u: +u.toFixed(2), v: +v.toFixed(2) }))(creekUV(player.x, player.z)), bridgeCreek: { x: cp.x, z: cp.z, len: +(2 * BL).toFixed(1) }, inCave: inCave(player.x, player.z), west: westSign, lift: +bridgeLift(player.x, player.z).toFixed(2) }),
   };

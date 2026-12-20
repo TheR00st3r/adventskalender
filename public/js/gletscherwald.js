@@ -6,7 +6,7 @@ import { tierGeo, tierSnow } from './geom.js';
 import { PLAETZE } from './plaetze.js';
 import { foliage } from './detail.js';
 
-const M = PLAETZE.gletscher.massiv;
+const M = PLAETZE.gletscher.massiv, X1 = M.x1 + 22;
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
 const vnoise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz); return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
@@ -20,7 +20,7 @@ function bake(parts) {
   return mergeGeometries(list, false);
 }
 
-/** keep(x, z, r): true, wo etwas frei bleiben muss (Weg, Bach, Teich, Wegschmuck). Gibt { trees, rocks } (Anzahl) zurück. */
+/** keep(x, z, r): true, wo etwas frei bleiben muss (Weg, Bach, Teich, Wegschmuck). Gibt { trees, rocks } (Anzahl) und spots (Bäume: x, z, k) zurück. */
 export function createTrailForest({ root, ground, playerBlockers, keep }) {
   const rnd = seeded(4242), lam = (o = {}) => foliage(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, ...o }));
   // Tanne: Stamm und drei Etagen mit Schneehauben
@@ -33,19 +33,18 @@ export function createTrailForest({ root, ground, playerBlockers, keep }) {
     bake([[new THREE.CylinderGeometry(0.08, 0.2, 3.6, 5).translate(0, 1.8, 0), 0x6a4a30], [new THREE.CylinderGeometry(0.03, 0.05, 1.1, 4).rotateZ(1.1).translate(0.45, 2.5, 0), 0x6a4a30], [new THREE.CylinderGeometry(0.03, 0.05, 0.9, 4).rotateZ(-1.0).translate(-0.4, 1.8, 0), 0x6a4a30], [tierSnow(0.3, 0.5, 6, 0, 12, 3).clone().translate(0, 3.55, 0), 0xf2f6ff]])];
   const pickV = (r) => (r < 0.44 ? 0 : r < 0.72 ? 1 : r < 0.84 ? 2 : r < 0.96 ? 3 : 4);
 
-  // Verteilung: Haine und Lichtungen aus Rauschen; am Weg dichter Saum (Märchen-Tunnel), um Furt und Teich offen
+  // Verteilung: dichter Wald mit kleinen Lichtungen aus Rauschen; Wege, Furt und Teich bleiben offen
   const spots = [], grid = new Map(), cell = 2.4, key = (x, z) => Math.floor(x / cell) + ',' + Math.floor(z / cell);
   const crowded = (x, z, d) => { const i = Math.floor(x / cell), j = Math.floor(z / cell); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const q of grid.get((i + a) + ',' + (j + b)) || []) if (Math.hypot(q.x - x, q.z - z) < d * (q.k + 1) * 0.5 + 0.6) return true; return false; };
-  for (let tries = 0; tries < 26000 && spots.length < 780; tries++) {
-    const x = M.x0 + 6 + rnd() * (M.x1 - M.x0 - 4), z = M.zS - 14 + rnd() * (M.zN - M.zS + 6);
+  for (let tries = 0; tries < 60000 && spots.length < 1300; tries++) {
+    const x = M.x0 + 6 + rnd() * (X1 - M.x0 - 6), z = M.zS - 14 + rnd() * (M.zN - M.zS + 6);   // bis X1: auch am Weg östlich des Westhangs (zur Höhle hin) Wald
     if (x < M.x0 + 4 || z > M.zN + 2) continue;
     const g = ground(x, z), dens = vnoise(x * 0.045, z * 0.045) * 0.7 + vnoise(x * 0.14 + 9, z * 0.14) * 0.3;   // Haine
-    if (dens < 0.42 + 0.1 * rnd()) continue;
-    if (keep(x, z, 2.6)) continue;
-    const lining = keep(x, z, 7.5);   // am Weg dichter
-    if (!lining && rnd() < 0.3) continue;
-    const k = 0.9 + rnd() * rnd() * 1.4 + (rnd() < 0.02 ? 1.2 : 0), q = { x, z, k, a: rnd() * 6.28, h: 0.85 + rnd() * 0.5, y: g, v: pickV(rnd()) };
-    if (crowded(x, z, 2.2 * k)) continue;
+    if (dens < 0.14 + 0.06 * rnd()) continue;   // nur noch wenige, kleine Lichtungen
+    const k = 0.9 + rnd() * rnd() * 1.4 + (rnd() < 0.02 ? 1.2 : 0);
+    if (keep(x, z, 1.3 + 0.6 * k)) continue;   // Stamm gut neben dem Weg, die Äste dürfen darüber ragen (Waldweg)
+    const q = { x, z, k, a: rnd() * 6.28, h: 0.85 + rnd() * 0.5, y: g, v: pickV(rnd()) };
+    if (crowded(x, z, 1.9 * k)) continue;
     spots.push(q); const kk = key(x, z); (grid.get(kk) || grid.set(kk, []).get(kk)).push(q);
   }
   const o = new THREE.Object3D(), c = new THREE.Color(), tm = lam();
@@ -74,5 +73,5 @@ export function createTrailForest({ root, ground, playerBlockers, keep }) {
   const rm = new THREE.InstancedMesh(rg, lam({ flatShading: true }), rocks.length);
   rocks.forEach((q, i) => { o.position.set(q.x, ground(q.x, q.z) + q.k * 0.1, q.z); o.rotation.set(q.b * 0.5, q.a, 0); o.scale.set(q.k, q.k * 0.7, q.k * 0.9); o.updateMatrix(); rm.setMatrixAt(i, o.matrix); if (q.k > 0.85) playerBlockers?.push({ x: q.x, z: q.z, r: q.k * 0.8 }); });
   rm.instanceMatrix.needsUpdate = true; rm.frustumCulled = false; root.add(rm);
-  return { trees: spots.length, rocks: rocks.length };
+  return { trees: spots.length, rocks: rocks.length, spots };
 }

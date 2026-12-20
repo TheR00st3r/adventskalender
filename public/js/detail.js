@@ -68,7 +68,7 @@ const KNIT = `float u = atan(vFp.x, vFp.z) * 4.8, v = vFp.y * 34.0, a = abs(frac
   diffuseColor.rgb *= 1.0 + (st - 0.45) * 0.55 * k * uFab;`;
 const FOLDS = `float a = atan(vFp.x, vFp.z), low = 1.0 - smoothstep(0.4, 0.82, vFp.y);
   diffuseColor.rgb *= 1.0 + (sin(a * 11.0 + sin(vFp.y * 9.0)) * 0.17 * low + sin(a * 23.0 + vFp.y * 31.0) * 0.04) * uFab;`;
-const FN = /* glsl */`
+export const FN = /* glsl */`
 float fH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float fN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(fH(i), fH(i + vec3(1, 0, 0)), f.x), mix(fH(i + vec3(0, 1, 0)), fH(i + vec3(1, 1, 0)), f.x), f.y),

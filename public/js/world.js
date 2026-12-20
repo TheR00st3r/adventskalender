@@ -37,7 +37,7 @@ import { STEPS as SNOWMAN_STEPS, stageOf as snowmanStage, labelOf as snowmanLabe
 // igloo.js (zweites Iglu zum Selberbauen) ist vorerst nicht eingebunden, weil es noch nicht fertig ist.
 import { createSauna } from './sauna.js';
 import { createKota, kotaWay } from './kota.js';
-import { createGlacier, glacierShape } from './gletscher.js';
+import { createGlacier, glacierShape, resetBridge } from './gletscher.js';
 import { createDeerFly } from './deerfly.js';
 import { createCabin } from './cabin.js';
 import { createBookshop } from './bookshop.js';
@@ -117,8 +117,9 @@ function stitch(x, z, h) {
   return h;
 }
 function rawHeight(x, z) { const h = baseHeight(x, z); return _cover && !_bore ? _cover(x, z, h) : h; }
+function glacierBase(x, z) { const h = naturalHeight(x, z), t0 = _track ? _track(x, z, h) : h; return _run ? _run(x, z, t0) : t0; }
 function baseHeight(x, z) {
-  const h = naturalHeight(x, z), t0 = _track ? _track(x, z, h) : h, r0 = glacierShape(x, z, _run ? _run(x, z, t0) : t0), g = _grade ? _grade(x, z, r0) : r0, t = _cut ? _cut(x, z, g) : g, w = _waves.length ? t + waveAt(x, z) : t;
+  const h = naturalHeight(x, z), t0 = _track ? _track(x, z, h) : h, r0 = glacierShape(x, z, _run ? _run(x, z, t0) : t0, glacierBase), g = _grade ? _grade(x, z, r0) : r0, t = _cut ? _cut(x, z, g) : g, w = _waves.length ? t + waveAt(x, z) : t;
   if (!_pads.length) return w;
   let out = w; for (const p of _pads) {
     const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < p.r1) out += (p.y - out) * (1 - smooth(p.r0, p.r1, d));
@@ -2148,7 +2149,7 @@ export function createWorld(canvas, opts) {
   // werden wie bei Arena und Backstube erst nach dem Würfeln verworfen; was nur der Bahn weicht, merkt sich trainSite.dropped (Rodelhang und Schneemobil-Parkplatz rechnen damit wie bisher)
   const trainSite = planTrainSite({ natural: naturalHeight, spur: spurShape });
   _track = trainSite.ground;
-  _run = umfGrade(rawHeight);
+  _run = umfGrade(rawHeight); resetBridge();   // Brückenrampe neu aus dem Gelände mit Gleis und Skiweg
   { const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals(); }
   // (der Weg zum Bahnhof entsteht weiter unten mit ways.js; nicht in pathSegs: sonst würden Felsen anders verworfen)
   // Schneemobil-Rennstrecke (race.js): Bäume, Felsen, Stümpfe und Gras weichen dem Streifen, ebenfalls erst nach dem Würfeln (raceSite.free, mit Radius); was nur der Strecke weicht, merkt sich raceSite.dropped (Rodelhang rechnet damit wie bisher)
@@ -2620,6 +2621,7 @@ export function createWorld(canvas, opts) {
         const ox = player.x - c.x, oz = player.z - c.z, d = Math.hypot(ox, oz);
         if (d < c.r && d > 0.001) { player.x = c.x + (ox / d) * c.r; player.z = c.z + (oz / d) * c.r; }
       }
+      if (!sled) glacier?.collide();   // Gletscherhöhle: glatte Wände
     }
     worldKeep();
   }

@@ -31,7 +31,7 @@ try {
   // --- Lage ---
   const f = await W(() => window.__advent.world.features.glacier);
   check('Karte: Gletscherhöhle eingetragen, Weg vorhanden', !!f && f.way.length > 40, J({ n: f?.way.length, x: f?.x, z: f?.z }));
-  const I0 = await info(); check('Start: Herz noch nicht gefunden', !I0.heart, J(I0));
+  const I0 = await info(); check('Start: Bergstation noch nicht erreicht', !I0.top, J(I0));
 
   // --- Weg: abgehen (Shift = laufen), Stück für Stück ---
   const pts = f.way, cr0 = await W(() => window.__advent.world.glacier().cross); let stuck = null, maxSlope = 0, worst = null;
@@ -45,6 +45,11 @@ try {
   check('Weg: lässt sich abgehen (kein Baum, Fels oder Rand im Weg)', !stuck, J(stuck || {}));
   const iTop = await info(); check('Weg: führt bis zur Bergstation (Gipfelplatz erreicht)', !stuck && iTop.top === true && Math.hypot(pts.at(-1).x - 52, pts.at(-1).z + 326) < 8, J({ top: iTop.top, end: pts.at(-1), n: pts.length }));
   check('Weg: nirgends steiler als 100 % (kurze Rampen, sonst Kehren)', maxSlope < 1.0, 'max ' + maxSlope.toFixed(2) + ' ' + J(worst));
+
+  // --- Gleisbrücke: Rampe liegt auf einem Damm, Höhe entlang der Achse ohne Sprung, Weg läuft auf die Rampe ---
+  { const Bg = await W(() => window.__advent.world.glacier().bridge), hs = await W((B) => { const o = []; for (let u = -24; u <= 24; u += 1) o.push(window.__advent.world.groundAt(B.x + B.dx * u, B.z + B.dz * u)); return o; }, Bg);
+    const jump = Math.max(...hs.slice(1).map((y, i) => Math.abs(y - hs[i]))); check('Gleisbrücke: Gelände entlang der Rampe ohne Sprung', jump < 1.0, 'max ' + jump.toFixed(2));
+    for (const sd of [-1, 1]) { const u = sd * 22, x = Bg.x + Bg.dx * u, z = Bg.z + Bg.dz * u; await go(x, z, Bg.x + Bg.dx * sd * 12, Bg.z + Bg.dz * sd * 12, -0.25); await sleep(500); await shot('GL-bruecke' + (sd < 0 ? 'A' : 'B')); } }
 
   // --- Brücklein über den Bach ---
   const bk = (sd) => W((sd) => window.__advent.world.glacier().bankAt(sd), sd), cr = await W(() => window.__advent.world.glacier().cross);
@@ -70,7 +75,7 @@ try {
   }
   const hall = await W(() => window.__advent.world.glacier().hall);
   await go(hall.x + 1.5, hall.z + 1, hall.x, hall.z, 0); await sleep(1200); await shot('GL4-halle');
-  const i5 = await info(); check('Höhle: Gang begehbar, Herz des Gletschers gefunden', i5.inCave && i5.heart, J(i5));
+  const i5 = await info(); check('Höhle: Gang bis in die Halle begehbar', i5.inCave, J(i5));
   const pm = await me(); check('Höhle: man bleibt in der Röhre (Wände halten)', Math.hypot(pm.x - hall.x, pm.z - hall.z) < 6, J(pm));
   // Bank: hinsetzen (Augenhöhe sinkt, man bleibt sitzen), Bewegung steht wieder auf
   for (const bi of [0, 1]) { const bn = await W((BI) => { const t = window.__advent.world.glacier().life.bench(BI); return { x: t.see.x, z: t.see.z, l: t.label }; }, bi);

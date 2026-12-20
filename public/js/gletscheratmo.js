@@ -13,7 +13,7 @@ const at = (d) => (d < A.len ? A.at(d) : B.at(d - A.len));
 const fly = (c) => [0.82 + c[0] * 0.18, 1, 0.3 + c[2] * 0.2];   // Glühwürmchen: warmes Gelbgrün, nur ein Hauch Aktfarbe
 const tint = (f) => ACT.find(([e]) => f < e)[1];
 
-export function createAtmosphere({ root, player, ground, audio, puff, onThing, glowTex }) {
+export function createAtmosphere({ root, player, ground, audio, puff, onThing, glowTex, skipFog = () => false, trees = [] }) {
   const rnd = seeded(777), g = new THREE.Group(); root.add(g);
   // ---- Lichtwesen ----
   const N = 240, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), W = [];
@@ -24,12 +24,18 @@ export function createAtmosphere({ root, player, ground, audio, puff, onThing, g
   pts.frustumCulled = false; g.add(pts);
   // ---- Nebelbänke ----
   const fog = [], fm = new THREE.SpriteMaterial({ map: glowTex?.(), color: 0xb8cdf2, transparent: true, opacity: 0.24, depthWrite: false });
-  for (let i = 0; i < 16; i++) { const d = TOTAL * (0.08 + (i + rnd() * 0.6) / 17 * 0.88), q = at(d), off = (rnd() - 0.5) * 12, s = new THREE.Sprite(fm); s.scale.set(20 + rnd() * 12, 4.5 + rnd() * 2, 1); s.position.set(q.x + q.nx * off, ground(q.x, q.z) + 1.1, q.z + q.nz * off); s.userData = { x: s.position.x, z: s.position.z, ph: rnd() * 6.28 }; g.add(s); fog.push(s); }
-  // ---- Leuchtpilze: Gruppen und kleine Hexenringe am Wegrand, Farbe je Akt; Hut mit Tupfen, leuchtende Lamellen, Stiel, Schein am Boden ----
-  const GR = 46, items = [], mp = new Float32Array(GR * 3), mc = new Float32Array(GR * 3);
-  for (let i = 0; i < GR; i++) {
-    const d = TOTAL * (0.1 + (i + rnd() * 0.7) / GR * 0.88), q = at(d), off = (rnd() < 0.5 ? -1 : 1) * (2.2 + rnd() * 2.6), bx = q.x + q.nx * off, bz = q.z + q.nz * off, t = tint(d / TOTAL), ring = i % 4 === 3;
-    mp.set([bx, ground(bx, bz) + 0.3, bz], i * 3); mc.set([t[0] * 0.8, t[1] * 0.8, t[2] * 0.8], i * 3);
+  for (let i = 0; i < 16; i++) { const d = TOTAL * (0.08 + (i + rnd() * 0.6) / 17 * 0.88), q = at(d), off = (rnd() - 0.5) * 12, s = new THREE.Sprite(fm); s.scale.set(20 + rnd() * 12, 4.5 + rnd() * 2, 1); s.position.set(q.x + q.nx * off, ground(q.x, q.z) + 1.1, q.z + q.nz * off); s.userData = { x: s.position.x, z: s.position.z, ph: rnd() * 6.28 }; s.visible = !skipFog(s.position.x, s.position.z); g.add(s); fog.push(s); }   // keine Nebelbank in der Gletscherhöhle (Sprite steht sonst als Schleier im Gang)
+  // ---- Leuchtpilze: Gruppen und kleine Hexenringe im Wald (unter einer Tanne nahe am Weg, zum Weg hin), Farbe je Akt; Hut mit Tupfen, leuchtende Lamellen, Stiel, Schein am Boden ----
+  // Ohne Baum in der Nähe (offener Hang, Lichtung) keine Pilze
+  const TRY = 46, items = [], mp = new Float32Array(TRY * 3), mc = new Float32Array(TRY * 3), used = new Set(); let GR = 0;
+  for (let i = 0; i < TRY; i++) {
+    const d0 = TOTAL * (0.1 + (i + rnd() * 0.7) / TRY * 0.88), ring = i % 4 === 3; let tr = null, d = d0;
+    for (let k = 0; k < 6 && !tr; k++) { d = d0 + k * 2.5; const q = at(Math.min(d, TOTAL)); let bd = 9; for (const p of trees) { const e = Math.hypot(p.x - q.x, p.z - q.z); if (e > 3.2 + 0.5 * p.k && e < bd && !used.has(p)) { bd = e; tr = p; } } }
+    if (!tr) continue;
+    used.add(tr);
+    const q = at(Math.min(d, TOTAL)), e = Math.hypot(q.x - tr.x, q.z - tr.z), rr = 0.5 * tr.k + 0.7 + (ring ? 0.9 : 0.3) + rnd() * 0.4, sa = (rnd() - 0.5) * 1.2, ux = (q.x - tr.x) / e, uz = (q.z - tr.z) / e;
+    const bx = tr.x + (ux * Math.cos(sa) - uz * Math.sin(sa)) * rr, bz = tr.z + (ux * Math.sin(sa) + uz * Math.cos(sa)) * rr, t = tint(d / TOTAL);
+    mp.set([bx, ground(bx, bz) + 0.3, bz], GR * 3); mc.set([t[0] * 0.8, t[1] * 0.8, t[2] * 0.8], GR * 3); GR++;
     const cnt = ring ? 6 : 3 + (i % 3);
     for (let j = 0; j < cnt; j++) {
       const a = j / cnt * 6.283 + rnd(), r = ring ? 0.75 + rnd() * 0.1 : j ? 0.25 + rnd() * 0.55 : 0, x = bx + Math.cos(a) * r, z = bz + Math.sin(a) * r;
@@ -48,7 +54,7 @@ export function createAtmosphere({ root, player, ground, audio, puff, onThing, g
     mo.rotation.set(-Math.PI / 2, 0, 0); mo.scale.setScalar(m.k * 1.6); mo.position.set(m.x, y + 0.04, m.z); mo.updateMatrix(); halo.setMatrixAt(n, mo.matrix); halo.setColorAt(n, cc.setRGB(m.t[0], m.t[1], m.t[2]));
   });
   g.add(cap, gill, stem, spots, halo);
-  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('color', new THREE.BufferAttribute(mc, 3));
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp.slice(0, GR * 3), 3)); mg.setAttribute('color', new THREE.BufferAttribute(mc.slice(0, GR * 3), 3));
   g.add(Object.assign(new THREE.Points(mg, new THREE.PointsMaterial({ size: 2.6, map: glowTex?.(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 })), { frustumCulled: false }));
   let n = 0, on = true, nextG = 0;
   function tick(t, dt) {
