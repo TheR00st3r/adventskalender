@@ -35,6 +35,8 @@ export function drawMap(g, S, o) {
   blob(); { const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, '#fdfeff'); gr.addColorStop(1, '#e1ecf9'); g.fillStyle = gr; g.fill(); } g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 7 * k; g.stroke();
   g.save(); blob(); g.clip();
   { const r = rng(21); g.strokeStyle = 'rgba(150,180,220,.35)'; g.lineWidth = 2 * k; g.lineCap = 'round'; for (let i = 0; i < 40; i++) { const x = r() * S, y = r() * S, l = (14 + r() * 26) * k; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y - 6 * k, x + l, y); g.stroke(); } g.lineCap = 'butt'; }
+  // ---- Relief: Höhen aus dem Gelände selbst (Berge, Kämme, Pistenmulden ergeben sich daraus), Schummerung mit Licht von links oben
+  if (world.heightAt) { const T = reliefOf(world, cxA, czA, RA); if (T) { const [rx, rz] = P(cxA - RA, czA - RA), rw = 2 * RA * sc; g.save(); g.globalAlpha = 0.95; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(T, rx, rz, rw, rw); g.restore(); } }
   // ---- Gewässer
   for (const fp of [feat.pond, feat.rink].filter(Boolean)) { const [a, b] = P(fp.x0, fp.z0), [c, d] = P(fp.x1, fp.z1); g.lineCap = 'round'; for (const [w, col] of [[fp.r * 2 * sc + 10 * k, '#ffffff'], [fp.r * 2 * sc, '#86bfe8'], [fp.r * 1.2 * sc, '#a6d3f2']]) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); } g.lineCap = 'butt'; }
   if (big) for (const fp of [feat.pond, feat.rink].filter(Boolean)) for (const [t, o2] of [[0.15, -0.4], [0.4, 0.5], [0.62, -0.2], [0.85, 0.35]]) { const [x, z] = P(fp.x0 + (fp.x1 - fp.x0) * t + o2 * fp.r * 0.7, fp.z0 + (fp.z1 - fp.z0) * t - o2 * fp.r * 0.4), s2 = (4 + t * 3) * k; g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.moveTo(x, z - s2); g.quadraticCurveTo(x, z, x + s2, z); g.quadraticCurveTo(x, z, x, z + s2); g.quadraticCurveTo(x, z, x - s2, z); g.quadraticCurveTo(x, z, x, z - s2); g.fill(); }   // Eisglitzern
@@ -45,7 +47,7 @@ export function drawMap(g, S, o) {
   if (feat.train) { const t = feat.train; poly(t.pts, true); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = 'rgba(125,100,75,.28)'; g.lineWidth = 9 * k; g.stroke(); g.strokeStyle = 'rgba(110,90,72,.75)'; g.lineWidth = 2.6 * k; g.stroke(); g.strokeStyle = 'rgba(255,250,238,.85)'; g.lineWidth = 1.2 * k; g.setLineDash([1, 7 * k]); g.stroke(); g.setLineDash([]); g.lineCap = 'butt'; }
   if (feat.race) { poly(feat.race.pts, true); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = 'rgba(165,178,205,.5)'; g.lineWidth = 8 * k; g.stroke(); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2 * k; g.setLineDash([1, 9 * k]); g.stroke(); g.setLineDash([]); g.lineCap = 'butt'; }
   if (feat.ski) { const s = feat.ski; for (const band of [s.piste, ...(s.extra || [])]) { const mid = band.map(([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), wd = band.reduce((t, [a, b]) => t + Math.hypot(a[0] - b[0], a[1] - b[1]), 0) / band.length * sc;   // weiche Piste: Mittellinie in drei Lagen, runde Enden
-      poly(mid, false); g.lineCap = g.lineJoin = 'round'; for (const [m, col] of [[1.9, 'rgba(150,185,232,.16)'], [1.5, 'rgba(175,205,240,.26)'], [1.2, 'rgba(205,224,246,.5)'], [0.92, 'rgba(255,255,255,.96)']]) { g.strokeStyle = col; g.lineWidth = wd * m; g.stroke(); } g.lineCap = 'butt'; }
+      poly(mid, false); g.lineCap = g.lineJoin = 'round'; for (const [m, col] of [[1.25, 'rgba(160,190,235,.12)'], [0.9, 'rgba(255,255,255,.38)']]) { g.strokeStyle = col; g.lineWidth = wd * m; g.stroke(); } g.lineCap = 'butt'; }
     const [l0x, l0z] = P(s.lift[0].x, s.lift[0].z), [l1x, l1z] = P(s.lift[1].x, s.lift[1].z); g.strokeStyle = 'rgba(90,70,55,.6)'; g.lineWidth = 1.6 * k; g.beginPath(); g.moveTo(l0x, l0z); g.lineTo(l1x, l1z); g.stroke(); g.fillStyle = 'rgba(90,70,55,.75)'; for (let i = 0; i <= 6; i++) { g.beginPath(); g.arc(l0x + (l1x - l0x) * i / 6, l0z + (l1z - l0z) * i / 6, 2.2 * k, 0, TAU); g.fill(); }
     g.fillStyle = 'rgba(232,90,60,.7)'; for (const [a, b] of s.piste.filter((_, i) => i % 4 === 0)) for (const q of [a, b]) { const [px, pz] = P(q[0], q[1]); g.beginPath(); g.arc(px, pz, 1.2 * k, 0, TAU); g.fill(); }   // Pistenstangen
     if (s.jump?.k) { poly(s.jump.k, false); g.strokeStyle = 'rgba(216,52,60,.9)'; g.lineWidth = 2.4 * k; g.stroke(); poly(s.jump.tower, false); g.lineCap = 'round'; g.strokeStyle = 'rgba(92,100,121,.9)'; g.lineWidth = 4 * k; g.stroke(); g.lineCap = 'butt'; }   // K-Punkt (rot) und Anlauf mit Turm
@@ -160,3 +162,22 @@ export function openBigMap({ world, state, todayDoor, getPin, setPin, goDoor, go
   document.exitPointerLock?.(); paint(); clampView(); paint(); mv.hidden = false; clearInterval(view?.timer); view = { timer: setInterval(paint, 150) };
 }
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && isMapOpen()) closeBigMap(); });
+
+// Geländebild der Karte: einmal je Welt aus heightAt gerechnet (N × N über das Quadrat cx ± R), weiche Schummerung plus Höhentönung; Zwischenspeicher
+let _relief = null;
+function reliefOf(world, cx, cz, R) {
+  const key = world.heightAt && [cx, cz, R].map((v) => v.toFixed(1)).join(); if (_relief?.key === key) return _relief.cv;
+  const N = 256, st = 2 * R / N, H = new Float32Array((N + 2) * (N + 2));
+  for (let j = 0; j < N + 2; j++) for (let i = 0; i < N + 2; i++) H[j * (N + 2) + i] = world.heightAt(cx - R + (i - 0.5) * st, cz - R + (j - 0.5) * st);
+  const M2 = N + 2, tmp = new Float32Array(H.length);   // Gelände glätten (Kleinwellen des Bodens sollen nicht als Streifen erscheinen): zweimal Kastenfilter, Radius 4
+  for (let pass = 0; pass < 2; pass++) { for (const [src, dst, step, line] of [[H, tmp, 1, M2], [tmp, H, M2, 1]]) for (let j = 0; j < M2; j++) for (let i = 0; i < M2; i++) { let s = 0, n = 0; for (let d = -4; d <= 4; d++) { const ii = (step === 1 ? i : j) + d; if (ii < 0 || ii >= M2) continue; s += src[step === 1 ? j * M2 + ii : ii * M2 + i]; n++; } dst[j * M2 + i] = s / n; } }
+  const cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), im = c.createImageData(N, N), L = [-0.6, 0.7, -0.5], ln = Math.hypot(...L);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const a = (j + 1) * (N + 2) + i + 1, h = H[a], dx = (H[a + 1] - H[a - 1]) / (2 * st), dz = (H[a + N + 2] - H[a - N - 2]) / (2 * st), nl = Math.hypot(dx, 1, dz);
+    const lit = (-dx * L[0] + L[1] - dz * L[2]) / (nl * ln);
+    const dl = lit - 0.67, e = Math.min(1, h / 40), s = Math.max(-0.5, Math.min(1, (dl > 0 ? Math.max(0, dl - 0.05) : Math.min(0, dl + 0.05)) * 3.2)), o = (j * N + i) * 4;   // 0,67 = flach
+    const base = [246 - 22 * e, 249 - 18 * e, 255 - 8 * e], k = s >= 0 ? 1 : 1 + 0.42 * s;
+    im.data[o] = Math.min(255, base[0] * k - (s < 0 ? -s * 10 : 0)); im.data[o + 1] = Math.min(255, base[1] * k - (s < 0 ? -s * 6 : 0)); im.data[o + 2] = Math.min(255, base[2] * (s < 0 ? 1 + 0.2 * s : 1)); im.data[o + 3] = 255;
+  }
+  c.putImageData(im, 0, 0); _relief = { key, cv }; return cv;
+}
