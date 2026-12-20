@@ -30,7 +30,7 @@ let _mot; const mottleTex = () => _mot ||= (() => {   // Fellzeichnung: weiche d
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
 const _mats = {}, shells = [];   // shells: alle Haar-Hüllen, nur in der Nähe sichtbar (Bildrate)
-const shellMat = (color, k, len, ao, open) => _mats[color + '_' + k + '_' + len + '_' + ao + '_' + open] ||= (() => {   // open: vorn (+z) wird das Fell zum Gesicht hin kürzer und liegt dort flach an   // k 0 = Haut, bis 1 = Haarspitzen; ao: dunkle Haarwurzeln, helle Spitzen (Tiefe statt Watte)
+const shellMat = (color, k, len, ao, open) => _mats[color + '_' + k + '_' + len + '_' + ao + '_' + open] ||= (() => {   // k 0 = Haut, bis 1 = Haarspitzen; ao: dunkle Haarwurzeln, helle Spitzen (Tiefe statt Watte); open: vorn (+z) wird das Fell zum Gesicht hin kürzer und liegt flach an
   const c = new THREE.Color(color), m = new THREE.MeshLambertMaterial({ map: mottleTex(), color: c.clone().multiplyScalar(ao ? 0.78 + 0.42 * k : (0.92 + 0.25 * k) * 1.2), emissive: c.clone().multiplyScalar(ao ? 0.12 + 0.1 * k : 0.3), alphaMap: k ? (ao ? lockTex() : noiseTex()) : null, alphaTest: k ? (ao ? 0.06 + 0.6 * k * k : 0.12 + 0.5 * k) : 0 });   // ao: innen fast geschlossen (dicht), erst außen lichten sich die Strähnen
   if (k) { m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n float fm = ${open ? '1.0 - smoothstep(0.6, 0.88, normal.z)' : '1.0'};\n transformed += normal * (${(len * k).toFixed(4)} * fm - (1.0 - fm) * 0.03) + vec3(0.0, -${(len * k * k * (ao ? 1.15 : 0.9)).toFixed(4)} * fm, 0.0);`); }; m.customProgramCacheKey = () => 'fur' + k + '_' + len + '_' + ao + '_' + open; }
   return m;
@@ -44,7 +44,7 @@ export function fur(parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, uv = 5,
 }
 const smooth = (parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1, extra = {}) => { const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, ...extra })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m; };
 const sph = (r, w = 20, h = 14) => new THREE.SphereGeometry(r, w, h);
-const pawGeo = (s) => {   // Fäustling: schmal, hoch, unten drei herausgeformte Fingerballen, innen (Richtung -s) ein Daumen; alles eine Fläche
+const pawGeo = (s) => {   // Bärentatze: breit, unten drei herausgeformte Fingerballen, innen (Richtung -s) ein Daumen; alles eine Fläche
   const g = new THREE.SphereGeometry(1, 48, 36), P = g.attributes.position, v = new THREE.Vector3(), n = new THREE.Vector3(), A = 0.11, B = 0.115, C = 0.085;
   const G = (x, y, z, bx, by, bz, w) => Math.exp(-((x - bx) ** 2 + (y - by) ** 2 + (z - bz) ** 2) / (2 * w * w));
   for (let i = 0; i < P.count; i++) {
@@ -66,8 +66,8 @@ export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers,
   const F = (p, geo, c, x, y, z, sx, sy, sz, uv, len, open = 0) => fur(p, geo, c, x, y, z, sx, sy, sz, Math.min(uv, 3), len * 0.4, shells, 1, open);   // kurzes Fell dicht am Körper, schattierte Wurzeln
   const hunch = new THREE.Group(); hunch.rotation.x = 0.16; T.add(hunch);
   const body = F(hunch, sph(0.62), FUR, 0, 0.72, -0.04, 1.1, 1.05, 0.95, 5, 0.16);
-  F(hunch, sph(0.45), LIGHT, 0, 0.6, 0.3, 1, 1.15, 0.6, 4, 0.12);   // heller Zottelbauch
-  F(hunch, sph(0.42), FUR, 0, 1.12, -0.38, 1.4, 0.9, 0.8, 5, 0.18);   // Buckel mit langem Rückenfell
+  F(hunch, sph(0.45), LIGHT, 0, 0.6, 0.3, 1, 1.15, 0.6, 4, 0.12);   // heller Bauch
+  F(hunch, sph(0.42), FUR, 0, 1.12, -0.38, 1.4, 0.9, 0.8, 5, 0.18);   // Buckel
   const head = new THREE.Group(); head.position.set(0, 1.28, 0.3); hunch.add(head);   // Kopf sitzt tief und vorn zwischen den Schultern
   // Kopf aus einem Stück: Ellipsoid, vorn nackte Gesichtshaut mit herausgeformtem Stirnwulst, Augenhöhlen, Backen, Knollennase und Schnauze.
   // Mund und Nasenlöcher sind in die Haut eingeformt (Vertiefung + dunkle Farbe), hinten und seitlich wächst das Fell aus derselben Fläche.
@@ -105,7 +105,7 @@ export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers,
     const ex = s * 0.17, ey = 0.06, R = 0.092, e = new THREE.Group(); e.position.set(ex, ey, surf(ex, ey) - R + 0.05); head.add(e); eyes.push(e);
     smooth(e, sph(R, 24, 18), 0xf2fbff, 0, 0, 0, 1, 1, 1, { emissive: 0x9ae8ff, emissiveIntensity: 0.12 });
     smooth(e, sph(0.05, 16, 12), 0x3d8fd0, -s * 0.005, -0.006, R - 0.012, 1, 1, 0.4, { emissive: 0x1a5a90, emissiveIntensity: 0.5 });   // eisblaue Iris
-    smooth(e, sph(0.028, 12, 8), 0x07101c, -s * 0.005, -0.006, R - 0.002, 1, 1, 0.4);
+    smooth(e, sph(0.028, 12, 8), 0x07101c, -s * 0.005, -0.006, R + 0.002, 1, 1, 0.4);   // Pupille deutlich vor der Iris (sonst flimmert sie aus der Ferne)
     smooth(e, sph(0.013, 8, 6), 0xffffff, s * 0.012, 0.016, R + 0.004, 1, 1, 1, { emissive: 0xffffff });
   }
   for (const s of [-1, 1]) smooth(head, new THREE.ConeGeometry(0.034, 0.12, 8), 0xf6f2e0, s * 0.11, smile(0.11) - 0.005, surf(s * 0.11, smile(0.11) - 0.005) + 0.004, 1, 1, 1).rotation.set(0.35, 0, s * 0.2);   // Hauer aus dem Unterkiefer
