@@ -92,6 +92,9 @@ try {
   check('Troll: Tee getrunken, ohne Lichtwesen noch kein Geschenk', J(steps) === '[1,2,2]', J(steps));
   const gift = await W(() => { const g = window.__advent.world.glacier(); g.atmo.touch?.(5); g.troll.action(); return g.troll.info(); });
   check('Troll: nach fünf Lichtwesen gibt es das Geschenk', gift.gift === true && gift.step === 3, J(gift));
+  { const a = await cave(0.6), h = await cave(0.78); await go(a.x, a.z, h.x, h.z); await sleep(1500); const q0 = await W(() => window.__advent.world.glacier().troll.info()); let moved = 0;   // Brummel geht in seiner Halle umher
+    for (let i = 0; i < 20 && moved < 1; i++) { await sleep(1000); const q = await W(() => window.__advent.world.glacier().troll.info()); moved = Math.hypot(q.x - q0.x, q.z - q0.z); }
+    check('Troll: läuft in seiner Halle von Platz zu Platz', moved >= 1, J({ q0, moved })); }
   await go(t0.x - (q0.x - t0.x) * 20, t0.z - (q0.z - t0.z) * 20, t0.x, t0.z, 0.0); await sleep(300);
   await W(([x, z]) => window.__advent.world.setPlayer(x + 14, z + 8, 0.6, -0.12), [f.x, f.z]); await sleep(1200); await shot('GL5-aussen');
   check('Keine Seitenfehler', !errs.length, errs.join(' | '));

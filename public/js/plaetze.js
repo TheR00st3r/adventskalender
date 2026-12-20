@@ -26,7 +26,7 @@ export const PLAETZE = {
      pond: { x: -78.4, z: -188.5, y: 40.5, r: 4 },
     // Trasse mit gleichmäßigem Gefälle: Höhe am Start, an der Furt (natürliches Gelände dort) und am Portal (cave.y); dazwischen linear nach Weglänge
     y0: 0, yCross: 47.4,
-    cave: { x: -34, z: -229.5, y: 58.5, dx: 0, dz: -1, len: 24, bend: 2.4, rise: 4 },
+    cave: { x: -34, z: -229.5, y: 58.5, dx: 0, dz: -1, len: 32, bend: 2.4, rise: 4 },
     // Westhang (Gletschermassiv): wächst westlich des Westkamms aus dem Tiefland bis zur Kronenhöhe an; x0/x1 West/Ost, zN/zS Nord/Süd, y0/y1 Höhe am Nord- bzw. Südende der Rampe
     massiv: { x0: -138, x1: -48, zN: -100, zS: -228, y0: 3, y1: 58 },
     abgrund: [],
