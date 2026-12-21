@@ -321,6 +321,7 @@ empty('catAnchor', (KX, KY, 0.45))
 # ---------- Christbaum mit Geschenken ----------
 BX, BY = -2.72, 2.22
 TREE0 = len(room.v)
+room_main, room = room, B(noise=0.03)   # Baum samt Geschenken als eigenes Netz 'tree': die Hütte zeigt ihn erst, wenn der Nutzer einen Baum gefällt hat
 room.cyl((BX, BY, 0.17), 0.2, 0.34, RED, seg=14, r2=0.24)
 room.tube([(BX + math.cos(i / 16 * 6.283) * 0.235, BY + math.sin(i / 16 * 6.283) * 0.235, 0.31) for i in range(16)], 0.016, GOLD, seg=5, cyclic=True)
 tiers = [(0.4, 0.68, 0.55), (0.8, 0.57, 0.52), (1.17, 0.46, 0.48), (1.52, 0.34, 0.44), (1.84, 0.23, 0.4)]
@@ -353,7 +354,9 @@ for (x, y, w, d, h, col, band, rz) in [(-2.2, 1.95, 0.34, 0.28, 0.2, '#3a6fd4', 
     room.box((0, 0, h / 2), (0.045, d + 0.008, h + 0.008), band, M=M)
     for s in (-1, 1):
         room.tube([(0, 0, h + 0.008), (s * 0.075, 0, h + 0.07), (s * 0.085, 0, h + 0.02), (0, 0, h + 0.012)], 0.011, band, seg=5, M=M)
-for p in room.v[TREE0:]: tree_to(p)
+for p in room.v: tree_to(p)
+room.obj('tree')
+room = room_main
 
 # ---------- Bett mit Flickendecke (rechts hinten) ----------
 BED0 = len(room.v)

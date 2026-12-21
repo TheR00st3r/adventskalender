@@ -112,9 +112,16 @@ function paintStars(v) { starsInfo = v; const el = document.getElementById('star
 let album = null, stickerTimer = 0;
 const stickerQueue = [];
 function paintAlbum() { const el = $('album-chip'); if (!stickerTimer) $('btn-menu')?.classList.remove('neu'); el.hidden = !album; if (!album || stickerTimer) return; el.classList.remove('neu'); el.title = 'Sammelheft (J)'; el.querySelector('i').textContent = '📔'; el.querySelector('span').textContent = album.count() + '/' + album.total; el.style.setProperty('--p', (album.count() / album.total * 100).toFixed(0) + '%'); }
+// Bestzeiten der Pisten (vom Skihang in localStorage 'ski' abgelegt)
+function skiTimes() {
+  let r; try { r = JSON.parse(localStorage.getItem('ski') || 'null'); } catch { /* egal */ }
+  const f = (t) => { const m = Math.floor(t / 60), x = t - m * 60; return m + ':' + (x < 10 ? '0' : '') + x.toFixed(2); };
+  const rows = r && [['🎿 Torlauf (Ski)', r.best], ['🏂 Torlauf (Brett)', r.bestBoard], ['⛰️ Um den Berg', r.bestRoute], ['🏔️ Über den Kamm', r.bestRidge]].filter(([, t]) => +t > 0);
+  return rows?.length ? '<h3 style="margin:1em 0 .3em">⏱️ Bestzeiten</h3>' + rows.map(([n, t]) => '<div>' + n + ': <b>' + f(+t) + '</b></div>').join('') : '';
+}
 function showAlbum() {
   $('modal-icon').textContent = '📔'; $('modal-day').textContent = 'Sammelheft'; $('modal-title').textContent = 'Winter-Erinnerungen';
-  $('modal-body').innerHTML = album.html(); $('modal-body').scrollTop = 0; $('modal').hidden = false;
+  $('modal-body').innerHTML = album.html() + skiTimes(); $('modal-body').scrollTop = 0; $('modal').hidden = false;
   stickerQueue.length = 0; clearTimeout(stickerTimer); stickerTimer = 0; paintAlbum();
 }
 // Ein neuer Sticker lässt den Knopf selbst aufleuchten (er braucht keinen eigenen Platz auf dem Bildschirm)
@@ -138,7 +145,7 @@ let news = '';   // zuletzt gemeldete Freischaltung (die Mitternachtsprüfung h�
 function onThing(id, v) {
   track(id, v);
   album?.note(id, v);
-  if (world?.cabinHere?.() && !String(id).startsWith('cabin')) return;   // im Häuschen keine Meldungen von draußen
+  if (world?.cabinHere?.() && !/^(cabin|decor)/.test(String(id))) return;   // (Schmücken geschieht in der Hütte)   // im Häuschen keine Meldungen von draußen
   if (id === 'advent') ui.toast(v ? 'Der Adventskranz brennt mit ' + v + ' Kerze' + (v > 1 ? 'n' : '') + ' 🕯️ – jeden Advents-Sonntag kommt eine dazu.' : 'Noch brennt keine Kerze – am 1. Advent geht es los. 🕯️', 6000);
   else if (id === 'sign') ui.toast(v > 0 ? 'Noch ' + v + ' Tag' + (v === 1 ? '' : 'e') + ' bis Heiligabend. 🎄' : 'Heute ist Heiligabend! 🎅', 5000);
   else if (id === 'snowking') { ui.confetti(); ui.toast((state.config.special && state.config.special.snowKingMessage) || '7 Treffer! Du bist Schneeball-Champion ❄️👑', 6000); }
@@ -272,15 +279,14 @@ function onThing(id, v) {
   else if (id === 'grove-start') { if (!v.hp) ui.toast(v.tool === 'axe' ? '🪓 Ausholen … und zuschlagen! Fünf Hiebe braucht es. (Loslaufen = Pause)' : '🪚 Säge ansetzen … ' + (TOUCH ? 'Knopf halten' : 'E halten') + ', bis der Baum kippt. (Loslaufen = Pause)', 4000); }
   else if (id === 'grove-felled') {
     ui.chime();
-    if (v.full) ui.toast((v.tool === 'axe' ? 'Baaaum fällt! 🌲💨 ' : 'Sauber gesägt! 🪚🌲 ') + 'Aber der Dorfplatz ist voll – fünf Bäume sind genug, sonst wird es um den großen Baum zu eng. Diesen machen wir zu Brennholz fürs Lagerfeuer. 🪵', 8000);
+    if (v.full) ui.toast((v.tool === 'axe' ? 'Baaaum fällt! 🌲💨 ' : 'Sauber gesägt! 🪚🌲 ') + 'Aber in der Hütte steht schon ein Baum – dieser hier wird Brennholz fürs Lagerfeuer und den Kamin. 🪵', 8000);
     else ui.toast(v.tool === 'axe' ? 'Baaaum fällt! 🌲💨 Fünf saubere Hiebe – ein echter Holzfäller! Jetzt kannst du ihn mitnehmen.' : 'Sauber gesägt! 🪚🌲 Ein gerader Schnitt wie vom Förster persönlich. Jetzt kannst du ihn mitnehmen.', 6000);
   }
   else if (id === 'grove-taken') {
-    if (v.n === 1 || v.placed === 5) ui.confetti();
-    ui.toast(v.placed === 5 ? '🎄🎄🎄🎄🎄 Fünf Bäume – jetzt ist der Dorfplatz voll! Weitere Bäume kannst du fällen, sie werden zu Brennholz. Jetzt aber: schmücken!'
-      : '🎄 Dein Baum steht jetzt auf dem Dorfplatz – noch ganz nackig! Am Tisch daneben liegt Christbaumschmuck: nimm dir etwas und häng es an. ' + (v.n === 1 ? 'Dein allererster selbst geschlagener Weihnachtsbaum!' : '(' + v.placed + ' von 5 Plätzen belegt)') + (v.back === 'axe' ? ' Die Axt steckt wieder im Hackklotz. 🪓' : v.back === 'saw' ? ' Die Säge hängt wieder am Gestell. 🪚' : ''), 8000);
+    ui.confetti();
+    ui.toast('🎄 Dein Baum steht jetzt in der Hütte – noch ganz nackig! Am Tisch daneben liegt Christbaumschmuck: nimm dir etwas und häng es an. Dein allererster selbst geschlagener Weihnachtsbaum! Weitere Bäume werden Brennholz.' + (v.back === 'axe' ? ' Die Axt steckt wieder im Hackklotz. 🪓' : v.back === 'saw' ? ' Die Säge hängt wieder am Gestell. 🪚' : ''), 8000);
   }
-  else if (id === 'grove-wood') ui.toast('🪵 Der Dorfplatz ist voll – fünf Bäume sind genug! Dieser Baum wird Brennholz fürs Lagerfeuer (schau mal auf den Holzstapel). Im Wäldchen wächst alles nach.', 6500);
+  else if (id === 'grove-wood') ui.toast('🪵 In der Hütte steht schon ein Baum – einer ist genug! Dieser Baum wird Brennholz fürs Lagerfeuer (schau mal auf den Holzstapel). Im Wäldchen wächst alles nach.', 6500);
   else if (id === 'decor-take') ui.toast(v.em + ' ' + v.name + ' in der Hand – jetzt an einem Baum ' + (TOUCH ? 'den Knopf drücken' : 'E drücken') + '.' + (v.tool ? (v.tool === 'axe' ? ' (Die Axt' : ' (Die Säge') + ' bringt ein Wichtel zum Hackklotz zurück.)' : ''), 4000);
   else if (id === 'decor-back') ui.toast(v.em + ' ' + v.name + ' liegt wieder auf dem Tisch.', 2500);
   else if (id === 'decor-hint') ui.toast('🎄 Hol dir erst Schmuck: Auf dem Tisch nebenan liegen Kugeln, Lichterkette, Lametta, Spitze, Zuckerstangen, Lebkuchen … und noch etwas Besonderes.', 5500);
@@ -531,13 +537,15 @@ async function boot() {
       + '<h3 style="margin-top:14px">Skihang ⛷️🏂</h3>Im Norden hinter Bahnhof und Häuschen (auf der Karte ⛷️) liegt ein Hang mit Sessellift. Am Verleih Ski oder Snowboard nehmen, an der gelben Linie ' + (TOUCH ? 'den Knopf 🚡 drücken' : '<kbd>E</kbd>') + ' – der Sessel kommt von hinten, oben steigst du von selbst aus. '
       + (TOUCH ? 'Knüppel quer = lenken, nach vorn = Hocke (schneller, in der Ebene anschieben), zurück = bremsen · 💨 halten = noch schneller · ⤴️ springen · rechter Knüppel = umschauen · ✕ = abschnallen. ' : '<kbd>A</kbd><kbd>D</kbd> lenken · <kbd>W</kbd> Hocke/anschieben · <kbd>Shift</kbd> halten = schneller · <kbd>S</kbd> bremsen · <kbd>Leertaste</kbd> springen · <kbd>Esc</kbd> abschnallen. ')
       + 'Die Abfahrt ist lang: oben beginnt vor dem ersten Tor die Zeit für den Torlauf (10 Tore, ausgelassene +2 s), auf halber Höhe links wartet eine große Schanze. Westlich der Piste liegt der <b>Funpark</b> mit Schanzen, Boxen und Rails: Über die kleine Schneerampe kommst du drauf, dann mit links/rechts die <b>Balance</b> halten (der Zeiger soll in der Mitte bleiben), ⤴️ bzw. Leertaste springt ab. Bei den Schanzen: in der Luft lenken = drehen, zurück = Salto, ⤴️ bzw. Leertaste = Griff – vor der Landung fertig werden! Vom Lift geht es oben geradeaus: links zu Torlauf und Funpark, rechts zur <b>Umfahrung</b> um den Berg und zum <b>Kammweg</b> oben über den Grat. Zu Fuß fährt der Lift auch – und oben wieder ins Tal.'
+      + '🎿 <b>Skisprung</b>: Vom Dorfrand im Osten führt ein Weg hinter dem Ostkamm zur Schanze (auf der Karte 🎿), am Fuß des Turms ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' (Ski oder Brett sind nicht nötig). <b>Anlauf:</b> mit ' + (TOUCH ? 'dem Knüppel nach vorn/zurück' : '<kbd>W</kbd><kbd>S</kbd>') + ' die Hocke im grünen Bereich halten – das Tempo steht oben. <b>Absprung:</b> ' + (TOUCH ? '⤴️' : '<kbd>Leertaste</kbd>') + ' kurz vor der Kante – je näher, desto besser, zu spät ist ein Sturz. <b>Flug:</b> mit ' + (TOUCH ? 'dem Knüppel links/rechts' : '<kbd>A</kbd><kbd>D</kbd>') + ' die Balance halten – wackeln die Ski zur Seite, gegenhalten. <b>Landung:</b> in der letzten Sekunde schrumpft ein Kreis; ' + (TOUCH ? '⤴️' : '<kbd>Leertaste</kbd>') + ', wenn er die Mitte erreicht – zu früh verkürzt den Sprung, zu spät ist ein Sturz!'
+      + '<h3 style="margin-top:14px">Gletscherpfad 🧊</h3>Am Ende des Skiwegs (auf der Karte 🧊) beginnt ein Wanderweg in Kehren außen um den Ostkamm. Oben quert er einen halb zugefrorenen Bach: ' + (TOUCH ? 'mit dem Sprungknopf' : 'mit <kbd>Leertaste</kbd>') + ' von Stein zu Stein hüpfen – Felsen halten, Eisschollen kippen nach einer Sekunde, ins Wasser fällst du ohne Folgen. Dahinter wartet die Gletscherhöhle mit leuchtendem Eis; ganz hinten wohnt der Schneetroll Brummel. '
       + '<h3 style="margin-top:14px">Après-Ski-Hütte 🎉</h3>Oben am Gipfel (auf der Karte 🎉) steht die Hütte „Gipfelgaudi“: Akkordeon-Toni spielt, die Leute tanzen. An der Schirmbar gibt es Kakao und Kinderpunsch (ohne Alkohol). '
       + 'Auf der Tanzfläche ' + (TOUCH ? 'den Knopf' : '<kbd>E</kbd>') + ' drücken und mittanzen: Toni zählt vor, dann 16 Schläge im Takt klatschen. An der Bühne: Musikwunsch (Polka, Disco, Walzer) oder Applaus; am Stehtisch rechts startest du eine Schunkelrunde. Die Musik hört man nur in der Nähe.'
       + '<h3 style="margin-top:14px">Schneemobil-Rennen 🏁</h3>Am Dorfrand im Westen parkt das Schneemobil an der Startlinie (auf der Karte ein Zielflaggen-Zeichen) – daneben warten der Schneemann Frosti und Wichtel Flink auf ihren eigenen Mobilen. Aufsteigen, dann ' + (TOUCH ? 'den Knopf 🏁 drücken' : '<kbd>E</kbd> drücken') + ': Die Ampel zählt herunter, danach zwei Runden durch sieben Slalomtore (rot/blau) über die Westschleife – durch einen Bogen des Viadukts und unter einer Gleisbrücke hindurch. Ein ausgelassenes Tor gibt <b>+3 s</b> Zeitstrafe, nur der Reihe nach gefahrene Strecke zählt (Abkürzen bringt nichts); die Schanze kurz nach dem Start kann man springen. '
       + (TOUCH ? 'Joystick = Gas und Lenken · ✕ Verlassen = abbrechen. ' : '<kbd>W</kbd> Gas · <kbd>S</kbd> Bremse · <kbd>A</kbd><kbd>D</kbd> lenken · <kbd>Shift</kbd> Turbo · <kbd>Esc</kbd> oder ✕ Verlassen = abbrechen. ') + 'Rundenzeiten, Platz und dein Rekord stehen oben; am Ende gibt es „Nochmal“.'
       + when('grove', '<h3 style="margin-top:14px">Weihnachtsbaum selbst schlagen</h3>🌲 Im Tannenwäldchen am Dorfrand (Trampelpfad vom äußeren Ringweg) liegen am Hackklotz eine 🪓 Axt und eine 🪚 Handsäge. '
       + (TOUCH ? 'Werkzeug nehmen, an einer Tanne den Knopf drücken: mit der Axt ist jeder Druck ein Hieb, die Säge sägt, solange du den Knopf hältst. ' : 'Werkzeug nehmen, an einer Tanne <kbd>E</kbd>: mit der Axt ist jeder Druck ein Hieb, die Säge sägt, solange du <kbd>E</kbd> hältst. ')
-      + 'Loslaufen macht eine Pause. Den gefällten Baum mitnehmen – er steht dann auf dem Dorfplatz (Platz für fünf Bäume; danach wird jeder weitere Baum Brennholz).'
+      + 'Loslaufen macht eine Pause. Den gefällten Baum mitnehmen – er steht dann geschmückt in der Hütte (jeder weitere Baum wird Brennholz).'
       + '<h3 style="margin-top:14px">Christbaum schmücken</h3>🎄 Neben den Bäumen steht ein Tisch mit Schmuck. Schau auf ein Teil und ' + (TOUCH ? 'drück den Knopf' : 'drück <kbd>E</kbd>') + ' = nehmen, dann an einem Baum anbringen. '
       + 'Kugeln (3×), Zuckerstangen und Lebkuchen (je 2×) kommen rundenweise dazu; Lichterkette, Lametta und Spitze je einmal. Dasselbe Teil an einem vollen Baum nimmt es wieder ab. '
       + '🥒 Die Weihnachtsgurke gibt es nur ein einziges Mal – versteck sie gut!')
