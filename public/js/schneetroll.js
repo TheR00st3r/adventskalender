@@ -1,5 +1,5 @@
-// Der Schneetroll Brummel wohnt hinten in der Gletscherhöhle: weiches Fell (Schalen-Fell: mehrere leicht aufgeblähte, ausgestanzte Hüllen),
-// kleine Teestube mit Kessel und Tassen. Ablauf: begrüßen → Tee trinken → (fünf Lichtwesen am Weg berührt) Geschenk → kraulen.
+// Der Schneetroll Brummel wohnt in der runden Haupthalle hinten in der Gletscherhöhle: weiches Fell (Schalen-Fell: mehrere leicht aufgeblähte, ausgestanzte Hüllen),
+// Teestube in der Mitte, Bett, Regal, Truhe und Holz an der Wand. Er geht zwischen seinen Plätzen umher, kommt neuem Besuch entgegen und schenkt am Tisch Tee ein. Ablauf: begrüßen → Tee trinken → (fünf Lichtwesen am Weg berührt) Geschenk → kraulen.
 // Ereignisse (Album): troll, trolltea, trollgift. Fortschritt in localStorage 'troll'.
 import * as THREE from 'three';
 
@@ -57,17 +57,20 @@ const pawGeo = (s) => {   // Bärentatze: breit, unten drei herausgeformte Finge
   g.computeVertexNormals(); return g;
 };
 
-export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers, things, audio, hearts, onThing, toast, glowTex, wisps, out = { x: 0, z: 1 } }) {
-  const root = new THREE.Group(); root.position.set(x, y, z); parent.add(root);
-  const yaw0 = Math.atan2(face.x - x, face.z - z);
-  const T = new THREE.Group(); root.add(T); T.rotation.y = yaw0;
+export function createSnowTroll({ parent, hall, player, playerBlockers, things, audio, hearts, onThing, toast, glowTex, wisps }) {
+  // hall: Mitte und Boden der Haupthalle, yaw dreht den Hallenraum (+z zeigt zum Eingang), r = Radius bis zur Wand
+  const den = new THREE.Group(); den.position.set(hall.x, hall.y, hall.z); den.rotation.y = hall.yaw; parent.add(den);
+  const cy = Math.cos(hall.yaw), sy = Math.sin(hall.yaw);
+  const toW = (x, z) => ({ x: hall.x + cy * x + sy * z, z: hall.z - sy * x + cy * z }), toL = (x, z) => { const dx = x - hall.x, dz = z - hall.z; return { x: cy * dx - sy * dz, z: sy * dx + cy * dz }; };
+  const root = new THREE.Group(); den.add(root);
+  const T = new THREE.Group(); root.add(T);
     // ---- Körper: gedrungener, leicht gebeugter Eistroll mit kurzem, dichtem, anliegendem Fell, blauer Gletscherhaut im Gesicht, zwei Eishörnern und Hauern ----
   const FUR = 0xc4d6e8, LIGHT = 0xeef6fc, SKIN = 0x7fb0d6, ICE = 0xcdefff;
   const F = (p, geo, c, x, y, z, sx, sy, sz, uv, len, open = 0) => fur(p, geo, c, x, y, z, sx, sy, sz, Math.min(uv, 3), len * 0.4, shells, 1, open);   // kurzes Fell dicht am Körper, schattierte Wurzeln
-  const hunch = new THREE.Group(); hunch.rotation.x = 0.16; T.add(hunch);
-  const body = F(hunch, sph(0.62), FUR, 0, 0.72, -0.04, 1.1, 1.05, 0.95, 5, 0.16);
+  const hunch = new THREE.Group(); hunch.rotation.x = 0.08; T.add(hunch);
+  const body = F(hunch, sph(0.62), FUR, 0, 0.72, 0.0, 1.1, 1.05, 0.84, 5, 0.16);   // in der Tiefe flacher: kein runder Ball hinter dem Kopf
   F(hunch, sph(0.45), LIGHT, 0, 0.6, 0.3, 1, 1.15, 0.6, 4, 0.12);   // heller Bauch
-  F(hunch, sph(0.42), FUR, 0, 1.12, -0.38, 1.4, 0.9, 0.8, 5, 0.18);   // Buckel
+  F(hunch, sph(0.4), FUR, 0, 0.98, -0.14, 1.3, 0.7, 0.62, 5, 0.16);   // breiter Rücken zwischen den Schultern (liegt im Körper, kein Höcker)
   const head = new THREE.Group(); head.position.set(0, 1.28, 0.3); hunch.add(head);   // Kopf sitzt tief und vorn zwischen den Schultern
   // Kopf aus einem Stück: Ellipsoid, vorn nackte Gesichtshaut mit herausgeformtem Stirnwulst, Augenhöhlen, Backen, Knollennase und Schnauze.
   // Mund und Nasenlöcher sind in die Haut eingeformt (Vertiefung + dunkle Farbe), hinten und seitlich wächst das Fell aus derselben Fläche.
@@ -116,87 +119,165 @@ export function createSnowTroll({ parent, x, y, z, face, player, playerBlockers,
     smooth(h, pawGeo(s), SKIN, 0, 0, 0, 1, 1, 1, sk);
     for (const k of [-1, 0, 1]) smooth(h, new THREE.ConeGeometry(0.02, 0.055, 6), 0xe8f2fa, s * 0.01 + k * 0.06, -0.16, 0.05, 1, 1, 1).rotation.x = Math.PI * 0.72;   // kurze helle Krallen an den Fingerballen
     a.rotation.z = s * 0.05; return a; });
-  for (const s of [-1, 1]) { F(T, sph(0.26), FUR, s * 0.32, 0.14, 0.18, 1, 0.6, 1.4, 3, 0.1); for (const k of [-1, 0, 1]) smooth(T, sph(0.05, 10, 8), SKIN, s * 0.32 + k * 0.09, 0.06, 0.52, 1, 0.7, 1.2, sk); }   // Füße mit Zehen
+  const feet = [-1, 1].map((s) => { const g = new THREE.Group(); T.add(g); F(g, sph(0.26), FUR, s * 0.32, 0.14, 0.18, 1, 0.6, 1.4, 3, 0.1); for (const k of [-1, 0, 1]) smooth(g, sph(0.05, 10, 8), SKIN, s * 0.32 + k * 0.09, 0.06, 0.52, 1, 0.7, 1.2, sk); return g; });   // Füße mit Zehen
   T.scale.setScalar(1.18);
 
-  // ---- Teestube: Teppich, Tischchen, Kessel, zwei Tassen, Laterne ----
-  const dir = new THREE.Vector3(Math.sin(yaw0), 0, Math.cos(yaw0)), set = new THREE.Group(); set.position.copy(dir).multiplyScalar(1.45); root.add(set);
-  smooth(set, new THREE.CylinderGeometry(1.15, 1.15, 0.03, 28), 0x8a2f3a, 0, 0.02, 0, 1, 1, 1);
-  smooth(set, new THREE.TorusGeometry(1.0, 0.03, 6, 28), 0xe8c872, 0, 0.04, 0, 1, 1, 1).rotation.x = Math.PI / 2;
-  smooth(set, new THREE.CylinderGeometry(0.38, 0.34, 0.03, 18), 0x7a5432, 0, 0.42, 0, 1, 1, 1);
+  // ---- Wohnung in der Halle (Hallenraum: +z zum Eingang, Wand bei R): Teestube in der Mitte, Fellbett, Regal, Truhe, Holzvorrat an der Wand ----
+  const wy = (x, z) => Math.atan2(x, z);   // Möbel an der Wand: lange Seite (x) entlang der Wand, +z zur Wand
+  const put = (g, x, y, z, yaw = wy(x, z)) => { g.position.set(x, y, z); g.rotation.y = yaw; den.add(g); return g; };
+  const grp = () => new THREE.Group();
+  const blocks = [];   // Möbel, an denen der Besucher nicht vorbeiläuft (Weltkoordinaten)
+  const block = (x, z, r) => { const p = toW(x, z); blocks.push({ x: p.x, z: p.z, r }); };
+  const TABLE = { x: 0, z: 0.2 };
+  const set = put(grp(), TABLE.x, 0, TABLE.z, 0);
+  smooth(set, new THREE.CylinderGeometry(1.6, 1.6, 0.03, 32), 0x8a2f3a, 0, 0.02, -0.4, 1, 1, 1);   // Teppich
+  smooth(set, new THREE.TorusGeometry(1.45, 0.03, 6, 32), 0xe8c872, 0, 0.04, -0.4, 1, 1, 1).rotation.x = Math.PI / 2;
+  smooth(set, new THREE.CylinderGeometry(0.42, 0.38, 0.04, 18), 0x7a5432, 0, 0.42, 0, 1, 1, 1);
   smooth(set, new THREE.CylinderGeometry(0.05, 0.07, 0.4, 8), 0x7a5432, 0, 0.22, 0, 1, 1, 1);
-  const kettle = smooth(set, new THREE.SphereGeometry(0.15, 14, 10), 0xb8c0c8, 0, 0.6, 0, 1, 0.9, 1, { emissive: 0x20262c });
-  smooth(set, new THREE.CylinderGeometry(0.02, 0.035, 0.14, 6), 0xb8c0c8, 0.17, 0.62, 0, 1, 1, 1).rotation.z = -0.9;   // Tülle
-  smooth(set, new THREE.TorusGeometry(0.1, 0.012, 6, 12, Math.PI), 0x3a3a3a, 0, 0.72, 0, 1, 1, 1);
-  for (const s of [-1, 1]) { smooth(set, new THREE.CylinderGeometry(0.06, 0.045, 0.08, 10), 0xf2ece0, s * 0.24, 0.48, 0.06, 1, 1, 1); smooth(set, new THREE.CylinderGeometry(0.05, 0.05, 0.01, 10), 0xc4793a, s * 0.24, 0.52, 0.06, 1, 1, 1); }
-  const lamp = new THREE.PointLight(0xffc27a, 0.5, 7, 1.8); lamp.position.set(0, 1.1, 0); set.add(lamp);
-  // ---- Wohnecke: Fellbett mit Kissen, Sitzkissen ums Tischchen, Wandregal mit Büchern und Gläsern, Holzvorrat, Truhe, Lichterkette, Hängelaternen, Kerzen ----
-  const O = new THREE.Vector3(out.x, 0, out.z), Pd = new THREE.Vector3(-out.z, 0, out.x), nest = new THREE.Group(); root.add(nest);
-  const at = (g, o, p, y) => g.position.set(O.x * o + Pd.x * p, y, O.z * o + Pd.z * p);
-  const yawO = Math.atan2(out.x, out.z);
-  { const bed = smooth(nest, sph(1, 20, 10), 0x6b4a34, 0, 0, 0, 1.15, 0.2, 0.8); at(bed, 0.8, 0.9, 0.12); bed.rotation.y = yawO + Math.PI / 2;
-    const bf = fur(nest, sph(1, 18, 10), 0xa9805a, 0, 0, 0, 1.1, 0.22, 0.75, 4, 0.08); at(bf, 0.8, 0.9, 0.17); bf.rotation.y = yawO + Math.PI / 2;
-    [[0xb5483f, -0.35], [0x3f6f8f, 0.05], [0xe0b050, 0.4]].forEach(([c, d], i) => { const m = smooth(nest, sph(0.2, 12, 8), c, 0, 0, 0, 1.2, 0.55, 1); at(m, 1.05, 0.9 + d * 1.2, 0.36); m.rotation.y = i; });
-    const bl = smooth(nest, new THREE.BoxGeometry(0.95, 0.07, 0.6), 0x7a3b4a, 0, 0, 0); at(bl, 0.7, 0.7, 0.36); bl.rotation.set(0.05, yawO + 0.3, 0.04); }
-  for (let i = 0; i < 4; i++) { const a = 0.6 + i * 1.45 + 1.2, c = smooth(set, new THREE.CylinderGeometry(0.2, 0.22, 0.12, 14), [0x3f6f8f, 0xb5483f, 0x6f8f5a, 0xe0b050][i], Math.cos(a) * 0.82, 0.09, Math.sin(a) * 0.82); c.rotation.y = a; }
-  { const sh = new THREE.Group(); root.add(sh); at(sh, 0.95, -0.4, 1.25); sh.rotation.y = yawO;
-    smooth(sh, new THREE.BoxGeometry(1.5, 0.7, 0.03), 0x5a3c24, 0, 0.3, 0.13); smooth(sh, new THREE.BoxGeometry(1.5, 0.05, 0.28), 0x7a5432, 0, 0, 0); smooth(sh, new THREE.BoxGeometry(1.5, 0.05, 0.28), 0x7a5432, 0, 0.55, 0);
-    [-0.7, 0.7].forEach(x => smooth(sh, new THREE.BoxGeometry(0.04, 0.6, 0.24), 0x6a4628, x, 0.27, 0));
-    [0x8a2f3a, 0x2f5a7a, 0xc9a24a, 0x4f7a4a, 0x6a4a8a].forEach((c, i) => smooth(sh, new THREE.BoxGeometry(0.08, 0.26 - (i % 2) * 0.04, 0.18), c, -0.62 + i * 0.1, 0.16 - (i % 2) * 0.02, 0));
-    [[0.1, 0xffb347], [0.3, 0x9be08a], [0.5, 0xff8ad8]].forEach(([x, c]) => { smooth(sh, new THREE.CylinderGeometry(0.07, 0.07, 0.14, 10), c, x, 0.65, 0, 1, 1, 1, { emissive: c, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }); });
-    smooth(sh, new THREE.CylinderGeometry(0.05, 0.06, 0.14, 8), 0xf2ece0, -0.5, 0.65, 0); }
-  { const lg = new THREE.Group(); root.add(lg); at(lg, 0.95, -1.5, 0); lg.rotation.y = yawO;
-    for (let i = 0; i < 9; i++) smooth(lg, new THREE.CylinderGeometry(0.1, 0.1, 0.6, 8), 0x7a5432, (i % 3) * 0.22 - 0.22, 0.2 + Math.floor(i / 3) * 0.19, 0).rotation.z = Math.PI / 2;
-    const ch = new THREE.Group(); root.add(ch); at(ch, 0.95, 2.1, 0); ch.rotation.y = yawO + 0.2;
-    smooth(ch, new THREE.BoxGeometry(0.7, 0.4, 0.42), 0x6a4628, 0, 0.2, 0); smooth(ch, new THREE.CylinderGeometry(0.21, 0.21, 0.7, 10, 1, false, 0, Math.PI), 0x7a5432, 0, 0.4, 0).rotation.set(0, 0, Math.PI / 2);
-    smooth(ch, new THREE.BoxGeometry(0.72, 0.05, 0.1), 0xc9a24a, 0, 0.3, 0.2); }
-  { const wl = new THREE.PointLight(0xffb070, 0.7, 6, 1.8); at(wl, 0.6, 0.3, 1.4); nest.add(wl); }
-  if (glowTex) {   // Lichterkette vom Regal im Bogen über das Fellbett, Kerzen auf dem Tischchen, Hängelaternen
-    const gl = (c, o, p, y, sc, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(sc); at(sp, o, p, y); nest.add(sp); return sp; };
+  const kettle = new THREE.Group(); kettle.position.set(0.05, 0.44, -0.1); set.add(kettle);   // Kessel: kippt beim Einschenken zur Tasse des Besuchers
+  smooth(kettle, new THREE.SphereGeometry(0.15, 14, 10), 0xb8c0c8, 0, 0.14, 0, 1, 0.9, 1, { emissive: 0x20262c });
+  smooth(kettle, new THREE.CylinderGeometry(0.02, 0.035, 0.14, 6), 0xb8c0c8, 0.17, 0.16, 0, 1, 1, 1).rotation.z = -0.9;   // Tülle
+  smooth(kettle, new THREE.TorusGeometry(0.1, 0.012, 6, 12, Math.PI), 0x3a3a3a, 0, 0.26, 0, 1, 1, 1);
+  const cups = [-1, 1].map((s) => { const c = grp(); c.position.set(s * 0.24, 0.48, 0.1); set.add(c); smooth(c, new THREE.CylinderGeometry(0.06, 0.045, 0.08, 10), 0xf2ece0, 0, 0, 0, 1, 1, 1); smooth(c, new THREE.CylinderGeometry(0.05, 0.05, 0.01, 10), 0xc4793a, 0, 0.035, 0, 1, 1, 1); return c; });
+  [[-0.95, 0.55, 0x3f6f8f], [0, 1.0, 0xe0b050], [0.95, 0.55, 0x6f8f5a]].forEach(([x, z, c]) => smooth(set, new THREE.CylinderGeometry(0.24, 0.26, 0.13, 14), c, x, 0.09, z));   // Sitzkissen für Besuch
+  const SEAT = { x: 0, z: -1.25 };   // Brummels großes Fellkissen, gegenüber dem Besuch
+  fur(den, sph(1, 18, 10), 0x9a7a5a, SEAT.x, 0.1, SEAT.z, 0.62, 0.2, 0.55, 4, 0.08);
+  const lamp = new THREE.PointLight(0xffc27a, 0.6, 8, 1.6); lamp.position.set(0, 1.2, 0); set.add(lamp);
+  block(TABLE.x, TABLE.z, 0.55);
+  const BED = { x: -4.4, z: -2.9 };
+  { const g = put(grp(), BED.x, 0, BED.z);
+    smooth(g, sph(1, 20, 10), 0x6b4a34, 0, 0.12, 0, 1.25, 0.22, 0.8); fur(g, sph(1, 18, 10), 0xa9805a, 0, 0.17, 0, 1.2, 0.24, 0.75, 4, 0.08);
+    [[0xb5483f, -0.55], [0x3f6f8f, 0], [0xe0b050, 0.55]].forEach(([c, d], i) => { smooth(g, sph(0.22, 12, 8), c, d, 0.4, 0.42, 1.2, 0.55, 1).rotation.y = i; });   // Kissen an der Wandseite
+    smooth(g, new THREE.BoxGeometry(1.1, 0.07, 0.7), 0x7a3b4a, 0.25, 0.38, -0.1).rotation.set(0.05, 0.3, 0.04);   // Decke
+    smooth(g, new THREE.CylinderGeometry(0.9, 0.9, 0.02, 20), 0xd8c8b0, 0, 0.015, -1.2, 1.3, 1, 0.7); }   // Bettvorleger
+  block(BED.x, BED.z, 1.15);
+  const SHELF = { x: 1.8, z: -5.6 };
+  { const sh = put(grp(), SHELF.x, 0, SHELF.z);
+    for (const y of [0.05, 0.6, 1.15]) smooth(sh, new THREE.BoxGeometry(1.6, 0.05, 0.32), 0x7a5432, 0, y, 0);
+    smooth(sh, new THREE.BoxGeometry(1.6, 1.25, 0.03), 0x5a3c24, 0, 0.6, 0.16); [-0.78, 0.78].forEach((x) => smooth(sh, new THREE.BoxGeometry(0.05, 1.22, 0.3), 0x6a4628, x, 0.6, 0));
+    [0x8a2f3a, 0x2f5a7a, 0xc9a24a, 0x4f7a4a, 0x6a4a8a, 0x8a5a2a].forEach((c, i) => smooth(sh, new THREE.BoxGeometry(0.08, 0.3 - (i % 2) * 0.05, 0.2), c, -0.68 + i * 0.1, 0.22 - (i % 2) * 0.025, 0));   // Bücher
+    smooth(sh, new THREE.BoxGeometry(0.28, 0.06, 0.2), 0x2f5a7a, 0.1, 0.11, 0).rotation.y = 0.3;
+    [[0.25, 0xffb347], [0.45, 0x9be08a], [0.65, 0xff8ad8]].forEach(([x, c]) => smooth(sh, new THREE.CylinderGeometry(0.08, 0.08, 0.16, 10), c, x, 0.16, 0, 1, 1, 1, { emissive: c, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }));   // Gläser mit Eisblumen-Sirup
+    [[-0.5, 0xf2ece0], [-0.2, 0xb8c0c8]].forEach(([x, c]) => smooth(sh, new THREE.CylinderGeometry(0.06, 0.07, 0.16, 8), c, x, 0.71, 0));
+    smooth(sh, sph(0.14, 12, 8), 0xf4f8ff, 0.4, 0.77, 0, 1, 1, 1); smooth(sh, sph(0.1, 12, 8), 0xf4f8ff, 0.4, 0.96, 0, 1, 1, 1); smooth(sh, new THREE.ConeGeometry(0.02, 0.08, 6), 0xff8a3a, 0.4, 0.97, -0.1).rotation.x = -Math.PI / 2;   // kleiner Schneemann
+    smooth(sh, new THREE.TorusGeometry(0.12, 0.03, 6, 14), 0xc9a24a, -0.3, 1.3, 0.1); }   // Kranz obendrauf
+  block(SHELF.x, SHELF.z, 0.9);
+  const CHEST = { x: 4.0, z: -3.9 };
+  { const ch = put(grp(), CHEST.x, 0, CHEST.z); smooth(ch, new THREE.BoxGeometry(0.8, 0.42, 0.46), 0x6a4628, 0, 0.21, 0);
+    const lid = smooth(ch, new THREE.CylinderGeometry(0.23, 0.23, 0.8, 12, 1, false, 0, Math.PI), 0x7a5432, 0, 0.42, 0); lid.rotation.set(0, 0, Math.PI / 2);
+    smooth(ch, new THREE.BoxGeometry(0.82, 0.05, 0.1), 0xc9a24a, 0, 0.32, -0.23); }
+  block(CHEST.x, CHEST.z, 0.6);
+  const WOOD = { x: 5.4, z: -0.6 };
+  { const lg = put(grp(), WOOD.x, 0, WOOD.z); for (let i = 0; i < 12; i++) smooth(lg, new THREE.CylinderGeometry(0.1, 0.1, 0.6, 8), i % 3 ? 0x7a5432 : 0x8a6440, (i % 4) * 0.21 - 0.32, 0.11 + Math.floor(i / 4) * 0.19, 0).rotation.x = Math.PI / 2; }
+  block(WOOD.x, WOOD.z, 0.6);
+  { const wl = new THREE.PointLight(0xffb070, 0.8, 9, 1.6); wl.position.set(0, 2.2, -3.6); den.add(wl); }
+  if (glowTex) {   // Lichterkette in drei Bögen an der Rückwand, Hängelaternen über dem Tisch, Kerzen
+    const gl = (c, x, y, z, sc, op, p = den) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(sc); sp.position.set(x, y, z); p.add(sp); return sp; };
     const cols = [0xffd08a, 0xff9ab0, 0x9ad0ff, 0xb8f0a0];
-    for (let i = 0; i <= 12; i++) { const u = i / 12, y = 2.05 - Math.sin(u * Math.PI) * 0.35 - u * 0.1; gl(cols[i % 4], 1.0 - u * 0.3, -0.9 + u * 2.6, y, 0.28, 0.9); const b = smooth(nest, sph(0.025, 6, 4), cols[i % 4], 0, 0, 0, 1, 1, 1, { emissive: cols[i % 4] }); at(b, 1.0 - u * 0.3, -0.9 + u * 2.6, y); }
-    for (const q of [-1, 1]) { const g = new THREE.Group(); root.add(g); at(g, 0.2, q * 1.8, 2.2); smooth(g, new THREE.CylinderGeometry(0.008, 0.008, 0.8, 4), 0x333333, 0, 0.5, 0); smooth(g, new THREE.CylinderGeometry(0.1, 0.13, 0.22, 6), 0x6a5a48, 0, 0, 0, 1, 1, 1, { emissive: 0x3a2a18 }); smooth(g, sph(0.08, 8, 6), 0xffd9a0, 0, 0, 0, 1, 1, 1, { emissive: 0xffb050 }); gl(0xffb870, 0.2, q * 1.8, 2.2, 0.9, 0.5); }
-    for (const [dx, dz] of [[-0.12, -0.1], [0.05, 0.12], [0.13, -0.06]]) { smooth(set, new THREE.CylinderGeometry(0.02, 0.02, 0.1, 6), 0xf2ece0, dx, 0.48, dz); const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffcf80, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(0.18); sp.position.set(dx, 0.58, dz); set.add(sp); }
+    for (let i = 0; i <= 36; i++) { const u = i / 36, a = -1.35 + u * 2.7, x = 6.2 * Math.sin(a), z = -6.2 * Math.cos(a), y = 2.7 - 0.4 * Math.sin((u * 3 % 1) * Math.PI); gl(cols[i % 4], x, y, z, 0.3, 0.9); smooth(den, sph(0.03, 6, 4), cols[i % 4], x, y, z, 1, 1, 1, { emissive: cols[i % 4] }); }
+    for (const q of [-1, 1]) { const g = put(grp(), q * 2.2, 2.4, 0.8, 0); smooth(g, new THREE.CylinderGeometry(0.008, 0.008, 3, 4), 0x333333, 0, 1.6, 0); smooth(g, new THREE.CylinderGeometry(0.11, 0.14, 0.24, 6), 0x6a5a48, 0, 0, 0, 1, 1, 1, { emissive: 0x3a2a18 }); smooth(g, sph(0.09, 8, 6), 0xffd9a0, 0, 0, 0, 1, 1, 1, { emissive: 0xffb050 }); gl(0xffb870, 0, 0, 0, 1.1, 0.5, g); }
+    for (const [dx, dz] of [[-0.15, -0.15], [0.2, 0.15], [0.25, -0.12]]) { smooth(set, new THREE.CylinderGeometry(0.02, 0.02, 0.1, 6), 0xf2ece0, dx, 0.49, dz); gl(0xffcf80, dx, 0.59, dz, 0.18, 0.7, set); }
   }
   const steam = [];
   if (glowTex) for (let i = 0; i < 5; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff4e0, transparent: true, opacity: 0, depthWrite: false })); set.add(sp); steam.push(sp); }
-  playerBlockers?.push({ x: x, z: z, r: 0.7 }, { x: x + dir.x * 1.45, z: z + dir.z * 1.45, r: 0.45 });
+  const me = { x: 0, z: 0, r: 0.75 }; playerBlockers?.push(...blocks, me);
+
+  // ---- Tagesablauf: Brummel geht zwischen seinen Plätzen hin und her (Wege um den Tisch herum) und tut dort etwas ----
+  const SPOTS = { seat: { ...SEAT, look: TABLE }, shelf: { x: 1.6, z: -4.6, look: SHELF }, bed: { x: -3.2, z: -2.1, look: BED }, wood: { x: 4.3, z: -0.4, look: WOOD }, chest: { x: 3.2, z: -3.0, look: CHEST } };
+  const HUB = { x: 0, z: -3.1 };
+  const segD = (a, b, p) => { const dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l)); return Math.hypot(a.x + dx * k - p.x, a.z + dz * k - p.z); };
+  const route = (to) => (segD(pos, to, TABLE) < 1.3 && Math.hypot(to.x - HUB.x, to.z - HUB.z) > 0.5 ? [HUB, to] : [to]);
+  const pos = { x: SPOTS.seat.x, z: SPOTS.seat.z };
+  let yaw = 0, path = [], task = 'seat', doT = 6, walkPh = 0, sit = 1, busy = null;
 
   // ---- Gespräch ----
   const rec = (() => { try { return JSON.parse(localStorage.getItem('troll') || '{}'); } catch { return {}; } })();
   const save = () => { try { localStorage.setItem('troll', JSON.stringify(rec)); } catch { /* privat */ } };
-  let wave = 0, happy = 0, tea = 0;
+  let wave = 0, happy = 0, tea = 0, pour = 0, dance = 0, noticed = false, wasIn = false, fun = 0, chat = 0;
   const step = () => (rec.pet ? 3 : rec.tea ? 2 : rec.met ? 1 : 0);
-  const thing = { x: x + dir.x * 1.2, z: z + dir.z * 1.2, see: { x, z }, r: 3.2, w: 1.2, label: '', action };
-  const label = () => { const s = step(); thing.label = s === 0 ? '👋 Schneetroll begrüßen' : s === 1 ? '🍵 Tee trinken' : s === 2 ? (wisps() >= 5 ? '🎁 Geschenk annehmen' : '💬 Mit dem Schneetroll reden') : '🤗 Schneetroll kraulen'; };
+  const thing = { x: 0, z: 0, see: { x: 0, z: 0 }, r: 3.2, w: 1.2, label: '', action };
+  const CHAT = [
+    '🧌 „Weißt du, warum das Eis hier leuchtet? Es hat das Polarlicht von tausend Wintern gespeichert. Nachts summt es manchmal.“',
+    '🧌 „Die Murmeltiere draußen schnarchen lauter als ich. Behaupten sie jedenfalls.“',
+    '🧌 „Im Regal steht mein Lieblingsbuch: ‚Hundert Arten, Schnee zu kuscheln‘. Ich bin bei Art siebenundachtzig.“',
+    '🧌 „Früher war ich ein ganz griesgrämiger Troll. Dann hat mir jemand Tee gebracht. Seitdem koche ich ihn selbst.“',
+    '🧌 „Wenn du ganz leise bist, hörst du den Gletscher wandern. Ganz langsam. Wie ich morgens.“',
+    '🧌 „In der Truhe? Nur Socken. Sehr große Socken. Und ein Geheimnis. Vor allem Socken.“',
+  ];
+  const FUN = ['🤗 Brummel kraulen', '💃 Mit Brummel tanzen', '💬 Mit Brummel plaudern'];
+  const label = () => { const s = step(); thing.label = s === 0 ? '👋 Schneetroll begrüßen' : s === 1 ? '🍵 Tee trinken' : s === 2 ? (wisps() >= 5 ? '🎁 Geschenk annehmen' : '💬 Mit dem Schneetroll reden') : FUN[fun % 3]; };
+  const heart = (n) => { const p = toW(pos.x, pos.z); hearts?.({ x: p.x, y: hall.y + 1.6, z: p.z }, n); };
   function action() {
     const s = step();
-    if (s === 0) { rec.met = 1; save(); wave = 2.5; audio?.troll?.(); onThing?.('troll'); toast('🧌 „Brrrummel! Ein Besucher! Ich bin Brummel. Hier unten ist es kuschelig – komm, setz dich zu mir.“', 7000); }
-    else if (s === 1) { rec.tea = 1; save(); tea = 5; audio?.glimmer?.(2); onThing?.('trolltea'); toast('🍵 Brummel schenkt Eisblumentee ein. Er duftet nach Zimt und Tannennadeln – und wärmt bis in die Zehenspitzen.', 7000); happy = 2; }
+    if (s === 0) { rec.met = 1; save(); wave = 2.5; busy = null; audio?.troll?.(); onThing?.('troll'); toast('🧌 „Brrrummel! Ein Besucher! Ich bin Brummel. Hier unten ist es kuschelig – komm, setz dich zu mir. Ich mache uns Tee.“', 7000); }
+    else if (s === 1) { rec.tea = 1; save(); busy = 'tea'; task = 'seat'; doT = 12; path = route(SPOTS.seat); onThing?.('trolltea'); toast('🍵 Brummel stapft zu seinem Kissen und schenkt Eisblumentee ein. Er duftet nach Zimt und Tannennadeln – und wärmt bis in die Zehenspitzen.', 7000); }
     else if (s === 2) {
-      if (wisps() >= 5) { rec.pet = 1; save(); audio?.wisp?.(); hearts?.({ x, y: y + 1.6, z }, 10); happy = 4; onThing?.('trollgift'); toast('🎁 „Du hast meine Lichtfreunde besucht! Hier, ein Stück Gletscherherz – es leuchtet, wenn dir kalt ist.“ Brummel strahlt.', 8000); }
-      else toast('🧌 „Draußen am Weg tanzen kleine Lichtwesen. Sie sind meine Freunde – berühre fünf von ihnen, dann habe ich ein Geschenk für dich.“ (' + wisps() + '/5)', 7000);
-    } else { audio?.troll?.(); hearts?.({ x, y: y + 1.5, z }, 5); happy = 2.5; toast('🧌 „Brrr… das ist schön.“ Brummel brummt zufrieden.', 3500); }
+      if (wisps() >= 5) { rec.pet = 1; save(); audio?.wisp?.(); heart(10); happy = 4; busy = null; onThing?.('trollgift'); toast('🎁 „Du hast meine Lichtfreunde besucht! Hier, ein Stück Gletscherherz – es leuchtet, wenn dir kalt ist.“ Brummel strahlt.', 8000); }
+      else { wave = 1.5; toast('🧌 „Draußen am Weg tanzen kleine Lichtwesen. Sie sind meine Freunde – berühre fünf von ihnen, dann habe ich ein Geschenk für dich.“ (' + wisps() + '/5)', 7000); }
+    } else {
+      const k = fun++ % 3;
+      if (k === 0) { audio?.troll?.(); heart(5); happy = 2.5; toast('🧌 „Brrr… genau da, hinter dem Ohr.“ Brummel brummt so tief, dass die Eiszapfen klingeln.', 4000); }
+      else if (k === 1) { dance = 5; audio?.glimmer?.(3); heart(4); toast('💃 Brummel stampft im Takt – die ganze Halle wackelt ein bisschen. „Brumm-di-brumm, links herum!“', 5000); }
+      else { wave = 1; toast(CHAT[chat++ % CHAT.length], 7000); }
+    }
     label();
   }
   label(); things?.push(thing);
 
   // ---- Bewegung ----
-  const q = new THREE.Vector3(); let blink = 2, nextSteam = 0, furOn = true;
+  const SPEED = 1.1, turn = (want, dt, k = 4) => { let d = want - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw += d * Math.min(1, dt * k); return Math.abs(d); };
+  let blink = 2, furOn = true, show = true;
   function tick(t, dt) {
-    const d = Math.hypot(player.x - x, player.z - z); root.visible = d < 30; const near = d < 7.5; if (near !== furOn) { furOn = near; for (const m of shells) m.visible = near; } if (!root.visible) return;
+    const pw = toL(player.x, player.z), dh = Math.hypot(pw.x, pw.z), far = Math.hypot(player.x - hall.x, player.z - hall.z);
+    show = far < 32; den.visible = show; if (!show) return;
+    const dP = Math.hypot(pw.x - pos.x, pw.z - pos.z), near = dP < 8; if (near !== furOn) { furOn = near; for (const m of shells) m.visible = near; }
+    const inHall = dh < hall.r + 0.5;
+    if (inHall && !wasIn) {   // Besucher kommt herein: zuerst neugierig entgegen, später ein Winken
+      if (!rec.met && !noticed) { noticed = true; busy = 'meet'; toast('🧌 „Hm? Wer stapft denn da durch meine Höhle?“', 3500); audio?.troll?.(); }
+      else if (rec.met) { wave = 2; toast(['🧌 „Da bist du ja wieder!“', '🧌 „Brummel freut sich! Komm rein, es ist warm.“', '🧌 „Oh, Besuch! Der Tee ist noch heiß.“'][Math.floor(t) % 3], 3000); }
+    }
+    wasIn = inHall;
+    // nächstes Ziel
+    if (busy === 'meet') { const k = Math.max(0, dP - 1.9) / (dP || 1), g = { x: pos.x + (pw.x - pos.x) * k, z: pos.z + (pw.z - pos.z) * k }, r = Math.hypot(g.x, g.z); if (r > 5) { g.x *= 5 / r; g.z *= 5 / r; } path = dP > 2.2 ? [g] : []; if (dP <= 2.2) { busy = null; wave = 2.5; task = 'stand'; doT = 8; } }
+    else if (!path.length && !busy) { doT -= dt; if (doT < 0 && dP > 3.5) { const ks = Object.keys(SPOTS).filter((k) => k !== task); task = ks[Math.floor(Math.random() * ks.length)]; path = route(SPOTS[task]); doT = 7 + Math.random() * 6; } }
+    const hold = !busy && dP < 2.6 && path.length;   // steht der Besucher dicht davor, bleibt Brummel stehen und schaut ihn an
+    let moving = false;
+    if (path.length && !hold && dance <= 0) {
+      const g = path[0], dx = g.x - pos.x, dz = g.z - pos.z, d = Math.hypot(dx, dz);
+      if (d < 0.08) path.shift();
+      else { sit = Math.max(0, sit - dt * 2); if (sit <= 0 && turn(Math.atan2(dx, dz), dt, 5) < 1.2) { const s = Math.min(d, SPEED * dt); pos.x += dx / d * s; pos.z += dz / d * s; moving = true; } }
+    }
+    const at = !path.length && (busy === 'tea' || task === 'seat') && Math.hypot(pos.x - SEAT.x, pos.z - SEAT.z) < 0.2;
+    if (busy === 'tea' && at && pour <= 0 && tea <= 0) { pour = 2.6; tea = 6; happy = 2; audio?.glimmer?.(2); }
+    if (busy === 'tea' && tea > 0 && pour <= 0 && tea < 3) busy = null;
+    sit += ((at ? 1 : 0) - sit) * Math.min(1, dt * 3);
+    // Blickrichtung: unterwegs nach vorn, sonst zum Besucher (nah) oder zu dem, was er gerade tut
+    if (!moving) { const sp = SPOTS[task], lk = dP < 6 && !(pour > 0) ? pw : sp && !path.length && Math.hypot(pos.x - sp.x, pos.z - sp.z) < 0.3 ? sp.look : pw; turn(at ? 0 : Math.atan2(lk.x - pos.x, lk.z - pos.z), dt, at ? 3 : 2.5); }
+    if (dance > 0) { dance -= dt; yaw += dt * 1.8; }
+    root.position.set(pos.x, sit * -0.22 + (moving ? Math.abs(Math.sin(walkPh)) * 0.06 : 0) + (dance > 0 ? Math.abs(Math.sin(t * 7)) * 0.18 : 0), pos.z);
+    T.rotation.y = yaw; T.rotation.z = moving ? Math.sin(walkPh) * 0.06 : dance > 0 ? Math.sin(t * 3.5) * 0.12 : 0;
+    { const p = toW(pos.x, pos.z), f = toW(pos.x + Math.sin(yaw) * 1.2, pos.z + Math.cos(yaw) * 1.2); me.x = p.x; me.z = p.z; thing.see.x = p.x; thing.see.z = p.z; thing.x = f.x; thing.z = f.z; }
     label();
+    // Gliedmaßen
+    if (moving) walkPh += dt * 7;
+    const sw = moving ? Math.sin(walkPh) : 0; feet.forEach((f, i) => { f.position.z = (i ? -sw : sw) * 0.16; f.position.y = moving ? Math.max(0, (i ? -1 : 1) * Math.cos(walkPh)) * 0.06 : 0; });
     const br = Math.sin(t * 1.6); body.scale.y = 1.05 + br * 0.015; head.position.y = 1.28 + br * 0.012;
-    // Kopf und Körper wenden sich dem Besucher zu (sanft, nicht ganz herum)
-    const want = d < 9 ? Math.atan2(player.x - x, player.z - z) : yaw0; let dy = want - T.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    T.rotation.y += Math.max(-1, Math.min(1, dy * 0.9)) * Math.min(1, dt * 2.5) * Math.min(1, Math.abs(dy) * 3 + 0.05);
+    { let hy = Math.atan2(pw.x - pos.x, pw.z - pos.z) - yaw; hy = Math.atan2(Math.sin(hy), Math.cos(hy)); head.rotation.y += ((dP < 6 ? Math.max(-0.6, Math.min(0.6, hy)) : 0) - head.rotation.y) * Math.min(1, dt * 4); }
     head.rotation.z = Math.sin(t * 0.7) * 0.05 + (happy > 0 ? Math.sin(t * 6) * 0.08 : 0);
     blink -= dt; const closed = blink < 0.12 && blink > 0; for (const e of eyes) e.scale.y = closed ? 0.15 : 1; if (blink < 0) blink = 2.5 + Math.random() * 3;
+    const busyArm = !moving && !path.length && dance <= 0 && SPOTS[task] && Math.hypot(pos.x - SPOTS[task].x, pos.z - SPOTS[task].z) < 0.3 ? task : '';   // was er am Platz tut: Bücher sortieren, Holz stapeln, in der Truhe kramen, Kissen klopfen
+    const swing = (a, i) => { const wantX = moving ? -0.3 + (i ? sw : -sw) * 0.45 : dance > 0 ? -0.3 - 1.2 - Math.sin(t * 7 + i * 3) * 0.5
+      : busyArm === 'shelf' && i ? -1.9 + Math.sin(t * 2) * 0.25 : busyArm === 'wood' || busyArm === 'chest' ? -0.9 + Math.sin(t * 3 + i * 2) * 0.35 : busyArm === 'bed' ? -0.8 + Math.abs(Math.sin(t * 5 + i)) * -0.5 : -0.3;
+      a.rotation.x += (wantX - a.rotation.x) * Math.min(1, dt * 6); };
+    arms.forEach(swing);
     if (wave > 0) { wave -= dt; arms[1].rotation.z = 2.3 + Math.sin(t * 10) * 0.35; } else arms[1].rotation.z += (0.05 - arms[1].rotation.z) * Math.min(1, dt * 5);
-    arms[0].rotation.z = -0.05 - (tea > 0 ? 0.5 + Math.sin(t * 2) * 0.1 : 0);
+    arms[0].rotation.z += ((pour > 0 ? -0.9 : tea > 0 ? -0.5 + Math.sin(t * 2) * 0.1 : -0.05) - arms[0].rotation.z) * Math.min(1, dt * 5);
+    if (pour > 0) pour -= dt; kettle.rotation.z += ((pour > 0.3 && pour < 2.3 ? -0.7 : 0) - kettle.rotation.z) * Math.min(1, dt * 4);   // Kessel kippt zur Tasse
+    cups[1].position.y = 0.48 + (tea > 0 && pour <= 0 ? Math.sin(Math.min(1, (6 - tea) / 0.6) * Math.PI) * 0.06 : 0);
     if (happy > 0) happy -= dt; if (tea > 0) tea -= dt;
-    steam.forEach((sp, i) => { const u = ((t * 0.35 + i / steam.length) % 1); sp.position.set(0.17 + Math.sin(u * 6 + i) * 0.03, 0.68 + u * 0.9, 0); sp.scale.setScalar(0.12 + u * 0.35); sp.material.opacity = 0.32 * Math.sin(u * Math.PI); });
-    lamp.intensity = 0.5 + Math.sin(t * 7.3) * 0.06;
+    steam.forEach((sp, i) => { const u = ((t * 0.35 + i / steam.length) % 1); sp.position.set(0.25 + Math.sin(u * 6 + i) * 0.03, 0.62 + u * 0.9 + (pour > 0 ? 0.1 : 0), -0.1); sp.scale.setScalar(0.12 + u * 0.35); sp.material.opacity = (pour > 0 ? 0.5 : 0.32) * Math.sin(u * Math.PI); });
+    lamp.intensity = 0.6 + Math.sin(t * 7.3) * 0.06;
   }
-  return { tick, info: () => ({ step: step(), met: !!rec.met, tea: !!rec.tea, gift: !!rec.pet, x, z }), action, thing };
+  const info = () => { const p = toW(pos.x, pos.z); return { step: step(), met: !!rec.met, tea: !!rec.tea, gift: !!rec.pet, x: p.x, z: p.z, task, walking: path.length > 0, busy }; };
+  return { tick, info, action, thing };
 }
