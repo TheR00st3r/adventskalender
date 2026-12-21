@@ -1,0 +1,43 @@
+# SoundCraft-Quellen für die Aufnahmen in `public/sounds/`
+
+Die Noten stehen in `public/js/songs.js`. Die Skripte machen daraus MIDI-Dateien (`midi/`), die in SoundCraft
+(`file.import_midi`) geladen, mit den Instrumenten unten klanglich ausgearbeitet und als WAV ausgespielt (`bounce_mix`) werden.
+Danach mit ffmpeg zu Mono-MP3 (32 kHz, 56 kbit/s) umgerechnet.
+
+    node assets/soundcraft/midi-grammophon.mjs <Zielordner>   # grammophon-1..4 (Melodie, Unterstimme, Schlagzeug, Glocken)
+    node assets/soundcraft/midi-spieluhr.mjs <Zielordner>     # carol, spieluhr-1/2, spieluhr-laden (Melodie, Unterstimme)
+    # (die Skripte schreiben song0..3.mid bzw. carol/cafe0/cafe1/laden.mid; die Dateien in midi/ sind schon umbenannt)
+
+120 bpm, 1 s = 960 Ticks. Spuren nach dem Import: 1 Melodie, 3 Unterstimme, 5 Schlagzeug, 7 Glocken.
+
+## Instrumente (`mix.instrument`, `subtractive_synth`; Werte in dB / ms / Halbtönen)
+
+| Stück | Spur | Einstellungen |
+|---|---|---|
+| Grammophon | Melodie | osc1 Triangle, osc2 Sine +12 (detune 4, mix 35), cutoff 2600, res 18, amp A12 D700 S35 R450, level −8 |
+| | Unterstimme | osc1 Sine, osc2 Triangle (detune 6, mix 40), cutoff 1400, A25 D800 S40 R500, level −13 |
+| | Schlagzeug | `drum_synth`: level −3, kick_tune −3, kick_decay 260, snare_snappy 25, snare_decay 120, hat_decay 35. Noten 36 Kick, 38 Rimshot, 42 Hi-Hat |
+| | Glocken | Sine + Sine +19 (detune 8, mix 30), cutoff 9000, A1 D1800 S0 R1500, level −10 |
+| Carol | Melodie | Sine + Sine +12 (mix 28), cutoff 5200, A4 D2400 S0 R1800, level −7 |
+| | Unterstimme | Sine + Triangle (mix 30), cutoff 1800, A60 D1800 S20 R1800, level −14 |
+| Spieluhren | Melodie | Sine + Sine +12 (mix 25), cutoff 9000, A1 D900 S0 R600, level −7 (Noten im Skript +12) |
+| | Unterstimme | wie Melodie, cutoff 6000, mix 20, level −13 |
+
+## Effekte (`mix.insert`)
+
+- Grammophon Melodie: chorus (rate .6, depth 20, mix 25) → saturator (drive 9, tone 3500, mix 60) → mod_delay (190 ms, fb 28, mix 22, lpf 3000) → plate_reverb (mix 22, decay 1.6, damping 4500). Unterstimme: dasselbe ohne Delay.
+- Grammophon Schlagzeug: eq_1band (Low Pass 3500 Hz) → plate_reverb (mix 18, decay 1). Glocken: plate_reverb (mix 35, decay 2.4, damping 7000) → mod_delay (380 ms, fb 30, mix 20, lpf 5000).
+- Carol Melodie: chorus (rate .4, depth 18, mix 22) → mod_delay (420 ms, fb 30, mix 18) → plate_reverb (mix 38, decay 3.8, damping 6000). Unterstimme: plate_reverb (mix 38, decay 3.8, damping 5000).
+- Spieluhren: plate_reverb (mix 20, decay 1.5, damping 8000) auf beiden Spuren.
+
+Beim Ausspielen am Ende Platz für den Hall lassen (Carol 19 s, Spieluhr-1 34 s, Spieluhr-2 25 s, Laden 7 s).
+
+## ffmpeg
+
+    # Grammophon (−24 LUFS)
+    ffmpeg -i s.wav -af "highpass=f=200,lowpass=f=4200,equalizer=f=1100:t=q:w=1.2:g=2,loudnorm=I=-24:TP=-3" -ac 1 -ar 32000 -c:a libmp3lame -b:a 56k grammophon-N.mp3
+    # Carol (−28), Spieluhren (−26), Ausblendung der letzten 0,4 s
+    ffmpeg -i s.wav -af "highpass=f=150,lowpass=f=8000,loudnorm=I=-28:TP=-3,afade=t=out:st=18.5:d=0.4" -ac 1 -ar 32000 -c:a libmp3lame -b:a 56k carol.mp3
+    # Spieluhren: highpass 120, lowpass 9000, I=-26, st = Länge − 0,5
+
+Zugeordnet im Spiel: `songs.js` (`GRAMMOPHON_SONGS[].file`), `cafe.js`, `weihnachtsladen.js`, `audio.js` (`recPlay`, `carol`).
