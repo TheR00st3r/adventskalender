@@ -59,6 +59,7 @@ try {
   await p.keyboard.press('KeyE'); await sleep(600); check('Spieluhr spielt', (await info()).music && /Spieluhr/.test(await toast()), await toast());
   await shot('spieluhr');
   await p.keyboard.press('KeyE'); await sleep(300); check('Spieluhr wieder aus', !(await info()).music);
+  for (const f of ['spieluhr-1', 'spieluhr-2', 'spieluhr-laden', 'carol']) check('Aufnahme ' + f + ' erreichbar', (await fetch(BASE + `/sounds/${f}.mp3`)).ok);
   await spot('Kachelofen', [-1.7, -1.55, -2.7, -2.3, -0.3], 'Kachelofen');
   await p.keyboard.press('KeyE'); await sleep(300); check('Am Ofen wärmen', (await info()).warm > 3);
   await shot('ofen');

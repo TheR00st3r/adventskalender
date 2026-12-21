@@ -379,7 +379,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     nut: () => { knack = 0.6; audio?.woodStep?.(1); setTimeout(() => audio?.woodStep?.(1), 180); tell(next('nut')); },
     arch: () => { archOn = !archOn; audio?.pop?.(); tell(LINES.arch[archOn ? 0 : 1]); },
     star: () => { starOn = !starOn; audio?.ornament?.('add'); tell(LINES.star[starOn ? 0 : 1]); },
-    music: () => { music?.stop?.(); music = audio?.musicbox?.([[784, 0.45, 392], [880, 0.45, 440], [784, 0.45, 392], [659, 0.9, 330], [784, 0.45, 392], [880, 0.45, 440], [784, 0.45, 392], [659, 1.2, 262]]) || null; tell(next('music')); },
+    music: () => { music?.stop?.(); music = audio?.musicbox?.([[784, 0.45, 392], [880, 0.45, 440], [784, 0.45, 392], [659, 0.9, 330], [784, 0.45, 392], [880, 0.45, 440], [784, 0.45, 392], [659, 1.2, 262]], 'sounds/spieluhr-laden.mp3') || null; tell(next('music')); },
     train: () => { trainOn = !trainOn; audio?.silverBell?.(0.25); tell(LINES.train[trainOn ? 0 : 1]); },
     bauble: () => { const [name] = BAUBLES[S.baubles % BAUBLES.length]; S.baubles++; save(); hang(Math.min(S.baubles, 24)); audio?.ornament?.('add'); onThing?.('laden-bauble', { n: S.baubles, name }); },
     exit: () => exit(),

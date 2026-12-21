@@ -216,9 +216,9 @@ export function createCafe({ camera, player, audio, onThing, setPrompt, canStart
   function tip() { S.tips++; save(); audio?.cup?.(); setTimeout(() => audio?.cup?.(), 120); sparkle(new THREE.Vector3(1.85, CH + 0.35, -1.48), '❤️', 3); tell(TIP_LINES[tipI++ % TIP_LINES.length]); K.barista && (K.barista.wave = 1.6); }
   function music() {
     if (song) { song.stop(); song = null; songT = 0; tell('🎶 Die Spieluhr verstummt.'); return; }
-    const so = SONGS[songNo++ % SONGS.length], list = [];
+    const k = songNo++ % SONGS.length, so = SONGS[k], list = [];
     for (const [, mel, low] of so.lines) { const m = mel.split(' '), lo = low.split(' '); for (let i = 0; i < m.length; i += 2) list.push([hz(m[i]), +m[i + 1] * so.beat * 1.25, hz(lo[i / 2])]); }
-    song = audio?.musicbox?.(list) || { stop() {} }; songT = list.reduce((a, n) => a + n[1], 0.6); onThing?.('cafe-music', so.title);
+    song = audio?.musicbox?.(list, `sounds/spieluhr-${k + 1}.mp3`) || { stop() {} }; songT = list.reduce((a, n) => a + n[1], 0.6); onThing?.('cafe-music', so.title);
   }
   function shake() {
     globeT = 1.2; audio?.ornament?.('add'); tell(GLOBE_LINES[globeI++ % GLOBE_LINES.length]);

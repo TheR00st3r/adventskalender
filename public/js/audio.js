@@ -497,6 +497,11 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     hushCarol(s) { carolUntil = Math.max(carolUntil, performance.now() + s * 1000); },   // während des Laternenumzugs singt sonst niemand dazwischen
     carol(v = 0.6) {   // "Stille Nacht" (Anfang) als weiche Glockenklänge, solange man beim Chor steht
       if (!ctx || muted || performance.now() < carolUntil) return;
+      carolUntil = performance.now() + 28000;   // Länge der Aufnahme (ca. 14 s) plus Pause; bei der Synth-Fassung unten genauer
+      if (recs['sounds/carol.mp3'] !== null) { this.recPlay('sounds/carol.mp3', () => this.carolSynth(v), { gain: v / 0.6 }); return; }
+      this.carolSynth(v);
+    },
+    carolSynth(v) {   // Ersatz ohne Aufnahme
       const N = { G4: 392, A4: 440, B4: 494, C5: 523, D5: 587, E4: 330, D4: 294, F4: 349 };
       const m = [['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 3], ['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 3], ['D5', 2], ['D5', 1], ['B4', 3], ['C5', 2], ['C5', 1], ['G4', 3]];
       let tt = 0; const beat = 0.62;
@@ -589,7 +594,8 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     log() { if (!ctx || muted) return; burst({ freq: 220, q: 2, dur: 0.14, gain: 0.22 }); burst({ freq: 380, q: 2.5, dur: 0.1, gain: 0.14, when: 0.16 }); for (let i = 0; i < 14; i++) burst({ freq: rnd(1400, 4200), q: 2.5, dur: 0.018, gain: rnd(0.03, 0.12), attack: 0.001, when: 0.3 + Math.random() * 1.4 }); },   // Scheit aufs Feuer, dann Prasseln
     kettle() { if (!ctx || muted) return; burst({ freq: 2600, q: 0.7, dur: 2.8, gain: 0.035, attack: 1.8, type: 'highpass' }); tone(1500, { dur: 1.2, gain: 0.012, when: 2.0, glide: 1.35 }); },   // Wasser rauscht, der Kessel pfeift leise
     purr() { if (!ctx || muted) return; for (let i = 0; i < 44; i++) burst({ freq: 110 + (i % 2) * 25, q: 1.4, dur: 0.045, gain: 0.16 * Math.sin(Math.PI * ((i % 22) + 0.5) / 22), type: 'lowpass', when: i * 0.055 }); },   // zwei Atemzüge Schnurren
-    musicbox(notes) {   // Schallplatte: Spieldose mit zwei Stimmen und leisem Knistern; notes = [[Frequenz, Dauer s, Frequenz zweite Stimme]]; Rückgabe { stop }
+    musicbox(notes, url) { return ctx && url ? this.recPlay(url, () => this.musicboxSynth(notes)) : this.musicboxSynth(notes); },   // mit url: Aufnahme aus SoundCraft, sonst Synth
+    musicboxSynth(notes) {   // Schallplatte: Spieldose mit zwei Stimmen und leisem Knistern; notes = [[Frequenz, Dauer s, Frequenz zweite Stimme]]; Rückgabe { stop }
       if (!ctx) return null;
       const bus = ctx.createGain(); bus.gain.value = muted ? 0 : 1; bus.connect(master);
       let t = ctx.currentTime + 0.35;
@@ -598,18 +604,19 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 4200; const ng = ctx.createGain(); ng.gain.value = 0.006; ns.connect(hp).connect(ng).connect(bus); ns.start(); ns.stop(t + 1.2);
       return { stop: () => { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { ns.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
     },
-    gramophone(notes, url) {   // Grammophon: die in SoundCraft ausgearbeitete Aufnahme (url) mit Plattenknistern; ohne Datei die Synth-Fassung; Rückgabe { stop }
-      if (!ctx || !url) return this.gramophoneSynth(notes);
-      const bus = ctx.createGain(); bus.gain.value = muted ? 0 : 1; bus.connect(master);
+    // Aufnahme aus SoundCraft (sounds/…): lädt einmal, spielt mit Verstärkung gain (und optional Plattenknistern); schlägt das Laden fehl, läuft fallback() (Synth-Fassung). Rückgabe { stop }
+    recPlay(url, fallback, { gain = 1, crackle = false } = {}) {
+      const bus = ctx.createGain(); bus.gain.value = muted ? 0 : gain; bus.connect(master);
       let src = null, fb = null, dead = false;
       (recs[url] ||= fetch(url).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a)).catch(() => (recs[url] = null))).then((buf) => {
         if (dead) return;
-        if (!buf) { fb = this.gramophoneSynth(notes); return; }
-        src = ctx.createBufferSource(); src.buffer = buf; const g = ctx.createGain(); g.gain.value = 1.4; src.connect(g).connect(bus); src.start(ctx.currentTime + 0.3);
-        const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 0.6; const ng = ctx.createGain(); ng.gain.value = 0.012; ns.connect(bp).connect(ng).connect(bus); ns.start(); ns.stop(ctx.currentTime + buf.duration + 0.5);
+        if (!buf) { fb = fallback(); return; }
+        src = ctx.createBufferSource(); src.buffer = buf; src.connect(bus); src.start(ctx.currentTime + 0.3);
+        if (crackle) { const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 0.6; const ng = ctx.createGain(); ng.gain.value = 0.012 / gain; ns.connect(bp).connect(ng).connect(bus); ns.start(); ns.stop(ctx.currentTime + buf.duration + 0.5); }
       });
       return { stop: () => { dead = true; fb?.stop(); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { src?.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
     },
+    gramophone(notes, url) { return ctx && url ? this.recPlay(url, () => this.gramophoneSynth(notes), { gain: 1.6, crackle: true }) : this.gramophoneSynth(notes); },   // Grammophon: Aufnahme mit Plattenknistern, sonst Synth-Fassung
     gramophoneSynth(notes) {   // Ersatz ohne Aufnahme: warme Töne durch Trichter-Filter, leichtes Echo, Knistern mit Plopps; notes wie bei musicbox; Rückgabe { stop }
       if (!ctx) return null;
       const bus = ctx.createGain(); bus.gain.value = muted ? 0 : 1; bus.connect(master);
