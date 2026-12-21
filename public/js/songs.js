@@ -24,6 +24,30 @@ export const SONGS = [
   ] },
 ];
 
+// Nur fürs Grammophon im Häuschen (gemeinfrei: „Jingle Bells“ – Pierpont 1857; „We wish you a merry Christmas“ – englisches Volkslied). PolarXpress und Café behalten SONGS.
+const JB1 = ['E4 1 E4 1 E4 2 E4 1 E4 1 E4 2 E4 1 G4 1 C4 1.5 D4 .5 E4 4', 'C4 C4 C4 C4 C4 C4 C4 E4 A3 B3 C4'];
+const JB2 = ['F4 1 F4 1 F4 1.5 F4 .5 F4 1 E4 1 E4 1 E4 .5 E4 .5', 'D4 D4 D4 D4 D4 C4 C4 C4 C4'];
+const WW = (end) => [
+  ['We wish you a merry Christmas,', 'D4 1 G4 1 G4 .5 A4 .5 G4 .5 F#4 .5 E4 1 E4 1', 'B3 E4 E4 F#4 E4 D4 C4 C4'],
+  ['we wish you a merry Christmas,', 'E4 1 A4 1 A4 .5 B4 .5 A4 .5 G4 .5 F#4 1 D4 1', 'C4 F#4 F#4 G4 F#4 E4 D4 B3'],
+  ['we wish you a merry Christmas', 'D4 1 B4 1 B4 .5 C5 .5 B4 .5 A4 .5 G4 1 E4 1', 'B3 G4 G4 A4 G4 F#4 E4 C4'],
+  ['and a happy new year!', `D4 .5 D4 .5 E4 1 A4 1 F#4 1 G4 ${end}`, 'B3 B3 C4 F#4 D4 B3'],
+];
+export const GRAMMOPHON_SONGS = [...SONGS,
+  { title: 'Jingle Bells', key: 'C', beat: 0.3, lines: [
+    ['Jingle bells, jingle bells, jingle all the way,', ...JB1],
+    ['Oh what fun it is to ride', ...JB2],
+    ['in a one-horse open sleigh, hey!', 'E4 1 D4 1 D4 1 E4 1 D4 2 G4 2', 'C4 B3 B3 C4 B3 E4'],
+    ['Jingle bells, jingle bells, jingle all the way,', ...JB1],
+    ['Oh what fun it is to ride', ...JB2],
+    ['in a one-horse open sleigh!', 'G4 1 G4 1 F4 1 D4 1 C4 4', 'E4 E4 D4 B3 A3'],
+  ] },
+  { title: 'We wish you a merry Christmas', key: 'G', beat: 0.34, lines: [
+    ...WW(2), ...WW(3),   // zweimal; beim ersten Mal ist das letzte G eine Zählzeit kürzer, damit der Auftakt des zweiten Mals auf Zählzeit 3 fällt
+  ] },
+
+];
+
 // Nur für den Laternenumzug (Volksweise, G-Dur, 6/8; beat = eine Achtel). Kein Teil von SONGS: PolarXpress und Häuschen behalten ihre Lieder.
 const R1 = ['B4 1 D5 2 B4 1 G4 2', 'G4 B4 G4 D4'];
 const R2 = ['G4 1 A4 1 A4 1 A4 1 A4 1 B4 1 A4 1 G4 5', 'D4 F#4 F#4 F#4 F#4 G4 F#4 B3'];
@@ -36,6 +60,9 @@ export const LANTERN_SONG = { title: 'Ich geh’ mit meiner Laterne', key: 'G', 
   ['und unten, da leuchten wir.', 'G4 1 A4 2 A4 1 A4 1 B4 1 A4 1 G4 5', 'D4 F#4 F#4 F#4 G4 F#4 B3'],
   ...REFRAIN, ...REFRAIN,
 ] };
+
+// Aufnahmen aus SoundCraft (sounds/grammophon-N.mp3), Reihenfolge wie GRAMMOPHON_SONGS
+GRAMMOPHON_SONGS.forEach((so, i) => { so.file = `sounds/grammophon-${i + 1}.mp3`; });
 
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export const midi = (n) => { const m = n.match(/^([A-G])(#?)(\d)$/); return NOTE[m[1]] + (m[2] ? 1 : 0) + (+m[3] + 1) * 12; };

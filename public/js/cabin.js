@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { lookScore } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { mergeStatic, tierGeo, tierSnow } from './geom.js';
-import { SONGS, hz } from './songs.js';
+import { GRAMMOPHON_SONGS as SONGS, hz } from './songs.js';
 import { woodMats, logGeometry } from './props.js';
 
 const SIPS = 5, F = 0.2, FR = F + 0.07, W = 3.64, D = 3.14, MG = 0.28, DOOR_OPEN = 1.35;   // F: Fußboden im Hausmodell; W, D: Stammachsen (blockhaus.py)
@@ -311,10 +311,11 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   function stopSong() { song?.stop(); song = null; songT = 0; }
   function music() {
     if (song) { stopSong(); audio?.pop?.(); return tell('Die Nadel hebt sich. 🎶'); }
-    const so = SONGS[songNo++ % SONGS.length], list = [];
+    const so = SONGS[songNo], list = [];
     for (const [, mel, low] of so.lines) { const m = mel.split(' '), lo = low.split(' '); for (let i = 0; i < m.length; i += 2) list.push([hz(m[i]), +m[i + 1] * so.beat * 1.25, hz(lo[i / 2])]); }
-    song = audio?.musicbox?.(list) || { stop() {} }; songT = list.reduce((a, n) => a + n[1], 0.6); onThing?.('cabin-music', so.title);
+    song = audio?.gramophone?.(list, so.file) || { stop() {} }; songT = list.reduce((a, n) => a + n[1], 0.6); onThing?.('cabin-music', so.title);
   }
+  function pickSong() { songNo = (songNo + 1) % SONGS.length; if (song) { stopSong(); music(); } else tell('🎵 Gewählt: „' + SONGS[songNo].title + '“'); }
   // Sofa: die Kamera fährt zum Sitzplatz und bleibt dort; Loslaufen steht auf (world.js ruft dann walk() statt der Laufsteuerung)
   const seatW = wx(SEAT.x, SEAT.z), bedW = wx(BEDSPOT.x, BEDSPOT.z); let spot0 = SEAT, spotW = seatW, lying = false, loo = false;   // aktueller Sitz-/Liegeplatz
   const seatQ = (pitch, yaw = ROT) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
@@ -342,6 +343,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     cat: { label: '🐈 Katze kraulen', action: () => petCat() },
     cocoa: { label: '☕ Kakao für zwei kochen', action: () => makeCocoa() },
     play: { label: '🎶 Schallplatte auflegen', action: () => music() },
+    pick: { label: '🎵 Lied wählen', action: () => pickSong() },
     window: { label: '🪟 Aus dem Fenster schauen', action: () => tell(WINDOW_LINES[windowI++ % WINDOW_LINES.length]) },
     map: { label: '🗺️ Dorfkarte ansehen', action: () => onThing?.('cabin-map') },
     shelf: { label: '📖 Im Regal stöbern', action: () => tell(SHELF_LINES[shelfI++ % SHELF_LINES.length]) },
@@ -353,7 +355,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   // Knöpfe in der Stube (x, z in Raumkoordinaten · see: Blickziel · w: halbe Breite · r: Reichweite)
   const spot = (a, x, z, w, r, see = [x, z], lvl = 0) => { const p = wx(x, z), s = wx(see[0], see[1]); const t = { x: p.x, z: p.z, see: { x: s.x, z: s.z }, w, up: 0.9, r, lvl, label: a.label, action: a.action }; things.push(t); return t; };
   spot(acts.sofa, 0.8, 0.5, 1.4, 1.9, [0, 0.45]); spot(acts.fire, 0, -1.6, 1.0, 1.4, [0, -2.4]); spot(acts.cat, 1.2, -1.4, 0.5, 1.2, [1.65, -1.95]); 
-  spot(acts.cocoa, 2.2, -1.5, 0.9, 1.3, [3.15, -1.5]); const tPlay = spot(acts.play, -2.1, 1.15, 0.6, 1.3, [-3.1, 1.15]); spot(acts.window, -2.6, -0.35, 0.8, 1.4, [-3.5, -0.35]); spot(acts.map, 2.3, 0.4, 0.9, 1.5, [MAP_AT.x, MAP_AT.z]); spot(acts.shelf, -2.4, -2.2, 0.7, 1.3, [-3.3, -2.3]);
+  spot(acts.cocoa, 2.2, -1.5, 0.9, 1.3, [3.15, -1.5]); const tPlay = spot(acts.play, -2.1, 1.15, 0.6, 1.3, [-3.1, 1.15]); const tPick = spot(acts.pick, -2.1, 1.85, 0.5, 1.3, [-3.1, 1.15]); spot(acts.window, -2.6, -0.35, 0.8, 1.4, [-3.5, -0.35]); spot(acts.map, 2.3, 0.4, 0.9, 1.5, [MAP_AT.x, MAP_AT.z]); spot(acts.shelf, -2.4, -2.2, 0.7, 1.3, [-3.3, -2.3]);
   { const p = k2h(5.8, 1.7), s = k2h(5.8, 0.9); spot(acts.loo, p.x, p.z, 0.8, 1.3, [s.x, s.z]); }
   spot(acts.bed, 0.3, -1.9, 1.0, 1.7, [1.5, -2.05], 1); spot(acts.chest, -1.2, -2.2, 0.7, 1.6, [-2.55, -2.37], 1);
   function setP(a) { if (a === prompt) return; prompt = a; setPrompt(a); }
@@ -384,6 +386,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if (near < 70 && !built) ensureInterior();
     if (!ready || near > 25) return;
     if (blocked) return;
+    tPick.label = '🎵 Lied wählen: ' + SONGS[songNo].title;
     tPlay.label = song ? '⏹️ Platte anhalten' : acts.play.label;
     // Feuer: Flammen steigen, nach dem Nachlegen höher und heller
     tossTick(dt); boost = Math.max(0, boost - dt); const k = 1 + Math.min(1, boost / 8) * 0.75, flick = Math.sin(t * 11) * 0.5 + Math.sin(t * 23.7) * 0.3 + Math.sin(t * 5.1) * 0.4;
@@ -414,8 +417,8 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     outsidePose: () => ({ x: DOOR.x, z: DOOR.z, yaw: OUT_YAW, pitch: -0.05 }),
     fireDist: () => (here ? Math.hypot(player.x - fireW.x, player.z - fireW.z) * 2.2 : 99),
     // Hilfen für automatische Tests
-    info: () => ({ here, seated, lying, lvl, onSt, lift: liftV, door: { open: Dr.open, k: Dr.k, label: doorOut.label }, klo: { open: Kd.open, k: Kd.k }, sips: S.sips, lights: S.lights, brew, boost, music: !!song, cat: catT, at: local(), loaded: ready, models: { house: hasModel('blockhaus'), room: hasModel('blockstube') }, mugs: K.mugs ? K.mugs.visible : null, floorY: FLOOR_Y, site: { x: HX, z: HZ, y: site.y, rot: ROT, deg: site.deg, r: site.r, clear: site.clear, bumps: site.bumps, pass: site.pass } }),
-    act: (k) => ({ sit, lie, stand: standUp, fire: addLog, cocoa: makeCocoa, sip, cat: petCat, lights, music, door: toggleDoor, klo: toggleKlo, loo: sitLoo })[k]?.(),
+    info: () => ({ here, seated, lying, lvl, onSt, lift: liftV, door: { open: Dr.open, k: Dr.k, label: doorOut.label }, klo: { open: Kd.open, k: Kd.k }, sips: S.sips, lights: S.lights, brew, boost, music: !!song, songNo, songs: SONGS.length, cat: catT, at: local(), loaded: ready, models: { house: hasModel('blockhaus'), room: hasModel('blockstube') }, mugs: K.mugs ? K.mugs.visible : null, floorY: FLOOR_Y, site: { x: HX, z: HZ, y: site.y, rot: ROT, deg: site.deg, r: site.r, clear: site.clear, bumps: site.bumps, pass: site.pass } }),
+    act: (k) => ({ sit, lie, stand: standUp, fire: addLog, cocoa: makeCocoa, sip, cat: petCat, lights, music, pick: pickSong, door: toggleDoor, klo: toggleKlo, loo: sitLoo })[k]?.(),
     at: (x, z, yaw = 0, pitch = -0.13, up = 0) => { lvl = up ? 1 : 0; onSt = false; liftV = lvl * LOFT_H; const p = wx(x, z); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = yaw + ROT; player.pitch = pitch; return { x, z }; },
     ensure: ensureInterior, setMapPainter: (fn) => { mapPainter = fn; paintWall(); },
   };

@@ -84,6 +84,9 @@ try {
   await spot('Grammophon', -2.2, 1.7, -3.1, 1.15, -0.2, 'Schallplatte');
   await p.keyboard.press('KeyE'); await sleep(800); check('Platte spielt', (await info()).music);
   await p.keyboard.press('KeyE'); await sleep(400); check('Platte hält an', !(await info()).music);
+  { const n = (await info()).songs; await W(() => window.__advent.world.cabinAct('pick')); await W(() => window.__advent.world.cabinAct('pick')); const c2 = await info(); check('Liedauswahl schaltet weiter', n === 4 && c2.songNo === 2, `${c2.songNo}/${n}`);
+    await W(() => window.__advent.world.cabinAct('music')); await sleep(800); check('Gewähltes Lied spielt', (await info()).music); await W(() => window.__advent.world.cabinAct('music'));
+    for (let k = 1; k <= 4; k++) check('Aufnahme ' + k + ' erreichbar', (await fetch(BASE + `/sounds/grammophon-${k}.mp3`)).ok); }
   await spot('Regal', -2.4, -2.3, -3.4, -2.3, -0.1, 'Regal');
   await put(0, -0.4, 0, 0.4); const q = (await hold(2, 'KeyS')).at(-1); check('Das Sofa ist kein Durchgang', q.z < -0.2 || q.z > 1.1 || Math.abs(q.x) > 1.4, `${q.x.toFixed(2)} ${q.z.toFixed(2)}`);
   await spot('Sofa', 1.8, 0.4, 0, 0.4, -0.3, 'Sofa');

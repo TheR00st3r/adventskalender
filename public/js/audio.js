@@ -232,6 +232,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
   }
   // Gähnen: vier selbst aufgenommene Dateien, beim Hinlegen und Aufwachen zufällig eine (nie zweimal dieselbe hintereinander), erst bei Bedarf geladen
   const yawns = []; let lastYawn = -1;
+  const recs = {};   // geladene Grammophon-Aufnahmen
   const loadYawn = (i) => (yawns[i] ||= fetch(`sounds/yawn-${i + 1}.mp3`).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a)).catch(() => (yawns[i] = null)));
   function burst({ freq = 1500, q = 1, dur = 0.08, gain = 0.2, type = 'bandpass', attack = 0.004, when = 0 }) {
     if (!ctx) return;
@@ -596,6 +597,39 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       for (const [f, d, low] of notes) { if (f > 0) ping(f, t, 0.05, Math.min(2.2, d + 0.9)); if (low > 0) ping(low / 2, t, 0.025, Math.min(2.2, d + 0.7)); t += d; }
       const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 4200; const ng = ctx.createGain(); ng.gain.value = 0.006; ns.connect(hp).connect(ng).connect(bus); ns.start(); ns.stop(t + 1.2);
       return { stop: () => { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { ns.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
+    },
+    gramophone(notes, url) {   // Grammophon: die in SoundCraft ausgearbeitete Aufnahme (url) mit Plattenknistern; ohne Datei die Synth-Fassung; Rückgabe { stop }
+      if (!ctx || !url) return this.gramophoneSynth(notes);
+      const bus = ctx.createGain(); bus.gain.value = muted ? 0 : 1; bus.connect(master);
+      let src = null, fb = null, dead = false;
+      (recs[url] ||= fetch(url).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a)).catch(() => (recs[url] = null))).then((buf) => {
+        if (dead) return;
+        if (!buf) { fb = this.gramophoneSynth(notes); return; }
+        src = ctx.createBufferSource(); src.buffer = buf; const g = ctx.createGain(); g.gain.value = 1.4; src.connect(g).connect(bus); src.start(ctx.currentTime + 0.3);
+        const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 0.6; const ng = ctx.createGain(); ng.gain.value = 0.012; ns.connect(bp).connect(ng).connect(bus); ns.start(); ns.stop(ctx.currentTime + buf.duration + 0.5);
+      });
+      return { stop: () => { dead = true; fb?.stop(); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { src?.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
+    },
+    gramophoneSynth(notes) {   // Ersatz ohne Aufnahme: warme Töne durch Trichter-Filter, leichtes Echo, Knistern mit Plopps; notes wie bei musicbox; Rückgabe { stop }
+      if (!ctx) return null;
+      const bus = ctx.createGain(); bus.gain.value = muted ? 0 : 1; bus.connect(master);
+      const horn = ctx.createBiquadFilter(); horn.type = 'lowpass'; horn.frequency.value = 2600; horn.Q.value = 1.4;
+      const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 900; body.gain.value = 5;
+      const dly = ctx.createDelay(0.5); dly.delayTime.value = 0.19; const fb = ctx.createGain(); fb.gain.value = 0.28; const wet = ctx.createGain(); wet.gain.value = 0.35;
+      horn.connect(body); body.connect(bus); body.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(wet); wet.connect(bus);
+      let t = ctx.currentTime + 0.4;
+      const voice = (f, at, d, gain) => {
+        const end = at + d + 0.25, lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.2; lg.gain.value = f * 0.004; lfo.connect(lg); lfo.start(at); lfo.stop(end + 0.05);
+        for (const [mul, k, type] of [[1, 1, 'triangle'], [2, 0.32, 'sine'], [3, 0.1, 'sine']]) {
+          const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f * mul; lg.connect(o.frequency);
+          g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain * k, at + 0.03); g.gain.setTargetAtTime(gain * k * 0.55, at + 0.05, 0.25); g.gain.setTargetAtTime(0.0001, at + d, 0.07);
+          o.connect(g).connect(horn); o.start(at); o.stop(end);
+        }
+      };
+      for (const [f, d, low] of notes) { if (f > 0) voice(f, t, d, 0.07); if (low > 0) voice(low, t, d, 0.035); t += d; }
+      const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 0.6; const ng = ctx.createGain(); ng.gain.value = 0.012; ns.connect(bp).connect(ng).connect(bus); ns.start(); ns.stop(t + 1.5);
+      const pops = setInterval(() => { if (ctx.state === 'running') burst({ freq: rnd(1500, 4000), q: 2, dur: 0.012, gain: rnd(0.02, 0.06), attack: 0.001 }); }, 700);
+      return { stop: () => { clearInterval(pops); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { ns.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
     },
     cup() { if (!ctx || muted) return; tone(rnd(1750, 1950), { dur: 0.18, gain: 0.03, type: 'triangle' }); burst({ freq: 900, q: 2, dur: 0.05, gain: 0.08, attack: 0.002 }); },   // Becher auf Holz abgestellt: kurzes Klonk
     punch() { if (!ctx || muted) return; burst({ freq: 3200, q: 3, dur: 0.03, gain: 0.25, attack: 0.001 }); tone(820, { dur: 0.06, gain: 0.03, type: 'square', when: 0.01 }); },   // Fahrkartenzange: Knips!
