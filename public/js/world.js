@@ -4373,7 +4373,7 @@ function takeTool(t) {
     advent.candles.forEach((c, i) => { if (c.flame.visible) { const k = 1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 27 + i) * 0.08; c.flame.scale.set(1, k, 1); c.gl.material.opacity = 0.7 * k; } });
     camera.getWorldDirection(_shv); const fl = Math.hypot(_shv.x, _shv.z) || 1, mk = village.place.market || stall;
     audio?.murmur?.(mk.x, mk.z);
-    audio?.update({ gust, fireDist: Math.min(Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), cabin?.fireDist() ?? 99), fireAt: fire, listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / fl, fz: _shv.z / fl }, sleighDist: fly.bellDist() });   // der Schlitten am Himmel fliegt lautlos
+    audio?.update({ gust, indoor: !!church?.inside(), fireDist: Math.min(Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), cabin?.fireDist() ?? 99), fireAt: fire, listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / fl, fz: _shv.z / fl }, sleighDist: fly.bellDist() });   // der Schlitten am Himmel fliegt lautlos
     for (const c of clouds) { const u = c.userData; u.a += u.sp * dt * (0.5 + gust); c.position.set(Math.cos(u.a) * u.R, u.y, Math.sin(u.a) * u.R); }
     if (drunk.out()) shoot.next = Math.max(shoot.next, t + 8);   // hinter der Blackout-Blende keine Sternschnuppe, und ihre Meldung nicht über „Ausgeschlafen“
     if (shoot.t < 0 && t > shoot.next) launchShoot();   // Sternschnuppe

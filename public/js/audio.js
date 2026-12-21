@@ -168,7 +168,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
   let brookG = null, noiseBuf = null, nextAmb = 0, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null, carveNode = null;
   const listeners = new Set();
   // Räumlicher Klang: jede Quelle hat einen Platz (spots) mit Lautstärke nach Abstand und Links/Rechts nach Blickrichtung; via leitet tone/burst dorthin
-  let via = null, ear = null, firePan = null;
+  let via = null, ear = null, firePan = null, wall = null;
   const spots = new Map();
   const panner = () => (ctx.createStereoPanner ? ctx.createStereoPanner() : Object.assign(ctx.createGain(), { pan: null }));
   function hear(x, z, range) {   // { v, pan } aus Sicht des Hörers
@@ -288,7 +288,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       for (const s of spots.values()) aim(s, t, 0.15);
       firePan?.pan?.setTargetAtTime(ear && fireAt ? hear(fireAt.x, fireAt.z, 22).pan : 0, t, 0.15);
       roomSend?.gain.setTargetAtTime(indoor ? 0.55 : 0, t, 0.3);   // drinnen Hall dazu, draußen aus (sanft, kein Sprung beim Betreten)
-      windGain.gain.setTargetAtTime(indoor ? 0.004 : 0.016 + gust * 0.045, t, 0.4); windFilt.frequency.setTargetAtTime(indoor ? 160 : 220 + gust * 650, t, 0.4);
+      windGain.gain.setTargetAtTime(indoor ? 0.0008 : 0.01 + gust * 0.03, t, 0.4); windFilt.frequency.setTargetAtTime(indoor ? 160 : 220 + gust * 650, t, 0.4);
       fireVol = Math.max(0, 1 - fireDist / 22) ** 1.6; fireGain.gain.setTargetAtTime(fireVol, t, 0.2);
       if (!bare && !indoor && !muted && sleighDist === null && nowMs > nextAmb) {   // Nachtstimmung: ab und zu ein Käuzchen weit weg oder ein Ast, der unter Schnee knackt
         nextAmb = nowMs + 22000 + Math.random() * 38000;
@@ -304,7 +304,10 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     feed(key, x, z, range) { if (!ctx || bare || !ear || !Number.isFinite(x + z)) return null; return spot(key, x, z, range).g; },
     // Klang aus der Richtung (x, z) abspielen (ohne play: Quelle nur nachführen); false = zu weit weg
     at(key, x, z, range, play) {
-      if (!ctx || bare || !ear || !Number.isFinite(x + z)) { play?.(); return !!ctx; }   // ohne Hörer (drinnen) oder ohne Ort: ungerichtet
+      if (!ctx || bare || !ear || !Number.isFinite(x + z)) {   // ohne Hörer (drinnen): Außenklang nur gedämpft durch die Wand, sonst ungerichtet
+        if (ctx && !bare && !ear && play) { if (!wall) { wall = ctx.createBiquadFilter(); wall.type = 'lowpass'; wall.frequency.value = 450; const wg = ctx.createGain(); wg.gain.value = 0.2; wall.connect(wg).connect(master); } via = wall; try { play(); } finally { via = null; } return true; }
+        play?.(); return !!ctx;
+      }
       const s = spot(key, x, z, range); if (!play) return true;
       if (s.v < 0.02) return false;
       via = s.g; try { play(); } finally { via = null; }
@@ -333,7 +336,9 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       const v = 0.07 + speed01 * 0.12;
       if (surf === 'stone') { tone(rnd(170, 230), { dur: 0.07, gain: v * 0.9, type: 'sine', glide: 0.6 }); burst({ freq: rnd(2800, 3600), q: 1.2, dur: 0.035, gain: v * 0.5, attack: 0.002 }); burst({ freq: rnd(1700, 2300), q: 0.8, dur: 0.06, gain: v * 0.3, attack: 0.006 }); return; }
       if (surf === 'path') { burst({ freq: rnd(1000, 1500), q: 0.9, dur: 0.08, gain: v * 0.9, attack: 0.006 }); burst({ freq: rnd(3500, 5000), q: 0.6, dur: 0.04, gain: v * 0.3, type: 'highpass', when: 0.01 }); return; }
-      burst({ freq: rnd(1700, 2600), q: 0.8, dur: 0.1, gain: v * 0.5, attack: 0.006 }); burst({ freq: rnd(5000, 7500), q: 0.6, dur: 0.05, gain: v * 0.25, type: 'highpass', when: 0.01 });   // Schnee halb so laut (#27)
+      // Schnee: Knirschen = viele winzige Eiskristall-Knackser in rascher Folge (körnig, ungleich laut) auf einem weichen, dumpfen Tritt
+      burst({ freq: rnd(250, 380), q: 0.9, dur: 0.09, gain: v * 0.45, attack: 0.008 });
+      for (let i = 0, n = 9 + Math.round(speed01 * 4); i < n; i++) burst({ freq: rnd(1400, 4200), q: rnd(1.5, 3.5), dur: rnd(0.008, 0.02), gain: v * rnd(0.12, 0.4), attack: 0.001, when: 0.01 + (i / n) ** 1.3 * 0.17 + Math.random() * 0.012 });
     },
     door() {   // Holztür knarrt auf, dazu ein kurzes Klopfen
       if (!ctx || muted) return;
@@ -377,7 +382,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       organWave[reg] ||= (() => { const [base, parts] = [[0.5, [[1, 0.35], [2, 1], [4, 0.5], [6, 0.3], [8, 0.2]]], [1, [[1, 1], [2, 0.12], [3, 0.05]]], [0.5, [[1, 0.5], [2, 1], [4, 0.7], [6, 0.5], [8, 0.4], [12, 0.25], [16, 0.12]]]][reg] || [1, [[1, 1]]], im = new Float32Array(17); for (const [h, v] of parts) im[h] = v * 0.5; return { base, wave: ctx.createPeriodicWave(new Float32Array(17), im, { disableNormalization: true }) }; })();
       const { base, wave } = organWave[reg], t = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter(), hp = ctx.createBiquadFilter(), os = [];
       lp.type = 'lowpass'; lp.frequency.value = [3200, 1500, 5200][reg] || 3200; hp.type = 'highpass'; hp.frequency.value = 55;   // nichts unter 55 Hz: Lautsprecher und Limiter kommen mit Tiefstbass nicht klar
-      g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(0.07, t, 0.012);   // weicher Einsatz (ca. 35 ms) ohne Sprung
+      g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(0.2, t, 0.012);   // weicher Einsatz (ca. 35 ms) ohne Sprung
       for (const det of [-2, 2]) { const o = ctx.createOscillator(), og = ctx.createGain(); o.setPeriodicWave(wave); o.frequency.value = freq * base; o.detune.value = det; og.gain.value = 0.5; o.connect(og).connect(lp); o.start(t); os.push(o); }
       lp.connect(hp).connect(g).connect(master);
       const h = { g, os }; organVoices.push(h); if (organVoices.length > 12) this.organOff(organVoices[0]);   // höchstens 12 Stimmen gleichzeitig
@@ -621,14 +626,14 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     recPlay(url, fallback, { gain = 1, crackle = false, hold = 30 } = {}) {
       fg(hold);
       const bus = ctx.createGain(); bus.gain.value = muted ? 0 : gain; bus.connect(master);
-      let src = null, fb = null, dead = false;
+      let src = null, fb = null, dead = false, pops = 0;
       (recs[url] ||= fetch(url).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a)).catch(() => (recs[url] = null))).then((buf) => {
         if (dead) return;
         if (!buf) { fb = fallback(); return; }
         src = ctx.createBufferSource(); src.buffer = buf; src.connect(bus); src.start(ctx.currentTime + 0.3); fgStop(); fg(buf.duration + 0.8);
-        if (crackle) { const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 0.6; const ng = ctx.createGain(); ng.gain.value = 0.012 / gain; ns.connect(bp).connect(ng).connect(bus); ns.start(); ns.stop(ctx.currentTime + buf.duration + 0.5); }
+        if (crackle) { const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 0.6; const ng = ctx.createGain(); ng.gain.value = 0.002 / gain; ns.connect(bp).connect(ng).connect(bus); ns.start(); ns.stop(ctx.currentTime + buf.duration + 0.5); pops = setInterval(() => { if (ctx.state === 'running' && !muted) burst({ freq: rnd(1500, 3500), q: 2, dur: 0.012, gain: rnd(0.01, 0.03), attack: 0.001 }); }, 1100 + Math.random() * 600); }   // statt gleichmäßigem Rauschen: seltene einzelne Plattenknacker
       });
-      return { stop: () => { dead = true; fgStop(); fb?.stop(); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { src?.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
+      return { stop: () => { dead = true; clearInterval(pops); fgStop(); fb?.stop(); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { src?.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
     },
     gramophone(notes, url) { return ctx && url ? this.recPlay(url, () => this.gramophoneSynth(notes), { gain: 1.6, crackle: true, hold: total(notes) + 1 }) : this.gramophoneSynth(notes); },   // Grammophon: Aufnahme mit Plattenknistern, sonst Synth-Fassung
     gramophoneSynth(notes) {   // Ersatz ohne Aufnahme: warme Töne durch Trichter-Filter, leichtes Echo, Knistern mit Plopps; notes wie bei musicbox; Rückgabe { stop }
@@ -649,8 +654,8 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
         }
       };
       for (const [f, d, low] of notes) { if (f > 0) voice(f, t, d, 0.07); if (low > 0) voice(low, t, d, 0.035); t += d; }
-      const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 0.6; const ng = ctx.createGain(); ng.gain.value = 0.012; ns.connect(bp).connect(ng).connect(bus); ns.start(); ns.stop(t + 1.5);
-      const pops = setInterval(() => { if (ctx.state === 'running') burst({ freq: rnd(1500, 4000), q: 2, dur: 0.012, gain: rnd(0.02, 0.06), attack: 0.001 }); }, 700);
+      const ns = ctx.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 0.6; const ng = ctx.createGain(); ng.gain.value = 0.003; ns.connect(bp).connect(ng).connect(bus); ns.start(); ns.stop(t + 1.5);
+      const pops = setInterval(() => { if (ctx.state === 'running') burst({ freq: rnd(1500, 4000), q: 2, dur: 0.012, gain: rnd(0.005, 0.015), attack: 0.001 }); }, 1400);
       return { stop: () => { clearInterval(pops); fgStop(); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { ns.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
     },
     cup() { if (!ctx || muted) return; tone(rnd(1750, 1950), { dur: 0.18, gain: 0.03, type: 'triangle' }); burst({ freq: 900, q: 2, dur: 0.05, gain: 0.08, attack: 0.002 }); },   // Becher auf Holz abgestellt: kurzes Klonk
