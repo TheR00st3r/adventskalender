@@ -233,6 +233,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
   // Gähnen: vier selbst aufgenommene Dateien, beim Hinlegen und Aufwachen zufällig eine (nie zweimal dieselbe hintereinander), erst bei Bedarf geladen
   const yawns = []; let lastYawn = -1;
   const recs = {};   // geladene Aufnahmen (sounds/…)
+  const organWave = [], organVoices = [];   // Orgel: Klangfarben je Register, klingende Stimmen
   // Vordergrundmusik: solange andere Musik läuft (Grammophon, Spieluhr, Chor, Orgel …), meldet onForeground(true), damit die Hintergrundmusik ausblendet
   let fgUntil = 0, fgOn = false, fgCb = null;
   const fg = (sec) => { fgUntil = Math.max(fgUntil, performance.now() + sec * 1000); }, fgStop = () => { fgUntil = 0; };
@@ -372,16 +373,20 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     organOn(freq, reg = 0) {
       if (!ctx || muted) return null;
       fg(60);   // Taste gehalten: Hintergrundmusik bleibt weg; organOff gibt nach 2,5 s frei
-      const t = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter(), os = [];
-      lp.type = 'lowpass'; lp.frequency.value = [3200, 1500, 5200][reg] || 3200; g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.085, t + 0.06);
-      for (const [m, v] of [[[1, 1], [2, 0.5], [3, 0.3], [4, 0.2], [0.5, 0.35]], [[1, 1], [2, 0.12], [3, 0.05]], [[1, 1], [2, 0.7], [3, 0.5], [4, 0.4], [6, 0.25], [0.5, 0.5], [8, 0.12]]][reg] || []) {
-        const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine'; o.frequency.value = freq * m; o.detune.value = (Math.random() - 0.5) * 6; og.gain.value = v * 0.5; o.connect(og).connect(lp); o.start(t); os.push(o);
-      }
-      lp.connect(g).connect(master); return { g, os };
+      // Eine Stimme = 2 leicht verstimmte Oszillatoren mit fertiger Klangfarbe (PeriodicWave) statt 5–7 Einzeltönen; Teiltöne wie zuvor, bezogen auf den Grundton der Welle
+      organWave[reg] ||= (() => { const [base, parts] = [[0.5, [[1, 0.35], [2, 1], [4, 0.5], [6, 0.3], [8, 0.2]]], [1, [[1, 1], [2, 0.12], [3, 0.05]]], [0.5, [[1, 0.5], [2, 1], [4, 0.7], [6, 0.5], [8, 0.4], [12, 0.25], [16, 0.12]]]][reg] || [1, [[1, 1]]], im = new Float32Array(17); for (const [h, v] of parts) im[h] = v * 0.5; return { base, wave: ctx.createPeriodicWave(new Float32Array(17), im, { disableNormalization: true }) }; })();
+      const { base, wave } = organWave[reg], t = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter(), hp = ctx.createBiquadFilter(), os = [];
+      lp.type = 'lowpass'; lp.frequency.value = [3200, 1500, 5200][reg] || 3200; hp.type = 'highpass'; hp.frequency.value = 55;   // nichts unter 55 Hz: Lautsprecher und Limiter kommen mit Tiefstbass nicht klar
+      g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(0.07, t, 0.012);   // weicher Einsatz (ca. 35 ms) ohne Sprung
+      for (const det of [-2, 2]) { const o = ctx.createOscillator(), og = ctx.createGain(); o.setPeriodicWave(wave); o.frequency.value = freq * base; o.detune.value = det; og.gain.value = 0.5; o.connect(og).connect(lp); o.start(t); os.push(o); }
+      lp.connect(hp).connect(g).connect(master);
+      const h = { g, os }; organVoices.push(h); if (organVoices.length > 12) this.organOff(organVoices[0]);   // höchstens 12 Stimmen gleichzeitig
+      return h;
     },
     organOff(h) {
-      if (!h || !ctx) return; fgUntil = performance.now() + 2500; const t = ctx.currentTime; h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(Math.max(h.g.gain.value, 0.0001), t); h.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-      for (const o of h.os) o.stop(t + 0.4);
+      if (!h || !ctx) return; fgUntil = performance.now() + 2500; const t = ctx.currentTime, i = organVoices.indexOf(h); if (i >= 0) organVoices.splice(i, 1);
+      h.g.gain.setTargetAtTime(0, t, 0.07);   // läuft vom aktuellen Wert aus weiter, kein Sprung (auch bei kurzen Anschlägen)
+      for (const o of h.os) try { o.stop(t + 0.6); } catch { /* schon gestoppt */ }
     },
     chimeOops() { if (!ctx || muted) return; tone(196, { dur: 0.5, gain: 0.06, type: 'triangle', glide: 0.8, when: 0.25 }); },   // daneben: ein sanftes, tiefes „Och“
     canHit(k = 0.5) {   // Dosenwerfen: Blechscheppern, mit mehr Dosen lauter

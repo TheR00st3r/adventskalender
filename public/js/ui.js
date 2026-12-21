@@ -42,7 +42,7 @@ export const setMusicVolume = (v) => { musicVol = v; applyMusicVol(); };
 // Läuft andere Musik (Grammophon, Spieluhr, Chor, Orgel …), blendet die Hintergrundmusik in ca. 0,8 s aus und danach in ca. 2 s wieder ein
 export function duckMusic(on) {
   duckTo = on ? 0 : 1; if (duckTimer) return;
-  duckTimer = setInterval(() => { duck = duckTo < duck ? Math.max(duckTo, duck - 0.06) : Math.min(duckTo, duck + 0.025); applyMusicVol(); if (duck === duckTo) { clearInterval(duckTimer); duckTimer = null; } }, 50);
+  duckTimer = setInterval(() => { duck = duckTo < duck ? Math.max(duckTo, duck - 0.036) : Math.min(duckTo, duck + 0.015); applyMusicVol(); if (duck === duckTo) { clearInterval(duckTimer); duckTimer = null; } }, 30);   // feine Stufen (kein Knistern beim Blenden)
 }
 
 // ---------- Toast ----------

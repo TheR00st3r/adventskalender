@@ -6,7 +6,7 @@ Danach mit ffmpeg zu Mono-MP3 (32 kHz, 56 kbit/s) umgerechnet.
 
     node assets/soundcraft/midi-grammophon.mjs <Zielordner>   # grammophon-1..4 (Melodie, Unterstimme, Schlagzeug, Glocken)
     node assets/soundcraft/midi-spieluhr.mjs <Zielordner>     # carol, spieluhr-1/2, spieluhr-laden (Melodie, Unterstimme)
-    node assets/soundcraft/midi-hintergrund.mjs <Zielordner>  # hintergrund.mid → sounds/winter.mp3 (Pad, Glocken, Bass; 64 s Schleife)
+    node assets/soundcraft/midi-hintergrund.mjs <Zielordner>  # hintergrund.mid → sounds/winter.mp3 (Stille Nacht als Spieluhr über Pad, Bass, Schellen)
     # (die Skripte schreiben song0..3.mid bzw. carol/cafe0/cafe1/laden.mid; die Dateien in midi/ sind schon umbenannt)
 
 120 bpm, 1 s = 960 Ticks. Spuren nach dem Import: 1 Melodie, 3 Unterstimme, 5 Schlagzeug, 7 Glocken.
@@ -21,9 +21,10 @@ Danach mit ffmpeg zu Mono-MP3 (32 kHz, 56 kbit/s) umgerechnet.
 | | Glocken | Sine + Sine +19 (detune 8, mix 30), cutoff 9000, A1 D1800 S0 R1500, level −10 |
 | Carol | Melodie | Sine + Sine +12 (mix 28), cutoff 5200, A4 D2400 S0 R1800, level −7 |
 | | Unterstimme | Sine + Triangle (mix 30), cutoff 1800, A60 D1800 S20 R1800, level −14 |
-| Hintergrund (winter.mp3) | Pad (Spur 1) | Sine + Triangle (detune 9, mix 45), cutoff 1300, A1800 D1500 S80 R3500, level −12 |
-| | Glocken (Spur 3) | Sine + Sine +19 (detune 4, mix 22), cutoff 7000, A2 D2400 S0 R2000, level −10 |
-| | Bass (Spur 5) | Sine + Triangle (mix 20), cutoff 450, A400 D1200 S70 R1800, level −16 |
+| Hintergrund (winter.mp3) | Pad (Spur 1) | Sine + Triangle (detune 8, mix 40), cutoff 1100, A2200 D1500 S85 R3500, level −15 |
+| | Glocken (Spur 3, Melodie) | Sine + Sine +12 (detune 2, mix 22), cutoff 8000, A1 D1500 S0 R1200, level −9 |
+| | Bass (Spur 5) | Sine + Triangle (mix 20), cutoff 380, A500 D1200 S70 R2000, level −20 |
+| | Schellen (Spur 7) | Square + Square +7 (detune 60, mix 50), cutoff 14000, res 25, A.5 D110 S0 R160, level −19 |
 | Spieluhren | Melodie | Sine + Sine +12 (mix 25), cutoff 9000, A1 D900 S0 R600, level −7 (Noten im Skript +12) |
 | | Unterstimme | wie Melodie, cutoff 6000, mix 20, level −13 |
 
@@ -34,9 +35,9 @@ Danach mit ffmpeg zu Mono-MP3 (32 kHz, 56 kbit/s) umgerechnet.
 - Carol Melodie: chorus (rate .4, depth 18, mix 22) → mod_delay (420 ms, fb 30, mix 18) → plate_reverb (mix 38, decay 3.8, damping 6000). Unterstimme: plate_reverb (mix 38, decay 3.8, damping 5000).
 - Spieluhren: plate_reverb (mix 20, decay 1.5, damping 8000) auf beiden Spuren.
 
-- Hintergrund: Pad chorus (rate .25, depth 30, mix 40) → plate_reverb (mix 35, decay 4.5, damping 4500); Glocken mod_delay (560 ms, fb 38, mix 26, lpf 4500) → plate_reverb (mix 42, decay 4, damping 6000); Bass plate_reverb (mix 15, decay 2.5).
+- Hintergrund: Pad chorus (rate .25, depth 30, mix 40) → plate_reverb (mix 35, decay 4.5, damping 4500); Glocken mod_delay (640 ms, fb 30, mix 18, lpf 4500) → plate_reverb (mix 38, decay 3.5, damping 6000); Bass plate_reverb (mix 15, decay 2.5); Schellen plate_reverb (mix 28, decay 1.4, damping 9000).
 
-Beim Ausspielen am Ende Platz für den Hall lassen (Carol 19 s, Spieluhr-1 34 s, Spieluhr-2 25 s, Laden 7 s, Hintergrund 78 s).
+Beim Ausspielen am Ende Platz für den Hall lassen (Carol 19 s, Spieluhr-1 34 s, Spieluhr-2 25 s, Laden 7 s, Hintergrund 66 s).
 
 ## ffmpeg
 
@@ -44,8 +45,8 @@ Beim Ausspielen am Ende Platz für den Hall lassen (Carol 19 s, Spieluhr-1 34 s,
     ffmpeg -i s.wav -af "highpass=f=200,lowpass=f=4200,equalizer=f=1100:t=q:w=1.2:g=2,loudnorm=I=-24:TP=-3" -ac 1 -ar 32000 -c:a libmp3lame -b:a 56k grammophon-N.mp3
     # Carol (−28), Spieluhren (−26), Ausblendung der letzten 0,4 s
     ffmpeg -i s.wav -af "highpass=f=150,lowpass=f=8000,loudnorm=I=-28:TP=-3,afade=t=out:st=18.5:d=0.4" -ac 1 -ar 32000 -c:a libmp3lame -b:a 56k carol.mp3
-    # Hintergrund (Stereo, 69,5 s: der natürliche Ausklang endet ca. bei 68 s, so schließt die Schleife ohne Knacken)
-    ffmpeg -t 69.5 -i s.wav -af "highpass=f=60,lowpass=f=9000,loudnorm=I=-28:TP=-3,afade=t=in:st=0:d=1,afade=t=out:st=66.5:d=3" -ar 44100 -c:a libmp3lame -b:a 80k winter.mp3
+    # Hintergrund (Stereo, −33 LUFS, 62,3 s: der Klang endet von selbst bei ca. 62 s, so schließt die Schleife ohne Knacken)
+    ffmpeg -t 62.3 -i s.wav -af "highpass=f=60,lowpass=f=9500,loudnorm=I=-33:TP=-3,afade=t=in:st=0:d=1,afade=t=out:st=60.3:d=2" -ar 44100 -c:a libmp3lame -b:a 80k winter.mp3
     # Spieluhren: highpass 120, lowpass 9000, I=-26, st = Länge − 0,5
 
 Zugeordnet im Spiel: `songs.js` (`GRAMMOPHON_SONGS[].file`), `cafe.js`, `weihnachtsladen.js`, `audio.js` (`recPlay`, `carol`), `ui.js` (`setupMusic`, `duckMusic`).
