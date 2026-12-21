@@ -22,19 +22,28 @@ export function chime() {
 }
 
 // ---------- Hintergrundmusik ----------
-let music;
-export function setupMusic(file) {
-  const btn = $('btn-music');
+let music, musicVol = 1, duck = 1, duckTo = 1, duckTimer = null;
+const MUSIC_DEFAULT = 'sounds/winter.mp3';   // mitgelieferte Schleife; config.music = 'off' schaltet sie ab, ein anderer Wert ersetzt sie
+const applyMusicVol = () => { if (music) music.volume = 0.35 * musicVol * duck; };
+export function setupMusic(cfg) {
+  const btn = $('btn-music'), file = cfg === 'off' ? null : cfg || MUSIC_DEFAULT;
   if (!file) return;
-  music = new Audio(mediaUrl(0, file)); music.loop = true; music.volume = 0.35 * (() => { try { const v = parseFloat(localStorage.getItem('volume')); return v >= 0 && v <= 1 ? v : 1; } catch { return 1; } })();
+  musicVol = (() => { try { const v = parseFloat(localStorage.getItem('volume')); return v >= 0 && v <= 1 ? v : 1; } catch { return 1; } })();
+  music = new Audio(mediaUrl(0, file)); music.loop = true; applyMusicVol();
   btn.hidden = false;
   let on = (() => { try { return localStorage.getItem('music') !== 'off'; } catch { return true; } })();
   const apply = () => { btn.textContent = on ? '🔊' : '🔈'; if (on) music.play().catch(() => {}); else music.pause(); try { localStorage.setItem('music', on ? 'on' : 'off'); } catch { /* egal */ } };
   btn.addEventListener('click', () => { on = !on; apply(); });
   return () => { if (on) music.play().catch(() => {}); };   // nach der ersten Interaktion starten
 }
+export const musicInfo = () => (music ? { src: music.src, vol: music.volume, duck, paused: music.paused } : null);   // für Tests
 export const pauseMusic = () => music?.pause();
-export const setMusicVolume = (v) => { if (music) music.volume = 0.35 * v; };
+export const setMusicVolume = (v) => { musicVol = v; applyMusicVol(); };
+// Läuft andere Musik (Grammophon, Spieluhr, Chor, Orgel …), blendet die Hintergrundmusik in ca. 0,8 s aus und danach in ca. 2 s wieder ein
+export function duckMusic(on) {
+  duckTo = on ? 0 : 1; if (duckTimer) return;
+  duckTimer = setInterval(() => { duck = duckTo < duck ? Math.max(duckTo, duck - 0.06) : Math.min(duckTo, duck + 0.025); applyMusicVol(); if (duck === duckTo) { clearInterval(duckTimer); duckTimer = null; } }, 50);
+}
 
 // ---------- Toast ----------
 let toastTimer, fadeTimer, queued = null;

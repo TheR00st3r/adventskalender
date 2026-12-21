@@ -480,7 +480,7 @@ async function boot() {
   { let last = performance.now(); const act = () => { last = performance.now(); document.body.classList.remove('idle'); };
     for (const ev of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEventListener(ev, act, { passive: true });
     setInterval(() => document.body.classList.toggle('idle', performance.now() - last > 7000 && world.getMode() === 'walk' && $('modal').hidden), 1000); }
-  window.__advent = { world, audio, hints: hintsNow, onThing };
+  window.__advent = { world, audio, hints: hintsNow, onThing, musicInfo: ui.musicInfo };
   // Tablet über Nacht offen gelassen? Wenn ein neuer Tag beginnt, schalten sich neue Türchen von selbst frei
   { let busy = false;
     const check = async () => {
@@ -655,6 +655,7 @@ async function boot() {
   for (const [id, fn] of [['act-throw', () => world.throwBall()], ['act-jump', () => world.jump()], ['act-angel', () => world.angel()], ['act-flip', () => world.backflip()]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
   $('btn-mode').addEventListener('click', () => world.setMode(world.getMode() === 'walk' ? 'orbit' : 'walk'));
   const startMusic = ui.setupMusic(state.config.music);
+  audio.onForeground(ui.duckMusic);
   $('btn-today').addEventListener('click', () => { const t = todayDoor(); if (t) world.focusDoor(t); else ui.toast('Noch ist kein Türchen offen – bald geht es los! 🎄'); });
 
   ui.showIntro(state.config, (fresh) => {

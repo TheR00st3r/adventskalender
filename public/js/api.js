@@ -40,5 +40,6 @@ export function mediaUrl(n, file) {
   if (!file) return '';
   if (/^(https?:\/\/|blob:)/.test(file)) return file;   // blob: = Vorschau im Adminpanel
   if (file.startsWith('shared/')) return '/' + file;
+  if (file.startsWith('sounds/')) return '/' + file;   // mitgelieferte Aufnahmen (public/sounds)
   return `/media/${n}/${file.split('/').map(encodeURIComponent).join('/')}`;
 }

@@ -84,6 +84,10 @@ try {
   await spot('Grammophon', -2.2, 1.7, -3.1, 1.15, -0.2, 'Schallplatte');
   await p.keyboard.press('KeyE'); await sleep(800); check('Platte spielt', (await info()).music);
   await p.keyboard.press('KeyE'); await sleep(400); check('Platte hält an', !(await info()).music);
+  { const m0 = await W(() => window.__advent.musicInfo()); check('Hintergrundmusik ist standardmäßig da', !!m0 && /sounds\/winter\.mp3$/.test(m0.src), m0 && m0.src);
+    await W(() => window.__advent.world.cabinAct('music')); await sleep(1800); const m1 = await W(() => window.__advent.musicInfo()); check('Hintergrundmusik blendet bei der Platte aus', m1.duck < 0.5, 'duck ' + m1.duck.toFixed(2));
+    await W(() => window.__advent.world.cabinAct('music')); await sleep(5500); const m2 = await W(() => window.__advent.musicInfo()); check('Hintergrundmusik kommt danach wieder', m2.duck === 1, 'duck ' + m2.duck.toFixed(2));
+    check('winter.mp3 erreichbar', (await fetch(BASE + '/sounds/winter.mp3')).ok); }
   { const n = (await info()).songs; await W(() => window.__advent.world.cabinAct('pick')); await W(() => window.__advent.world.cabinAct('pick')); const c2 = await info(); check('Liedauswahl schaltet weiter', n === 4 && c2.songNo === 2, `${c2.songNo}/${n}`);
     await W(() => window.__advent.world.cabinAct('music')); await sleep(800); check('Gewähltes Lied spielt', (await info()).music); await W(() => window.__advent.world.cabinAct('music'));
     for (let k = 1; k <= 4; k++) check('Aufnahme ' + k + ' erreichbar', (await fetch(BASE + `/sounds/grammophon-${k}.mp3`)).ok); }

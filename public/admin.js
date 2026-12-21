@@ -193,7 +193,7 @@ function filePicker(n, obj, key, kind, onch, { onSet } = {}) {
 // ---------- Seite: Start ----------
 function pageStart(main) {
   const c = S.config, t = () => touch('config');
-  const musicSel = h('select'); const refreshMusic = () => { const opts = (S.files.shared || []).filter((f) => EXT.audio.includes(extOf(f.name))); musicSel.replaceChildren(h('option', { value: '' }, '– keine Musik –'), ...opts.map((f) => h('option', { value: 'shared/' + f.name }, f.name + ' · ' + sizeStr(f.size)))); musicSel.value = c.music || ''; };
+  const musicSel = h('select'); const refreshMusic = () => { const opts = (S.files.shared || []).filter((f) => EXT.audio.includes(extOf(f.name))); musicSel.replaceChildren(h('option', { value: '' }, '– Winterlied (mitgeliefert) –'), h('option', { value: 'off' }, '– keine Musik –'), ...opts.map((f) => h('option', { value: 'shared/' + f.name }, f.name + ' · ' + sizeStr(f.size)))); musicSel.value = c.music || ''; };
   refreshMusic(); musicSel.addEventListener('change', () => { c.music = musicSel.value || null; t(); });
   const mbar = h('div', { class: 'progress' }, h('i')), mfile = h('input', { type: 'file', accept: '.mp3,.m4a,.ogg,.wav', hidden: true });
   mfile.addEventListener('change', async () => { const n = await uploadFiles('shared', [...mfile.files], 'audio', mbar); mfile.value = ''; if (n.length) { c.music = 'shared/' + n[0]; t(); refreshMusic(); toast('Musik hochgeladen ✓'); } });
