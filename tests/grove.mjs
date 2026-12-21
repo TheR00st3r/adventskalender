@@ -40,7 +40,7 @@ try {
     const minD = Math.min(...others.map((t) => Math.min(...g.spots.map((s) => Math.hypot(s.x - t.x, s.z - t.z)))));
     const pondD = Math.min(...g.spots.map((s) => { const t = Math.max(0, Math.min(pond.len, (s.x - pond.x0) * pond.ax + (s.z - pond.z0) * pond.az)); return Math.hypot(s.x - pond.x0 - pond.ax * t, s.z - pond.z0 - pond.az * t) - pond.r; }));
     check('Wäldchen baut nichts zu (Abstand zu anderen Zielen, Teich)', minD > 5 && pondD > 6, 'nächstes Ziel ' + minD.toFixed(1) + ' m, Teichufer ' + pondD.toFixed(1) + ' m'); }
-  check('Sammelplatz: 5 leere Plätze auf dem Dorfplatz', g.slots.length === 5 && g.slots.every((s) => !s.filled && Math.hypot(s.x, s.z) < 7.5));
+  check('Baumplatz: ein leerer Platz in der Hütte', g.slots.length === 1 && !g.slots[0].filled && Math.hypot(g.slots[0].x - (await W(() => window.__advent.world.cabinPlace().x)), g.slots[0].z - (await W(() => window.__advent.world.cabinPlace().z))) < 4);
   // Bäume nach Nähe zum Werkzeugständer
   const near = g.spots.map((s) => ({ ...s, d: Math.hypot(s.x - g.stand.axe.x, s.z - g.stand.axe.z) })).sort((a, c) => a.d - c.d);
   const t1 = near[0], t2 = near.find((s) => Math.hypot(s.x - t1.x, s.z - t1.z) > 2.6);
@@ -90,8 +90,8 @@ try {
   check('Baum wird mitgenommen', await poll(async () => { const q = await G(); return q.placed === 1 && !q.fading; }, 120000));
   g = await G();
   { const pl = await getP(), s = g.slots.find((x) => x.filled);
-    check('Baum steht (noch ungeschmückt) am Sammelplatz, Spieler davor', g.slots.filter((x) => x.filled).length === 1 && !!s && s.parts === 0 && Math.hypot(pl.x - s.x, pl.z - s.z) < 4.5, 'Abstand ' + (s ? Math.hypot(pl.x - s.x, pl.z - s.z).toFixed(1) : '-') + ' m'); }
-  check('Toast „steht jetzt auf dem Dorfplatz“', (await toasts()).some((t) => /Dorfplatz/.test(t)));
+    check('Baum steht (noch ungeschmückt) am Sammelplatz, Spieler davor', g.slots.filter((x) => x.filled).length === 1 && !!s && s.parts === 0 && Math.hypot(pl.x - s.x, pl.z - s.z) < 9, 'Abstand ' + (s ? Math.hypot(pl.x - s.x, pl.z - s.z).toFixed(1) : '-') + ' m'); }
+  check('Toast „steht jetzt in der Hütte“', (await toasts()).some((t) => /in der Hütte/.test(t)));
   check('Axt liegt nach dem Mitnehmen von selbst wieder im Hackklotz', g.tool === null && !g.hand && g.stand.axe.onRack && g.stand.saw.onRack && /Axt nehmen/.test(g.stand.axe.label), g.tool + ', ' + g.stand.axe.label);
   check('Toast nennt das zurückgelegte Werkzeug', (await toasts()).some((t) => /Axt steckt wieder im Hackklotz/.test(t)));
   await game(0.3); await shot('G6-sammelplatz');
@@ -125,16 +125,14 @@ try {
   check('Baum liegt (Säge)', await poll(async () => (await G()).spots[t2.i].state === 'down', 120000));
   check('Glückwunsch (Säge)', (await toasts()).some((t) => /gesägt/.test(t)), (await toasts()).join(' / '));
   { const s = (await G()).spots[t2.i]; await face(s.thing.x + 0.05, s.thing.z, s.x, s.z, -0.3); }
-  check('Knopf „Baum mitnehmen“ (2)', await poll(async () => /Baum mitnehmen/.test(await btn()), 15000));
+  check('Knopf „Zu Brennholz machen“ (Hütte hat schon einen Baum)', await poll(async () => /Brennholz/.test(await btn()), 15000));
   await W(() => window.__advent.world.interact());
-  check('Zweiter Baum am Sammelplatz', await poll(async () => { const q = await G(); return q.placed === 2 && !q.fading && q.slots.filter((x) => x.filled).length === 2; }, 120000));
+  check('Zweiter Baum wird Brennholz', await poll(async () => { const q = await G(); return q.placed === 1 && q.wood === 1 && q.spots[t2.i].state === 'tree'; }, 120000));
   g = await G();
-  check('Säge hängt nach dem Mitnehmen wieder am Gestell', g.tool === null && !g.hand && g.stand.saw.onRack && g.stand.axe.onRack);
+  check('Säge bleibt in der Hand (Brennholz, kein Mitnehmen)', g.tool === 'saw' && g.hand);
   check('Zähler: 2 geschlagen (1× Axt, 1× Säge)', g.n === 2 && g.nAxe === 1 && g.nSaw === 1);
-  { const s = g.slots.filter((x) => x.filled), cx = (s[0].x + s[1].x) / 2, cz = (s[0].z + s[1].z) / 2, L = Math.hypot(cx, cz); await face(cx / L * 9.3, cz / L * 9.3, cx * 0.6, cz * 0.6, -0.02); await game(0.3); await shot('G8-zwei-baeume'); }
 
   // --- Werkzeug während anderer Aktivitäten ausgeblendet, Übersicht
-  await W(([x, z]) => { const w = window.__advent.world; w.setPlayer(x, z, 0, -0.3); w.lookAtThing('[Ss]äge'); }, [g.stand.saw.x, g.stand.saw.z]); await game(0.2); await W(() => window.__advent.world.interact()); await game(0.4);
   await W(() => window.__advent.world.setMode('orbit')); await game(0.2);
   check('Übersicht: Werkzeug ausgeblendet', !(await G()).hand);
   await W(() => window.__advent.world.setMode('walk')); await game(0.2);
@@ -142,7 +140,7 @@ try {
 
   // --- Neuladen: Stümpfe bleiben, Bäume zur Hälfte nachgewachsen, Sammelplatz bleibt
   await load(); await watchToasts(); g = await G();
-  check('Nach Neuladen: 2 Bäume auf dem Platz, Zähler gemerkt', g.n === 2 && g.slots.filter((x) => x.filled).length === 2 && g.nSaw === 1);
+  check('Nach Neuladen: Baum in der Hütte, Zähler gemerkt', g.n === 2 && g.slots.filter((x) => x.filled).length === 1 && g.nSaw === 1);
   check('Nach Neuladen: Stümpfe da, Bäume halb nachgewachsen', [t1.i, t2.i].every((i) => !!g.spots[i].stump && g.spots[i].g >= 0.5 && g.spots[i].state === 'tree'), [t1.i, t2.i].map((i) => g.spots[i].g.toFixed(2)).join(', '));
   check('Wäldchen nie leer', g.spots.filter((s) => s.g >= 0.5).length === g.spots.length);
   check('Keine Skriptfehler', errs.length === 0, errs.join(' | '));

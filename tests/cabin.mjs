@@ -77,8 +77,6 @@ try {
   c = await info(); check('Kakao gekocht, Becher stehen da', c.sips === 5 && c.mugs === true, 'Schlücke ' + c.sips);
   await spot('Katze', 1.65, -1.55, 1.65, -2.45, -0.6, 'Katze');
   await p.keyboard.press('KeyE'); await sleep(400); check('Katze wacht auf', (await info()).cat > 0);
-  await spot('Christbaum', 1.3, 1.9, 2.7, 1.8, 0.1, 'Baumlichter');
-  const l0 = (await info()).lights; await p.keyboard.press('KeyE'); await sleep(400); check('Baumlichter schalten um', (await info()).lights !== l0);
   await spot('Kamin', 0.85, -1.55, 0, -2.8, -0.35, 'Holz');
   await p.keyboard.press('KeyE'); await sleep(700); check('Feuer lodert auf', (await info()).boost > 5);
   await shot('kamin');
@@ -143,8 +141,7 @@ try {
   await shot('tuer-innen');
 
   // ---- Zustand bleibt
-  const lights = (await info()).lights;
-  await boot(); c = await info(); check('Kakao und Baumlichter bleiben gespeichert', c.sips === 4 && c.lights === lights, `Schlücke ${c.sips}`);
+  await boot(); c = await info(); check('Kakao bleibt gespeichert', c.sips === 4, `Schlücke ${c.sips}`);
 
   // ---- Handy hochkant
   const m = await open({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });

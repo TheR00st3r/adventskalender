@@ -141,8 +141,8 @@ try {
     const h0 = (await np()).arctic.herd; await npAct('at', { x: 0, z: 14 }); await wait(2); const h = (await np()).arctic.herd; check('Fliegende Rentiere kreisen hoch am Himmel', h.y > 15 && Math.hypot(h.x - h0.x, h.z - h0.z) > 5, JSON.stringify(h));
     await npAct('look', { x: h.x, z: h.z, pitch: Math.atan2(h.y - 1.6, Math.hypot(h.x, h.z - 14)) }); await wait(0.2); await shot('NP23-rentiere-am-himmel');
     await npAct('at', { x: 0, z: 20, yaw: 0 }); await npAct('look', { x: 0, z: -26, pitch: 0.55 });
-    for (let i = 0; i < 4; i++) { await npAct('aurora', i); await wait(0.5); await shot('NP24-nordlicht-' + i); check('Nordlichtform ' + i, (await np()).aurora.form === i, JSON.stringify((await np()).aurora)); }
-    await npAct('aurora', null); await wait(0.2); const f0 = (await np()).aurora.form; await npAct('auroraSkip', 40); await wait(0.2); check('Nordlicht wechselt von selbst die Form', (await np()).aurora.form === (f0 + 1) % 4, f0 + ' -> ' + (await np()).aurora.form); }
+    for (let i = 0; i < (await np()).aurora.scenes; i++) { await npAct('aurora', i); await wait(0.5); await shot('NP24-nordlicht-' + i); check('Nordlichtform ' + i, (await np()).aurora.form === i, JSON.stringify((await np()).aurora)); }
+    await npAct('aurora', null); await wait(0.2); const f0 = (await np()).aurora.form; await npAct('auroraSkip', (await np()).aurora.hold); await wait(0.2); check('Nordlicht wechselt von selbst die Szene', (await np()).aurora.form === (f0 + 1) % (await np()).aurora.scenes, f0 + ' -> ' + (await np()).aurora.form); }
   // ---- Weihnachtsmann und Glöckchen ----
   check('Noch kein Glöckchen', !(await np()).bell && !(await p.locator('#bell').isVisible()));
   await npAct('at', { x: 1.9, z: 1.0 }); await npAct('look', { x: 1.9, z: -1.7, pitch: 0.1 }); await wait(0.4);
