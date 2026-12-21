@@ -92,8 +92,10 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; root.add(band);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
   }
   if (!station) {   // Trittscheiben aus Baumstämmen, leicht versetzt wie Schritte
-    const disc = new THREE.CylinderGeometry(1, 1.06, 1, 11), top = new THREE.CircleGeometry(0.8, 22).rotateX(-Math.PI / 2), bark = lam(0x4d3524);
-    const face = lam(0xffffff, { map: canvas(128, 128, (g) => {
+    const steps = new THREE.Group(); root.add(steps);   // eigene Gruppe: das Wegband zieht per polygonOffset nach vorn und würde die Scheiben aus der Ferne überdecken (sie "poppten" erst nah auf); deshalb bekommen sie einen stärkeren Offset
+    const po = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
+    const disc = new THREE.CylinderGeometry(1, 1.06, 1, 11), top = new THREE.CircleGeometry(0.8, 22).rotateX(-Math.PI / 2), bark = lam(0x4d3524, po), snowS = lam(0xdbe5fb, po);
+    const face = lam(0xffffff, { ...po, map: canvas(128, 128, (g) => {
       let s = 41; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
       g.fillStyle = '#8c6b47'; g.fillRect(0, 0, 128, 128);
       for (let k = 58; k > 4; k -= 13) { g.fillStyle = '#62462c'; g.beginPath(); g.arc(66, 62, k, 0, 6.2832); g.fill(); g.fillStyle = '#9a7750'; g.beginPath(); g.arc(66, 62, k - 5, 0, 6.2832); g.fill(); }
@@ -104,9 +106,10 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     for (let d = 1.1, k = 0; d < len - 0.5; d += 0.66, k++) {
       const q = side(d, (k % 2 ? 0.17 : -0.17) + (rnd() - 0.5) * 0.1), r = 0.2 + rnd() * 0.075, turn = rnd() * 6;
       const sparse = (style !== 'cabin' && (k * 7919) % 100 > 6) || onPath(q, d, 0.1);   // Baumstämme als Trittscheiben nur vor der eigenen Hütte, sonst vereinzelt
-      if (!sparse) { put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r).rotation.y = turn; put(top, face, q.x, q.y + 0.077, q.z, r, 1, r).rotation.y = turn; }
-      if (!sparse && rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snow, q.x + Math.cos(a) * r * 0.72, q.y + 0.07, q.z + Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34).rotation.y = -a + Math.PI / 2; }
+      if (!sparse) { put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r, steps).rotation.y = turn; put(top, face, q.x, q.y + 0.077, q.z, r, 1, r, steps).rotation.y = turn; }
+      if (!sparse && rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snowS, q.x + Math.cos(a) * r * 0.72, q.y + 0.07, q.z + Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34, steps).rotation.y = -a + Math.PI / 2; }
     }
+    mergeStatic(steps);
   } else {   // Bordsteine
     const stone = [lam(0x7d7f94), lam(0x91909f), lam(0x6c6f88)];
     for (const k of [-1, 1]) for (let d = 1.4; d < len - 0.3; d += 0.36) { const q = side(d, k * (width(d) / 2 - 0.12)); if (!free(q.x, q.z, 0.15)) continue; const yaw = Math.atan2(q.p.tx, q.p.tz) + (rnd() - 0.5) * 0.2, h = 0.07 + rnd() * 0.035; put(lumps[(rnd() * 2) | 0], stone[(rnd() * 3) | 0], q.x, q.y + 0.03, q.z, 0.1 + rnd() * 0.035, h, 0.16 + rnd() * 0.04).rotation.y = yaw; if (rnd() < 0.4) put(lumps[0], snow, q.x, q.y + 0.03 + h * 0.85, q.z, 0.075, 0.03, 0.11).rotation.y = yaw; }
