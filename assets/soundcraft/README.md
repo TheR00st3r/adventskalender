@@ -4,18 +4,23 @@ Die Noten stehen in `public/js/songs.js`. Die Skripte machen daraus MIDI-Dateien
 (`file.import_midi`) geladen, mit den Instrumenten unten klanglich ausgearbeitet und als WAV ausgespielt (`bounce_mix`) werden.
 Danach mit ffmpeg zu Mono-MP3 (32 kHz, 56 kbit/s) umgerechnet.
 
-    node assets/soundcraft/midi-grammophon.mjs <Zielordner>   # grammophon-1..4 (Melodie, Unterstimme, Schlagzeug, Glocken)
+    node assets/soundcraft/midi-orchester.mjs <Zielordner>    # grammophon-1..4 als Orchester; Spuren: 1 Violinen, 3 Bratschen, 5 Flöte, 7 Celli, 9 Pauke, 11 Glocken (midi-grammophon.mjs = alte Synth-Fassung)
+    # Fertige SoundCraft-Projekte (Instrumente, Effekte, Noten): projekte/grammophon-1..4.scraft – öffnen, bei Bedarf ändern, bis Liedende + 3 s ausspielen, dann ffmpeg unten
     node assets/soundcraft/midi-spieluhr.mjs <Zielordner>     # carol, spieluhr-1/2, spieluhr-laden (Melodie, Unterstimme)
     node assets/soundcraft/midi-hintergrund.mjs <Zielordner>  # hintergrund.mid → sounds/winter.mp3 (Stille Nacht als Spieluhr über Pad, Bass, Schellen)
     # (die Skripte schreiben song0..3.mid bzw. carol/cafe0/cafe1/laden.mid; die Dateien in midi/ sind schon umbenannt)
 
 120 bpm, 1 s = 960 Ticks. Spuren nach dem Import: 1 Melodie, 3 Unterstimme, 5 Schlagzeug, 7 Glocken.
 
+## Projekte
+
+Jede Aufnahme hat ihr SoundCraft-Projekt in `projekte/` (`.scraft`: Noten, Instrumente, Effekte; mit `file.import_midi` aus `midi/` aufgebaut): `grammophon-1..4` (Orchester), `carol`, `spieluhr-1`, `spieluhr-2`, `spieluhr-laden`, `winter` (Hintergrund). Öffnen, ändern, ausspielen (Länge siehe unten), ffmpeg. Die Tabellen unten sind nur die Übersicht.
+
 ## Instrumente (`mix.instrument`, `subtractive_synth`; Werte in dB / ms / Halbtönen)
 
 | Stück | Spur | Einstellungen |
 |---|---|---|
-| Grammophon | Melodie | osc1 Triangle, osc2 Sine +12 (detune 4, mix 35), cutoff 2600, res 18, amp A12 D700 S35 R450, level −8 |
+| Grammophon (alte Synth-Fassung, ersetzt – Orchester siehe `projekte/`) | Melodie | osc1 Triangle, osc2 Sine +12 (detune 4, mix 35), cutoff 2600, res 18, amp A12 D700 S35 R450, level −8 |
 | | Unterstimme | osc1 Sine, osc2 Triangle (detune 6, mix 40), cutoff 1400, A25 D800 S40 R500, level −13 |
 | | Schlagzeug | `drum_synth`: level −3, kick_tune −3, kick_decay 260, snare_snappy 25, snare_decay 120, hat_decay 35. Noten 36 Kick, 38 Rimshot, 42 Hi-Hat |
 | | Glocken | Sine + Sine +19 (detune 8, mix 30), cutoff 9000, A1 D1800 S0 R1500, level −10 |
@@ -42,7 +47,7 @@ Beim Ausspielen am Ende Platz für den Hall lassen (Carol 19 s, Spieluhr-1 34 s,
 ## ffmpeg
 
     # Grammophon (−24 LUFS)
-    ffmpeg -i s.wav -af "highpass=f=200,lowpass=f=4200,equalizer=f=1100:t=q:w=1.2:g=2,loudnorm=I=-24:TP=-3" -ac 1 -ar 32000 -c:a libmp3lame -b:a 56k grammophon-N.mp3
+    ffmpeg -i s.wav -af "highpass=f=110,lowpass=f=6500,loudnorm=I=-24:TP=-3,afade=t=out:st=<Länge−0,6>:d=0.6" -ac 1 -ar 32000 -c:a libmp3lame -b:a 64k grammophon-N.mp3
     # Carol (−28), Spieluhren (−26), Ausblendung der letzten 0,4 s
     ffmpeg -i s.wav -af "highpass=f=150,lowpass=f=8000,loudnorm=I=-28:TP=-3,afade=t=out:st=18.5:d=0.4" -ac 1 -ar 32000 -c:a libmp3lame -b:a 56k carol.mp3
     # Hintergrund (Stereo, −33 LUFS, 62,3 s: der Klang endet von selbst bei ca. 62 s, so schließt die Schleife ohne Knacken)
