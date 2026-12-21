@@ -165,7 +165,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
   let ctx = null, master = null, roomSend = null, caveSend = null, windGain = null, windFilt = null, fireGain = null, fire = null, started = false;
   let vol = 1; try { const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) vol = v; } catch { /* egal */ }
   let muted = false; try { muted = localStorage.getItem('sound') === 'off'; } catch { /* egal */ }
-  let brookG = null, noiseBuf = null, nextAmb = 0, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null;
+  let brookG = null, noiseBuf = null, nextAmb = 0, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null, carveNode = null;
   const listeners = new Set();
   // Räumlicher Klang: jede Quelle hat einen Platz (spots) mit Lautstärke nach Abstand und Links/Rechts nach Blickrichtung; via leitet tone/burst dorthin
   let via = null, ear = null, firePan = null;
@@ -325,7 +325,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       const v = 0.07 + speed01 * 0.12;
       if (surf === 'stone') { tone(rnd(170, 230), { dur: 0.07, gain: v * 0.9, type: 'sine', glide: 0.6 }); burst({ freq: rnd(2800, 3600), q: 1.2, dur: 0.035, gain: v * 0.5, attack: 0.002 }); burst({ freq: rnd(1700, 2300), q: 0.8, dur: 0.06, gain: v * 0.3, attack: 0.006 }); return; }
       if (surf === 'path') { burst({ freq: rnd(1000, 1500), q: 0.9, dur: 0.08, gain: v * 0.9, attack: 0.006 }); burst({ freq: rnd(3500, 5000), q: 0.6, dur: 0.04, gain: v * 0.3, type: 'highpass', when: 0.01 }); return; }
-      burst({ freq: rnd(1700, 2600), q: 0.8, dur: 0.1, gain: v, attack: 0.006 }); burst({ freq: rnd(5000, 7500), q: 0.6, dur: 0.05, gain: v * 0.5, type: 'highpass', when: 0.01 });
+      burst({ freq: rnd(1700, 2600), q: 0.8, dur: 0.1, gain: v * 0.5, attack: 0.006 }); burst({ freq: rnd(5000, 7500), q: 0.6, dur: 0.05, gain: v * 0.25, type: 'highpass', when: 0.01 });   // Schnee halb so laut (#27)
     },
     door() {   // Holztür knarrt auf, dazu ein kurzes Klopfen
       if (!ctx || muted) return;
@@ -399,7 +399,13 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       if (!ctx || muted) return;
       burst({ freq: 240, q: 1.5, dur: 0.14, gain: 0.2, attack: 0.003 }); burst({ freq: 2600, q: 0.8, dur: 0.5, gain: 0.04, attack: 0.05 });
     },
-    carve(speed01, brake = 0) { if (!ctx || muted || speed01 < 0.04) return; burst({ freq: rnd(1500, 2100) + speed01 * 900 - brake * 600, q: 0.6, dur: 0.2, gain: 0.008 + speed01 * 0.03 + brake * 0.035, attack: 0.06 }); },   // Ski/Brett zischt über den Schnee, beim Bremsen kratzig
+    carve(speed01, brake = 0) {   // Ski/Brett zischt über den Schnee, beim Bremsen kratzig: durchgehendes Rauschen (einzelne Stöße klangen wie Schritte, #31); ohne neuen Aufruf blendet es nach 0,3 s aus
+      if (!ctx) return;
+      if (!carveNode) { const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = 0.6; g.gain.value = 0; loopNoise().connect(f).connect(g).connect(master); carveNode = { f, g }; }
+      const t = ctx.currentTime, { f, g } = carveNode, v = muted || speed01 < 0.04 ? 0 : 0.008 + speed01 * 0.03 + brake * 0.035;
+      f.frequency.setTargetAtTime(1800 + speed01 * 900 - brake * 600, t, 0.1);
+      g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(v, t, 0.06); g.gain.setTargetAtTime(0, t + 0.3, 0.1);
+    },
     curlSlide(speed01) { if (!ctx || muted) return; burst({ freq: rnd(1100, 1500) + speed01 * 900, q: 0.9, dur: 0.24, gain: 0.012 + speed01 * 0.035, attack: 0.07 }); },   // Gleiten auf dem Eis
     curlClack(v = 1) {   // Stock trifft Stock oder Bande: hartes, hölzernes Klacken
       if (!ctx || muted) return;
