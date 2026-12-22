@@ -353,7 +353,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     pyramid(I, -1.35, H1 + 0.55, -1.58, 0.55, spin); pyramid(I, 1.15, H1 + 0.55, -3.47, 0.5, spin);
     stars.push(mstar(I, -4.3, H1 + 2.45, -4.3, 0.15, lit(0xffd56a, 1.1))); stars.push(glow(I, 0xffd070, 0.7, 0.22, -4.3, H1 + 2.45, -4.3));
     for (let i = 0; i < 14; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xe6e8f0, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 14; I.add(s); smokes.push(s); }
-    keeper = buildVillager({ coat: 0x2f5e42, hat: 0xc4262e, scarf: 0xf3d36a, hair: 0xd8d0c0, beard: true });
+    keeper = buildVillager({ coat: 0x2f5e42, hat: 0xc4262e, scarf: 0xf3d36a, hair: 0xd8d0c0 });
     keeper.position.set(1.85, 0.34, 3.5); keeper.rotation.y = -Math.PI / 2; I.add(keeper);
     // Herr Lametta: langer weißer Bart, der über den Schal fällt, Schnurrbart und runde Brille auf der Nasenspitze
     { const head = keeper.userData.parts.head, white = lam(0xf4f1ea), rim = lam(0xc9a24a), tuft = (x, y, z, r, sx = 1, sy = 1.25) => { ball(head, r, white, x, y, z).scale.set(sx, sy, 0.6); };

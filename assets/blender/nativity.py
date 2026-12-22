@@ -156,7 +156,8 @@ def sleeve(pts, r0, r1, col, cuff=None, seg=20):
     o = loft('sleeve', secs, closed=True)
     for p in o.data.polygons: p.use_smooth = True
     end = path[-1]
-    return P(o, (lambda w, n: cuff if (cuff and (w - end).length < r1 * 1.03) else col), 0.03)
+    ax = (path[-1] - path[-3]).normalized()
+    return P(join([o, P(ellipsoid('ko', path[0], (r0 * 1.02,) * 3, seg=16, rings=10), col, 0)], 'sleeve'), (lambda w, n: cuff if (cuff and (w - end).length < r1 * 2.2 and (w - end).dot(ax) > -r1 * 0.62) else col), 0.03)   # Kugel schließt die Schulter, Bündchen gerade abgesetzt
 
 
 def hand(loc, s=1.0, rot=(0, 0, 0)):
@@ -205,7 +206,7 @@ def finish(name, body, hd, eyes, shine, neck, tilt=None, extra=(), cam=(0, -3.1,
 
 
 def done(name, cam, target):
-    export(name)
+    export(name, ao=0.55)
     if os.environ.get('PREVIEW'): preview(name, cam=cam, target=target, views=3)
 
 
@@ -366,7 +367,7 @@ def shepherdess():
     hd.append(drape(c, (0.192, 0.19, 0.197), [(0, 0.15), (18, 0.17), (42, 0.22), (62, 0.33), (85, 0.37), (120, 0.4), (180, 0.43)], HAIR, hang=[(-0.9, 1.0), (0, 1.0)], waves=16, amp=0.035, thick=0.016))
     scarf_len = [(0, 0.095), (35, 0.12), (65, 0.2), (85, 0.31), (130, 0.4), (180, 0.47)]
     dots = lambda w, n: LINEN if (math.sin(w.x * 82) * math.sin(w.y * 82) * math.sin(w.z * 82)) > 0.62 else RED
-    hd.append(drape(c, (0.207, 0.206, 0.212), scarf_len, dots, hang=[(-0.9, 0.98), (0, 1.0)], thick=0.016, seg=96, n=44))
+    hd.append(drape(c, (0.207, 0.206, 0.212), scarf_len, dots, hang=[(-0.9, 0.98), (0, 1.0)], thick=0.016, seg=64, n=28))
     hd.append(E((0.02, 0.188, 1.075), (0.042, 0.032, 0.032), RED))
     for s in (-1, 1): hd.append(line([(0.02, 0.2, 1.065), (0.02 + s * 0.055, 0.215, 1.0), (0.02 + s * 0.075, 0.21, 0.955)], 0.024, RED, taper=True))
     finish('shepherdess', body, hd, eyes, shine, (0, 0, 1.0), cam=(-1.3, -3.0, 1.35), target=(0, 0, 0.7))
@@ -441,7 +442,7 @@ def baby():
     def folds(w, n):
         a = math.atan2(w.y, w.z)
         v = (w.x * 17 + a * 0.55) % 1.0
-        return lerp3(WRAP, FOLD, max(0.0, 1.0 - v / 0.28))
+        return lerp3(WRAP, FOLD, 0.8 * max(0.0, math.cos(2 * math.pi * v)) ** 3)   # weicher Übergang: die Farbkante würde sonst das Netz zerschneiden
     body.append(P(wrap, folds, 0.012))
     for x0, slant in ((0.045, 0.022), (0.135, -0.018)):
         pts = []

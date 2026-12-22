@@ -198,6 +198,8 @@ Feindetail (`public/js/detail.js`): Korn-Bump per Shader für Schnee, Fell, Stof
 
 Nach jedem Export `npm run optimize-models` ausführen (`tools/optimize-models.mjs`): entfernt ungenutzte UVs, behält leere Anker-Knoten und komprimiert verlustfrei mit Meshopt (27 MB -> 9 MB, übertragen ca. 4 MB statt 11 MB); `models.js` dekodiert und wandelt auf Float32 um.
 
+Helfer in `bl.py` für Figuren: `limb()` (durchgehendes Glied statt Kugelkette), `blend_smooth(..., fill=0.03)` (rundet nur die Kehlen zwischen Teilen), `paint_world()` (teilt das Netz genau an Farbkanten, daher saubere Säume) und `export(name, ao=0.6)` (backt weiche Schatten in die Vertexfarben, kostet im Spiel nichts).
+
 Das Detailniveau steuert `FACE_SCALE` (Standard 0.4; `FACE_SCALE=1.0` ergibt das alte, rund 2,3-mal feinere Netz): Zielgröße der verschmolzenen Körper und Ausdünnung der Einzelteile beim Export (`bl.py`).
 
 Namen der Knoten (z. B. `head`, `armL`, `legFL`) werden in `characters.js` für die Animation benutzt; Materialnamen `coat`, `hat`, `scarf`, `hair` werden je Figur umgefärbt.

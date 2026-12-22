@@ -195,16 +195,19 @@ def dish():
     b.obj('np_dish_m', parent=d)
 
 
-def gold_lathe(b, prof, x, y, z, s, seg=18):
-    """Zwiebelturm-Haube: eigenes Licht (Seiten abgestuft), damit sie auch nachts golden leuchtet."""
-    cols = ['#f9cf4a', '#f0b52c', '#d9961c', '#b87614', '#d9961c', '#f0b52c']
-    rows = [[(x + r * s * math.cos(2 * math.pi * i / seg), y + r * s * math.sin(2 * math.pi * i / seg), z + h * s) for i in range(seg)] for r, h in prof]
+def gold_lathe(b, prof, x, y, z, s, seg=28):
+    """Zwiebelturm-Haube: gerippt, eigenes Licht als weicher Goldverlauf, damit sie auch nachts golden leuchtet."""
+    cols = [C(c) for c in ('#f9cf4a', '#f0b52c', '#d9961c', '#b87614')]
+    ks = [[(i, p[c]) for i, p in enumerate(prof)] for c in (0, 1)]; fine = [(spline(ks[0], i / 2), spline(ks[1], i / 2)) for i in range(2 * len(prof) - 1)]
+    rows = [[(x + r * s * f * math.cos(a), y + r * s * f * math.sin(a), z + h * s) for i in range(seg) for a in (2 * math.pi * i / seg,) for f in (1.0 if i % 2 else 0.95,)] for r, h in fine]
+
+    def shade(p):
+        a = math.atan2(p.y - y, p.x - x); t = (math.cos(a + 2.4) + 1) * 1.4999; k = int(t); rip = 1.0 if round(a / (2 * math.pi) * seg) % 2 else 0.8
+        return tuple((u + (v - u) * (t - k)) * rip for u, v in zip(cols[k][:3], cols[min(3, k + 1)][:3]))
     for k in range(len(rows) - 1):
         for i in range(seg):
             j = (i + 1) % seg
-            ang = 2 * math.pi * (i + 0.5) / seg
-            c = cols[int(((math.cos(ang + 2.4) + 1) / 2) * 3.999)]
-            b.add([rows[k][i], rows[k][j], rows[k + 1][j], rows[k + 1][i]], [(0, 1, 2, 3)], c, m='fairy')
+            b.add([rows[k][i], rows[k][j], rows[k + 1][j], rows[k + 1][i]], [(0, 1, 2, 3)], shade, m='fairy')
 
 
 def tower(b, x, y, z0, z1, r, s):

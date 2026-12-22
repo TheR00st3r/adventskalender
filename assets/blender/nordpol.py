@@ -529,23 +529,17 @@ def tree():
     tiers = [(3.6, 2.4, 1.0), (3.2, 2.3, 2.5), (2.75, 2.2, 3.9), (2.3, 2.1, 5.25), (1.85, 2.0, 6.5), (1.4, 1.9, 7.7), (0.95, 1.8, 8.8)]
     fl = B()
     for k, (r, h, z) in enumerate(tiers):
-        seg = 18
-
-        def col(p, z=z, h=h):
-            t = (p.z - z) / h
-            if t > 0.05 and random.random() < 0.35: return C(SNOWB)
-            return C('#1d5a3c') if t > 0.2 else C('#123f2a')
-        # Etage mit gewelltem Rand
-        prof = []
-        rows = [(0.0, z + h)]
-        ring = []
+        seg = 24; ring = []; snow = []
         for j in range(seg):
-            a = 2 * math.pi * j / seg; rr = r * (1.0 + 0.09 * math.sin(a * 6 + k))
-            ring.append((math.cos(a) * rr, math.sin(a) * rr, z - 0.25 * (1 if j % 2 else 0.4)))
-        inner = [(x * 0.55, y * 0.55, z + 0.15) for x, y, _ in ring]
-        vs = [(0, 0, z + h)] + ring + inner
-        fs = [(0, 1 + (j + 1) % seg, 1 + j) for j in range(seg)] + [(1 + j, 1 + (j + 1) % seg, 1 + seg + (j + 1) % seg, 1 + seg + j) for j in range(seg)]
-        b.add(vs, [list(reversed(f)) for f in fs], col, smooth=False)
+            a = 2 * math.pi * j / seg + k * 0.4; tip = j % 2 == 0
+            rr = r * (1.0 if tip else 0.8) * (1.0 + 0.05 * math.sin(a * 5 + k)); f = (0.8 if tip else 0.52) + 0.1 * math.sin(a * 3 + k * 2)   # f = wie weit der Schnee herabreicht
+            zz = z - (0.28 if tip else 0.02)
+            ring.append((math.cos(a) * rr, math.sin(a) * rr, zz)); snow.append((math.cos(a) * rr * f, math.sin(a) * rr * f, z + h + (zz - z - h) * f + 0.07))
+        inner = [(x * 0.5, y * 0.5, z + 0.25) for x, y, _ in ring]
+        fs = [(0, 1 + j, 1 + (j + 1) % seg) for j in range(seg)]
+        b.add([(0, 0, z + h)] + ring, fs, lambda p, z=z, h=h: C('#2a7350') if p.z > z + h * 0.5 else C('#1d5a3c'), smooth=False)
+        b.add(ring + inner, [(seg + j, seg + (j + 1) % seg, (j + 1) % seg, j) for j in range(seg)], '#123f2a', smooth=False)
+        b.add([(0, 0, z + h + 0.08)] + snow, fs, SNOWB, smooth=False)
         # Schnee auf den Zweigspitzen
         for j in range(0, seg, 2):
             x, y, zz = ring[j]

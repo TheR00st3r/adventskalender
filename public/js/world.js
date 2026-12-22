@@ -2282,7 +2282,7 @@ export function createWorld(canvas, opts) {
   const nameList = names.length ? names : ['Zimt', 'Flocke', 'Nuss'];
   for (let i = 0; i < 12; i++) {
     const snowman = i >= 9;
-    const g = snowman ? buildSnowman() : buildVillager({ coat: coats[i % coats.length], hat: pick(hats), scarf: pick(hats), lantern: i % 3 === 1, beard: i % 5 === 3, hair: pick([0x6a4a30, 0x3a2a20, 0xc9a45a]) });
+    const g = snowman ? buildSnowman() : buildVillager({ coat: coats[i % coats.length], hat: pick(hats), scarf: pick(hats), lantern: i % 3 === 1, hair: pick([0x6a4a30, 0x3a2a20, 0xc9a45a]) });
     const start = doorPosition(1 + Math.floor(rng() * 24)); start.multiplyScalar(0.75);
     g.position.copy(start); scene.add(g);
     const f = { g, snowman, name: nameList[i % nameList.length], speed: snowman ? 0.55 : 0.9 + rng() * 0.5, state: 'idle', idle: rng() * 3, target: new THREE.Vector3(), phase: rng() * 10, hop: 0, wave: 0, walkTime: 0, targetHouse: null };

@@ -37,7 +37,9 @@ function bend(mat, base, dir) {
   const m = mat.clone(), v = (p) => `vec3(${p.x.toFixed(4)}, ${p.y.toFixed(4)}, ${p.z.toFixed(4)})`;
   const rot = (name) => `{ float na = aNeck * smoothstep(-0.04, 0.44, dot(position - ${v(base)}, ${v(dir)})) * smoothstep(0.08, 0.46, position.z); float nc = cos(na), ns = sin(na); mat2 nm = mat2(nc, ns, -ns, nc);
     ${name} }`;
-  m.onBeforeCompile = (sh) => {
+  const before = m.onBeforeCompile;   // Fellkorn (detail.js) bleibt erhalten
+  m.onBeforeCompile = (sh, r) => {
+    before.call(m, sh, r);
     sh.vertexShader = 'attribute float aNeck;\n' + sh.vertexShader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + rot('objectNormal.yz = nm * objectNormal.yz;'))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + rot(`transformed.yz = ${v(base)}.yz + nm * (transformed.yz - ${v(base)}.yz);`));

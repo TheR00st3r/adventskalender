@@ -35,7 +35,7 @@ function bake(o, kind, to, root, size) {
     if (m.userData.selfLit) for (let c = 0; c < 3; c++) em[i * 3 + c] += col[i * 3 + c] * m.userData.selfLit;
     at.set([P.getX(i) * k[0], P.getY(i) * k[1], P.getZ(i) * k[2]], i * 3);
     sty[i * 2] = kind === 3 ? -grain.scale : kind;   // negativ = Korn mit dieser Körnung
-    sty[i * 2 + 1] = kind === 3 ? grain.amount * (vc?.itemSize === 4 ? vc.getW(i) : 1) : 0;
+    sty[i * 2 + 1] = kind === 3 ? (grain.fur ? -1 : 1) * grain.amount * (vc?.itemSize === 4 ? vc.getW(i) : 1) : 0;
   }
   for (const [name, a, s] of [['color', col, 3], ['aEm', em, 3], ['aP', at, 3], ['aSty', sty, 2]]) g.setAttribute(name, new THREE.BufferAttribute(a, s));
   return g;

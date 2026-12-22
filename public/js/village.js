@@ -316,11 +316,11 @@ export function createVillage(env) {
   // Standpersonal: hinter dem Tresen auf einem Podest (up), in der Dosenbude seitlich neben den Dosen, außerhalb der Wurfbahn
   const vendors = [];
   { const staff = [   // Bude, Versatz (x, z) und Höhe im Standrahmen, Farben
-      [env.stall, -0.35, -0.32, 0.27, { coat: 0x8e2f3a, hat: 0xc4262e, scarf: 0x2f7d4f, beard: true }],
+      [env.stall, -0.35, -0.32, 0.27, { coat: 0x8e2f3a, hat: 0xc4262e, scarf: 0x2f7d4f }],
       [SPOTS.cans, -0.98, 0.04, 0.08, { coat: 0x2f5f9e, hat: 0xc4262e, scarf: 0xf3d36a }],
       [SPOTS.nuts, 0.02, -0.33, 0.27, { coat: 0x6a3a7e, hat: 0x2f7d4f, scarf: 0xe5484d, hair: 0xb0703a }],
       [SPOTS.candles, 0.1, -0.33, 0.27, { coat: 0x2f6e4c, hat: 0xc9822b, scarf: 0xf6f3ec, hair: 0x2a1c14 }],
-      [SPOTS.toys, -0.15, -0.33, 0.27, { coat: 0xb5483a, hat: 0x2f6fb3, scarf: 0xffd25a, beard: true, hair: 0xd8d0c0 }],
+      [SPOTS.toys, -0.15, -0.33, 0.27, { coat: 0xb5483a, hat: 0x2f6fb3, scarf: 0xffd25a, hair: 0xd8d0c0 }],
     ];
     for (const [p, x, z, up, colors] of staff) {
       const a = Math.atan2(mid.x - p.x, mid.z - p.z), c = Math.cos(a), s = Math.sin(a), g = buildVillager(colors);
