@@ -108,9 +108,8 @@ export function createCrib(env) {
     // Futterraufe an der Rückwand
     for (let i = 0; i < 7; i++) box(hut, 0.045, 0.55, 0.045, dark, -0.72 + i * 0.24, 1.35, -1.94).rotation.x = 0.35;
     box(hut, 1.65, 0.06, 0.06, dark, 0, 1.62, -1.84); for (let i = 0; i < 26; i++) { const m = add(hut, stalk, straw, -0.7 + R() * 1.4, 1.28 + R() * 0.22, -1.98 + R() * 0.1); m.rotation.set(R(), R() * 3, R() - 0.5); }
-    // Zaunstücke und Schneewehen rundum
+    // Zaunstücke
     for (const [x, z, ry] of [[-3.05, -0.9, 1.45], [3.05, -1.0, 1.7]]) { const f = new THREE.Group(); f.position.set(x, floor(x, z), z); f.rotation.y = ry; hut.add(f); for (const dx of [-0.6, 0, 0.6]) { box(f, 0.1, 0.72, 0.1, wood, dx, 0.34, 0); ball(f, 0.075, snow, dx, 0.71, 0, 1, 0.6, 1); } for (const y of [0.28, 0.54]) box(f, 1.35, 0.07, 0.05, plank, 0, y, 0); }
-    for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, x = Math.cos(a) * 2.35, z = -1.05 + Math.sin(a) * 1.35; if (z > -0.2) continue; ball(hut, 0.25 + (i % 3) * 0.07, snow, x, 0, z, 1, 0.45, 1); }
     // Girlande mit warmen Lichtern am vorderen Giebel
     for (let i = 0; i < 17; i++) { const x = -2.0 + i * 0.25, y = 2.18 - Math.abs(Math.sin(i * 0.785)) * 0.16; add(hut, new THREE.IcosahedronGeometry(0.085, 0), warm(i % 2 ? 0x1f5a38 : 0x2a6e44, 0.35), x, y, 0.24).rotation.set(i, i * 2, 0); if (i % 2) ball(hut, 0.032, lit(0xffd27a, 2), x, y - 0.1, 0.27); }
     mergeStatic(hut, true);

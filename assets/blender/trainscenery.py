@@ -99,10 +99,7 @@ def station():
         for y in (0.34, 2.36):
             end = PW if s > 0 else -WX
             b.tube([(s * (end - 0.05), y, PH), (s * (end - 0.05), y, PH + 0.9), (s * (end + 1.33), y, 1.12), (s * (end + 1.33), y, 0.2)], 0.035, IRON, seg=5)
-    # Schneehaufen am Boden und auf dem Bahnsteigrand
-    for x, y, rx, ry, rz in ((-26.1, 3.0, 0.75, 0.6, 0.35), (6.0, 3.1, 0.85, 0.65, 0.4), (-6.5, 4.6, 0.45, 0.8, 0.3), (6.4, 4.0, 0.5, 0.7, 0.22), (0.5, 3.9, 1.0, 0.5, 0.35),
-                             (2.4, 3.85, 0.8, 0.45, 0.25), (-26.2, 0.1, 0.5, 0.25, 0.14), (6.1, 0.1, 0.55, 0.25, 0.14)):
-        b.ell((x, y, 0.0), (rx, ry, rz), SNOW, seg=9, rings=5)
+    # Schnee auf dem Bahnsteigrand (die Haufen am Boden baut train.js)
     for x in (-4.9, -3.6, -2.1, 1.0, 2.2, 3.5, 4.6):
         b.ell((x, 3.28 if x > -0.5 else 2.82, PH), (0.35 + random.random() * 0.2, 0.13, 0.07), SNOW, seg=8, rings=4)
 

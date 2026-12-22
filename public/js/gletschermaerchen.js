@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { PLAETZE } from './plaetze.js';
 import { kotaWay } from './kota.js';
-import { tierGeo, tierSnow } from './geom.js';
+import { tierGeo, tierSnow, snowBox } from './geom.js';
 import { toast } from './ui.js';
 
 const S = PLAETZE.gletscher;
@@ -264,7 +264,7 @@ export function createTales({ scene, player, ground, playerBlockers, clearArea, 
     const wg = glow(g, 0x5fd0ff, 2.4, 0, 0.9, 0, 0.35);
     for (const sx of [-1, 1]) mesh(new THREE.BoxGeometry(0.1, 1.7, 0.1), wood, g, sx * 0.82, 0.85, 0);
     mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 6), wood, g, 0, 1.45, 0).rotation.z = Math.PI / 2;
-    for (const sz of [-1, 1]) { const r = mesh(new THREE.BoxGeometry(2.0, 0.05, 0.7), wood, g, 0, 1.92, sz * 0.27); r.rotation.x = sz * 0.75; const s = mesh(new THREE.BoxGeometry(2.0, 0.08, 0.66), snow, g, 0, 1.97, sz * 0.3); s.rotation.x = sz * 0.75; }
+    for (const sz of [-1, 1]) { const r = mesh(new THREE.BoxGeometry(2.0, 0.05, 0.7), wood, g, 0, 1.92, sz * 0.27); r.rotation.x = sz * 0.75; const s = mesh(snowBox(2.08, 0.13, 0.76), snow, g, 0, 1.99, sz * 0.3); s.rotation.x = sz * 0.75; }
     mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.5, 3), lam(0x444444, 0), g, 0, 1.2, 0);
     mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.18, 8, 1, true), wood, g, 0, 0.88, 0);
     playerBlockers?.push({ x: st.x, z: st.z, r: 1.0 });

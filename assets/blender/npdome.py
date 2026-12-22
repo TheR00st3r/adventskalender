@@ -75,11 +75,22 @@ def dome():
             b.ell(p, (0.16, 0.16, 0.16), '#ffd25a', m='fairy', seg=6, rings=4)
             rib(b, a, 0.42, a, 2.45, 0.05, LILAC_L); rib(b, a, 2.45, a, ZR, 0.05, LILAC_L)
     # Schneewall am Sockel
-    for i in range(96):
-        a = 2 * math.pi * i / 96
-        p = surf(a, 0.2, 0.25)
-        if p[1] < 0 and abs(p[0]) < GX + 0.8: continue
-        b.ell(p, (random.uniform(0.6, 0.95), random.uniform(0.6, 0.95), random.uniform(0.28, 0.5)), SNOWB, seg=8, rings=5, noise=0.03)
+    a0, NS, NP = math.asin((GX + 0.55) / 13.6), 150, 9      # durchgehende Wehe von Türseite zu Türseite, außen flach auslaufend
+    vs, fs = [], []
+    for i in range(NS + 1):
+        a = -math.pi / 2 + a0 + (2 * math.pi - 2 * a0) * i / NS
+        end = math.sin(min(1, min(i, NS - i) / 5) * math.pi / 2)
+        h = (0.62 + 0.13 * math.sin(a * 5 + 1) + 0.09 * math.sin(a * 11 + 2) + 0.05 * math.sin(a * 23)) * end
+        w = 1.75 + 0.3 * math.sin(a * 7) + 0.18 * math.sin(a * 13 + 1)
+        for j in range(NP + 1):
+            t = j / NP
+            r = 13.05 + w * t
+            vs.append((math.cos(a) * r, math.sin(a) * r, -0.04 + h * (0.5 + 0.5 * math.cos(math.pi * max(0, t - 0.12) / 0.88)) * (0.75 + 0.25 * min(1, t / 0.12))))
+    for i in range(NS):
+        for j in range(NP):
+            k = i * (NP + 1) + j
+            fs.append((k, k + 1, k + NP + 2, k + NP + 1))
+    b.add(vs, fs, SNOWB, smooth=True)
     # Eingang: kurzer Windfang mit Bogen in Zuckerstangen-Streifen
     YF, YB = -14.15, -12.2
     SZ_ = 2.7
@@ -336,9 +347,19 @@ def biggift():
     span_box(b, -1.78, 1.78, -1.54, 1.54, 0.95, 1.37, RIB)
     span_box(b, -1.88, 1.88, -1.63, 1.63, 2.25, 2.62, ORG, ch=0.05)
     span_box(b, -1.95, 1.95, -1.7, 1.7, 2.62, 2.86, SNOWB, ch=0.1)
-    for i in range(22):
-        a = 6.283 * i / 22
-        b.ell((math.cos(a) * 1.85, math.sin(a) * 1.6, 2.62), (0.42, 0.4, 0.2 + 0.07 * (i % 3)), SNOWB, seg=8, rings=5)
+    vs, fs, NG = [], [], 72                   # Schneekante: hängt rundum in weichen Bögen über den Deckel
+    for i in range(NG):
+        a = 2 * math.pi * i / NG
+        c, s = math.cos(a), math.sin(a)
+        x, y = math.copysign(abs(c) ** 0.3, c), math.copysign(abs(s) ** 0.3, s)
+        d = 0.2 + 0.09 * math.sin(a * 6 + 1) + 0.05 * math.sin(a * 13)
+        for o, z in ((-0.25, 2.92), (-0.02, 2.88), (0.1, 2.76), (0.13, 2.62), (0.09, 2.62 - d), (-0.08, 2.6 - d)):
+            vs.append((x * (1.9 + o), y * (1.65 + o), z))
+    for i in range(NG):
+        for j in range(5):
+            k, n = i * 6 + j, ((i + 1) % NG) * 6 + j
+            fs.append((k, k + 1, n + 1, n))
+    b.add(vs, fs, SNOWB, smooth=True)
     b.ell((0, 0, 2.85), (1.4, 1.15, 0.32), SNOWB, seg=14, rings=7)
     for s in (-1, 1):                         # Schleife
         b.tube([(0, 0, 3.05), (s * 0.35, 0, 3.6), (s * 0.85, 0, 3.62), (s * 0.9, 0, 3.22), (0, 0, 3.07)], 0.13, RIB, seg=7)

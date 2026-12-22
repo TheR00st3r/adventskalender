@@ -3,6 +3,7 @@
 // Alles fest aus einem eigenen Zufall (verrutscht nichts); der Randschmuck hat keine Kollision (flach bzw. abseits der Wege).
 import * as THREE from 'three';
 import { sparkle, powder } from './detail.js';
+import { heapField, tierGeo, tierSnow } from './geom.js';
 
 const seeded = (s) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -135,8 +136,8 @@ export function buildNpGround({ scene, OX, CIRC }) {
   art.position.set(OX + AREA.x0 + w / 2, 0.012, AREA.z0 + d / 2); art.renderOrder = -1; scene.add(art);
   plazaInlay(scene, OX);
 
-  const inst = (geo, mat, list) => {   // list: [x, y, z, sx, sy, sz, ry]
-    const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();
+  const inst = (geo, mat, list, m = new THREE.InstancedMesh(geo, mat, list.length)) => {   // list: [x, y, z, sx, sy, sz, ry]
+    const o = new THREE.Object3D();
     list.forEach(([x, y, z, sx, sy, sz, ry = 0], i) => { o.position.set(OX + x, y, z); o.scale.set(sx, sy, sz); o.rotation.set(0, ry, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
     m.computeBoundingSphere(); scene.add(m); return m;
   };
@@ -144,17 +145,14 @@ export function buildNpGround({ scene, OX, CIRC }) {
   const taken = (x, z, pad) => CIRC.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r + pad);
 
   // Schneewälle an Wegen und Platz: flache, unregelmäßige Haufen
-  const lump = new THREE.SphereGeometry(1, 10, 7), P = lump.attributes.position;
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.18 * Math.sin(3.1 * x + 1) * Math.sin(2.7 * z) + 0.1 * Math.sin(5.3 * z + 4 * y); P.setXYZ(i, x * k, y * k, z * k); }
-  lump.computeVertexNormals();
   const banks = [];
-  const bank = (x, z, s) => { if (!taken(x, z, 0.1)) banks.push([x, 0, z, s * (1 + rnd() * 0.5), s * (0.26 + rnd() * 0.16), s * (0.8 + rnd() * 0.4), rnd() * 6]); };
+  const bank = (x, z, s) => { if (!taken(x, z, 0.1)) banks.push([x, -0.015, z, 2.1 * s * (1 + rnd() * 0.5), 1.5 * s * (0.26 + rnd() * 0.16), 1.8 * s * (0.8 + rnd() * 0.4), rnd() * 6]); };
   for (const l of lines) for (let i = 1; i < l.pts.length - 1; i += 2) for (const s of [-1, 1]) {
-    const p = l.pts[i], q = l.pts[i + 1], a = Math.atan2(q.z - p.z, q.x - p.x), off = s * (l.w / 2 + 0.2 + rnd() * 0.18), x = p.x - Math.sin(a) * off, z = p.z + Math.cos(a) * off;
+    const p = l.pts[i], q = l.pts[i + 1], a = Math.atan2(q.z - p.z, q.x - p.x), off = s * (l.w / 2 + 0.32 + rnd() * 0.2), x = p.x - Math.sin(a) * off, z = p.z + Math.cos(a) * off;
     if (z < 39.4 && !near(x, z, -0.02) && rnd() < 0.7) bank(x, z, 0.17 + rnd() * 0.11);
   }
   for (let a = 0; a < Math.PI * 2; a += 0.037) { const r = PLAZA + 0.25 + rnd() * 0.3, x = Math.cos(a) * r, z = Math.sin(a) * r; if (!lines.some((l) => l.pts.some((p) => Math.hypot(p.x - x, p.z - z) < l.w / 2 + 0.35))) bank(x, z, 0.19 + rnd() * 0.14); }
-  inst(lump, powder(lam(0xffffff)), banks);
+  inst(null, null, banks, heapField(1, banks.length)).material.color.set(0xe2eafc);
 
   // Zuckerstangen entlang des Wegs vom Bahnsteig und um den Platz
   // Rohr-UV: u läuft längs der Stange, v einmal herum -> schräge Streifen ergeben die Spirale (Versatz = eine Periode, damit die Naht passt)
@@ -165,19 +163,18 @@ export function buildNpGround({ scene, OX, CIRC }) {
   for (let z = 14.5; z < 39; z += 3) for (const s of [-1, 1]) if (!taken(s * 2.75, z, 0.45)) canes.push([s * 2.75, 0, z, 1, 1, 1, s > 0 ? Math.PI : 0]);
   for (let k = 0; k < 20; k++) { const a = (k + 0.5) / 20 * Math.PI * 2, x = Math.cos(a) * (PLAZA + 0.9), z = Math.sin(a) * (PLAZA + 0.9); if (!near(x, z, 0.3) && !taken(x, z, 0.4)) canes.push([x, 0, z, 1.1, 1.1, 1.1, -a + Math.PI]); }
   inst(cane, lam(0xffffff, { map: texOf(stripes), emissive: 0x241012 }), canes);
-  inst(lump, powder(lam(0xffffff)), canes.map(([x, , z]) => [x, 0, z, 0.2, 0.09, 0.2, 0]));
+  inst(null, null, canes.map(([x, , z]) => [x, -0.015, z, 0.42, 0.12, 0.42, x + z]), heapField(2, canes.length));
 
   // kleine verschneite Tannen und Grasbüschel abseits der Wege
-  const firs = [], caps = [], tufts = [];
+  const firs = [], tufts = [];
   for (const [x, z] of [[-6.5, 31], [6.2, 30.5], [-11.5, 27], [12, 25.5], [-16, 17], [15.5, 33], [-19.5, 9], [17, 6], [-21, -13], [15, -17], [-12, 34], [22, 8], [-20, 31], [24, 27], [-33, 2], [31, -6], [8.5, 34.5], [-7, 13.8], [13, 12.5], [-27, -6]]) {
     if (near(x, z, 0.6) || taken(x, z, 0.7)) continue;
     for (let k = 0; k < 3; k++) {
       const px = x + (k ? (rnd() - 0.5) * 2 : 0), pz = z + (k ? (rnd() - 0.5) * 2 : 0), s = k ? 0.35 + rnd() * 0.25 : 0.75 + rnd() * 0.3;
-      for (const [r, h, y] of [[0.55, 0.8, 0.5], [0.42, 0.7, 0.95], [0.28, 0.6, 1.36]]) { firs.push([px, y * s, pz, r * s, h * s, r * s, rnd()]); caps.push([px, (y + h * 0.3) * s, pz, r * 0.46 * s, h * 0.42 * s, r * 0.46 * s, 0]); }
+      for (const [r, h, y] of [[0.55, 0.8, 0.5], [0.42, 0.7, 0.95], [0.28, 0.6, 1.36]]) { firs.push([px, y * s, pz, r * s, h * s, r * s, rnd()]); }
     }
   }
-  const cone = new THREE.ConeGeometry(1, 1, 9);
-  inst(cone, lam(0x1f5c42, { emissive: 0x06140e }), firs); inst(cone, powder(lam(0xffffff)), caps);
+  inst(tierGeo(1, 1, 7, 24), lam(0x1f5c42, { emissive: 0x06140e, vertexColors: true }), firs); inst(tierSnow(1, 1, 7, 1, 24), powder(lam(0xffffff)), firs);
   for (let i = 0; i < 900 && tufts.length < 260; i++) { const x = -36 + rnd() * 74, z = -16 + rnd() * 54; if (near(x, z, 0.5) || taken(x, z, 0.4)) continue; for (let k = 0; k < 3; k++) tufts.push([x + (rnd() - 0.5) * 0.3, 0.07, z + (rnd() - 0.5) * 0.3, 0.018, 0.12 + rnd() * 0.16, 0.018, rnd() * 6]); }
   inst(new THREE.ConeGeometry(1, 1, 4), lam(0x8d8a76, { emissive: 0x141410 }), tufts);
   // sanfte Buckel auf der freien Fläche

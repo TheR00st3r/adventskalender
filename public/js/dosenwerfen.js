@@ -3,7 +3,7 @@
 // Eigene kleine Physik (Stützen, Fallen, Abprallen), Rekord in localStorage „dosenwerfen“. Platz ohne den Zufallsstrom der Welt; die Runden nutzen Math.random.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, snowRoof, firGarland } from './geom.js';
+import { mergeStatic, snowRoof, snowHeap, firGarland } from './geom.js';
 
 const CAN_R = 0.1, CAN_H = 0.23, BALL_R = 0.085, SHELF_Y = 1.1, SHELF_Z = -0.45, GAP = 0.21;
 const HIT = BALL_R + CAN_R, GRAZE = 0.235, SOLID = 0.13;   // Trefferabstände (Meter): voll, gestreift, schwere Dose
@@ -50,7 +50,7 @@ export function createDosenwerfen({ scene, camera, canvas, player, things, playe
     for (const k of [-1, 1]) {
       box(0.12, 2.55, 0.12, wood, k * 1.3, 1.27, 0.5); box(0.12, 2.65, 0.12, wood, k * 1.3, 1.32, -0.8);
       box(0.08, 0.8, 1.3, wood, k * 1.3, 0.4, -0.15);
-      mesh(new THREE.SphereGeometry(0.2, 10, 8), snow, k * 1.45, 0.06, 0.62).scale.y = 0.5;
+      mesh(snowHeap(k), snow, k * 1.42, -0.015, 0.5).scale.set(0.42, 0.17, 0.5);
       for (let i = 0; i < 5; i++) mesh(new THREE.SphereGeometry(0.085, 10, 8), i % 2 ? white : red, k * 1.3, 1.1 + i * 0.28, 0.58);   // Zuckerperlen an den Pfosten
     }
     box(2.6, 0.78, 0.1, wood, 0, 0.39, 0.5); box(2.76, 0.07, 0.34, light, 0, 0.81, 0.5);

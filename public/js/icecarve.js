@@ -3,7 +3,7 @@
 // Der Platz wird ohne den Zufallsstrom der Welt gesucht; die Deko hat ihren eigenen Zufall (rand(seed)), Splitter und Funkeln nutzen Math.random.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, softSnow, boxGeo } from './geom.js';
+import { mergeStatic, softSnow, snowHeap, boxGeo } from './geom.js';
 
 export const MOTIFS = [
   { id: 'star', emoji: '⭐', name: 'Stern', done: 'Dein Stern' },
@@ -113,18 +113,19 @@ export function createIceCarving({ scene, camera, player, things, playerBlockers
     const lam = (c, extra) => new THREE.MeshLambertMaterial({ color: c, ...extra }), wood = lam(0x8a5a2a), dark = lam(0x5e3b1c), snow = softSnow(lam(0xf6f9ff)), steel = lam(0xaab4c4);
     const mesh = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); deco.add(o); return o; };
     const box = (w, h, d, m, x, y, z) => mesh(boxGeo(w, h, d, m), m, x, y, z);
-    mesh(new THREE.CylinderGeometry(0.72, 0.86, BASE_Y, 12), snow, 0, BASE_Y / 2, 0);
-    for (let i = 0; i < 9; i++) { const a = rnd() * 6.283, s = mesh(new THREE.SphereGeometry(0.12 + rnd() * 0.12, 8, 6), snow, Math.cos(a) * 0.82, 0.04, Math.sin(a) * 0.82); s.scale.y = 0.55; }
+    // Schneesockel: oben eben für den Eisblock, nach außen weich auslaufend
+    { const g = snowHeap(1).clone(), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, Math.min(1, P.getY(i) * 2.6)); g.computeVertexNormals(); mesh(g, snow, 0, -0.05, 0).scale.set(1.2, BASE_Y + 0.05, 1.2); }
+    for (let i = 0; i < 9; i++) { const a = rnd() * 6.283, r = 0.12 + rnd() * 0.12; if (i % 3 === 0) mesh(snowHeap(i / 3), snow, Math.cos(a) * 0.85, -0.03, Math.sin(a) * 0.85).scale.set(r * 2, r * 0.8, r * 2); }
     // Werkbank links
     box(0.9, 0.07, 0.46, wood, -1.55, 0.7, -0.1); for (const [x, z] of [[-1.92, -0.28], [-1.18, -0.28], [-1.92, 0.08], [-1.18, 0.08]]) box(0.07, 0.68, 0.07, dark, x, 0.34, z);
     for (let i = 0; i < 4; i++) { const x = -1.85 + i * 0.17; box(0.045, 0.045, 0.14, dark, x, 0.76, 0.02); box(0.025, 0.02, 0.17, steel, x, 0.755, -0.14); }
     mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.17, 10), wood, -1.2, 0.8, -0.08).rotation.z = Math.PI / 2; box(0.035, 0.035, 0.24, dark, -1.2, 0.78, 0.08);   // Klopfholz
     // Schild rechts
     box(0.08, 1.15, 0.08, dark, 1.5, 0.57, -0.4); box(1.0, 0.34, 0.05, wood, 1.5, 1.12, -0.4); box(1.04, 0.05, 0.1, snow, 1.5, 1.315, -0.4);
-    for (const x of [-0.78, 0.78]) { box(0.14, 0.04, 0.14, dark, x, 0.02, 0.72); box(0.14, 0.03, 0.14, dark, x, 0.235, 0.72); mesh(new THREE.ConeGeometry(0.11, 0.08, 4), dark, x, 0.29, 0.72).rotation.y = Math.PI / 4; }   // Windlichter
+    for (const x of [-1, 1]) { box(0.14, 0.04, 0.14, dark, x, 0.02, 0.9); box(0.14, 0.03, 0.14, dark, x, 0.235, 0.9); mesh(new THREE.ConeGeometry(0.11, 0.08, 4), dark, x, 0.29, 0.9).rotation.y = Math.PI / 4; }   // Windlichter
     mergeStatic(deco, true);
     const flame = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb95a).multiplyScalar(1.7) });
-    root.add(new THREE.Mesh(mergeGeometries([-0.78, 0.78].map((x) => new THREE.BoxGeometry(0.09, 0.18, 0.09).translate(x, 0.13, 0.72)), false), flame));
+    root.add(new THREE.Mesh(mergeGeometries([-1, 1].map((x) => new THREE.BoxGeometry(0.09, 0.18, 0.09).translate(x, 0.13, 0.9)), false), flame));
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 168; const g = cv.getContext('2d');
     g.fillStyle = '#4d3320'; g.fillRect(0, 0, 512, 168); g.strokeStyle = '#9fd8ff'; g.lineWidth = 8; g.strokeRect(8, 8, 496, 152);
     g.fillStyle = '#eaf6ff'; g.font = 'bold 52px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Eisschnitzerei', 256, 88);

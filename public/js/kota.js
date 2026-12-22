@@ -4,7 +4,7 @@
 // Hüttenkoordinaten: Ursprung Bodenmitte, Tür +z. Alles prozedural; die Kollision sind Kreise in playerBlockers: ein Ring für die Wand (mit Lücke an der Tür),
 // dazu Feuer, Bänke und die Gastgeberin. Der Boden drinnen folgt dem Gelände (Reisig und Felle), gelaufen wird auf heightAt. Kein localStorage.
 import * as THREE from 'three';
-import { mergeStatic, snowLump, softSnow, snowBox, snowRoll } from './geom.js';
+import { mergeStatic, snowSheet, softSnow, snowBox, snowRoll } from './geom.js';
 import { buildVillager } from './characters.js';
 
 const N8 = 8, HALF = Math.PI / N8;                // Achteck: Seite k hat ihre Mitte bei Winkel k·45° (Seite 0 = Tür, +z)
@@ -181,11 +181,15 @@ export function createKota({ scene, site, things, playerBlockers, figBlockers, p
       put(shell, g, outM); put(shell, g.clone(), inM).position.y = -0.04;
       // Gratbalken auf der Kante zur nächsten Seite, darunter innen ein Sparren
       const a = (k + 0.5) * 2 * HALF, er = rMax / Math.cos(HALF), ir = (AP - 0.15) / Math.cos(HALF);
-      stick(shell, new THREE.Vector3(Math.sin(a) * er, roofY(rMax) + 0.06, Math.cos(a) * er), new THREE.Vector3(0, APEX + 0.05, 0), 0.05, snowM, 5);
+      stick(shell, new THREE.Vector3(Math.sin(a) * er, roofY(rMax) + 0.06, Math.cos(a) * er), new THREE.Vector3(0, APEX + 0.05, 0), 0.05, darkM, 5);
       stick(shell, new THREE.Vector3(Math.sin(a) * ir, roofY(AP - 0.15) - 0.12, Math.cos(a) * ir), new THREE.Vector3(0, APEX - 0.25, 0), 0.07, logM, 6);
       // Schneewulst an der Traufe
-      if (k !== 0) { const l = put(shell, new THREE.CylinderGeometry(0.09, 0.09, hw * 2, 6), snowM); l.position.copy(S.p(0, rMax - 0.02, roofY(rMax) + 0.06)); l.rotation.set(0, S.a, Math.PI / 2); l.scale.set(1, 1, 0.7); }
+      if (k !== 0) { const l = put(shell, snowRoll(hw * 2 + 0.06, [0.12, 0.17 + (k % 3) * 0.02, 0.13, 0.19 - (k % 2) * 0.03, 0.15, 0.12]), snowM); l.position.copy(S.p(0, rMax - 0.03, roofY(rMax) + 0.05)); l.rotation.y = S.a; }
     }
+    // Schneedecke: ein Stück rund um die Spitze, an den Graten weich gerundet, unten wellig auslaufend; über der Tür endet sie am Türgiebel
+    { const near = (a) => { const q = Math.round(a / (2 * HALF)) * 2 * HALF; return Math.cos(a - q); }, open = Math.atan2(notchFront, rNotch) + 0.12;
+      const hem = (a) => { const r = rMax * (0.7 + 0.055 * Math.sin(a * 3 + 1) + 0.04 * Math.sin(a * 7 + 2) + 0.025 * Math.sin(a * 13)), t = Math.min(1, Math.max(0, (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - open) / 0.22)); return r + (Math.min(r, rRidge - 0.04) - r) * (1 - t * t * (3 - 2 * t)); };
+      put(shell, snowSheet(96, 26, (u, v) => 0.12 + 0.03 * Math.sin(u * 37.7 + v * 5) + 0.025 * Math.sin(u * 62.8 - v * 9), (u, v, h) => { const a = u * Math.PI * 2, r = 0.12 + (hem(a) - 0.12) * v, c = near(a), q = r / (c + (1 - c) * 0.15) + h * 0.8; return [Math.sin(a) * q, roofY(r) + 0.03 + h * 0.5 + (1 - c) * r * 0.5, Math.cos(a) * q]; }, { closed: true }), snowM); }
     // Rauchrohr an der Spitze mit Hut
     put(shell, new THREE.CylinderGeometry(0.17, 0.2, 1.0, 10), ironM, 0, APEX + 0.25, 0);
     put(shell, new THREE.ConeGeometry(0.3, 0.2, 10), ironM, 0, APEX + 0.95, 0);
@@ -193,12 +197,6 @@ export function createKota({ scene, site, things, playerBlockers, figBlockers, p
     put(shell, new THREE.CylinderGeometry(0.33, 0.33, 0.06, 10), snowM, 0, APEX + 1.06, 0).scale.set(1, 1, 1);
     put(shell, new THREE.SphereGeometry(0.36, 10, 6), snowM, 0, APEX - 0.05, 0).scale.y = 0.35;   // Schneekappe um das Rohr
   }
-  // Schneewall um den Fuß der Wände (an der Tür offen)
-  for (let k = 1; k < N8; k++) {
-    const S = side(k), hw = halfAt(AP + 0.3);
-    for (let i = 0; i < 5; i++) { const s = -hw + hw * 2 * (i + 0.5) / 5, q = S.p(s, AP + 0.5), b = put(shell, snowLump(i + k), snowM, q.x, gy(q.x, q.z) - 0.05, q.z), r = 0.32 + ((i + k) % 3) * 0.06; b.scale.set(r * 1.4, r * 0.55, r * 0.85); b.rotation.y = S.a; }
-  }
-
   // ---- Innen: Reisigboden, Felle, Feuerstelle mit Dreibein und Kessel, Bänke mit Rentierfellen, Holzstapel ----
   { const fl = new THREE.CircleGeometry(RV - 0.1, 8, HALF); put(inner, drape(fl, 0, 0, 0, 0.03), lam(0x5f5236, { emissive: 0x140a02 })); }
   const tang = (p) => Math.atan2(p.x, p.z);
@@ -255,7 +253,7 @@ export function createKota({ scene, site, things, playerBlockers, figBlockers, p
   const pool = flat(4.4, 0.5, 0, fireY + 0.09, 0);
   const doorPool = flat(2.6, 0.3, 0, gy(0, AP + 1.1) + 0.07, AP + 1.1);   // Lichtschein vor der Tür
   const winGlow = [];
-  for (const k of WINDOW_SIDES) { const S = side(k), q = S.p(0, AP + 0.12, 1.07); winGlow.push(sprite(0xffb060, 0.32, 1.1, q.x, q.y, q.z)); const f = S.p(0, AP + 0.9); flat(1.8, 0.16, f.x, gy(f.x, f.z) + 0.07, f.z); }
+  for (const k of WINDOW_SIDES) { const S = side(k), q = S.p(0, AP + 0.12, 1.07); winGlow.push(sprite(0xffb060, 0.32, 1.1, q.x, q.y, q.z)); const f = S.p(0, AP + 0.9), m = flat(1.8, 0.16, f.x, gy(f.x, f.z) + 0.07, f.z); m.renderOrder = -1.5; m.userData.onDrift = 'glow'; }
   const steam = [], smoke = [];
   for (let i = 0; i < 3; i++) { const s = add(new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }))); s.userData.ph = i / 3; steam.push(s); }
   for (let i = 0; i < 6; i++) { const s = add(new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe6f5, transparent: true, opacity: 0, depthWrite: false }))); s.userData.ph = i / 6; smoke.push(s); }
