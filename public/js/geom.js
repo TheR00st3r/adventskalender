@@ -62,16 +62,19 @@ export function bulbGeometry(r) {
   const g = mergeGeometries([paint(glass, (y) => 0.8 + 0.45 * y), paint(cap, () => 0.05)]); g.userData.shade = true; return g;
 }
 
-/** Schneewehe an einer Wand: x = entlang der Wand (Länge len), z = 0 an der Wand bis width davor, weich auslaufend. */
-export function snowDrift(len, width, h, seed) {
-  const NX = Math.max(10, Math.round(len * 12)), NZ = 9, pos = [], idx = [], col = [];
-  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-    const t = i / NX, k = j / NZ, x = (t - 0.5) * len, end = Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 8));
-    const reach = width * (0.62 + 0.38 * end) * (1 + 0.16 * Math.sin(x * 3.7 + seed) + 0.08 * Math.sin(x * 6.1 + seed * 2.1));
-    const high = h * end * (1 + 0.22 * Math.sin(x * 4.9 + seed * 1.3) + 0.1 * Math.sin(x * 7.3 + seed));
-    pos.push(x, Math.max(0, high) * (0.5 + 0.5 * Math.cos(Math.PI * k)) ** 0.85 + 0.03, k * reach); col.push(1, 1, 1, Math.min(1, (1 - k) * 2.2) * Math.min(1, (1 - Math.abs(2 * t - 1)) * 9));   // Rand läuft durchsichtig in den Boden aus
+/** Schneewehe um ein Haus (Grundriss w × d, Vorderseite +z): ein Band von der Haustür um alle vier Ecken bis zurück zur Tür, vorn je front lang; weich auslaufend. */
+export function snowDrift(w, d, front, seed) {
+  const NZ = 10, HW = w / 2, HD = d / 2, path = [], pos = [], idx = [], col = [], wave = (s, a, b) => Math.sin(s * a + seed * b);
+  let len = 0; const add = (x, z, nx, nz, step, corner) => { len += step; path.push([x, z, nx, nz, len, corner]); };
+  const wall = (x0, z0, x1, z1, nx, nz) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.12); for (let i = 0; i <= n; i++) { const t = i / n, near = Math.min(t, 1 - t) * L; add(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, nx, nz, i ? L / n : 0, Math.max(0, 1 - near / 0.7)); } };
+  const turn = (x, z, a) => { for (let i = 1; i < 8; i++) { const b = a + i / 8 * Math.PI / 2; add(x, z, Math.sin(b), Math.cos(b), 0.06, 1); } };   // Ecke: Fächer um den Eckbalken
+  wall(HW - front, HD, HW, HD, 0, 1); turn(HW, HD, 0); wall(HW, HD, HW, -HD, 1, 0); turn(HW, -HD, Math.PI / 2); wall(HW, -HD, -HW, -HD, 0, -1); turn(-HW, -HD, Math.PI); wall(-HW, -HD, -HW, HD, -1, 0); turn(-HW, HD, Math.PI * 1.5); wall(-HW, HD, -HW + front, HD, 0, 1);
+  for (const [x, z, nx, nz, s, corner] of path) {
+    const e = Math.min(1, Math.min(s, len - s) / 0.7), end = e * e * (3 - 2 * e), c = corner * corner * (3 - 2 * corner);
+    const reach = (0.95 + 0.12 * wave(s, 1.7, 1) + 0.07 * wave(s, 3.9, 2.1)) * (0.45 + 0.55 * end) * (1 - 0.18 * c), high = (0.33 + 0.07 * wave(s, 1.15, 1.3) + 0.03 * wave(s, 2.7, 1)) * end * (1 - 0.18 * c);   // an den Ecken verweht der Wind
+    for (let j = 0; j <= NZ; j++) { const k = j / NZ; pos.push(x + nx * k * reach, 0.03 + high * (0.5 + 0.5 * Math.cos(Math.PI * k)) ** 1.7, z + nz * k * reach); const f = Math.min(1, (1 - k) * 1.35), t = 0.86 - 0.3 * k; col.push(t, t, t + 0.02, f * f * (3 - 2 * f) * Math.min(1, end * 3)); }   // Rand läuft durchsichtig in den Boden aus und wird so dunkel wie dieser im Hausschatten
   }
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1; idx.push(a, c, b, b, c, c + 1); }
+  for (let i = 0; i < path.length - 1; i++) for (let j = 0; j < NZ; j++) { const a = i * (NZ + 1) + j, b = a + NZ + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
   g.setIndex(idx); g.computeVertexNormals(); return g;
 }

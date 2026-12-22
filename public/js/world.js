@@ -1107,16 +1107,10 @@ export function createWorld(canvas, opts) {
   for (let n = 1; n <= 24; n++) { const h = buildHouse(n); h.position.copy(doorPosition(n)); h.lookAt(0, 0, 0); scene.add(h); houses[n] = h; }
   const houseObstacles = Object.values(houses).map((h) => h.position);
 
-  // Schneewehen an den Hauswänden: durchgehend, weich auslaufend (alle zusammen ein Zeichenaufruf)
+  // Schneewehen an den Hauswänden: durchgehend um die Ecken, weich auslaufend (alle zusammen ein Zeichenaufruf)
   for (let i = 0; i < 24 * 14 * 3; i++) rng();   // hält die Zufallsfolge der Welt unverändert (früher: einzelne Buckel)
-  { const parts = [], m = new THREE.Matrix4();
-    for (let n = 1; n <= 24; n++) {
-      const h = houses[n], u = h.userData; h.updateMatrix();
-      for (const [len, width, high, x, z, rot] of [[u.w + 0.5, 0.62, 0.3, 0, -u.d / 2 - 0.02, Math.PI], [u.d + 0.3, 0.55, 0.26, -u.w / 2 - 0.02, 0, -Math.PI / 2], [u.d + 0.3, 0.55, 0.26, u.w / 2 + 0.02, 0, Math.PI / 2], [0.85, 0.5, 0.2, -u.w / 2 + 0.28, u.d / 2, 0], [0.85, 0.5, 0.2, u.w / 2 - 0.28, u.d / 2, 0]]) {
-        parts.push(snowDrift(len, width, high, n * 1.7 + rot).applyMatrix4(m.makeRotationY(rot).setPosition(x, 0.01, z)).applyMatrix4(h.matrix));
-      }
-    }
-    const drifts = new THREE.Mesh(mergeGeometries(parts), powder(lambert(0xffffff, { vertexColors: true, transparent: true, depthWrite: false }))); drifts.renderOrder = -1; scene.add(drifts);   // nach den Hausschatten (-2), vor allem anderen Durchsichtigen
+  { const parts = Object.values(houses).map((h, i) => { h.updateMatrix(); return snowDrift(h.userData.w + 0.04, h.userData.d + 0.04, 0.85, (i + 1) * 1.7).applyMatrix4(h.matrix); });
+    const drifts = new THREE.Mesh(mergeGeometries(parts), powder(lambert(0xffffff, { vertexColors: true, transparent: true }))); drifts.renderOrder = -1; scene.add(drifts);   // nach den Hausschatten (-2); schreibt Tiefe, sonst zeichnet die Umgebungsverschattung den verdeckten Wandfuß als gerade Kante hindurch
     for (const g of parts) g.dispose(); }
 
   // ---- Dorf-Charakter: Teich, Lagerfeuer, Marktstand, Dorfwege, Laternen, Felsen ----
