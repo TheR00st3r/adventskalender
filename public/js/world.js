@@ -10,6 +10,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox, solidParts, farMesh } from './geom.js';
+import { createMist } from './nebel.js';
+import { snowTexture } from './npground.js';
 import { createAurora } from './aurora.js';
 import { createSpriteBatches } from './spritebatch.js';
 import { firFrond, frondMaterial, firGarland, snowDrift, snowRoll, snowLump } from './geom.js';
@@ -949,8 +951,8 @@ export function createWorld(canvas, opts) {
   { const sh = moonLight.shadow, SC = 30; sh.mapSize.set(2048, 2048); Object.assign(sh.camera, { left: -SC, right: SC, top: SC, bottom: -SC, near: 1, far: 220 }); sh.bias = -0.001; sh.normalBias = 0.08; sh.radius = 3; }
 
   // Boden mit leichter Körnung, Schneehügel, Glitzer
-  const noise = canvasTex(256, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let i = 0; i < 2400; i++) { const v = 215 + Math.floor(rng() * 40); g.fillStyle = `rgb(${v},${v},${v + 4})`; g.fillRect(rng() * s, rng() * s, 2, 2); } });
-  noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.repeat.set(110, 110); noise.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());   // Schneeboden bleibt auch flach und weit entfernt scharf statt zu verwaschen
+  for (let i = 0; i < 7200; i++) rng();   // so viele Zufallszahlen verbrauchte die frühere Bodentextur: Bäume und Häuser bleiben, wo sie sind
+  const snowTex = snowTexture(440 / 7); snowTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());   // Kachel 7 m; Schneeboden bleibt auch flach und weit entfernt scharf statt zu verwaschen
   // Boden als ungleichmäßiges Gitter: im ebenen Dorf (|x|,|z| < 30) grob, in der Hügelzone dicht (3 m, wie die Höhenfunktion es braucht), weit draußen im Dunst wieder grob.
   // Das spart gegenüber dem 200x200-Gitter rund 60.000 Dreiecke; die Gitterlinien in der Hügelzone liegen eng genug, dass Objekte auf heightAt() nicht schweben.
   // Durchgehend 3 m bis -312: dieselbe Achse gilt für x und z, und im Streifen -30..30 liegen jetzt Piste (Skikessel) und Bergtunnel
@@ -970,11 +972,11 @@ export function createWorld(canvas, opts) {
     return fx + fz <= 1 ? ha + (hb - ha) * fx + (hc - ha) * fz : hd + (hc - hd) * (1 - fx) + (hb - hd) * (1 - fz);
   };
   meshH.axis = gAxis;
-  const ground = new THREE.Mesh(gg, terrain(drifts(sparkle(lambert(0xdce6fa, { map: noise, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }))))); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
+  const ground = new THREE.Mesh(gg, terrain(drifts(sparkle(lambert(0xdce6fa, { map: snowTex, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }))))); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
 
   // Berge am Horizont (zwei Reihen, Silhouetten im Dunst)
   const mtn = [];
-  [[215, 0x222b5a, 0x56659f, 18, 0], [280, 0x2b366d, 0x6676ad, 14, 0.2]].forEach(([R, col, cap, cnt, off]) => {
+  [[215, 0x222b5a, 0x56659f, 18, 0], [280, 0x35427c, 0x7384ba, 14, 0.2]].forEach(([R, col, cap, cnt, off]) => {
     for (let i = 0; i < cnt; i++) {
       const a = off + (i / cnt) * Math.PI * 2 + (rng() - 0.5) * 0.15, hgt = 30 + rng() * 40, rad = 28 + rng() * 26;
       const seed = rng(), rot = rng() * 6;
@@ -995,6 +997,7 @@ export function createWorld(canvas, opts) {
   const glGeo = new THREE.BufferGeometry(); glGeo.setAttribute('position', new THREE.BufferAttribute(glPos, 3));
   const glitter = new THREE.Points(glGeo, new THREE.PointsMaterial({ color: hot(0xdfe9ff, 2.2), size: 0.1, transparent: true, opacity: 0.9, map: flakeTex(), depthWrite: false }));
   scene.add(glitter);
+  const mist = createMist(scene, heightAt);
 
   // Weihnachtsbaum in der Mitte: groß, sechs gewellte Etagen mit Schnee auf den Zweigen, Girlanden, bunte Lichter, Kugeln, Baumrock, Geschenke
   const xmas = new THREE.Group();
@@ -4216,11 +4219,11 @@ function takeTool(t) {
   // ---- Grafikstufen: 0 Notbetrieb, 1 niedrig, 2 mittel (gutes Handy), 3 gut (Rechner), 4 hoch (starker Rechner). 'auto' beginnt nach Gerät, misst die Bildrate und wechselt von selbst ----
   // moon: Mondschatten [halbe Fensterbreite in m, Kartengröße, jedes n-te Bild] · lamps: echte Laternenlichter · point: Schatten von Feuer und Laterne · room: Lampenschatten in Innenräumen
   const LEVELS = [
-    { detail: false, msaa: 0, bloom: 0, cap: 1, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false },
-    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true },
+    { detail: false, msaa: 0, bloom: 0, cap: 1, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0 },
+    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false, mist: 1 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false, mist: 3 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true, mist: 3 },
   ];
   let lv = LEVELS[2];
   // Kontaktschatten (contact.js): weiche Flecken unter allem, was fest steht; sammelt 3,5 s nach dem Start und nach dem Freischalten neu
@@ -4299,7 +4302,7 @@ function takeTool(t) {
     const lowUrl = /[?&]low\b/.test(location.search), test = navigator.webdriver && gfx === 'auto' && !/[?&]shadows\b/.test(location.search);   // Testbrowser: ohne Schatten und Laternenlicht
     if (test) lv = { ...lv, moon: null, lamps: 0, room: false };
     setDetail(lv.detail && !lowUrl); setMsaa(Math.min(lv.msaa, msaa0)); bloom.enabled = lv.bloom > 0; bloom.strength = lv.bloom; snowGeo.setDrawRange(0, lv.flakes);
-    setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; });
+    setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); mist.setLayers(lv.mist); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; });
     if (!lv.moon) { const m = npMoon(); if (m) m.castShadow = false; }
     perf.cap = Math.min(dpr0, lv.cap); perf.dpr = Math.min(Math.max(perf.dpr, Math.min(1, perf.cap)), perf.cap); applyDpr();
     perf.bad = perf.good = 0; perf.warm = performance.now() + 4000; perf.t0 = 0;   // neue Shader übersetzen: erst danach wieder messen
@@ -4407,14 +4410,14 @@ function takeTool(t) {
     updateGrove(dt);
     snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); laden?.update(dt, uiBlocked() || mode !== 'walk'); sonn?.update(dt); church?.update(dt); books?.update(dt, uiBlocked() || mode !== 'walk'); hall?.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); cafeIn?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk'); bully?.update(); apres?.update(dt, uiBlocked() || mode !== 'walk');
     for (const f of figures) updateFigure(f, dt);
-    updateBubbles(now);
+    updateBubbles(now); mist.update(t);
     auroraSky.position.set(camera.position.x, 0, camera.position.z); aurora.update(t);
     gust = 0.5 + 0.5 * Math.sin(t * 0.13) * Math.sin(t * 0.37 + 1);
     if (!weather.storm && t > weather.next) { weather.storm = true; weather.target = 2.2; weather.until = t + 40; opts.onThing?.('blizzard', true); }
     else if (weather.storm && t > weather.until) { weather.storm = false; weather.target = weather.base; weather.next = t + 170 + rng() * 140; opts.onThing?.('blizzard', false); }
     weather.cur += (weather.target - weather.cur) * Math.min(1, dt * 0.45);
     gust = Math.min(1.7, gust + Math.max(0, weather.cur - 1) * 0.7);
-    { const k = Math.max(0, Math.min(1, (weather.cur - 1) / 1.2)); const wide = np.over ? 2.2 : fly.on ? 1.7 : train.on ? 1.5 : 1; scene.fog.near = (42 - k * 30) * wide; scene.fog.far = (115 - k * 62) * (np.over ? 2.2 : fly.on ? 1.7 : train.on ? 1.4 : 1); snowGeo.setDrawRange(0, Math.floor(SNOW * Math.max(0.15, Math.min(1, weather.cur)))); snowPts.material.size = 0.2 + k * 0.1; }
+    { const k = Math.max(0, Math.min(1, (weather.cur - 1) / 1.2)); const wide = np.over ? 2.2 : fly.on ? 1.7 : train.on ? 1.5 : 1; scene.fog.near = (42 - k * 30) * wide; scene.fog.far = (115 - k * 62) * (np.over ? 2.2 : fly.on ? 1.7 : train.on ? 1.4 : 1); snowGeo.setDrawRange(0, Math.floor(lv.flakes * Math.max(0.15, Math.min(1, weather.cur)))); snowPts.material.size = 0.2 + k * 0.1; }
     twinkle.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.3);
     sky.mat.uniforms.t.value = t; sky.mat.uniforms.pr.value = renderer.getPixelRatio();
     { camera.getWorldDirection(_shv); sky.lineK = Math.max(0, Math.min(1, sky.lineK + (_shv.y > 0.3 ? dt * 0.35 : -dt * 0.8))); sky.lineMat.opacity = 0.02 + 0.05 * smooth(0.35, 1, sky.lineK); }   // Sternbild-Linien: kaum sichtbar, erst bei längerem Blick nach oben deutlicher
@@ -5099,7 +5102,7 @@ function takeTool(t) {
       }
     }
     prints.count = n; prints.userData.noCast = true; prints.renderOrder = 1; scene.add(prints); }
-  return { fireInfo: () => ({ boost: fire.boost, toss: fire.toss, light: fire.light.intensity }), setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, gfxMeasure: (fps) => { measured(fps, performance.now()); return perf.level; }, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), shadowInfo: () => { const pm = npMoon(), point = fire.light.castShadow, lampLit = lampLights.filter((l) => l.visible && l.intensity > 0).length; let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { level: perf.level, lamps: lv.lamps, ao: gtao.enabled, pole: !!pm?.castShadow, room: !!roomLamp?.castShadow, half: moonLight.shadow.camera.right, point, lampLit, on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
+  return { fireInfo: () => ({ boost: fire.boost, toss: fire.toss, light: fire.light.intensity }), setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, gfxMeasure: (fps) => { measured(fps, performance.now()); return perf.level; }, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), shadowInfo: () => { const pm = npMoon(), point = fire.light.castShadow, lampLit = lampLights.filter((l) => l.visible && l.intensity > 0).length; let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { mist: lv.mist, mistOn: mist.mesh.visible && mist.mesh.geometry.drawRange.count > 0, mistPlaza: mist.density(0, 0), level: perf.level, lamps: lv.lamps, ao: gtao.enabled, pole: !!pm?.castShadow, room: !!roomLamp?.castShadow, half: moonLight.shadow.camera.right, point, lampLit, on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
     setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })
     setCabinMap: (fn) => cabin?.setMapPainter(fn),

@@ -144,7 +144,12 @@ export function lightSpill(w, d, opacity = 0.34, color = 0xffa850) {
 
 /** Berg für den Horizont: unregelmäßige Grate und Rinnen, zerfranste Schneegrenze, Mondseite heller, Dunst am Fuß. Farbe und Licht stecken in den Vertexfarben
  *  (MeshBasic, ohne Nebel). Fuß bei y = 0, Gipfel bei y ≈ h. seed macht jeden Berg anders, ohne den Zufall der Welt zu verbrauchen. */
-export function mountainGeometry(r, h, seed, { rock, snow, haze, light }) {
+export function mountainGeometry(r, h, seed, o) {   // jeder Berg anders: Grundriss, Flankenschwung und bei etwa zwei Dritteln ein niedrigerer Nebengipfel
+  const f = (k) => (Math.sin((seed + 1) * k) * 43758.5453 % 1 + 1) % 1, main = peakGeometry(r, h, seed, o, 0.95 + f(12.9) * 0.6, 0.7 + f(78.2) * 0.3); if (f(37.7) > 0.68) return main;
+  const a = f(51.3) * 6.283, d = r * (0.4 + f(23.1) * 0.2);
+  return mergeGeometries([main, peakGeometry(r * 0.62, h * (0.5 + f(91.7) * 0.28), (seed * 7.31 + 0.13) % 1, o, 1.1, 0.85).translate(Math.cos(a) * d, 0, Math.sin(a) * d)]);
+}
+function peakGeometry(r, h, seed, { rock, snow, haze, light }, bow, flat) {
   const SEG = 46, ROW = 13; let s = (Math.floor(seed * 1e6) % 2147483646) + 1;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3, rnd() * 6.3];
   const ridge = (a) => 0.2 * Math.sin(a * 3 + ph[0]) + 0.13 * Math.sin(a * 5 + ph[1]) + 0.08 * Math.sin(a * 9 + ph[2]);
@@ -153,8 +158,8 @@ export function mountainGeometry(r, h, seed, { rock, snow, haze, light }) {
   for (let j = 0; j <= ROW; j++) {
     const t = j / ROW, row = [];
     for (let i = 0; i < SEG; i++) {
-      const a = (i / SEG) * Math.PI * 2, top = j === ROW, rr = top ? 0 : r * Math.pow(1 - t, 1.2) * (1 + ridge(a + t * 0.9) * (1 + t * 0.6) + 0.07 * Math.sin(a * 17 + ph[3] + t * 5) * (1 - t * 0.5) + (rnd() - 0.5) * 0.1);
-      row.push(new THREE.Vector3(Math.cos(a) * rr + lean.x * t, h * t + (j && !top ? (rnd() - 0.5) * h * 0.05 : 0), Math.sin(a) * rr + lean.z * t));
+      const a = (i / SEG) * Math.PI * 2, top = j === ROW, rr = top ? 0 : r * Math.pow(1 - t, bow) * (1 + ridge(a + t * 0.9) * (1 + t * 0.6) + 0.07 * Math.sin(a * 17 + ph[3] + t * 5) * (1 - t * 0.5) + (rnd() - 0.5) * 0.1);
+      row.push(new THREE.Vector3(Math.cos(a) * rr + lean.x * t, h * t + (j && !top ? (rnd() - 0.5) * h * 0.05 : 0), Math.sin(a) * rr * flat + lean.z * t));
     }
     rows.push(row);
   }
@@ -162,8 +167,8 @@ export function mountainGeometry(r, h, seed, { rock, snow, haze, light }) {
   const face = (p, q, o) => {
     n.subVectors(q, p).cross(e.subVectors(o, p)).normalize(); if (!Number.isFinite(n.x) || n.lengthSq() < 0.5) return;
     const y = (p.y + q.y + o.y) / 3 / h, a = Math.atan2((p.z + q.z + o.z) / 3, (p.x + q.x + o.x) / 3);
-    const white = y > 0.6 + 0.11 * Math.sin(a * 7 + ph[3]) + 0.07 * Math.sin(a * 13 + ph[0]) + (rnd() - 0.5) * 0.09;
-    const k = 0.82 + 0.4 * Math.max(0, n.dot(L)) + (rnd() - 0.5) * 0.06 + (white ? 0 : 0.07 * Math.sin(y * 38 + a * 3 + ph[1]));   // Gesteinsbänder im Fels
+    const white = y + 0.3 * (n.y - 0.55) > 0.56 + 0.11 * Math.sin(a * 7 + ph[3]) + 0.07 * Math.sin(a * 13 + ph[0]) + (rnd() - 0.5) * 0.09;
+    const k = 0.72 + 0.6 * Math.max(0, n.dot(L)) + (rnd() - 0.5) * 0.06 + (white ? 0 : 0.07 * Math.sin(y * 38 + a * 3 + ph[1]));   // Gesteinsbänder im Fels
     for (const v of [p, q, o]) { c.copy(white ? S : R).multiplyScalar(k).lerp(H, Math.pow(Math.max(0, 1 - v.y / (h * 0.75)), 1.5) * 0.85); pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
   };
   for (let j = 0; j < ROW; j++) for (let i = 0; i < SEG; i++) { const k = (i + 1) % SEG; face(rows[j][i], rows[j + 1][i], rows[j][k]); face(rows[j][k], rows[j + 1][i], rows[j + 1][k]); }

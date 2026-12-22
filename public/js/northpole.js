@@ -22,7 +22,8 @@ import { pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { buildVillager, buildReindeer } from './characters.js';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, mountainGeometry } from './geom.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createArctic, ARCTIC_MODELS, ICE } from './arctic.js';
 import { createHuskyRun } from './huskyrun.js';
 import { createIceRace } from './icerace.js';
@@ -226,11 +227,10 @@ export function createNorthPole(opts) {
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
       put(new THREE.Mesh(g, drifts(glitter(lam(0xffffff, { vertexColors: true, map: snowTexture(1300 / 9) }), { scale: 12, density: 0.035 }))), 0, 0, 0); }
     // Berge am Horizont
-    { const mtn = new THREE.Group(); scene.add(mtn);
-      for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2 + (rnd() - 0.5) * 0.2, R = 430 + rnd() * 80, h = 45 + rnd() * 60, r = 40 + rnd() * 35;
-        const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), new THREE.MeshBasicMaterial({ color: 0x1c2c5c, fog: false })); m.position.set(OX + Math.cos(a) * R, h / 2 - 6, Math.sin(a) * R); m.rotation.y = rnd() * 6; mtn.add(m);
-        const c = new THREE.Mesh(new THREE.ConeGeometry(r * 0.42, h * 0.4, 6), new THREE.MeshBasicMaterial({ color: 0x5d6fa8, fog: false })); c.position.set(m.position.x, h * 0.8 - 6 + 0.2, m.position.z); c.rotation.y = m.rotation.y; mtn.add(c); }
-      mergeStatic(mtn); }
+    { const mtn = [], L = new THREE.Vector3(-30, 45, 25);
+      for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2 + (rnd() - 0.5) * 0.2, R = 430 + rnd() * 80, h = 45 + rnd() * 60, r = 40 + rnd() * 35, rot = rnd() * 6;
+        mtn.push(mountainGeometry(r * 1.25, h, (i * 0.377 + 0.11) % 1, { rock: 0x1c2c5c, snow: 0x5d6fa8, haze: 0x1a3050, light: L.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -rot) }).rotateY(rot).translate(OX + Math.cos(a) * R, -6, Math.sin(a) * R)); }
+      scene.add(new THREE.Mesh(mergeGeometries(mtn), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }))); }
     buildRidge(rnd); buildTrack();
     // Siedlung
     const st = part('np_station') || fbStation(); put(st, 0, 0, PLAT.z1);

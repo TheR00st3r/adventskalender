@@ -12,7 +12,7 @@ import { createTales, taleKeep } from './gletschermaerchen.js';
 import { createTrailForest } from './gletscherwald.js';
 import { createSnowTroll } from './schneetroll.js';
 import { createAtmosphere } from './gletscheratmo.js';
-import { fabric, FN } from './detail.js';
+import { fabric, FN, U as DETAIL } from './detail.js';
 
 const S = PLAETZE.gletscher, C = S.cave;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -184,6 +184,27 @@ function iceGlow(mat, cells = true, glow = 1) {
   };
   mat.customProgramCacheKey = () => 'iceglow-' + cells; mat.needsUpdate = true; return mat;
 }
+// Gletschereis von außen (Shader, Weltraum): gewellte Jahresschichten, senkrechte Spalten, in denen es tiefblau wird, Schneeleisten auf den Absätzen und raue Oberfläche. Was snowCap weiß färbt, bleibt Schnee.
+function iceSkin(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uDet = DETAIL;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIw, vIn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvIw = (modelMatrix * vec4(transformed, 1.0)).xyz; vIn = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vIw, vIn; uniform float uDet; float iceH = 0.0;\n' + FN).replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 p = vIw; float ice = 1.0 - smoothstep(0.6, 0.85, vColor.r), wave = fN(p * 0.4) * 3.0;
+  float strata = fN(vec3(p.x * 0.3, p.y * 2.4 + wave, p.z * 0.3)), big = fN(p * 0.55 + 7.0);
+  float crack = 1.0 - smoothstep(0.0, 0.09, abs(fN(vec3(p.x * 1.5, p.y * 0.45, p.z * 1.5) + 3.0) - 0.5));
+  float fine = fN(p * 7.0), ledge = max(smoothstep(0.62, 0.74, strata + (fN(p * 1.7) - 0.5) * 0.3) * smoothstep(-0.35, 0.25, vIn.y), smoothstep(0.02, 0.2, vIn.y + (fN(p * 1.4 + 2.0) - 0.5) * 0.9 - 0.12));   // Schneeleisten auf den Schichten, oben zieht die Wechte in Zungen herunter
+  vec3 c = mix(vec3(0.05, 0.22, 0.46), vec3(0.6, 0.86, 0.98), smoothstep(0.2, 0.85, strata * 0.6 + big * 0.4)) * (0.86 + 0.28 * fine);
+  c = mix(c, vec3(0.01, 0.1, 0.3), crack * 0.85);
+  c = mix(c, vec3(0.9, 0.94, 1.0), ledge * 0.9);
+  diffuseColor.rgb = mix(diffuseColor.rgb, c, ice); iceH = (strata * 0.3 - crack * 0.22 + big * 0.25 + fine * 0.035 + ledge * 0.1) * (0.25 + 0.75 * ice); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (uDet > 0.5) { float h = iceH * (1.0 - smoothstep(25.0, 60.0, length(vViewPosition)));
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
+  normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`);
+  };
+  mat.customProgramCacheKey = () => 'iceskin'; return mat;
+}
 // Färbt ein Netz nach seinen Normalen: Flächen, die nach oben schauen, tragen Schnee, steile sind Fels bzw. Eis (low-poly Kanten bleiben sichtbar)
 function snowCap(g, side, lim = [0.35, 0.6], tone = () => 1, snow = [0.94, 0.97, 1.0]) {
   const N = g.attributes.normal, P = g.attributes.position, col = [];
@@ -321,15 +342,15 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const cave = new THREE.Group(); root.add(cave);
   add(tube(y0, 0, true, 0.16, rnd), ice, 0, 0, 0, cave);
   // Außenhaut: Gletschereis, oben verschneit (statt glattem Felsrohr); verschwindet weiter hinten im Hügel
-  add(snowCap(tube(y0, 1.2, false, 0.6, rnd), [0.55, 0.74, 0.88], [0.3, 0.62], (x, y, z) => 0.85 + 0.15 * Math.sin(y * 3.1 + x * 0.7)), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x10233a, side: THREE.DoubleSide }), 0, 0, 0, cave);
+  add(snowCap(tube(y0, 1.2, false, 0.6, rnd), [0.55, 0.74, 0.88], [0.3, 0.62], (x, y, z) => 0.85 + 0.15 * Math.sin(y * 3.1 + x * 0.7)), iceSkin(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x10233a, side: THREE.DoubleSide })), 0, 0, 0, cave);
   { // Gletschermund: dicker, unregelmäßiger Wulst um den Eingang (innen blaues Eis, oben eine überhängende Schneewechte), deckt die Kanten von Eis und Außenhaut ab
-    const c = cen(0), fy = floorY(y0, 0), hw0 = halfW(0), hh0 = high(0), NA = 56, NB = 18, pos = [], idx = [];
+    const c = cen(0), fy = floorY(y0, 0), hw0 = halfW(0), hh0 = high(0), NA = 96, NB = 26, lump = (x, y) => Math.abs(Math.sin(x * 1.7 + Math.sin(y * 1.3) * 1.2)) * 0.6 + Math.abs(Math.sin(x * 4.1 - y * 2.0 + 1.3)) * 0.4, pos = [], idx = [];
     for (let j = 0; j <= NA; j++) { const a = Math.PI * j / NA, u = -Math.cos(a), s = Math.sin(a), top = ss(0.35, 0.95, s), r0 = 0.45 + 0.4 * top + 0.08 * Math.sin(a * 5) + 0.05 * Math.sin(a * 9 + 1);
-      for (let k = 0; k <= NB; k++) { const b = Math.PI * 2 * k / NB, wob = 1 + 0.1 * Math.sin(a * 6 + b) + 0.05 * Math.sin(a * 11 - b * 2 + 2), ro = 0.6 + Math.cos(b) * r0 * wob, ax = -0.25 + Math.sin(b) * r0 * 0.85 * wob;   // vorn (zum Hang hin) hängt die Wechte weiter über
+      for (let k = 0; k <= NB; k++) { const b = Math.PI * 2 * k / NB, wob = 0.72 + 0.62 * lump(a * 4.2 + 0.4, b) + 0.08 * Math.sin(a * 23 + b * 3), ro = 0.6 + Math.cos(b) * r0 * wob, ax = -0.25 + Math.sin(b) * r0 * 0.85 * wob;   // vorn (zum Hang hin) hängt die Wechte weiter über
         pos.push(c.x + RX * u * (hw0 + ro) + FX * ax, fy + s * (hh0 + ro * 1.2), c.z + RZ * u * (hw0 + ro) + FZ * ax); } }
     for (let j = 0; j < NA; j++) for (let k = 0; k < NB; k++) { const q = j * (NB + 1) + k, r = q + NB + 1; idx.push(q, r, q + 1, q + 1, r, r + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    add(snowCap(g, [0.42, 0.72, 0.92], [0.15, 0.5], (x, y) => 0.75 + 0.25 * ss(fy, fy + hh0, y)), new THREE.MeshPhongMaterial({ vertexColors: true, emissive: 0x13304c, shininess: 40, specular: 0x355570 }), 0, 0, 0, cave);
+    add(snowCap(g, [0.42, 0.72, 0.92], [0.15, 0.5], (x, y) => 0.75 + 0.25 * ss(fy, fy + hh0, y)), iceSkin(new THREE.MeshPhongMaterial({ vertexColors: true, emissive: 0x0b1f36, shininess: 40, specular: 0x355570 })), 0, 0, 0, cave);
     // Findlinge an den Flanken und vor dem Eingang, halb im Schnee
     const stoneM = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x161c28 });
     [[-1, 1.2, -0.4, 1.25], [-1, 2.6, 0.9, 0.85], [-1, 1.6, -2.6, 0.6], [1, 1.3, -0.2, 1.1], [1, 2.9, -1.4, 0.75], [1, 1.9, 1.3, 0.95], [-1, 4.2, -4.5, 0.5], [1, 3.8, -5.2, 0.45]].forEach(([sd, ro, ax, r], k) => {
