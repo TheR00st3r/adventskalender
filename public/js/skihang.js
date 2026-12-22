@@ -738,7 +738,7 @@ export function createSki(env) {
   function readInput() {
     if (R.auto) return autoInput();
     if (R.forced) return { f: R.forced.f || 0, s: R.forced.s || 0, lx: 0, ly: 0, boost: R.forced.b || 0 };
-    const inp = input(); if (padBoost) inp.boost = 1; return inp;
+    const inp = input(); if (padBoost) inp.boost = 1; if (inp.touch && Math.abs(inp.s) < 0.12) inp.s = 0; return inp;   // Daumen zittert: kleine Ausschläge lenken nicht
   }
   function look(dt, inp) {
     if (inp.lx || inp.ly) { player.yaw -= inp.lx * Math.abs(inp.lx) * 2.6 * dt; player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch + inp.ly * Math.abs(inp.ly) * 1.5 * dt)); }
@@ -755,8 +755,8 @@ export function createSki(env) {
     // ---- auf Ski oder Brett ----
     const gr = GEAR[R.gear], sub = dt > 0.026 ? 2 : 1, h = dt / sub;
     if (player.yaw !== R.lastYaw) R.idleLook = 0; else R.idleLook += dt;   // Maus bewegt?
-    look(dt, inp); if (inp.lx || inp.ly) R.idleLook = 0;
-    const brake = inp.f < -0.2 ? Math.min(1, -inp.f * 1.2) : 0, tuck = inp.f > 0.2 ? Math.min(1, inp.f * 1.2) : 0;
+    look(dt, inp); if (inp.lx || inp.ly) R.idleLook = 0; if (inp.touch !== undefined) R.touch = inp.touch;
+    const brake = inp.touch ? (inp.f < -0.45 && -inp.f > Math.abs(inp.s) ? Math.min(1, -inp.f * 1.2) : 0) : inp.f < -0.2 ? Math.min(1, -inp.f * 1.2) : 0, tuck = inp.f > 0.2 ? Math.min(1, inp.f * 1.2) : 0;
     R.steer += ((R.grind ? 0 : Math.max(-1, Math.min(1, inp.s))) - R.steer) * Math.min(1, dt * 9);
     const wantB = inp.boost && !brake ? 1 : 0; if (wantB && R.boost < 0.05) { R.boostT = 0; audio?.whoosh?.(); } R.boost += (wantB - R.boost) * Math.min(1, dt * 6); R.boostT += dt; R.boostIn = wantB;
     let ev = null;
@@ -765,7 +765,10 @@ export function createSki(env) {
     R.vTop = Math.max(R.vTop, Math.hypot(R.vx, R.vz));
     // Kamera: Blick folgt dem Kurs (Lenken dreht mit, Umschauen bleibt; ohne Umschauen dreht sie sanft zurück), Neigung mit dem Hang, Schräglage in der Kurve
     const sp = Math.hypot(R.vx, R.vz), fx = -Math.sin(R.hd), fz = -Math.cos(R.hd);
-    if (R.idleLook > 1.2 && sp > 3) { const off = wrapA(player.yaw - R.hd); player.yaw -= off * Math.min(1, dt * 1.6); }
+    const off = wrapA(player.yaw - R.hd);
+    if (!R.air && !R.grind && !R.auto && !R.forced && sp < 2.5 && tuck > 0) R.hd += off * Math.min(1, dt * 5);   // aus dem Stand geht es dorthin, wohin man schaut
+    else if (R.touch ? R.idleLook > (inp.s ? 0.12 : 0.45) && (sp > 0.8 || inp.s) : R.idleLook > 1.2 && sp > 3) {   // Handy: nach dem Umschauen schwenkt der Blick zügig in Fahrtrichtung zurück
+      player.yaw -= off * Math.min(1, dt * (R.touch ? 4.5 : 1.6)); if (R.touch) player.pitch += (-0.2 - player.pitch) * Math.min(1, dt * 2); }
     const slope = (gH(R.x + fx * 0.8, R.z + fz * 0.8) - gH(R.x - fx * 0.8, R.z - fz * 0.8)) / 1.6;
     R.eye += ((tuck || R.boost > 0.5 ? 1.12 : brake ? 1.42 : 1.36) - R.eye) * Math.min(1, dt * 5);
     const shake = sp > 6 && !R.air ? Math.sin(performance.now() * 0.047) * (0.004 + 0.004 * R.boost) * Math.min(1, sp / 15) : 0;
@@ -1101,7 +1104,7 @@ export function createSki(env) {
     get busy() { return R.state !== 'off'; }, get riding() { return R.state === 'lift'; },
     escape: () => { if (R.state === 'jump') leaveJump(); else if (R.state === 'queue' && R.gear) { R.state = 'gear'; paint(); } else if (R.state === 'gear' || R.state === 'queue') stop(); else if (R.state === 'lift') { if (R.lifts >= 2) unboard(); else status('Vom Sessel springt man nicht ab – oben steigst du aus. 🙂', 2.5); } },   // ab der 2. Fahrt überspringt Esc die Fahrt
     pick: npcs.map((n) => n.g), figs: npcs.map((n) => n.fig),
-    info: () => { const { s, w } = LOC(R.x, R.z); return { state: R.state, gear: R.gear, x: R.x, z: R.z, y: R.y, s, w, v: Math.hypot(R.vx, R.vz), vx: R.vx, vz: R.vz, hd: R.hd, air: R.air, hops: R.hops, boost: R.boost, boostIn: !!R.boostIn, pad: padBoost, vTop: R.vTop, airs: R.airs.slice(), tricks: R.tricks, lastTrick: R.lastTrick, grind: R.grind && { kind: R.grind.e.kind, a: R.grind.a, bal: R.grind.bal }, lastRoute: R.lastRoute, spin: T.spin, flip: T.flip, grab: T.grab, downs: R.downs, lifts: R.lifts, dir: R.dir, run: R.run && { ...R.run, gates: [...R.run.gates] }, last: R.lastRun || null, record: readRec(), seat: R.chair ? R.chair.i : -1, prompt: prompt?.label || null,
+    info: () => { const { s, w } = LOC(R.x, R.z); return { state: R.state, gear: R.gear, x: R.x, z: R.z, y: R.y, s, w, v: Math.hypot(R.vx, R.vz), vx: R.vx, vz: R.vz, hd: R.hd, look: player.yaw, air: R.air, hops: R.hops, boost: R.boost, boostIn: !!R.boostIn, pad: padBoost, vTop: R.vTop, airs: R.airs.slice(), tricks: R.tricks, lastTrick: R.lastTrick, grind: R.grind && { kind: R.grind.e.kind, a: R.grind.a, bal: R.grind.bal }, lastRoute: R.lastRoute, spin: T.spin, flip: T.flip, grab: T.grab, downs: R.downs, lifts: R.lifts, dir: R.dir, run: R.run && { ...R.run, gates: [...R.run.gates] }, last: R.lastRun || null, record: readRec(), seat: R.chair ? R.chair.i : -1, prompt: prompt?.label || null,
       npcs: npcs.map((n) => ({ name: n.name, kind: n.kind, state: n.state, x: n.x, z: n.z, y: n.y, s: LOC(n.x, n.z).s, w: LOC(n.x, n.z).w, air: n.air })), chairs: chairs.map((c) => ({ s: c.pos.s, w: c.pos.w, y: c.pos.y, seat: c.seat.map((q) => q === 'me' ? 'me' : q ? q.name : null) })), visible: grp.visible }; },
     // für Tests: an Stelle (s, w) setzen, Blick/Kurs hd, Tempo v talwärts entlang hd
     at: (s, w, hd = Math.PI, v = 0) => { const p = W(s, w); R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.hd = hd; R.steer = 0; player.yaw = hd; R.lastYaw = hd; R.vx = -Math.sin(hd) * v; R.vz = -Math.cos(hd) * v; R.vy = 0; R.vyG = (gH(p.x + R.vx * 0.05, p.z + R.vz * 0.05) - R.y) / 0.05; R.air = false; R.grind = null; R.ps = s; R.pw = w; R.run = null; R.top = s > START.s - 3; player.x = p.x; player.z = p.z; },
