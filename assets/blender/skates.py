@@ -71,7 +71,7 @@ for i in range(N + 1):
 parts.append(loft('cuff', secs, M(CREAM), caps=(False, False)))
 parts.append(ellipsoid("inside", (cx, cy, 0.2485), (rx, ry, 0.0025), M(DARK), seg=16, rings=4))
 # Zunge: ragt vorn über die Schnürung hinaus
-parts.append(ellipsoid('tongue', (0, 0.042, 0.226), (0.024, 0.009, 0.03), M(CREAM), seg=12, rings=8, rot=(0.35, 0, 0)))
+parts.append(ellipsoid('tongue', (0, 0.05, 0.236), (0.022, 0.007, 0.032), M(CREAM), seg=12, rings=8, rot=(0.35, 0, 0)))
 
 # ---- Schnürung: Ösen links/rechts auf der Oberfläche, rote Senkel kreuzweise ----
 def surf(x, i):
@@ -104,10 +104,10 @@ for s in (-1, 1):
 parts.append(ellipsoid('knot', tuple(top), (0.004, 0.004, 0.003), lace, seg=6, rings=4))
 
 # ---- Kufe: Stahlband mit Zacken vorn, Halterungen und Sohlenplatten ----
-prof = [(-0.168, 0.058), (-0.1775, 0.044), (-0.163, 0.043), (-0.172, 0.029), (-0.157, 0.028), (-0.166, 0.015), (-0.15, 0.014), (-0.135, 0.003)]
+prof = [(-0.15, 0.052), (-0.16, 0.046), (-0.166, 0.038), (-0.168, 0.03), (-0.163, 0.0285), (-0.1665, 0.0225), (-0.161, 0.0215), (-0.1635, 0.0155), (-0.157, 0.015), (-0.158, 0.009), (-0.149, 0.0065), (-0.135, 0.003)]   # Bogen mit feinen Zacken
 for y in (-0.1, -0.05, 0.0, 0.05, 0.1):
     prof.append((y, 0.0005 + 0.9 * (y / 0.14) ** 2 * 0.0045))
-prof += [(0.125, 0.006), (0.135, 0.02), (0.132, 0.034), (0.1, 0.037), (0.0, 0.037), (-0.1, 0.037), (-0.15, 0.05)]
+prof += [(0.125, 0.006), (0.137, 0.012), (0.143, 0.02), (0.142, 0.029), (0.132, 0.035), (0.1, 0.037), (0.0, 0.037), (-0.1, 0.037), (-0.15, 0.05)]
 parts.append(slab('blade', prof, 0.005, steel))
 for y in (-0.095, 0.1):
     parts.append(rbox('post', (0, y, 0.0465), (0.007, 0.016, 0.03), steel, 0.002, 2))

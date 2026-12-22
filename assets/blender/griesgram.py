@@ -17,7 +17,7 @@ def flat(o, col, noise=0.08):
 
 
 def blob(name, items, voxel, smooth, faces, col):
-    o = join(items, name); blend_smooth(o, voxel=voxel, smooth_iters=smooth, target_faces=faces)
+    o = join(items, name); blend_smooth(o, voxel=voxel, smooth_iters=smooth, target_faces=faces, fill=0.015)
     return flat(o, col)
 
 
@@ -87,8 +87,8 @@ for x, z, h in ((-0.05, 0.909, 0.04), (0.042, 0.908, 0.03), (0.008, 0.9, 0.018))
     bits.append(flat(cone('tooth', (x, -0.262, z), 0.012, 0.002, h, verts=5, rot=(0, math.radians(x * 120), 0)), TOOTH, 0))
 # Zipfelmütze: sitzt schief, der Zipfel hängt zur Seite
 bits.append(flat(torus('brim', (0, -0.075, 1.098), 0.118, 0.03, rot=(math.radians(-8), math.radians(6), 0)), TRIM, 0.04))
-bits.append(flat(cone('cap', (0.008, -0.06, 1.17), 0.118, 0.062, 0.14, verts=14, rot=(math.radians(-14), math.radians(10), 0)), RED, 0.05))
-bits.append(flat(tube('capend', [(0.02, -0.04, 1.225), (0.09, -0.01, 1.285), (0.19, 0.01, 1.27), (0.25, 0.02, 1.18)], 0.062, taper=True), RED, 0.05))
+cap = limb('cap', [(0.0, -0.072, 1.1, 0.118, 0.112, 0.05), (0.012, -0.058, 1.17, 0.1, 0.098, 0.06), (0.045, -0.035, 1.235, 0.078), (0.105, -0.01, 1.272, 0.062), (0.175, 0.01, 1.265, 0.05), (0.228, 0.018, 1.215, 0.04), (0.25, 0.02, 1.17, 0.028)], n=22, seg=16, rings=10)
+blend_smooth(cap, voxel=0.008, smooth_iters=4, target_faces=900, fill=0.012); bits.append(flat(cap, RED, 0.05))   # ein Stück statt Kegel + Schlauch
 bits.append(flat(ellipsoid('bommel', (0.256, 0.02, 1.155), (0.046, 0.046, 0.046), seg=14, rings=10), TRIM, 0.05))
 for s in (-1, 1):
     bits.append(flat(ellipsoid('pu', (s * 0.054, -0.262, 1.008), (0.012, 0.008, 0.015), seg=10, rings=8), PUPIL, 0))
@@ -128,5 +128,5 @@ flap = flat(cone('flap', (0.105, 0.21, 0.925), 0.02, 0.062, 0.08, verts=9, rot=(
 strap = flat(tube('strap', [(0.085, 0.21, 0.84), (0.13, 0.08, 0.9), (0.14, -0.1, 0.87), (0.17, -0.2, 0.76)], 0.011, taper=False), ROPE, 0)
 part('sack', [sk, tie, flap, strap], (0.07, 0.17, 0.8))
 
-export('griesgram')
+export('griesgram', ao=0.6)
 if os.environ.get('PREVIEW'): preview('griesgram', cam=(0, -3.0, 1.0), target=(0, 0, 0.6), views=3)

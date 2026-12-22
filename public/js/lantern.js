@@ -60,7 +60,7 @@ export function createLantern(env) {
   const folkMat = lam(0xffffff, { vertexColors: true });
   folkMat.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float slot, iBeard;\nattribute vec3 iCoat, iHat, iScarf, iHair;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nif (slot > 0.5 && slot < 4.5) vColor.rgb = slot < 1.5 ? iCoat : slot < 2.5 ? iHat : slot < 3.5 ? iScarf : iHair;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nif (slot > 0.5 && slot < 4.5) vColor.rgb *= slot < 1.5 ? iCoat : slot < 2.5 ? iHat : slot < 3.5 ? iScarf : iHair;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (slot > 4.5 && iBeard < 0.5) transformed = vec3(0.0);');
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.16;');
   };
@@ -76,8 +76,9 @@ export function createLantern(env) {
       const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); geo.applyMatrix4((part === 'body' ? g : P[part]).matrixWorld.clone().invert().multiply(o.matrixWorld));
       const n = geo.attributes.position.count, col = new Float32Array(n * 3), slot = new Float32Array(n), src = geo.attributes.color, mc = o.material.color;
       for (let i = 0; i < n; i++) {
-        v.copy(mc); if (src && o.material.vertexColors) { v.r *= src.getX(i); v.g *= src.getY(i); v.b *= src.getZ(i); }
-        const s = beard ? 4 : SENT.findIndex((c) => Math.abs(c.r - v.r) + Math.abs(c.g - v.g) + Math.abs(c.b - v.b) < 0.002);
+        const s = beard ? 4 : SENT.findIndex((c) => Math.abs(c.r - mc.r) + Math.abs(c.g - mc.g) + Math.abs(c.b - mc.b) < 0.002);
+        if (s < 0 || beard) v.copy(mc); else v.setRGB(1, 1, 1);   // umgefärbte Teile: nur die Schattierung merken
+        if (src && o.material.vertexColors) { v.r *= src.getX(i); v.g *= src.getY(i); v.b *= src.getZ(i); }
         slot[i] = s + 1; v.toArray(col, i * 3);
       }
       const out = new THREE.BufferGeometry(); out.setAttribute('position', geo.attributes.position); out.setAttribute('normal', geo.attributes.normal); out.setAttribute('color', new THREE.BufferAttribute(col, 3)); out.setAttribute('slot', new THREE.BufferAttribute(slot, 1));

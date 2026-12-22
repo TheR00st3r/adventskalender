@@ -24,7 +24,7 @@ THREE.Material.prototype.copy = function (src) {
 
 const NOISE = /* glsl */`
 varying vec3 vGp;
-uniform float uGrain; uniform float uGrainAmt; uniform float uGrainScale;
+uniform float uGrain; uniform float uGrainAmt; uniform float uGrainScale; uniform float uFur;
 float gKind = 1.0;   // Kornstärke je Vertex (Alpha der Vertexfarbe, von bakekit.py gesetzt)
 float gHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float gNoise(vec3 x) {
@@ -46,14 +46,18 @@ if (uGrain > 0.5) {
     gKind = vColor.a;
   #endif
   float gf = uGrainAmt * gKind * (1.0 - smoothstep(8.0, 26.0, length(vViewPosition)));   // in der Ferne flimmert Rauschen nur
+  if (uFur > 0.5 && gf > 0.0) {   // Fell: Strähnen in Haarrichtung (nach hinten unten), heller und dunkler
+    float st = gNoise(vec3(vGp.x, vGp.y * 0.83 - vGp.z * 0.55, (vGp.y * 0.55 + vGp.z * 0.83) * 0.14) * 110.0) * (1.0 - smoothstep(0.35, 0.9, gfp * 110.0 / uGrainScale));
+    gh = gh * 0.45 + st * 0.55; diffuseColor.rgb *= 1.0 + (st - 0.45) * 0.42 * (1.0 - smoothstep(0.35, 0.9, gfp * 110.0 / uGrainScale));
+  }
   normal = gPerturb(-vViewPosition, normal, vec2(dFdx(gh), dFdy(gh)) * gf, faceDirection);
 }`;
 
-/** Feines Korn (Schnee, Fell, Stoff) per Rauschen im Objektraum: scale = Körner je Einheit, amount = Stärke. Nur für Lambert/Standard. */
-export function grain(mat, { scale = 30, amount = 0.6 } = {}) {
-  mat.userData.grain = { scale, amount };
+/** Feines Korn (Schnee, Fell, Stoff) per Rauschen im Objektraum: scale = Körner je Einheit, amount = Stärke, fur = mit Haarsträhnen. Nur für Lambert/Standard. */
+export function grain(mat, { scale = 30, amount = 0.6, fur = false } = {}) {
+  mat.userData.grain = { scale, amount, fur };
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uGrain = U; sh.uniforms.uGrainAmt = { value: amount }; sh.uniforms.uGrainScale = { value: scale };
+    sh.uniforms.uGrain = U; sh.uniforms.uGrainAmt = { value: amount }; sh.uniforms.uGrainScale = { value: scale }; sh.uniforms.uFur = { value: fur ? 1 : 0 };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGp = transformed * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));   // Objektraum mal Objektmaßstab: gleichmäßig in Metern, auch bei verzerrt skalierten Modellen, und ohne Wandern bei Bewegung');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE).replace('#include <normal_fragment_maps>', APPLY);
   };
@@ -99,15 +103,15 @@ export function fabric(mat, kind) {
   mat.needsUpdate = true; return mat;
 }
 
-/** Sammelmaterial der zusammengefassten Figurenteile (figmerge.js). aSty.x: 1 Strick, 2 Falten, 4 unbeleuchtet, negativ Korn (Körnung), aSty.y Kornstärke. */
+/** Sammelmaterial der zusammengefassten Figurenteile (figmerge.js). aSty.x: 1 Strick, 2 Falten, 4 unbeleuchtet, negativ Korn (Körnung), aSty.y Kornstärke (negativ = Fell mit Strähnen). */
 export function figureShader(mat) {
   mat.userData.figure = true;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uGrain = U; sh.uniforms.uFab = U;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aP, aEm; attribute vec2 aSty; varying vec3 vGp, vFp, vEm; varying vec2 vSty;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = aP; vEm = aEm; vSty = aSty; vGp = aP * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));');
-    const noise = NOISE.replace('uniform float uGrain; uniform float uGrainAmt; uniform float uGrainScale;', 'uniform float uGrain; varying vec2 vSty;');
-    const apply = APPLY.replace('if (uGrain > 0.5) {', 'if (uGrain > 0.5 && vSty.x < -0.5) {').replace('vGp * uGrainScale', 'vGp * -vSty.x').replace('uGrainAmt * gKind', 'vSty.y * gKind');
+    const noise = NOISE.replace('uniform float uGrain; uniform float uGrainAmt; uniform float uGrainScale; uniform float uFur;', 'uniform float uGrain; varying vec2 vSty;');
+    const apply = APPLY.replace('if (uGrain > 0.5) {', 'if (uGrain > 0.5 && vSty.x < -0.5) {').replace('uFur > 0.5', 'vSty.y < 0.0').replaceAll('uGrainScale', '-vSty.x').replace('uGrainAmt * gKind', 'abs(vSty.y) * gKind');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp, vEm; uniform float uFab;\n' + noise)
       .replace('#include <map_fragment>', `#include <map_fragment>
 if (vSty.x > 0.5 && vSty.x < 1.5) { ${KNIT} } else if (vSty.x > 1.5 && vSty.x < 2.5) { ${FOLDS} }`)
