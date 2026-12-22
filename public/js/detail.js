@@ -81,7 +81,8 @@ float fH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x *
 float fN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(fH(i), fH(i + vec3(1, 0, 0)), f.x), mix(fH(i + vec3(0, 1, 0)), fH(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(fH(i + vec3(0, 0, 1)), fH(i + vec3(1, 0, 1)), f.x), mix(fH(i + vec3(0, 1, 1)), fH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
-const EXTRA = {   // Muster im Objektraum (vFp): rock = Gesteinsschichten und Risse, feathers = Federbänder mit dunklen Spitzen und Schuppen, wood = verwittertes Holz mit Moos und Astlöchern
+const EXTRA = {
+  plaster: `diffuseColor.rgb *= 0.8 + 0.26 * fN(vFp * 0.8) + 0.1 * fN(vFp * 5.0) + 0.09 * fN(vFp * 26.0);`,   // Kalkputz: wolkig, feines Korn   // Muster im Objektraum (vFp): rock = Gesteinsschichten und Risse, feathers = Federbänder mit dunklen Spitzen und Schuppen, wood = verwittertes Holz mit Moos und Astlöchern
   rock: `float k = 1.0 - smoothstep(0.25, 0.6, length(fwidth(vFp)) * 9.0);
   float s = fN(vFp * vec3(1.1, 3.4, 1.1)), cr = 1.0 - smoothstep(0.0, 0.045, abs(fN(vFp * 2.6 + 4.0) - 0.5)), w = fN(vFp * 0.8 + 9.0);
   diffuseColor.rgb *= (0.68 + 0.55 * s) * (1.0 - 0.5 * cr * k) * mix(vec3(1.0), vec3(1.2, 1.08, 0.92), smoothstep(0.45, 0.8, w) * 0.7);`,
@@ -272,6 +273,7 @@ export function terrain(mat) {
     sh.uniforms.uTer = U;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNw = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSw;', `varying vec3 vSw; varying vec3 vNw; uniform float uTer; float gRa = 0.0, gH = 0.0;
+${FN}
 float tN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453), c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + 1.0, vec2(127.1, 311.7))) * 43758.5453);
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`)
@@ -283,17 +285,20 @@ float tN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   float sl = 1.0 - clamp(vNw.y, 0.0, 1.0), far = 1.0 - smoothstep(40.0, 120.0, length(vViewPosition)), on = step(0.5, uTer);
   vec3 wp = vSw;
   float wob = (tN(wp.xz * 0.07) - 0.5) * 0.16 + (tN(wp.xz * 0.31) - 0.5) * 0.07;
-  float ra = smoothstep(0.2, 0.42, sl + wob);
-  float st = sin(wp.y * 0.95 + tN(wp.xz * 0.05) * 6.0 + tN(vec2(wp.x + wp.z, wp.y * 0.6) * 0.9) * 2.0) * 0.5 + 0.5;
-  float cr = tN(vec2(wp.x + wp.z, wp.y * 0.8) * 1.5), gr = tN(vec2(wp.x + wp.z, wp.y * 1.9) * 3.0) * far + 0.5 * (1.0 - far);
-  vec3 rc = mix(vec3(0.20, 0.23, 0.31), vec3(0.42, 0.46, 0.57), st * 0.55 + cr * 0.45) * (0.8 + 0.4 * gr);
-  rc *= mix(vec3(1.0), vec3(1.3, 1.12, 0.92), smoothstep(0.4, 0.75, tN(wp.xz * 0.045 + 3.0)) * 0.7);   // warme Eisen-/Sandsteinbänder zwischen dem Blaugrau
-  ra *= 1.0 - 0.8 * smoothstep(0.78, 0.96, st) * (1.0 - smoothstep(0.38, 0.6, sl));   // Schnee bleibt auf den Absätzen liegen
-  ra *= on; gRa = ra; gH = (st * 0.6 + gr * 0.3 + (1.0 - abs(cr - 0.5) * 2.0) * 0.25) * ra;
+  float ra = smoothstep(0.2, 0.42, sl + wob); vec3 rk = vec3(0.0);
+  if (ra > 0.0) {   // Gestein räumlich gerechnet: an schräg stehenden Wänden verzerrt sich nichts mehr zu Strähnen
+    float big = fN(wp * vec3(0.33, 0.2, 0.33)), st = sin(wp.y * 1.15 + big * 7.0 + fN(wp * 0.9) * 1.6) * 0.5 + 0.5;
+    float cr = fN(wp * vec3(0.75, 0.5, 0.75) + 5.0), gr = mix(0.5, fN(wp * 3.4), far), mid = fN(wp * vec3(2.1, 1.3, 2.1) + 3.0);
+    vec3 q = wp + vec3(mid, gr * 0.6, cr) * 1.3; float ck = (1.0 - smoothstep(0.0, 0.028, abs(fN(q * vec3(1.1, 0.42, 1.1) + 21.0) - 0.5))) * smoothstep(0.35, 0.6, cr + (gr - 0.5) * 0.5);   // Risse: schmal, gezackt, mal offen, mal zu
+    vec3 rc = mix(vec3(0.19, 0.22, 0.30), vec3(0.43, 0.47, 0.58), st * 0.45 + cr * 0.55) * (0.66 + 0.34 * gr + 0.34 * mid) * (1.0 - 0.5 * ck);
+    rc *= mix(vec3(1.0), vec3(1.3, 1.12, 0.92), smoothstep(0.4, 0.75, tN(wp.xz * 0.045 + 3.0)) * 0.7);   // warme Eisen-/Sandsteinbänder zwischen dem Blaugrau
+    ra *= 1.0 - 0.8 * smoothstep(0.78, 0.96, st + (gr - 0.5) * 0.12) * (1.0 - smoothstep(0.38, 0.75, sl));   // Schnee bleibt auf den Absätzen liegen
+    ra *= on; gRa = ra; gH = (st * 0.4 + big * 0.7 + abs(cr - 0.5) * 1.5 + abs(mid - 0.5) * 0.9 + gr * 0.2 - ck * 0.16) * ra; rk = rc;
+  }
   float v1 = tN(wp.xz * 0.02), v2 = tN(wp.xz * 0.09 + 11.0);
   vec3 tint = mix(vec3(0.9, 0.94, 1.0), vec3(1.02, 1.0, 0.97), smoothstep(0.35, 0.65, v1));   // Harsch kühl, Pulver warm
   tint = mix(tint, vec3(0.8, 0.92, 1.04), smoothstep(0.62, 0.8, v2) * 0.7);   // Eisglasur
-  diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), tint, on), rc, ra);
+  diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), tint, on), rk, ra);
 }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (gRa > 0.01) { float h = gH * 0.32 * (1.0 - smoothstep(15.0, 45.0, length(vViewPosition)));

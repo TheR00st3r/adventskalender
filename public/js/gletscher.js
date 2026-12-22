@@ -4,6 +4,7 @@
 // Höhle: glacierShape() ebnet im Gelände eine Rinne mit leicht ansteigendem Boden (die Höhe kommt wie spurShape schon beim Aufbau ins Gelände), darüber liegen
 // Eisröhre (innen) und Felsmantel (außen) als Netz. Kollision: Kreise an beiden Wänden. Der Bach ist ein Band (Wasser + Eisränder) knapp über dem Boden.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLAETZE } from './plaetze.js';
 import { kotaWay } from './kota.js';
 import { toast } from './ui.js';
@@ -205,6 +206,16 @@ if (uDet > 0.5) { float h = iceH * (1.0 - smoothstep(25.0, 60.0, length(vViewPos
   };
   mat.customProgramCacheKey = () => 'iceskin'; return mat;
 }
+// Findlinge vor dem Portal: Schichten, Risse und Korn nur auf dem Gestein, der Schnee obendrauf bleibt glatt
+function rockSkin(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = transformed;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp;\n' + FN).replace('#include <color_fragment>', `#include <color_fragment>
+{ float k = 1.0 - smoothstep(0.6, 0.85, vColor.r), s = fN(vFp * vec3(1.6, 6.0, 1.6)), cr = 1.0 - smoothstep(0.0, 0.05, abs(fN(vFp * 3.4 + 4.0) - 0.5)), f = fN(vFp * 19.0);
+  diffuseColor.rgb *= mix(1.0, (0.6 + 0.45 * s + 0.35 * f) * (1.0 - 0.45 * cr), k); }`);
+  };
+  mat.customProgramCacheKey = () => 'rockskin'; return mat;
+}
 // Färbt ein Netz nach seinen Normalen: Flächen, die nach oben schauen, tragen Schnee, steile sind Fels bzw. Eis (low-poly Kanten bleiben sichtbar)
 function snowCap(g, side, lim = [0.35, 0.6], tone = () => 1, snow = [0.94, 0.97, 1.0]) {
   const N = g.attributes.normal, P = g.attributes.position, col = [];
@@ -213,15 +224,10 @@ function snowCap(g, side, lim = [0.35, 0.6], tone = () => 1, snow = [0.94, 0.97,
 }
 // Findling: unregelmäßig verbeulter Ikosaeder (Facetten), oben verschneit; eigene Zufallsfolge je Stein
 function boulder(seed) {
-  const r = seeded(seed), g = new THREE.IcosahedronGeometry(1, 1), P = g.attributes.position, f = [r() * 6, r() * 6, r() * 6];
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.22 * Math.sin(x * 2.1 + f[0]) * Math.cos(z * 1.8 + f[1]) + 0.14 * Math.sin(y * 3.1 + x * 1.3 + f[2]); P.setXYZ(i, x * k, Math.max(-0.35, y) * k * 0.75, z * k); }
+  const r = seeded(seed), g = mergeVertices(new THREE.IcosahedronGeometry(1, 5).deleteAttribute('normal').deleteAttribute('uv')), P = g.attributes.position, f = [r() * 6, r() * 6, r() * 6];
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.22 * Math.sin(x * 2.1 + f[0]) * Math.cos(z * 1.8 + f[1]) + 0.14 * Math.sin(y * 3.1 + x * 1.3 + f[2]) - 0.13 * Math.abs(Math.sin(x * 3.3 + y * 1.9 + f[2]) * Math.cos(z * 3.7 - y * 1.3 + f[0])) + 0.035 * Math.sin(x * 9 + f[1]) * Math.sin(y * 11 + z * 8); P.setXYZ(i, x * k, Math.max(-0.35, y) * k * 0.75, z * k); }
   g.computeVertexNormals(); return snowCap(g, [0.42, 0.45, 0.52], [0.45, 0.7], (x, y, z) => 0.8 + 0.3 * Math.sin(x * 4 + z * 3 + f[0]));
 }
-function waterTex() {
-  const r = seeded(5);
-  return cvs(64, 256, (g, w, h) => { g.fillStyle = '#1f5f8c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(150,210,245,${0.05 + r() * 0.13})`; g.lineWidth = 1 + r() * 2; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + (r() - 0.5) * 10, y + 14, x + (r() - 0.5) * 10, y + 28, x, y + 30 + r() * 14); g.stroke(); } }, [1, 1]);
-}
-
 function foamTex() {
   const r = seeded(9);
   return cvs(64, 256, (g, w, h) => { for (let i = 0; i < 22; i++) { g.strokeStyle = `rgba(255,255,255,${0.2 + r() * 0.35})`; g.lineWidth = 1 + r() * 2.5; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + (r() - 0.5) * 12, y + 12, x + (r() - 0.5) * 12, y + 26, x + (r() - 0.5) * 6, y + 20 + r() * 30); g.stroke(); }
@@ -260,41 +266,57 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   let sc = 0, bd = 1e9; pts.forEach((p, i) => { const d = Math.hypot(p.x - cc.x, p.z - cc.z); if (d < bd) { bd = d; sc = i; } });
   const hw = (i) => (1.15 + 1.75 * Math.exp(-(((i - sc) * 1.2) ** 2) / 14)) * (0.1 + 0.9 * ss(0, 9, i)) * (1 - 0.5 * ss(N - 8, N, i));   // am Anfang schmal (Quelle), unten mündet er in den Teich
   const tan = (i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: (b.x - a.x) / l, z: (b.z - a.z) / l }; };
-  const wy = (x, z) => ground(x, z) + 0.07;
-  function ribbon(inner, outer, mat, lift = 0) {   // Streifen zwischen zwei Abständen zur Mittellinie (beide Seiten), Abstände in Bruchteilen der halben Breite
-    const P = [], U = [], I = [];
-    for (let s = -1; s <= 1; s += 2) { const base = P.length / 3;
-      for (let i = 0; i <= N; i++) { const t = tan(i), nx = -t.z * s, nz = t.x * s, w = hw(i), j = 1 + 0.08 * Math.sin(i * 1.9 + s * 3);
-        for (const f of [inner, outer]) { const o = f * w * (f > 0.9 ? j : 1), x = pts[i].x + nx * o, z = pts[i].z + nz * o; P.push(x, wy(x, z) + lift, z); U.push(f === inner ? 0 : 1, i * 0.3); } }
-      for (let i = 0; i < N; i++) { const a = base + i * 2; if (s > 0) I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
+  const stoneM = rockSkin(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x161c28 })); let _st = 0;   // Findlinge am Bach und vor dem Portal
+  const wy = (x, z) => ground(x, z) + 0.07, steep = (x, z) => Math.hypot(ground(x + 0.5, z) - ground(x - 0.5, z), ground(x, z + 0.5) - ground(x, z - 0.5)) > 0.9;   // an der Felswand sitzt kein Stein im Bach
+  // Fein abgetastete Mittellinie: das Band liegt entlang der Geländenormalen über dem Boden, an der Felswand weiter davor – so taucht es nirgends im Fels unter
+  const flen = cv.getLength(), FN2 = Math.ceil(flen / 0.12), fpts = cv.getSpacedPoints(FN2);
+  function sheet(us, mat, lift, wall) {   // us = Stützstellen quer (-1..1, in halben Breiten); uv.x = Lage quer, uv.y = Fließweg in Metern (auch den Fall hinunter), aSt = Steilheit
+    const P = [], U = [], T = [], I = [], K = us.length; let way = 0, py = null;
+    for (let j = 0; j <= FN2; j++) {
+      const p = fpts[j], a = fpts[Math.max(0, j - 2)], b = fpts[Math.min(FN2, j + 2)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, tx = (b.x - a.x) / l, tz = (b.z - a.z) / l, w = hw(j / FN2 * N), y0 = ground(p.x, p.z);
+      if (py !== null) way += Math.hypot(flen / FN2, y0 - py); py = y0;
+      for (const u of us) {
+        const o = u * w * (1 + 0.07 * Math.sin(way * 1.6 + Math.sign(u) * 3)), x = p.x - tz * o, z = p.z + tx * o, e = 0.3, gx = (ground(x + e, z) - ground(x - e, z)) / (2 * e), gz = (ground(x, z + e) - ground(x, z - e)) / (2 * e), n = Math.hypot(gx, 1, gz), st = 1 - 1 / n, h = lift + wall * ss(0.15, 0.6, st);
+        P.push(x - gx / n * h, ground(x, z) + h / n, z - gz / n * h); U.push(u, way); T.push(st);
+      } }
+    for (let j = 0; j < FN2; j++) for (let k = 0; k < K - 1; k++) { const q = j * K + k; I.push(q, q + 1, q + K, q + 1, q + K + 1, q + K); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aSt', new THREE.Float32BufferAttribute(T, 1)); g.setIndex(I); g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat); root.add(m); return m;
   }
-  const fade = (from) => { const t = cvs(64, 4, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(from, '#fff'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return { transparent: true, depthWrite: false, alphaMap: t }; };   // weicher Rand statt scharfer Kante
-  const waterMat = new THREE.MeshBasicMaterial({ map: waterTex(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...fade(0.55) });
+  const rimMat = powder(new THREE.MeshLambertMaterial({ color: 0xe9f1f8, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, alphaMap: (() => { const t = cvs(64, 4, (q, w, h) => { const gr = q.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, '#000'); q.fillStyle = gr; q.fillRect(0, 0, w, h); }); t.colorSpace = THREE.NoColorSpace; t.wrapS = THREE.MirroredRepeatWrapping; t.repeat.set(0.95, 0); return t; })() }));   // weicher Rand statt scharfer Kante, spiegelt sich um die Mittellinie
+  // Wasser: dunkel und klar, wo es flach ist, weiße Strähnen und Gischt am Fall; der Rand franst aus
+  const flowT = { value: 0 }, waterMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  waterMat.onBeforeCompile = (sh) => { sh.uniforms.uFlow = flowT;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSt; varying vec3 vFl;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFl = vec3(uv, aSt);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFl; uniform float uFlow; float wFoam = 0.0;\n' + FN).replace('#include <map_fragment>', `#include <map_fragment>
+{ float st = smoothstep(0.12, 0.5, vFl.z), u = vFl.x, v = vFl.y - uFlow * mix(0.8, 2.6, st), wob = fN(vec3(u * 2.0, v * 0.5, 1.0)) - 0.5;
+  float a = fN(vec3(u * 7.0 + wob * 2.0, v * 0.55, uFlow * 0.15)), b = fN(vec3(u * 17.0 + wob * 3.0, v * 1.1, 5.0)), c = fN(vec3(u * 9.0, v * 3.5, uFlow * 0.4 + 9.0));
+  float calm = smoothstep(0.66, 0.86, a * 0.6 + b * 0.4) * 0.45, fall = smoothstep(0.26, 0.72, a * 0.5 + b * 0.35 + c * 0.25);
+  wFoam = max(mix(calm, fall, st), smoothstep(0.55, 0.95, abs(u) + (c - 0.5) * 0.35) * 0.35);
+  diffuseColor.rgb = mix(mix(vec3(0.02, 0.07, 0.13), vec3(0.08, 0.22, 0.32), a), vec3(0.86, 0.93, 1.0), wFoam);
+  diffuseColor.a = (1.0 - smoothstep(0.72, 1.0, abs(u) + (b - 0.5) * 0.4)) * mix(0.96, 0.82 + 0.18 * wFoam, st); }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (0.1 + 0.24 * wFoam);'); };
+  waterMat.customProgramCacheKey = () => 'bach';
+  const foamMat = new THREE.MeshBasicMaterial({ map: foamTex(), transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const iceMat = new THREE.MeshLambertMaterial({ map: iceTex(), color: 0xcfe0ee, emissive: 0x16304a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  ribbon(0, 0.62, waterMat);
-  const foamMat = new THREE.MeshBasicMaterial({ map: foamTex(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); foamMat.map.repeat.set(1, 2);
-  ribbon(0.02, 0.58, foamMat, 0.02);   // Schaum und Gischt, läuft schneller als das Wasser
-  ribbon(0.55, 1.05, new THREE.MeshLambertMaterial({ color: 0xe9f1f8, emissive: 0x0e1c2e, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, ...fade(0.2) }), 0.04);   // Eisrand: matt-weißer Raureif statt blauem Teppich
+  sheet([-1.05, -0.8, -0.55], rimMat, 0.05, 0.1); sheet([0.55, 0.8, 1.05], rimMat, 0.05, 0.1);   // Eisrand: matt-weißer Raureif
+  sheet([-0.75, -0.55, -0.35, -0.15, 0, 0.15, 0.35, 0.55, 0.75], waterMat, 0.08, 0.16).renderOrder = 1;
   for (let i = 4; i < N; i += 3) for (const s of [-1, 1]) {   // Felsen und Schneehauben am Ufer
     const t = tan(i), x = pts[i].x - t.z * s * (hw(i) + 0.9 + rnd()), z = pts[i].z + t.x * s * (hw(i) + 0.9 + rnd()), r = 0.35 + rnd() * 0.5;
-    const rk = add(blob(r), rockL(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
-    add(new THREE.SphereGeometry(r * 0.8, 8, 5), powder(lam(0xf2f6ff)), x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); clearArea?.(x, z, r + 0.2);
+    const rk = add(boulder(60 + _st++ % 6), stoneM, x, ground(x, z) + r * 0.3, z); rk.scale.set(r * 1.15, r * 1.25 * (0.7), r); rk.rotation.y = rnd() * 6; clearArea?.(x, z, r + 0.2);
   }
   // Felsen mitten im Wasser (Strömung bricht sich) und Eiskristalle am Ufer
-  for (let i = 3; i < N - 2; i += 3) { const t = tan(i), o = (rnd() - 0.5) * hw(i) * 1.1, x = pts[i].x - t.z * o, z = pts[i].z + t.x * o, r = 0.22 + rnd() * 0.3;
-    const rk = add(blob(r), rockL(0x68717f), x, wy(x, z) + r * 0.2, z); rk.scale.y = 0.75; rk.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.75, 7, 4), powder(lam(0xf2f6ff)), x, wy(x, z) + r * 0.5, z).scale.set(1, 0.35, 1);
+  for (let i = 3; i < N - 2; i += 3) { const t = tan(i), o = (rnd() - 0.5) * hw(i) * 1.1, x = pts[i].x - t.z * o, z = pts[i].z + t.x * o, r = 0.22 + rnd() * 0.3; if (steep(x, z)) continue;
+    const rk = add(boulder(60 + _st++ % 6), stoneM, x, wy(x, z) + r * 0.2, z); rk.scale.set(r * 1.15, r * 1.25 * (0.75), r); rk.rotation.y = rnd() * 6;
     if (i % 2) { const f = add(new THREE.RingGeometry(r * 1.05, r * 1.6, 12).rotateX(-Math.PI / 2), foamMat, x, wy(x, z) + 0.05, z); f.material = foamMat; } }
-  for (let i = 5; i < N - 1; i += 4) for (const sd of [-1, 1]) { const t = tan(i), o = sd * (hw(i) + 0.25 + rnd() * 0.3), x = pts[i].x - t.z * o, z = pts[i].z + t.x * o;
-    for (let k = 0; k < 3; k++) { const h = 0.3 + rnd() * 0.55, c = add(new THREE.ConeGeometry(0.07 + rnd() * 0.05, h, 5), iceMat, x + (rnd() - 0.5) * 0.35, ground(x, z) + h / 2 - 0.02, z + (rnd() - 0.5) * 0.35); c.rotation.set((rnd() - 0.5) * 0.5, 0, (rnd() - 0.5) * 0.5); } }
+  for (let i = 5; i < N - 1; i += 4) for (const sd of [-1, 1]) { const t = tan(i), o = sd * (hw(i) + 0.25 + rnd() * 0.3), x = pts[i].x - t.z * o, z = pts[i].z + t.x * o, wall = steep(x, z);
+    for (let k = 0; k < 3; k++) { const h = 0.3 + rnd() * 0.55; if (wall) { rnd(); rnd(); rnd(); rnd(); rnd(); continue; } const c = add(new THREE.ConeGeometry(0.07 + rnd() * 0.05, h, 5), iceMat, x + (rnd() - 0.5) * 0.35, ground(x, z) + h / 2 - 0.02, z + (rnd() - 0.5) * 0.35); c.rotation.set((rnd() - 0.5) * 0.5, 0, (rnd() - 0.5) * 0.5); } }
   for (const p of pts.map((p, i) => [p, i]).filter(([, i]) => i % 7 === 3)) clearArea?.(p[0].x, p[0].z, hw(p[1]) + 1.4);
 
   { // Quelle: Felsen und Eiszapfen am Anfang, am Ende ein paar Steine im Schnee
     const q = pts[0], t0 = tan(0), e = pts[N], t1 = tan(N);
     for (let k = 0; k < 7; k++) { const a = k / 6 * Math.PI - Math.PI / 2, r = 0.9 + rnd() * 0.9, d = 1.3 + rnd() * 0.8, x = q.x - t0.x * d * Math.cos(a) * 1.1 - t0.z * d * Math.sin(a) * 1.6, z = q.z - t0.z * d * Math.cos(a) * 1.1 + t0.x * d * Math.sin(a) * 1.6;
-      const rk = add(blob(r), rockL(0x6a7282), x, ground(x, z) + r * 0.45, z); rk.scale.y = 0.85 + rnd() * 0.5; rk.rotation.y = rnd() * 6;
-      add(new THREE.SphereGeometry(r * 0.8, 8, 5), powder(lam(0xf2f6ff)), x, ground(x, z) + r * 0.95, z).scale.set(1, 0.4, 1);
+      const rk = add(boulder(60 + _st++ % 6), stoneM, x, ground(x, z) + r * 0.45, z); rk.scale.set(r * 1.15, r * 1.25 * (0.85 + rnd() * 0.5), r); rk.rotation.y = rnd() * 6;
       if (k % 2) { const h = 0.6 + rnd() * 0.7; add(new THREE.ConeGeometry(0.12, h, 5), iceMat, x + t0.x * r * 0.7, ground(x, z) + r * 0.7 - h / 2, z + t0.z * r * 0.7).rotation.x = Math.PI; } }
     clearArea?.(q.x, q.z, 3.4);
     { // zugefrorener Teich am Ende: Eisscheibe in der Mulde, Felsen und Schnee am Ufer
@@ -303,8 +325,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
       const rim = cvs(64, 64, (c, w, h) => { const gr = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(0.86, '#fff'); gr.addColorStop(1, '#000'); c.fillStyle = gr; c.fillRect(0, 0, w, h); }); rim.colorSpace = THREE.NoColorSpace;   // Eisscheibe läuft weich aus
       const m = add(g, new THREE.MeshLambertMaterial({ map: iceTex(), color: 0xeef4fa, emissive: 0x10263a, transparent: true, depthWrite: false, alphaMap: rim, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), P.x, P.y + 0.06, P.z); m.rotation.x = -Math.PI / 2; m.material.map.repeat.set(3, 3);
       for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + rnd() * 0.3, d = P.r * (1.12 + rnd() * 0.25), x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d, r = 0.3 + rnd() * 0.45;
-        const rk = add(blob(r), rockL(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
-        add(new THREE.SphereGeometry(r * 0.8, 8, 5), powder(lam(0xf2f6ff)), x, ground(x, z) + r * 0.6, z).scale.set(1, 0.4, 1); }
+        const rk = add(boulder(60 + _st++ % 6), stoneM, x, ground(x, z) + r * 0.3, z); rk.scale.set(r * 1.15, r * 1.25 * (0.7), r); rk.rotation.y = rnd() * 6; }
       clearArea?.(P.x, P.z, P.r + 2.5);
     }
   }
@@ -352,7 +373,6 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     add(snowCap(g, [0.42, 0.72, 0.92], [0.15, 0.5], (x, y) => 0.75 + 0.25 * ss(fy, fy + hh0, y)), iceSkin(new THREE.MeshPhongMaterial({ vertexColors: true, emissive: 0x0b1f36, shininess: 40, specular: 0x355570 })), 0, 0, 0, cave);
     // Findlinge an den Flanken und vor dem Eingang, halb im Schnee
-    const stoneM = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x161c28 });
     [[-1, 1.2, -0.4, 1.25], [-1, 2.6, 0.9, 0.85], [-1, 1.6, -2.6, 0.6], [1, 1.3, -0.2, 1.1], [1, 2.9, -1.4, 0.75], [1, 1.9, 1.3, 0.95], [-1, 4.2, -4.5, 0.5], [1, 3.8, -5.2, 0.45]].forEach(([sd, ro, ax, r], k) => {
       const x = c.x + RX * sd * (hw0 + ro) + FX * ax, z = c.z + RZ * sd * (hw0 + ro) + FZ * ax, m = add(boulder(400 + k * 17), stoneM, x, ground(x, z) - r * 0.12, z, cave);
       m.scale.set(r * 1.35, r, r * 1.05); m.rotation.y = k * 1.9; playerBlockers.push({ x, z, r: r * 1.1 }); clearArea?.(x, z, r * 1.4); });
@@ -477,7 +497,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   let mist = 0;
   function tick(t, dt) {
     life.tick(t, dt); tales.tick(t, dt); atmo.tick(t, dt); troll.tick(t, dt); mist -= dt; if (mist < 0) { mist = 0.7; const e = S.creek.at(-1); if (puff && Math.hypot(player.x - e[0], player.z - e[1]) < 45) puff(new THREE.Vector3(e[0], ground(e[0], e[1]) + 0.3, e[1]), 2); }   // Gischt, wo der Bach in den Teich fällt
-    time += dt; waterMat.map.offset.y -= dt * 0.35; foamMat.map.offset.y -= dt * 0.9;
+    time += dt; flowT.value = time; foamMat.map.offset.y -= dt * 0.9;
     if (!rec.top && Math.hypot(player.x - TOPEND.x, player.z - TOPEND.z) < 5) { rec.top = true; save(); toast('🏔 Bergstation erreicht – der ganze Gletscherpfad ist geschafft!'); hearts?.({ x: player.x, y: player.y ?? 0, z: player.z }, 8); }
     const dx = player.x - C.x, dz = player.z - C.z, far = Math.hypot(player.x - cc.x, player.z - cc.z) > 40 && Math.hypot(dx, dz) > 45;
     for (const g of glows) g.material.opacity = 0.26 + 0.07 * Math.sin(time * 1.3 + g.position.x);

@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { pickLooked } from './look.js';
 import { buildVillager } from './characters.js';
 import { nutcracker, smoker, tree as spanTree, gift, bauble, baubleNest, angel } from './ladenfiguren.js';
-import { mergeStatic, snowRoof, lightSpill, firGarland } from './geom.js';
+import { mergeStatic, snowRoof, lightSpill, firGarland, softSnow, boxGeo } from './geom.js';
+import { fabric } from './detail.js';
 import { sonnwendNews } from './sonnwend.js';
 
 const EYE = 1.62, R = 0.28, FADE = 0.35, BOB = 0.45, H1 = 1.3, H2 = 2.6;
@@ -63,7 +64,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
   const warm = (c, k = 0.25) => lam(c, { emissive: new THREE.Color(c).multiplyScalar(k) });
   const lit = (c, k = 1.3) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
   const mesh = (g, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
-  const box = (g, w, h, d, mat, x, y, z) => mesh(g, new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+  const box = (g, w, h, d, mat, x, y, z) => mesh(g, boxGeo(w, h, d, mat), mat, x, y, z);
   const cyl = (g, r0, r1, h, mat, x, y, z, n = 14) => mesh(g, new THREE.CylinderGeometry(r0, r1, h, n), mat, x, y, z);
   const ball = (g, r, mat, x, y, z) => mesh(g, new THREE.SphereGeometry(r, 12, 9), mat, x, y, z);
   const cone = (g, r, h, mat, x, y, z, n = 14) => mesh(g, new THREE.ConeGeometry(r, h, n), mat, x, y, z);
@@ -106,20 +107,35 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
   }
   // ---------- außen ----------
   const out = new THREE.Group(); out.position.set(site.x, heightAt(site.x, site.z), site.z); out.rotation.y = Math.atan2(-site.x, -site.z); scene.add(out);
-  { const g = out, wood = lam(0x4a2a18), plaster = warm(0xd9c3a0, 0.08), stone = lam(0x6a6f80), snow = lam(0xf6f9ff), green = lam(0x2f5e42), win = lit(0xffc870, 1.05);
+  { const g = out, wood = lam(0x4a2a18), plaster = fabric(warm(0xe6cfa6, 0.2), 'plaster'), stone = lam(0x6a6f80), snow = softSnow(lam(0xf6f9ff)), green = lam(0x2f5e42);
+    const pane = (w, h, paint) => { const c = document.createElement('canvas'); c.width = 256; c.height = Math.round(256 * h / w); paint(c.getContext('2d'), 256, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshBasicMaterial({ map: t }); };
+    const warmth = (q, w, h) => { const gr = q.createRadialGradient(w / 2, h * 0.55, 4, w / 2, h * 0.55, w * 0.75); gr.addColorStop(0, '#ffdf98'); gr.addColorStop(0.55, '#eda94e'); gr.addColorStop(1, '#a35f26'); q.fillStyle = gr; q.fillRect(0, 0, w, h); };
+    // Stubenfenster: geraffte Vorhänge, auf der Bank ein Schwibbogen mit Kerzen
+    const win = pane(0.8, 0.85, (q, w, h) => { warmth(q, w, h);
+      for (const s of [0, 1]) { q.save(); if (s) { q.translate(w, 0); q.scale(-1, 1); } q.fillStyle = 'rgba(150,40,34,.92)'; q.beginPath(); q.moveTo(0, 0); q.lineTo(w * 0.42, 0); q.quadraticCurveTo(w * 0.32, h * 0.42, w * 0.08, h * 0.6); q.lineTo(w * 0.12, h); q.lineTo(0, h); q.fill(); q.strokeStyle = 'rgba(70,14,14,.5)'; q.lineWidth = 3; for (let i = 1; i < 5; i++) { q.beginPath(); q.moveTo(w * 0.085 * i, 0); q.quadraticCurveTo(w * 0.07 * i, h * 0.4, w * 0.02 * i, h * 0.6); q.stroke(); } q.restore(); }
+      q.strokeStyle = '#4a2814'; q.lineWidth = 9; q.beginPath(); q.arc(w / 2, h, w * 0.27, Math.PI, 0); q.stroke(); q.lineWidth = 5; q.beginPath(); q.arc(w / 2, h, w * 0.16, Math.PI, 0); q.stroke();
+      for (let i = 0; i < 7; i++) { const a = Math.PI * (0.08 + i * 0.14), x = w / 2 - Math.cos(a) * w * 0.27, y = h - Math.sin(a) * w * 0.27; q.fillStyle = '#fff3d8'; q.fillRect(x - 3, y - 20, 6, 17); q.fillStyle = '#fffbe6'; q.beginPath(); q.ellipse(x, y - 27, 4, 8, 0, 0, 7); q.fill(); } });
+    // Schaufenster: drei Regale mit Bäumchen, Pyramiden, Sternen und Päckchen
+    const shop = (k) => pane(1.7, 1.15, (q, w, h) => { warmth(q, w, h); const C = ['#a8322f', '#2f6e4c', '#2f5f8e', '#e8d9b8', '#b9822f'];
+      for (let r = 0; r < 2; r++) { const y = h * (0.62 + r * 0.34); q.fillStyle = '#5a3218'; q.fillRect(0, y, w, 7); for (let i = 0; i < 9; i++) { const x = 16 + i * 28, c = C[(i * 3 + r + k) % 5]; q.fillStyle = c;
+        if ((i + r + k) % 4 === 0) { for (let t = 0; t < 3; t++) { q.beginPath(); q.moveTo(x, y - 46 + t * 11); q.lineTo(x - 7 - t * 3, y - 27 + t * 11); q.lineTo(x + 7 + t * 3, y - 27 + t * 11); q.fill(); } }
+        else if ((i + r + k) % 4 === 1) { q.fillRect(x - 10, y - 20, 20, 20); q.fillStyle = '#f6e6bd'; q.fillRect(x - 2, y - 20, 4, 20); q.fillRect(x - 10, y - 12, 20, 3); }
+        else if ((i + r + k) % 4 === 2) { q.fillRect(x - 6, y - 22, 12, 22); q.fillStyle = '#f0c9a0'; q.beginPath(); q.arc(x, y - 27, 6, 0, 7); q.fill(); q.fillStyle = '#2a1a14'; q.fillRect(x - 6, y - 43, 12, 12); }
+        else { q.fillStyle = '#7a4a26'; for (let t = 0; t < 3; t++) q.fillRect(x - 11 + t * 3, y - 4 - t * 12, 22 - t * 6, 3); q.fillRect(x - 1, y - 38, 2, 38); q.fillRect(x - 10, y - 39, 20, 3); } } } });
     box(g, 6.6, 0.3, 5.0, stone, 0, 0.15, 0);
     box(g, 6.4, 2.5, 4.8, planks(0x8a4a30), 0, 1.55, 0);            // Erdgeschoss aus Holz
-    box(g, 6.8, 2.0, 5.1, plaster, 0, 3.8, 0);                     // Obergeschoss kragt vor, Fachwerk
+    box(g, 6.8, 2.0, 5.1, plaster, 0, 3.8, 0).userData.dyn = true;                     // Obergeschoss kragt vor, Fachwerk
     for (const z of [-2.56, 2.56]) { for (const y of [2.86, 4.74]) box(g, 6.9, 0.16, 0.06, wood, 0, y, z); for (const x of [-3.38, -2.0, -0.7, 0.7, 2.0, 3.38]) box(g, 0.14, 1.9, 0.06, wood, x, 3.8, z); for (const [x, a] of [[-2.7, 0.62], [2.7, -0.62]]) box(g, 0.11, 2.2, 0.05, wood, x, 3.8, z).rotation.z = a; }
     for (const x of [-3.41, 3.41]) { for (const y of [2.86, 4.74]) box(g, 0.06, 0.16, 5.15, wood, x, y, 0); for (const z of [-2.54, -0.9, 0.9, 2.54]) box(g, 0.06, 1.9, 0.14, wood, x, 3.8, z); }
     // Satteldach mit Giebel zur Straße
-    { const sh = new THREE.Shape(); sh.moveTo(-3.4, 0); sh.lineTo(3.4, 0); sh.lineTo(0, 2.2); sh.closePath(); const gb = mesh(g, new THREE.ExtrudeGeometry(sh, { depth: 5.1, bevelEnabled: false }), plaster, 0, 4.8, -2.55); gb.name = 'giebel';
+    { const sh = new THREE.Shape(); sh.moveTo(-3.4, 0); sh.lineTo(3.4, 0); sh.lineTo(0, 2.2); sh.closePath(); const gb = mesh(g, new THREE.ExtrudeGeometry(sh, { depth: 5.1, bevelEnabled: false }), plaster, 0, 4.8, -2.55); gb.name = 'giebel'; gb.userData.dyn = true;   // Putz behält sein eigenes Material (nicht zusammenfassen)
       const ang = Math.atan2(2.2, 3.4), len = Math.hypot(3.4, 2.2) + 0.45;
       for (const s of [-1, 1]) { const mx = s * (1.7 + Math.cos(ang) * 0.18), my = 5.9 - Math.sin(ang) * 0.18; box(g, len, 0.14, 5.7, green, mx, my + 0.08, 0).rotation.z = -s * ang; box(g, len, 0.16, 5.6, snow, mx + s * 0.06, my + 0.23, 0).rotation.z = -s * ang; }
       box(g, 0.28, 0.24, 5.7, snow, 0, 7.2, 0); }
     // Tür, zwei Schaufenster, Schild, Fenster oben
-    box(g, 1.1, 2.0, 0.1, wood, 0, 1.3, 2.43); box(g, 0.5, 0.55, 0.05, win, 0, 1.75, 2.49); box(g, 0.09, 0.09, 0.07, warm(0xe2b34a), 0.36, 1.2, 2.52); box(g, 1.6, 0.14, 0.7, stone, 0, 0.37, 2.75);
-    for (const x of [-2.0, 2.0]) { box(g, 1.9, 1.35, 0.06, wood, x, 1.55, 2.42); box(g, 1.7, 1.15, 0.05, lit(0xd89a48, 0.8), x, 1.55, 2.46); box(g, 2.0, 0.12, 0.35, snow, x, 0.83, 2.55);
+    box(g, 1.1, 2.0, 0.1, wood, 0, 1.3, 2.43); box(g, 0.5, 0.55, 0.05, pane(0.5, 0.55, (q, w, h) => { warmth(q, w, h); q.strokeStyle = '#4a2a18'; q.lineWidth = 7; for (let i = -3; i < 7; i++) { q.beginPath(); q.moveTo(i * 64, 0); q.lineTo(i * 64 + h * 0.8, h); q.moveTo(i * 64, h); q.lineTo(i * 64 + h * 0.8, 0); q.stroke(); } q.lineWidth = 16; q.strokeRect(0, 0, w, h); }), 0, 1.75, 2.49);   // Rautenscheiben
+    box(g, 0.09, 0.09, 0.07, warm(0xe2b34a), 0.36, 1.2, 2.52); box(g, 1.6, 0.14, 0.7, stone, 0, 0.37, 2.75);
+    for (const x of [-2.0, 2.0]) { box(g, 1.9, 1.35, 0.06, wood, x, 1.55, 2.42); box(g, 1.7, 1.15, 0.05, shop(x > 0 ? 1 : 0), x, 1.55, 2.46); box(g, 2.0, 0.12, 0.35, snow, x, 0.83, 2.55);
       for (const k of [-0.28, 0.28]) box(g, 0.04, 1.15, 0.02, wood, x + k * 2, 1.55, 2.5); for (let i = 0; i < 4; i++) ball(g, 0.09, warm(BAUBLES[(i * 2 + (x > 0 ? 1 : 0)) % 6][1], 0.7), x - 0.6 + i * 0.4, 1.85 - (i % 2) * 0.13, 2.56); }
     nutcracker(g, -2.55, 0.9, 2.62, 0.95, 0xc4262e); nutcracker(g, 2.55, 0.9, 2.62, 0.95, 0x2f6fb3);
     sign(g, 3.4, 0.75, ['Nussknacker & Stern', 'Weihnachtsartikel seit 1863'], 0, 2.82, 2.62);

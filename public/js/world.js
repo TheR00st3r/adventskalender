@@ -168,6 +168,8 @@ export function rinkXZ(s, q) { const r = _rink; return { x: r.start.x + r.ax * s
 let _strip, _edge, _shadow;
 const stripTex = () => _strip ||= canvasTex(64, (g, s) => { const im = g.createImageData(s, s); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const u = x / (s - 1), v = y / (s - 1); const a = Math.min(1, Math.sin(Math.PI * u) * 2.2) * Math.min(1, (1 - v) * 3.0); const i = (y * s + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = 255; im.data[i + 3] = Math.max(0, a) * 255; } g.putImageData(im, 0, 0); });
 const edgeTex = () => _edge ||= canvasTex(64, (g, s) => { const im = g.createImageData(s, s); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const a = Math.min(1, Math.sin(Math.PI * (x / (s - 1))) * 2.2); const i = (y * s + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = 255; im.data[i + 3] = a * 255; } g.putImageData(im, 0, 0); });
+let _shore = null;   // Uferschnee: Deckkraft fällt zu beiden Seiten unregelmäßig ab (längs nahtlos, 24-mal ums Ufer)
+const shoreTex = () => _shore ||= (() => { const t = canvasTex(128, (g, s) => { const im = g.createImageData(s, s), n = (y, k) => Math.sin(y / s * 6.283 * k + k * 1.7) / k; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const u = x / (s - 1) * 2 - 1, e = 0.62 + 0.3 * (n(y, 1) + n(y, 2) + n(y, 5) + n(y, 9)) * (u < 0 ? 0.6 : 1), a = Math.min(1, Math.max(0, (e - Math.abs(u)) / 0.3 + 0.5)) * Math.min(1, (1 - Math.abs(u)) * 6), i = (y * s + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = 255; im.data[i + 3] = a * 255; } g.putImageData(im, 0, 0); }); t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 24); return t; })();
 const shadowTex = () => _shadow ||= canvasTex(64, (g, s) => { const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); gr.addColorStop(0, '#000'); gr.addColorStop(0.55, '#000a'); gr.addColorStop(1, '#0000'); g.fillStyle = gr; g.fillRect(0, 0, s, s); });
 const PATH_COLOR = 0xa9b7d6;
 function softStrip(width, length) {   // Trampelpfad: Anfang deckend, Ende läuft aus
@@ -1279,8 +1281,8 @@ export function createWorld(canvas, opts) {
       for (let i = 0; i <= NP; i++) { const q = stadiumAt(p, off, (i % NP) / NP); pos.push(q.x - q.nx * w - p.x, 0, q.z - q.nz * w - p.z, q.x + q.nx * w - p.x, 0, q.z + q.nz * w - p.z); uv.push(0, i / NP, 1, i / NP); if (i < NP) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
     };
-    const rimM = new THREE.MeshLambertMaterial({ map: edgeTex(), color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide });
-    for (const [p, off, w] of [[pond, 0.5, 1.3], [rinkS, 0.4, 0.9]]) { const rim = new THREE.Mesh(rimG(p, off, w), rimM); rim.position.set(p.x, 0.05, p.z); scene.add(rim); }
+    const rimM = powder(new THREE.MeshLambertMaterial({ map: shoreTex(), color: 0xe6eefc, transparent: true, depthWrite: false, side: THREE.DoubleSide }));   // Schnee wie ringsum, nimmt Schatten an, franst aus
+    for (const [p, off, w] of [[pond, 0.35, 0.75], [rinkS, 0.3, 0.6]]) { const rim = new THREE.Mesh(rimG(p, off, w), rimM); rim.position.set(p.x, 0.05, p.z); rim.receiveShadow = true; scene.add(rim); }
     // Eisstockbahn: eigenes Eis mit fester Leinwand (keine Kufenspuren, also nie nachgemalt) mit Bahnlinien, Abwurflinie und Zielkreisen um die Daube
     // Vor der Freischaltung liegt nur blankes Eis (ohne Linien) da, siehe unlockHooks.curling
     { const C = curling, R = RR, T0 = -R, T1 = RL + R, CW = 1024, CH = 512, mx = CW / (T1 - T0), my = CH / (2 * R), px = (t) => (t - T0) * mx, py = (q) => (q + R) * my;
