@@ -19,6 +19,7 @@ try {
   let i = await info(p); check('Automatisch: im Testbrowser ohne Schatten', i.gfx === 'auto' && !i.on, JSON.stringify(i));
   await p.evaluate(() => window.__advent.world.setGraphics('hoch')); await sleep(600); i = await info(p);
   check('Hoch: Schatten an, Lichtquelle wirft, Meshes markiert', i.on && i.light && i.cast > 500 && i.recv > 500 && i.map, JSON.stringify(i));
+  { const k = await p.evaluate(() => window.__advent.world.surfaceInfo()); check('Häuser: Schnee, Holz und gestrichenes Holz haben ihre Oberfläche', k[1] > 500 && k[2] > 100 && k[3] > 100, JSON.stringify(k)); }
   check('Hoch: Bodennebel in den Senken, Dorfplatz klar', i.mistOn && i.mist === 3 && i.mistPlaza === 0, JSON.stringify(i));
   let f = await p.evaluate(() => { const w = window.__advent.world; w.setMode('walk'); w.setPlayer(-31, -223, 0, 0); return new Promise((r) => setTimeout(() => r(w.forestInfo()), 1200)); }); check('Hoch: Wald nah fein, fern einfach, kein Baum fehlt', f.near > 20 && f.far > f.near && f.near + f.far === f.all, JSON.stringify(f));
   await p.evaluate(() => window.__advent.world.setPlayer(0, 12, 0, 0)); await sleep(500);

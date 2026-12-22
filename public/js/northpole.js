@@ -152,7 +152,7 @@ export function createNorthPole(opts) {
   const logMat = () => M.log ||= (() => { const m = new THREE.MeshLambertMaterial({ vertexColors: true });
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = transformed; vWn = normalize(mat3(modelMatrix) * normal);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vWn;\n' + HASH).replace('#include <color_fragment>', `#include <color_fragment>
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vWn; float sH = 0.0;\n' + HASH).replace('#include <color_fragment>', `#include <color_fragment>
 { float ratio = diffuseColor.g / max(diffuseColor.r, 0.001), wood = step(0.3, ratio) * step(ratio, 0.7) * step(0.08, diffuseColor.r) * step(diffuseColor.r, 0.4);
   float k = clamp(1.0 - length(fwidth(vP)) * 40.0, 0.0, 1.0);   // Rillen feiner als ein Pixel: ausblenden
   float rind = nz(vec2(vP.y * 34.0, (vP.x + vP.z) * 2.2)) * 0.6 + nz(vec2(vP.y * 90.0, (vP.x - vP.z) * 5.0)) * 0.4;
@@ -160,7 +160,13 @@ export function createNorthPole(opts) {
   float moss = (1.0 - smoothstep(0.3, 0.85, vP.y)) * smoothstep(0.35, 0.7, nz(vP.xz * 7.0 + vP.y * 3.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.16, 0.05), wood * moss * 0.6);
   float cap = smoothstep(0.45, 0.8, vWn.y + (nz(vP.xz * 11.0) - 0.5) * 0.35);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.84, 0.98), wood * cap); }`);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.84, 0.98), wood * cap);
+  if (diffuseColor.b > diffuseColor.r * 1.02 && diffuseColor.r > 0.55) {   // Dachschnee: Zonen und weiche Mulden wie am Boden
+    vec2 q = vP.xz + vP.y * 0.7; float z = length(vViewPosition);
+    diffuseColor.rgb *= vec3(0.94, 0.95, 0.98) * (0.84 + 0.2 * nz(q * 0.7) + 0.14 * nz(q * 2.1 + 7.0));
+    sH = (nz(q * 1.7) * 0.07 + nz(q * 4.3 + 5.0) * 0.022) * (1.0 - smoothstep(14.0, 30.0, z)); } }`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
+  if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - sign(det) * (dFdx(sH) * r1 + dFdy(sH) * r2)); }`);
     };
     m.customProgramCacheKey = () => 'np-log'; return m; })();
   const winMat = () => M.cwin ||= (() => { const m = new THREE.MeshBasicMaterial({ color: 0xffffff });

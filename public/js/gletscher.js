@@ -12,7 +12,7 @@ import { createTales, taleKeep } from './gletschermaerchen.js';
 import { createTrailForest } from './gletscherwald.js';
 import { createSnowTroll } from './schneetroll.js';
 import { createAtmosphere } from './gletscheratmo.js';
-import { fabric, FN, U as DETAIL } from './detail.js';
+import { fabric, FN, U as DETAIL, powder } from './detail.js';
 
 const S = PLAETZE.gletscher, C = S.cave;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -280,11 +280,11 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   for (let i = 4; i < N; i += 3) for (const s of [-1, 1]) {   // Felsen und Schneehauben am Ufer
     const t = tan(i), x = pts[i].x - t.z * s * (hw(i) + 0.9 + rnd()), z = pts[i].z + t.x * s * (hw(i) + 0.9 + rnd()), r = 0.35 + rnd() * 0.5;
     const rk = add(blob(r), rockL(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
-    add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); clearArea?.(x, z, r + 0.2);
+    add(new THREE.SphereGeometry(r * 0.8, 8, 5), powder(lam(0xf2f6ff)), x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); clearArea?.(x, z, r + 0.2);
   }
   // Felsen mitten im Wasser (Strömung bricht sich) und Eiskristalle am Ufer
   for (let i = 3; i < N - 2; i += 3) { const t = tan(i), o = (rnd() - 0.5) * hw(i) * 1.1, x = pts[i].x - t.z * o, z = pts[i].z + t.x * o, r = 0.22 + rnd() * 0.3;
-    const rk = add(blob(r), rockL(0x68717f), x, wy(x, z) + r * 0.2, z); rk.scale.y = 0.75; rk.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.75, 7, 4), lam(0xf2f6ff), x, wy(x, z) + r * 0.5, z).scale.set(1, 0.35, 1);
+    const rk = add(blob(r), rockL(0x68717f), x, wy(x, z) + r * 0.2, z); rk.scale.y = 0.75; rk.rotation.y = rnd() * 6; add(new THREE.SphereGeometry(r * 0.75, 7, 4), powder(lam(0xf2f6ff)), x, wy(x, z) + r * 0.5, z).scale.set(1, 0.35, 1);
     if (i % 2) { const f = add(new THREE.RingGeometry(r * 1.05, r * 1.6, 12).rotateX(-Math.PI / 2), foamMat, x, wy(x, z) + 0.05, z); f.material = foamMat; } }
   for (let i = 5; i < N - 1; i += 4) for (const sd of [-1, 1]) { const t = tan(i), o = sd * (hw(i) + 0.25 + rnd() * 0.3), x = pts[i].x - t.z * o, z = pts[i].z + t.x * o;
     for (let k = 0; k < 3; k++) { const h = 0.3 + rnd() * 0.55, c = add(new THREE.ConeGeometry(0.07 + rnd() * 0.05, h, 5), iceMat, x + (rnd() - 0.5) * 0.35, ground(x, z) + h / 2 - 0.02, z + (rnd() - 0.5) * 0.35); c.rotation.set((rnd() - 0.5) * 0.5, 0, (rnd() - 0.5) * 0.5); } }
@@ -294,7 +294,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     const q = pts[0], t0 = tan(0), e = pts[N], t1 = tan(N);
     for (let k = 0; k < 7; k++) { const a = k / 6 * Math.PI - Math.PI / 2, r = 0.9 + rnd() * 0.9, d = 1.3 + rnd() * 0.8, x = q.x - t0.x * d * Math.cos(a) * 1.1 - t0.z * d * Math.sin(a) * 1.6, z = q.z - t0.z * d * Math.cos(a) * 1.1 + t0.x * d * Math.sin(a) * 1.6;
       const rk = add(blob(r), rockL(0x6a7282), x, ground(x, z) + r * 0.45, z); rk.scale.y = 0.85 + rnd() * 0.5; rk.rotation.y = rnd() * 6;
-      add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), x, ground(x, z) + r * 0.95, z).scale.set(1, 0.4, 1);
+      add(new THREE.SphereGeometry(r * 0.8, 8, 5), powder(lam(0xf2f6ff)), x, ground(x, z) + r * 0.95, z).scale.set(1, 0.4, 1);
       if (k % 2) { const h = 0.6 + rnd() * 0.7; add(new THREE.ConeGeometry(0.12, h, 5), iceMat, x + t0.x * r * 0.7, ground(x, z) + r * 0.7 - h / 2, z + t0.z * r * 0.7).rotation.x = Math.PI; } }
     clearArea?.(q.x, q.z, 3.4);
     { // zugefrorener Teich am Ende: Eisscheibe in der Mulde, Felsen und Schnee am Ufer
@@ -304,7 +304,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
       const m = add(g, new THREE.MeshLambertMaterial({ map: iceTex(), color: 0xeef4fa, emissive: 0x10263a, transparent: true, depthWrite: false, alphaMap: rim, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), P.x, P.y + 0.06, P.z); m.rotation.x = -Math.PI / 2; m.material.map.repeat.set(3, 3);
       for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + rnd() * 0.3, d = P.r * (1.12 + rnd() * 0.25), x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d, r = 0.3 + rnd() * 0.45;
         const rk = add(blob(r), rockL(0x747c8a), x, ground(x, z) + r * 0.3, z); rk.scale.y = 0.7; rk.rotation.y = rnd() * 6;
-        add(new THREE.SphereGeometry(r * 0.8, 8, 5), lam(0xf2f6ff), x, ground(x, z) + r * 0.6, z).scale.set(1, 0.4, 1); }
+        add(new THREE.SphereGeometry(r * 0.8, 8, 5), powder(lam(0xf2f6ff)), x, ground(x, z) + r * 0.6, z).scale.set(1, 0.4, 1); }
       clearArea?.(P.x, P.z, P.r + 2.5);
     }
   }
@@ -320,7 +320,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const creekLift = (x, z) => { const { u, v } = creekUV(x, z); if (Math.abs(v) > 1.25 || Math.abs(u) > BL + 1.2) return 0; return Math.max(0, cDeck(u) - ground(x, z)) * Math.min(1, (BL + 1.2 - Math.abs(u)) / 1.2); };
   const onCreekBridge = (x, z) => { const { u, v } = creekUV(x, z); return Math.abs(v) < 1.7 && Math.abs(u) < BL + 1.4; };
   {
-    const wood = woodL(0x9a7448), dark = woodL(0x4a3320), snow = lam(0xf4f8ff), g = new THREE.Group(); g.position.set(cp.x, 0, cp.z); g.rotation.y = Math.atan2(-nrm.z, nrm.x); root.add(g);   // lokal: x = quer über den Bach, z = längs
+    const wood = woodL(0x9a7448), dark = woodL(0x4a3320), snow = powder(lam(0xf4f8ff)), g = new THREE.Group(); g.position.set(cp.x, 0, cp.z); g.rotation.y = Math.atan2(-nrm.z, nrm.x); root.add(g);   // lokal: x = quer über den Bach, z = längs
     const seg = (u0, u1, v, dy, sy, sz, m) => { const a = cDeck(u0) + dy, b = cDeck(u1) + dy, L = Math.hypot(u1 - u0, b - a), me2 = add(new THREE.BoxGeometry(L, sy, sz), m, (u0 + u1) / 2, (a + b) / 2, v, g); me2.rotation.z = Math.atan2(b - a, u1 - u0); return me2; };
     const st = 0.5, n = Math.ceil(2 * BL / st);
     for (let i = 0; i < n; i++) {
@@ -431,7 +431,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const deckY = bridgeDeckY;
   const bridgeLift = (x, z) => { const u = (x - Bg.x) * Bg.dx + (z - Bg.z) * Bg.dz, v = -(x - Bg.x) * Bg.dz + (z - Bg.z) * Bg.dx; if (Math.abs(v) > 1.55 || Math.abs(u) > Lr + 1.5) return 0; return Math.max(0, deckY(u) - ground(x, z)) * Math.min(1, (Lr + 1.5 - Math.abs(u)) / 1.5); };   // am Ende 1,5 m sanft ausblenden statt Absatz (sonst blockiert die Stufenhöhe)
   {
-    const plank = woodL(0x9a7448), dark = woodL(0x4a3320), snow = lam(0xf2f6ff), KU = [-Lr, -FL, FL, Lr];
+    const plank = woodL(0x9a7448), dark = woodL(0x4a3320), snow = powder(lam(0xf2f6ff)), KU = [-Lr, -FL, FL, Lr];
     const beam = (a, b2, sx, sy, mat) => { const A = new THREE.Vector3(a.x, a.y, a.z), B2 = new THREE.Vector3(b2.x, b2.y, b2.z), m = add(new THREE.BoxGeometry(sx, sy, A.distanceTo(B2)), mat, (A.x + B2.x) / 2, (A.y + B2.y) / 2, (A.z + B2.z) / 2); m.lookAt(B2); return m; };
     const at3 = (u, v, dy) => { const p = pt(u, v); return { x: p.x, y: deckY(u) + dy, z: p.z }; };
     for (let i = 0; i < 3; i++) {
@@ -447,7 +447,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
 
   // ---- Gipfelplatz am Ende des Weges (Bergstation): Kreuz auf Steinhaufen, Bänke, Schild; das Ankommen wird gemerkt ----
   const E = S.top.at(-1), TOPEND = { x: E[0], z: E[1] }, E1 = S.top.at(-4), SUMYAW = Math.atan2(E1[0] - E[0], E1[1] - E[1]);   // Gipfelschild schaut dem Ankommenden entgegen
-  { const g = new THREE.Group(); g.position.set(E[0] + 2.5, ground(E[0] + 2.5, E[1] - 1.5), E[1] - 1.5); root.add(g); const wood = woodL(0x6a4a2c), stone = rockL(0x7d8795), cap = lam(0xf2f6ff);
+  { const g = new THREE.Group(); g.position.set(E[0] + 2.5, ground(E[0] + 2.5, E[1] - 1.5), E[1] - 1.5); root.add(g); const wood = woodL(0x6a4a2c), stone = rockL(0x7d8795), cap = powder(lam(0xf2f6ff));
     for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28, r = 0.5 + rnd() * 0.4, m = add(blob(r), stone, Math.cos(a) * 1.1, r * 0.35, Math.sin(a) * 1.1, g); m.scale.y = 0.75; m.rotation.y = rnd() * 6; if (k % 2) add(new THREE.SphereGeometry(r * 0.8, 8, 5), cap, Math.cos(a) * 1.1, r * 0.78, Math.sin(a) * 1.1, g).scale.set(1, 0.35, 1); }
     add(new THREE.BoxGeometry(0.2, 3.4, 0.2), wood, 0, 1.9, 0, g); add(new THREE.BoxGeometry(1.4, 0.2, 0.2), wood, 0, 2.7, 0, g); add(new THREE.BoxGeometry(0.28, 0.1, 0.28), cap, 0, 3.64, 0, g); playerBlockers.push({ x: g.position.x, z: g.position.z, r: 1.5 });
     for (const sd of [-1, 1]) { const x = E[0] + 2.5 + sd * 4.2, z = E[1] - 1.5 + 1.2, b = new THREE.Group(); b.position.set(x, ground(x, z), z); b.rotation.y = -sd * 0.35; root.add(b); add(new THREE.BoxGeometry(1.7, 0.1, 0.5), wood, 0, 0.5, 0, b); add(new THREE.BoxGeometry(1.7, 0.45, 0.08), wood, 0, 0.8, -0.25, b); for (const px of [-0.7, 0.7]) add(new THREE.BoxGeometry(0.1, 0.5, 0.4), wood, px, 0.25, 0, b); playerBlockers.push({ x, z, r: 0.7 }); clearArea?.(x, z, 1.2); }
@@ -462,7 +462,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
       for (let z = z0 + 0.5; z <= z1 - 0.5; z += 1.8) ps.push({ x: lx, z });
       ps.forEach((p, i) => { const y = ground(p.x, p.z); add(new THREE.CylinderGeometry(0.05, 0.07, 1.15, 6), post, p.x, y + 0.55, p.z); playerBlockers.push({ x: p.x - 0.2, z: p.z, r: 0.75 }); clearArea?.(p.x, p.z, 0.8);
         if (i) { const q = ps[i - 1], y2 = ground(q.x, q.z), len = Math.hypot(p.x - q.x, p.z - q.z, y - y2), m = add(new THREE.CylinderGeometry(0.018, 0.018, len, 5), rope, (p.x + q.x) / 2, (y + y2) / 2 + 0.98, (p.z + q.z) / 2); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(p.x - q.x, y - y2, p.z - q.z).normalize()); } });
-      for (let z = z0 - 1; z <= z1 + 1; z += 2.2 + rnd()) { const x = lx - 1.2 - rnd() * 2.6, sc = 0.45 + rnd() * 0.75, m = add(lipRock, darkRock, x, ground(x, z) + sc * 0.15, z); m.scale.set(sc, sc * 0.7, sc * 1.1); m.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); if (rnd() < 0.6) add(new THREE.SphereGeometry(sc * 0.8, 8, 5), lam(0xf2f6ff), x, ground(x, z) + sc * 0.5, z).scale.set(1, 0.35, 1); }
+      for (let z = z0 - 1; z <= z1 + 1; z += 2.2 + rnd()) { const x = lx - 1.2 - rnd() * 2.6, sc = 0.45 + rnd() * 0.75, m = add(lipRock, darkRock, x, ground(x, z) + sc * 0.15, z); m.scale.set(sc, sc * 0.7, sc * 1.1); m.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); if (rnd() < 0.6) add(new THREE.SphereGeometry(sc * 0.8, 8, 5), powder(lam(0xf2f6ff)), x, ground(x, z) + sc * 0.5, z).scale.set(1, 0.35, 1); }
       if (!k) sign('⚠ Absturzgefahr', lx + 0.2, z1 - 0.3, Math.PI / 2, 1.3);
     }); }
 

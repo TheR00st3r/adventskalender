@@ -235,7 +235,7 @@ export function createKota({ scene, site, things, playerBlockers, figBlockers, p
   });
   { const S = side(1), c = S.p(0, AP - 0.4), w = new THREE.Group(); w.position.set(c.x, gy(c.x, c.z), c.z); w.rotation.y = S.a; inner.add(w);
     [[-0.12, 0.08], [0.12, 0.08], [0.36, 0.08], [0, 0.22], [0.24, 0.22], [0.12, 0.36]].forEach(([x, y], i) => { const l = put(w, new THREE.CylinderGeometry(0.08, 0.08, 0.55, 7), logM2, x - 0.12, y, (i % 2) * 0.03); l.rotation.x = Math.PI / 2; }); }
-  mergeStatic(shell); mergeStatic(inner);
+  mergeStatic(shell, true); mergeStatic(inner);
 
   // ---- Feuer, Schein, Fensterlicht, Dampf und Rauch (bewegt, bleiben einzeln) ----
   const fx = new THREE.Group(); root.add(fx);

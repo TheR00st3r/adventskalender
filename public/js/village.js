@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { buildVillager, buildFox, buildSquirrel } from './characters.js';
 import { mergeStatic, snowRoof, bulbGeometry, lightSpill, firGarland, snowLump, softSnow, boxGeo } from './geom.js';
+import { powder } from './detail.js';
 import { createCrib } from './crib.js';
 import { PLAETZE } from './plaetze.js';
 import { POEMS, poemQuote } from './bookshop.js';
@@ -157,7 +158,7 @@ export function createVillage(env) {
     for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.max(Math.abs(c) / 2.1, Math.abs(s) / 1.7), x = c * k, z = s * k; if (z > 1.2 && x > -1.75) continue;
       const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26 + (i % 3) * 0.07, 1), snow); m.position.set(x, 0.02, z); m.scale.set(1, 0.5, 1); g.add(m); }
     { const k = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.055, 8, 20), lam(0x1f6a40, { emissive: 0x0a2414 })); k.position.set(1.1, 1.1, 1.68); g.add(k); box(g, 0.14, 0.08, 0.05, lam(0xd43a3f, { emissive: 0x3a0c0e }), 1.1, 0.94, 1.73); for (const a of [0.7, 2.3, 4.4]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), lit(0xff5a4a, 1.2)); b.position.set(1.1 + Math.cos(a) * 0.17, 1.1 + Math.sin(a) * 0.17, 1.74); g.add(b); } }
-    mergeStatic(g);
+    mergeStatic(g, true);
     glow(g, 0xffb860, 0.16, 3.0, 1.9, 0, 1.5, -2.0);
     glows.push(glow(g, 0xffb860, 0.24, 4.2, 2.8, -0.4, 1.4, 2.0));
     { const front = lightSpill(5.2, 3.8, 0.42); front.position.set(-0.3, 0.07, 1.65); g.add(front); for (const s of [-1, 1]) { const side = lightSpill(2.6, 2.2, 0.3); side.position.set(s * 2.05, 0.07, 0); side.rotation.y = s * Math.PI / 2; g.add(side); } } glow(g, 0xffc070, 0.4, 1.6, 1.6, 1.1, 2.2, 1.8);
@@ -289,7 +290,7 @@ export function createVillage(env) {
     for (const k of [-1, 1]) box(g, 0.17, 0.09, 0.05, warm(0xc4262e), k * 0.085, 0.88, -0.45).rotation.z = k * 0.5;
     for (let i = 0; i < 5; i++) { const a = 0.6 + i * 1.256, b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), warm(0xd43a3f)); b.position.set(Math.cos(a) * 0.24, 1.12 + Math.sin(a) * 0.24, -0.47); g.add(b); }
     for (const c of g.children) if (c.position.z < -0.1) c.position.z -= BACK;   // Platz fürs Standpersonal zwischen Tresen und Rückwand
-    mergeStatic(g);
+    mergeStatic(g, true);
     glow(g, 0xffb25a, 0.05, 3.4, 2.4, 0, 1.5, 0.5);
     g.updateMatrixWorld(true);
     block(site.x, site.z, 1.3); env.figBlockers.push({ x: site.x, z: site.z, r: 1.7 });
@@ -410,7 +411,7 @@ export function createVillage(env) {
       const c = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8), lam(0xf3ead6)); c.position.set(0.02, 1.1, 0.16); t.add(c); const fl = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), lit(0xffc860, 2.2)); fl.position.set(0.02, 1.18, 0.16); t.add(fl);
       block(p.x, p.z, 0.42); env.figBlockers.push({ x: p.x, z: p.z, r: 0.7 }); market.tables.push(p);
     }
-    mergeStatic(g);
+    mergeStatic(g, true);
     glow(scene, 0xffb860, 0.16, 11, 4.5, cx, 1.6, cz);
   }
 
@@ -547,7 +548,7 @@ export function createVillage(env) {
       const g = buildVillager({ coat: [0xd98b2b, 0x2f6fb3, 0xc2587a, 0x2f9e66][i], hat: [0x4a8bff, 0xe5484d, 0x3fbf7f, 0xffc83d][i], scarf: 0xffffff, hair: [0x6a4a30, 0x3a2a20, 0xc9a45a][i % 3] });
       if (i === 3) g.scale.setScalar(0.78);
       const P = g.userData.parts, skis = [-1, 1].map((s) => { const k = new THREE.Group(); box(k, 0.09, 0.025, 1.25, skiM, 0, 0.02, 0.08); box(k, 0.09, 0.025, 0.2, skiM, 0, 0.065, 0.78).rotation.x = -0.45; k.position.x = s * 0.12; mergeStatic(k); g.add(k); return k; });
-      for (const a of ['armL', 'armR']) { const pole = new THREE.Group(); pole.position.set(0, -0.4, 0.03); box(pole, 0.025, 0.78, 0.025, poleM, 0, -0.2, 0); box(pole, 0.11, 0.015, 0.11, poleM, 0, -0.53, 0); pole.rotation.x = 0.35; mergeStatic(pole); P[a].add(pole); }
+      for (const a of ['armL', 'armR']) { const pole = new THREE.Group(); pole.position.set(0, -0.4, 0.03); box(pole, 0.025, 0.78, 0.025, poleM, 0, -0.2, 0); box(pole, 0.11, 0.015, 0.11, poleM, 0, -0.53, 0); pole.rotation.x = 0.35; mergeStatic(pole, true); P[a].add(pole); }
       scene.add(g);
       const fig = { g, name: SKI_NAMES[i], snowman: false, quotes: SKI_LINES, state: 'idle', hop: 0, wave: 0, idle: 0 };
       g.traverse((o) => { o.userData.fig = fig; });
@@ -588,12 +589,12 @@ export function createVillage(env) {
       for (; left < len; left += 1.7) {
         side = -side; const x = a.x + ux * left - uz * side * 0.92, z = a.z + uz * left + ux * side * 0.92, r = Math.hypot(x, z);
         if (hs.some((q) => Math.hypot(q.x - x, q.z - z) < 2.3) || [cafe, bookshop].some((q) => q && Math.hypot(q.x - x, q.z - z) < 2.4) || Math.abs(r - 8.6) < 1.5 || Math.abs(r - 16.9) < 1.6 || env.lamps.some((q) => Math.hypot(q.x - x, q.z - z) < 0.8) || Math.hypot(x - cribSite.x, z - cribSite.z) < 3.2) continue;
-        const y = heightAt(x, z); box(lamps, 0.07, 0.62, 0.07, wood, x, y + 0.31, z); box(lamps, 0.15, 0.17, 0.15, lit(0xffc860, 1.5), x, y + 0.7, z); box(lamps, 0.2, 0.05, 0.2, lam(0xf6f9ff), x, y + 0.82, z);
+        const y = heightAt(x, z); box(lamps, 0.07, 0.62, 0.07, wood, x, y + 0.31, z); box(lamps, 0.15, 0.17, 0.15, lit(0xffc860, 1.5), x, y + 0.7, z); box(lamps, 0.2, 0.05, 0.2, powder(lam(0xf6f9ff)), x, y + 0.82, z);
         glow(cribWayG, 0xffb860, 0.3, 0.8, 0.8, x, y + 0.72, z);
       }
       left -= len;
     }
-    mergeStatic(lamps);
+    mergeStatic(lamps, true);
     // Schild am Anfang des Wegs, dem Platz zugewandt
     // Pfeilschild am Wegrand: Spitze zeigt den Weg entlang zur Krippe, die Fläche schaut zum Weg
     const p0 = cribWay[0], p1 = cribWay[1], pl = Math.hypot(p1.x - p0.x, p1.z - p0.z), ux = (p1.x - p0.x) / pl, uz = (p1.z - p0.z) / pl, th = Math.atan2(-uz, ux), nx = Math.sin(th), nz = Math.cos(th);
@@ -619,7 +620,7 @@ export function createVillage(env) {
       if (spread < bs) { bs = spread; groups = gs; }
     }
     const wood = lam(0x5a3a22), shape = new THREE.Shape(); shape.moveTo(0.02, -0.11); shape.lineTo(1.06, -0.11); shape.lineTo(1.22, 0); shape.lineTo(1.06, 0.11); shape.lineTo(0.02, 0.11); shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025), plankM = lam(0x6b4224, { emissive: 0x1c1008 }), capM = lam(0xf6f9ff);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025), plankM = lam(0x6b4224, { emissive: 0x1c1008 }), capM = powder(lam(0xf6f9ff));
     // Vorder- und Rückseite in Pfeilform, damit Maserung und Schrift ohne Stoß bis in die Spitze laufen (hinten: u gespiegelt)
     const faces = [0, 1].map((back) => { const g = new THREE.ShapeGeometry(shape), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const u = (uv.getX(i) - 0.02) / 1.2; uv.setXY(i, back ? 1 - u : u, (uv.getY(i) + 0.11) / 0.22); } return g; });
     const faceTex = (w, back) => canvas(576, 106, (c, cw, ch) => {
@@ -654,9 +655,9 @@ export function createVillage(env) {
       const spot = PLAETZE.wegweiser[ways.posts.length];
       const g = new THREE.Group(); g.position.set(spot.x, heightAt(spot.x, spot.z), spot.z); scene.add(g);
       const pole = new THREE.Group(); g.add(pole);
-      box(pole, 0.12, 2.2, 0.12, wood, 0, 1.1, 0); const top = new THREE.Mesh(snowLump(1), lam(0xf6f9ff)); top.scale.set(0.12, 0.11, 0.12); top.position.y = 2.19; pole.add(top);
-      for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), lam(0xf6f9ff)); m.position.set(Math.cos(i * 0.7) * 0.17, 0.02, Math.sin(i * 0.7) * 0.17); m.scale.y = 0.5; pole.add(m); }
-      mergeStatic(pole);
+      box(pole, 0.12, 2.2, 0.12, wood, 0, 1.1, 0); const top = new THREE.Mesh(snowLump(1), powder(lam(0xf6f9ff))); top.scale.set(0.12, 0.11, 0.12); top.position.y = 2.19; pole.add(top);
+      for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), powder(lam(0xf6f9ff))); m.position.set(Math.cos(i * 0.7) * 0.17, 0.02, Math.sin(i * 0.7) * 0.17); m.scale.y = 0.5; pole.add(m); }
+      mergeStatic(pole, true);
       const post = { ...spot, g, mid, boards: [], block: block(spot.x, spot.z, 0.18), thing: null };
       post.boards = group.filter((t) => !t.later).map((t) => entry(post, t));
       post.thing = { x: spot.x, z: spot.z, w: 0.7, r: 1.5, label: '🧭 Dorfwegweiser lesen', action: () => read(post) };

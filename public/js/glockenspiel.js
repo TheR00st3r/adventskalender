@@ -63,7 +63,7 @@ export function createGlockenspiel({ scene, camera, player, things, playerBlocke
     for (const k of [-1, 1]) { const a = k * 0.27; box(1.27, 0.08, 0.5, wood, k * 0.6, 2.66, 0).rotation.z = -a; box(1.29, 0.07, 0.54, snow, k * 0.61, 2.73, 0).rotation.z = -a; }
     box(0.09, 0.3, 0.09, dark, 0, 2.55, 0);
     for (let i = 0; i < 26; i++) { const x = -1.1 + i * 0.088; mesh(new THREE.IcosahedronGeometry(0.07, 0), green, x, 2.5 + (1.1 - Math.abs(x)) * 0.17 - rnd() * 0.04, 0.24).rotation.set(rnd() * 3, rnd() * 3, 0); }
-    mergeStatic(deco);
+    mergeStatic(deco, true);
     const cols = [0xff6a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a];
     cols.forEach((c, n) => {
       const g = []; for (let i = n; i < 16; i += cols.length) { const x = -1.05 + i * 0.14; g.push(new THREE.SphereGeometry(0.03, 8, 6).translate(x, 2.45 + (1.1 - Math.abs(x)) * 0.17, 0.31)); }

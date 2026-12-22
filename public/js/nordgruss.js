@@ -3,6 +3,7 @@
 // verpasst nichts. Gemerkt wird, wie viele gelesen sind (localStorage 'npgruss', beim Server als Zähler 'npgruss').
 import * as THREE from 'three';
 import { snowBox } from './geom.js';
+import { powder } from './detail.js';
 import { GREETINGS, SENDER } from './gruesse.js';
 import { elfKit } from './npcast.js';
 
@@ -82,7 +83,7 @@ export function createGreetings(env) {
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.51), new THREE.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.45 })); sheet.position.z = 0.04; board.add(sheet);
       const pin = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 3), lam(0x1fae9a, { emissive: 0x0a3a32 })); pin.position.set(0, 0.24, 0.08); pin.rotation.z = Math.PI; board.add(pin);   // sein Plektrum als Reißzwecke
-      const snow = new THREE.Mesh(snowBox(0.9, 0.07, 0.14), lam(0xf6f9ff)); snow.position.y = 0.345; board.add(snow);
+      const snow = new THREE.Mesh(snowBox(0.9, 0.07, 0.14), powder(lam(0xf6f9ff))); snow.position.y = 0.345; board.add(snow);
     }
     // Vorderseite zeigt zur Dorfmitte, von dort kommt man meist
     base.rotation.y = Math.atan2(-spot.x, -spot.z);

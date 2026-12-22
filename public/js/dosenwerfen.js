@@ -64,7 +64,7 @@ export function createDosenwerfen({ scene, camera, canvas, player, things, playe
     // Rückseite: Bretter, Girlande
     for (let i = 0; i < 11; i++) box(0.025, 2.3, 0.02, dark, -1.15 + i * 0.23, 1.17, -0.868);
     deco.add(firGarland(-1.22, 1.22, 2.26, -0.93, 3, 0.14));
-    mergeStatic(deco);
+    mergeStatic(deco, true);
     const cols = [0xff6a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a], bulbs = [[], [], [], []];
     for (let i = 0; i < 14; i++) bulbs[i % 4].push(new THREE.SphereGeometry(0.045, 8, 6).translate(-1.3 + i * 0.2, 2.24 - Math.abs(Math.sin(i * 0.9)) * 0.04, 0.7));
     cols.forEach((c, n) => root.add(new THREE.Mesh(mergeGeometries(bulbs[n], false), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.6) }))));

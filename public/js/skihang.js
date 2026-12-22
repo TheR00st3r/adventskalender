@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { hasModel, instance } from './models.js';
 import { nearForest } from './waldlod.js';
 import { mergeStatic, drapeOnGrid, tierGeo, tierSnow, softSnow, snowBox } from './geom.js';
+import { powder } from './detail.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
 import { glacierKeep } from './gletscher.js';
@@ -389,7 +390,7 @@ export function createSki(env) {
     // Einstieg und Ausstieg: gelbe Linie im Schnee, Bergstation mit kleiner Holzrampe
     for (const s of [-3.5, L.sOff]) { const p = W(s, L.wU), g = H(s, L.wU); mesh(BX(1.6, 0.03, 0.18, 0, 0, 0), bas(0xffd23a), p.x, g + 0.03, p.z); }
     { const p = W(-3.5, L.wD), g = H(-3.5, L.wD); mesh(BX(1.6, 0.03, 0.18, 0, 0, 0), bas(0x6ad0ff), p.x, g + 0.03, p.z); }
-    mergeStatic(st);
+    mergeStatic(st, true);
   }
   // Sessel: Zweier mit Bügel, alle als Instanzen eines Modells (Ursprung = Klemme am Seil, Sitz 3,25 m darunter, lokal +z = Fahrtrichtung)
   const chairs = [];
@@ -446,7 +447,7 @@ export function createSki(env) {
     const rackMesh = new THREE.Mesh(bake(rk), lam(0xffffff, { vertexColors: true })); rackMesh.userData.dyn = true; g.add(rackMesh);
     const sign = cvs(512, 128, (c, w, h) => { c.fillStyle = '#3a2414'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd25a'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#ffeec2'; c.font = 'bold 52px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⛷️ VERLEIH 🏂', w / 2, h / 2 + 3); });
     add(new THREE.PlaneGeometry(2.6, 0.65), bas(0xffffff, { map: sign }), 0, 2.35, 1.12);
-    mergeStatic(g); g.updateMatrixWorld(true);
+    mergeStatic(g, true); g.updateMatrixWorld(true);
     const at = (lx, lz) => new THREE.Vector3(lx, 0, lz).applyMatrix4(g.matrixWorld);
     rack.ski = at(-1.65, 2.4); rack.board = at(1.17, 2.4); rack.front = at(0, 4.2); rack.c = at(0, 2.3);
     for (const [lx, lz, r] of [[-1.2, -0.4, 1.6], [1.2, -0.4, 1.6], [-0.2, 2.25, 0.3], [-2.6, 2.25, 0.2], [2.6, 2.25, 0.2], [-1.65, 2.3, 0.3], [1.17, 2.3, 0.3], [-3.05, 2.55, 0.3]]) { const q = at(lx, lz); playerBlockers.push({ x: q.x, z: q.z, r }); }
@@ -509,7 +510,7 @@ export function createSki(env) {
     const schild = cvs(1024, 512, (c) => { c.font = 'bold 64px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; }), tafel = bas(0xffffff, { map: schild }); let n = 0;   // alle Schildseiten in einer Textur: ein Zeichenaufruf
     for (const [s, w, dir, boards] of [[235.5, 25, -1, [['Torlauf', '#7a1820'], ['Funpark', '#4a2a6e']]], [235.5, 32.5, 1, [['Umfahrung', '#1d5a40'], ['Kammweg', '#1d4a6e']]]]) {
       const p = W(s, w), y = H(s, w), post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.6, 0.14), lam(0x6a4326)); post.position.set(p.x, y + 1.3, p.z); marks.add(post); playerBlockers.push({ x: p.x, z: p.z, r: 0.2 });
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.22), lam(0xf4f8ff)); cap.position.set(p.x, y + 2.65, p.z); marks.add(cap);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.22), powder(lam(0xf4f8ff))); cap.position.set(p.x, y + 2.65, p.z); marks.add(cap);
       boards.forEach(([txt, col], i) => {
         for (const f of [1, -1]) {   // f = 1: Seite zum Ausstieg; von hinten zeigt der Pfeil andersherum
           const d = dir * f, k = n++, c = schild.image.getContext('2d'), cx = (k % 2) * 512, cy = (k >> 1) * 128;
@@ -527,7 +528,7 @@ export function createSki(env) {
         for (const side of [-half, half]) { const ds = -side * k / len, dw = side * 0.5 / len, p = W(s + ds, f(s) + dw), m = new THREE.Mesh(poleG, m0); m.position.set(p.x, H(s + ds, f(s) + dw) + 0.7, p.z); marks.add(m); }   // quer zur Spur
       }
     }
-    mergeStatic(marks);
+    mergeStatic(marks, true);
   }
 
   // ---- Flutlicht: Masten an beiden Rändern, Lichtschein als Punktwolke (ein Zeichenaufruf) ----
@@ -542,7 +543,7 @@ export function createSki(env) {
       if (!free(ms, mw, -0.5)) masts.push([ms, mw, side]);
     }
     const pools = [], beams = [];
-    const steel = lam(0x6a738f, { emissive: 0x141824 }), house = lam(0x8a93a8, { emissive: 0x20242f }), snow = lam(0xf4f8ff), glas = bas(0xfff6d8), up = new THREE.Vector3(0, 1, 0);
+    const steel = lam(0x6a738f, { emissive: 0x141824 }), house = lam(0x8a93a8, { emissive: 0x20242f }), snow = powder(lam(0xf4f8ff)), glas = bas(0xfff6d8), up = new THREE.Vector3(0, 1, 0);
     const add = (geo, mat, x, y, z, q) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); if (q) o.quaternion.copy(q); mg.add(o); return o; };
     for (const [s, w, side] of masts) {
       const p = W(s, w), y = H(s, w), ax = -Math.sign(side), top = y + 7.8;   // ax: Richtung zur Piste
@@ -585,8 +586,8 @@ export function createSki(env) {
     const tex = cvs(512, 256, (c, w, h) => { c.fillStyle = '#2a3a6e'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 8; c.strokeRect(8, 8, w - 16, h - 16); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 70px Georgia, serif'; c.fillText('Skihang', w / 2, 86); c.font = '40px system-ui, sans-serif'; c.fillText('🚡 Sessellift · ⛷️ 🏂 Verleih', w / 2, 168); });
     for (const x of [-0.9, 0.9]) { const o = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), lam(0x6a4326)); o.position.set(x, 1.2, 0); g.add(o); }
     for (const f of [1, -1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.0), bas(0xffffff, { map: tex })); b.position.set(0, 2.0, f * 0.035); b.rotation.y = f > 0 ? 0 : Math.PI; g.add(b); }
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.3), lam(0xf4f8ff)); cap.position.y = 2.55; g.add(cap);
-    mergeStatic(g); playerBlockers.push({ x: p.x - 0.9, z: p.z, r: 0.15 }, { x: p.x + 0.9, z: p.z, r: 0.15 });
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.3), powder(lam(0xf4f8ff))); cap.position.y = 2.55; g.add(cap);
+    mergeStatic(g, true); playerBlockers.push({ x: p.x - 0.9, z: p.z, r: 0.15 }, { x: p.x + 0.9, z: p.z, r: 0.15 });
   }
 
   // ---- Wintersportler: zwei auf Ski, zwei auf dem Snowboard ----

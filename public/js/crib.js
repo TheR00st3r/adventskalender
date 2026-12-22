@@ -113,7 +113,7 @@ export function createCrib(env) {
     for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, x = Math.cos(a) * 2.35, z = -1.05 + Math.sin(a) * 1.35; if (z > -0.2) continue; ball(hut, 0.25 + (i % 3) * 0.07, snow, x, 0, z, 1, 0.45, 1); }
     // Girlande mit warmen Lichtern am vorderen Giebel
     for (let i = 0; i < 17; i++) { const x = -2.0 + i * 0.25, y = 2.18 - Math.abs(Math.sin(i * 0.785)) * 0.16; add(hut, new THREE.IcosahedronGeometry(0.085, 0), warm(i % 2 ? 0x1f5a38 : 0x2a6e44, 0.35), x, y, 0.24).rotation.set(i, i * 2, 0); if (i % 2) ball(hut, 0.032, lit(0xffd27a, 2), x, y - 0.1, 0.27); }
-    mergeStatic(hut);
+    mergeStatic(hut, true);
     // Laterne am Pfosten
     for (const x of [-2.1, 2.1]) { box(root, 0.14, 0.19, 0.14, lit(0xffc860, 1.7), x, 1.62, 0.34); add(root, new THREE.ConeGeometry(0.13, 0.1, 4), dark, x, 1.76, 0.34).rotation.y = 0.785; glow(root, 0xffb860, 0.5, 1.3, 1.3, x, 1.64, 0.42); }
   }
