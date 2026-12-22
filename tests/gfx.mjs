@@ -20,13 +20,19 @@ try {
   await p.evaluate(() => window.__advent.world.setGraphics('hoch')); await sleep(600); i = await info(p);
   check('Hoch: Schatten an, Lichtquelle wirft, Meshes markiert', i.on && i.light && i.cast > 500 && i.recv > 500 && i.map, JSON.stringify(i));
   check('Hoch: Laternenlicht an, Feuer und Laterne werfen Schatten', i.lampLit > 0 && i.point, JSON.stringify(i));
-  await p.evaluate(() => window.__advent.world.setGraphics('mittel')); await sleep(300); i = await info(p); check('Mittel: Schatten aus', !i.on && !i.light && !i.point && !i.lampLit, JSON.stringify(i));
-  await p.evaluate(() => window.__advent.world.setGraphics('niedrig')); await sleep(300); i = await info(p); check('Niedrig: Schatten aus', !i.on && i.gfx === 'niedrig', JSON.stringify(i));
+  await p.evaluate(() => window.__advent.world.setGraphics('gut')); await sleep(600); i = await info(p); check('Gut: Schatten und vier Laternen, ohne Feuerschatten und Eckenschatten', i.on && i.lamps === 4 && !i.point && !i.ao, JSON.stringify(i));
+  await p.evaluate(() => window.__advent.world.setGraphics('mittel')); await sleep(600); i = await info(p); check('Mittel: kleine Schatten, zwei Laternen', i.on && i.half < 20 && i.lamps === 2 && i.lampLit <= 2 && !i.point, JSON.stringify(i));
+  await p.evaluate(() => window.__advent.world.setGraphics('niedrig')); await sleep(300); i = await info(p); check('Niedrig: Schatten und Laternenlicht aus', !i.on && !i.light && !i.lampLit && i.gfx === 'niedrig', JSON.stringify(i));
   check('Wahl wird gemerkt', await p.evaluate(() => localStorage.getItem('gfx')) === 'niedrig');
   await p.evaluate(() => window.__advent.world.setGraphics('quatsch')); i = await info(p); check('Ungültige Wahl ändert nichts', i.gfx === 'niedrig');
   await p.close();
   p = await open('&shadows'); i = await info(p); check('?shadows schaltet Automatik auf Schatten', i.on && i.light, JSON.stringify(i));
-  await p.evaluate(() => { document.getElementById('btn-menu')?.click(); document.getElementById('mn-set')?.click(); }); await sleep(500); check('Einstellungen zeigen die Grafikauswahl', await p.evaluate(() => !!document.getElementById('gfx') && document.getElementById('gfx').options.length === 4));
+  await p.evaluate(() => { document.getElementById('btn-menu')?.click(); document.getElementById('mn-set')?.click(); }); await sleep(500); check('Einstellungen zeigen die Grafikauswahl', await p.evaluate(() => !!document.getElementById('gfx') && document.getElementById('gfx').options.length === 5));
+  // Automatik mit vorgegebenen Bildraten: ruckeln = tiefer, flüssig = höher, eine gescheiterte Stufe wird nicht wieder versucht
+  { const r = await p.evaluate(() => { const w = window.__advent.world, run = (fps, n) => { let l; for (let k = 0; k < n; k++) l = w.gfxMeasure(fps); return l; }; w.setGraphics('auto');
+      const start = w.shadowInfo().level, hoch = run(60, 9), zurueck = run(40, 1), bleibt = run(60, 40), tief = run(15, 60), wieder = run(60, 9), gemerkt = JSON.parse(localStorage.getItem('gfxAuto')); w.setGraphics('mittel'); const fest = run(10, 30); return { start, hoch, zurueck, bleibt, tief, wieder, gemerkt, fest }; });
+    check('Automatik: flüssig = Stufe höher, Versuch misslungen = zurück und dort bleiben', r.start === 3 && r.hoch === 4 && r.zurueck === 3 && r.bleibt === 3, JSON.stringify(r));
+    check('Automatik: bei Ruckeln bis zum Notbetrieb hinunter, Ergebnis gemerkt; feste Wahl bleibt', r.tief === 0 && r.gemerkt.lvl === r.wieder && r.fest === 2, JSON.stringify(r)); }
   check('Keine Fehler auf der Seite', !p.errs.length, p.errs.slice(0, 3).join(' | '));
 } catch (e) { check('Ablauf ohne Abbruch', false, e.message); }
 finally { await b?.close(); srv.kill(); }

@@ -4110,12 +4110,18 @@ function takeTool(t) {
   composer.addPass(gtao);
   composer.addPass(bloom);
   { // Farbabstimmung: kühle Schatten, warme Lichter, etwas mehr Kontrast und Sättigung
-    const out = new OutputPass(), src = out.material.fragmentShader, end = src.lastIndexOf('}');
+    // davor eine weiche Schulter: was heller als 0,72 ist, läuft gegen Weiß aus, statt hart abzuschneiden (Fenster, Laternen); darunter bleibt jede Farbe gleich
+    const out = new OutputPass(), src = out.material.fragmentShader.replace('#ifdef SRGB_TRANSFER', `
+      { vec3 c = max(gl_FragColor.rgb, 0.0); float p = max(c.r, max(c.g, c.b));
+        if (p > 0.72) { float q = 1.0 - 0.0784 / (p - 0.72 + 0.28); c *= q / p; c = mix(c, vec3(q), 0.45 * (1.0 - 1.0 / (0.3 * (p - 0.72) + 1.0))); }
+        gl_FragColor.rgb = c; }
+      #ifdef SRGB_TRANSFER`), end = src.lastIndexOf('}');
     out.material.fragmentShader = src.slice(0, end) + `
       { vec3 c = clamp(gl_FragColor.rgb, 0.0, 1.0); float l = dot(c, vec3(0.299, 0.587, 0.114));
         c += mix(vec3(-0.014, 0.0, 0.028), vec3(0.022, 0.004, -0.03), smoothstep(0.12, 0.7, l)) * smoothstep(0.0, 0.1, l);
         c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.09);
-        gl_FragColor.rgb = mix(c, c * c * (3.0 - 2.0 * c), 0.16); }
+        gl_FragColor.rgb = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
+        gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }   // Rauschen unter einer Farbstufe: keine Streifen im Nachthimmel
     ` + src.slice(end);
     composer.addPass(out);
   }
@@ -4205,17 +4211,26 @@ function takeTool(t) {
   let gust = 0.5, moonWink = 0, heartLook = 0, heartDone = false;
   // Läuft das Dorf auf einem schwachen Gerät ruckelig, schalten wir nach ein paar Sekunden schrittweise Effekte ab.
   // Leistung: Auflösung passt sich fließend an (zu langsam -> etwas weniger Pixel, wieder schnell -> zurück), erst danach werden Effekte gekürzt
-  const perf = { frames: 0, t0: 0, level: 0, bad: 0, warm: 0, auto: !navigator.webdriver, cap: renderer.getPixelRatio(), dpr: renderer.getPixelRatio() };
+  const dpr0 = renderer.getPixelRatio(), perf = { frames: 0, t0: 0, level: -1, bad: 0, good: 0, trial: 0, warm: 0, auto: !navigator.webdriver, cap: dpr0, dpr: dpr0 };
   const applyDpr = () => { renderer.setPixelRatio(perf.dpr); resize(); };
-  // ---- Grafik: Schatten und Feindetail. 'auto' = Schatten am Rechner, am Handy aus, bei Ruckeln schaltet degrade() zuerst die Schatten ab; hoch/mittel/niedrig = feste Wahl ----
+  // ---- Grafikstufen: 0 Notbetrieb, 1 niedrig, 2 mittel (gutes Handy), 3 gut (Rechner), 4 hoch (starker Rechner). 'auto' beginnt nach Gerät, misst die Bildrate und wechselt von selbst ----
+  // moon: Mondschatten [halbe Fensterbreite in m, Kartengröße, jedes n-te Bild] · lamps: echte Laternenlichter · point: Schatten von Feuer und Laterne · room: Lampenschatten in Innenräumen
+  const LEVELS = [
+    { detail: false, msaa: 0, bloom: 0, cap: 1, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false },
+    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true },
+  ];
+  let lv = LEVELS[2];
   // Kontaktschatten (contact.js): weiche Flecken unter allem, was fest steht; sammelt 3,5 s nach dem Start und nach dem Freischalten neu
   const contacts = createContacts({ scene, ground: meshH, tex: shadowTex() });
   let contactAt = performance.now() + 3500, contactPhase = 0, contactRuns = 0;
-  const GFX = ['auto', 'hoch', 'mittel', 'niedrig'];
+  const GFX = ['auto', 'hoch', 'gut', 'mittel', 'niedrig'], FIXED = { niedrig: 1, mittel: 2, gut: 3, hoch: 4 };
   let gfx = 'auto', shadowsOn = false, shSweep = 0; try { const v = localStorage.getItem('gfx'); if (GFX.includes(v)) gfx = v; } catch { /* egal */ }
   ground.userData.noCast = true;   // das Gelände wirft keinen Schatten auf sich selbst (Streifen an Hängen)
-  function shadowSweep() {   // Schattenwurf/-empfang je Mesh festlegen: Durchscheinendes empfängt nur (Wege, Spuren), Leuchtendes und Riesiges wirft nicht
-    scene.traverse((o) => {
+  function shadowSweep(root = scene) {   // Schattenwurf/-empfang je Mesh festlegen: Durchscheinendes empfängt nur (Wege, Spuren), Leuchtendes und Riesiges wirft nicht
+    root.traverse((o) => {
       if (!o.isMesh || o.userData.shDone) return; o.userData.shDone = true;
       const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m || m.blending === THREE.AdditiveBlending || m.isMeshBasicMaterial) return;
       o.receiveShadow = true; if (m.transparent || o.userData.noCast) return;
@@ -4223,9 +4238,17 @@ function takeTool(t) {
       o.castShadow = true;
     });
   }
-  function setShadows(on) { if (on === shadowsOn) return; shadowsOn = on; contacts.mesh.material.opacity = on ? 0.6 : 1;   // mit echten Schatten nur noch als leichte Erdung
-    moonLight.castShadow = on; moonLight.shadow.needsUpdate = true; lampLights.forEach((l) => { l.visible = on; }); if (on) { shadowSweep(); shSweep = performance.now(); } }
-  // Laternenlicht: nur vier echte Lichter, die zu den nächsten Laternen wandern. Die Stärke läuft zur fünftnächsten hin auf null aus, so springt beim Wechsel nichts.
+  function setShadows(moon) {
+    const on = !!moon; if (on) for (const l of [moonLight, npMoon()]) if (l) fitMoon(l, moon);
+    if (on === shadowsOn) return; shadowsOn = on; contacts.mesh.material.opacity = on ? 0.6 : 1;   // mit echten Schatten nur noch als leichte Erdung
+    moonLight.castShadow = on; moonLight.shadow.needsUpdate = true; if (on) { shadowSweep(); shSweep = performance.now(); } }
+  const npMoon = () => np.scene.getObjectByName('mond');
+  function fitMoon(l, [half, size]) {   // Schattenfenster des Mondes: Breite und Kartengröße der Stufe
+    const sh = l.shadow; if (sh.camera.right === half && sh.mapSize.x === size) return;
+    Object.assign(sh.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 220 }); sh.camera.updateProjectionMatrix(); sh.mapSize.set(size, size); sh.map?.dispose(); sh.map = null;
+    sh.bias = -0.001; sh.normalBias = 0.08; sh.radius = 3; sh.autoUpdate = false; sh.needsUpdate = true;
+  }
+  // Laternenlicht: höchstens vier echte Lichter (je nach Stufe), die zu den nächsten Laternen wandern. Die Stärke läuft zur fünftnächsten hin auf null aus, so springt beim Wechsel nichts.
   const lampLights = [0, 1, 2, 3].map(() => { const l = new THREE.SpotLight(0xffb55a, 0, 10, 1.3, 0.85, 1.1); l.visible = false; scene.add(l, l.target); return l; });
   // Schatten von Feuer (sechs zusätzliche Durchläufe) und Laterne (einer) nur auf „Hoch“: Lagerfeuer und die nächste Laterne
   for (const [l, near] of [[fire.light, 0.5], [lampLights[0], 0.45]]) { const sh = l.shadow; sh.mapSize.set(512, 512); sh.camera.near = near; sh.camera.far = 12; sh.bias = -0.004; sh.normalBias = 0.05; }
@@ -4236,7 +4259,7 @@ function takeTool(t) {
   let shFrame = 0, shX = NaN, shZ = NaN; const shLamp = new THREE.Vector3();
   function paceShadows() {
     shFrame++; const m = moonLight.target.position, lp = lampLights[0].position;
-    if (m.x !== shX || m.z !== shZ || !(shFrame & 1)) { moonLight.shadow.needsUpdate = true; shX = m.x; shZ = m.z; }
+    if (lv.moon[2] < 3 && (m.x !== shX || m.z !== shZ) || shFrame % lv.moon[2] === 0) { moonLight.shadow.needsUpdate = true; shX = m.x; shZ = m.z; }
     if (shFrame % 4 === 1) fire.light.shadow.needsUpdate = true;
     if (shFrame % 4 === 3 || !shLamp.equals(lp)) { lampLights[0].shadow.needsUpdate = true; shLamp.copy(lp); }
   }
@@ -4246,33 +4269,64 @@ function takeTool(t) {
     const c = mode === 'orbit' ? controls.target : camera.position;
     for (const a of lampAt) a.d = Math.hypot(a.p.x - c.x, a.p.z - c.z);
     lampAt.sort((a, b) => a.d - b.d);
-    const edge = lampAt[lampLights.length]?.d ?? 1e9;
-    lampLights.forEach((l, i) => { const a = lampAt[i]; if (!a) { l.intensity = 0; return; } l.position.copy(a.p); l.target.position.set(a.p.x, 0, a.p.z); l.target.updateMatrixWorld(); l.color.copy(a.L.userData.flicker.halo.material.color); l.intensity = 3 * Math.min(1, (edge - a.d) / 6) * (1 + Math.sin(t * 7 + a.L.userData.flicker.ph) * 0.05); });
+    const edge = lampAt[lv.lamps]?.d ?? 1e9;
+    lampLights.forEach((l, i) => { const a = i < lv.lamps && lampAt[i]; if (!a) { l.intensity = 0; return; } l.position.copy(a.p); l.target.position.set(a.p.x, 0, a.p.z); l.target.updateMatrixWorld(); l.color.copy(a.L.userData.flicker.halo.material.color); l.intensity = 3 * Math.min(1, (edge - a.d) / 6) * (1 + Math.sin(t * 7 + a.L.userData.flicker.ph) * 0.05); });
   }
+  // Innenräume: die hellste Deckenlampe wirft Schatten (sechs kleine Durchläufe, nur jedes sechste Bild)
+  let roomLamp = null, roomAt = null;
+  function updateRoom(now) {
+    const I = indoor.interior; if (!I) return;
+    if (I !== roomAt) { roomAt = I; shSweep = 0; if (roomLamp) roomLamp.castShadow = false;
+      roomLamp = I.children.filter((o) => o.isPointLight && o.position.y > 1.8).sort((a, b) => b.intensity * b.distance - a.intensity * a.distance)[0] || null;
+      if (roomLamp) { const sh = roomLamp.shadow; sh.mapSize.set(512, 512); sh.camera.near = 0.45; sh.camera.far = 12; sh.bias = -0.004; sh.normalBias = 0.04; sh.radius = 4; sh.autoUpdate = false; } }
+    if (!roomLamp) return; roomLamp.castShadow = lv.room; if (!lv.room) return;
+    if (now - shSweep > 4000) { shadowSweep(I); shSweep = now; roomLamp.shadow.needsUpdate = true; }
+    if (++shFrame % 6 === 0) roomLamp.shadow.needsUpdate = true;
+  }
+  const NP_MOON = new THREE.Vector3(-30, 45, 25).normalize().multiplyScalar(100);
   const _shD = new THREE.Vector3(), _shL = MOON_DIR.clone().multiplyScalar(100);
   function updateShadow(now) {
-    if (now - shSweep > 4000) { shadowSweep(); shSweep = now; }   // später dazugekommene Teile (Modelle, Kota, Sauna ...)
-    const c = mode === 'orbit' ? controls.target : camera.position; camera.getWorldDirection(_shD); _shD.y = 0; _shD.normalize().multiplyScalar(mode === 'orbit' ? 0 : 12);
-    const q = 60 / 2048, x = Math.round((c.x + _shD.x) / q) * q, z = Math.round((c.z + _shD.z) / q) * q;   // auf das Texelraster einrasten: Schattenkanten wandern nicht
-    moonLight.target.position.set(x, 0, z); moonLight.position.set(x + _shL.x, _shL.y, z + _shL.z); moonLight.target.updateMatrixWorld();
+    const pole = np.active && !np.over, moon = pole ? npMoon() : moonLight; if (!moon) return;
+    if (pole && !moon.castShadow) { fitMoon(moon, lv.moon); moon.castShadow = true; shSweep = 0; }
+    if (now - shSweep > 4000) { shadowSweep(pole ? np.scene : scene); shSweep = now; }   // später dazugekommene Teile (Modelle, Kota, Sauna ...)
+    const c = mode === 'orbit' ? controls.target : camera.position; camera.getWorldDirection(_shD); _shD.y = 0; _shD.normalize().multiplyScalar(mode === 'orbit' ? 0 : lv.moon[0] * 0.4);
+    const q = 2 * lv.moon[0] / lv.moon[1], dir = pole ? NP_MOON : _shL, x = Math.round((c.x + _shD.x) / q) * q, z = Math.round((c.z + _shD.z) / q) * q;   // auf das Texelraster einrasten: Schattenkanten wandern nicht
+    moon.target.position.set(x, 0, z); moon.position.set(x + dir.x, dir.y, z + dir.z); moon.target.updateMatrixWorld(); moon.updateMatrixWorld();
+    if (pole && ++shFrame % lv.moon[2] === 0) moon.shadow.needsUpdate = true;
+  }
+  function setLevel(n) {
+    if (n === perf.level) return; perf.level = n; lv = LEVELS[n];
+    const lowUrl = /[?&]low\b/.test(location.search), test = navigator.webdriver && gfx === 'auto' && !/[?&]shadows\b/.test(location.search);   // Testbrowser: ohne Schatten und Laternenlicht
+    if (test) lv = { ...lv, moon: null, lamps: 0, room: false };
+    setDetail(lv.detail && !lowUrl); setMsaa(Math.min(lv.msaa, msaa0)); bloom.enabled = lv.bloom > 0; bloom.strength = lv.bloom; snowGeo.setDrawRange(0, lv.flakes);
+    setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; });
+    if (!lv.moon) { const m = npMoon(); if (m) m.castShadow = false; }
+    perf.cap = Math.min(dpr0, lv.cap); perf.dpr = Math.min(Math.max(perf.dpr, Math.min(1, perf.cap)), perf.cap); applyDpr();
+    perf.bad = perf.good = 0; perf.warm = performance.now() + 4000; perf.t0 = 0;   // neue Shader übersetzen: erst danach wieder messen
+  }
+  // Automatik: Startstufe nach Gerät, danach entscheidet die gemessene Bildrate. Das Ergebnis merkt sich der Browser drei Tage lang, samt der Stufe, ab der es ruckelte (nach zehn Minuten darf sie noch einmal versucht werden).
+  const AUTO = { lvl: isTouch ? ((navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 2) : 3, max: isTouch ? 3 : 4, no: 9, noAt: 0 };
+  if (perf.auto) try { const o = JSON.parse(localStorage.getItem('gfxAuto') || 'null'); if (o && Date.now() - o.t < 3 * 864e5) { AUTO.lvl = Math.max(1, Math.min(AUTO.max, o.lvl | 0)); AUTO.no = o.no | 0 || 9; } } catch { /* egal */ }
+  if (navigator.webdriver) AUTO.lvl = /[?&]shadows\b/.test(location.search) ? 3 : 2;
+  function autoLevel(n) {
+    if (n < perf.level) { AUTO.no = perf.level; AUTO.noAt = performance.now(); } perf.trial = n > perf.level ? performance.now() + 16000 : 0;
+    AUTO.lvl = n; setLevel(n); try { localStorage.setItem('gfxAuto', JSON.stringify({ lvl: n, no: AUTO.no, t: Date.now() })); } catch { /* egal */ }
+    console.info('Grafikstufe', n);
+  }
+  function measured(fps, now) {   // alle 2,5 s: erst etwas weniger Pixel, dann eine Stufe tiefer; läuft es 20 s lang flüssig, eine Stufe höher versuchen
+    const auto = gfx === 'auto', floor = perf.level > 1 ? Math.min(1, perf.cap) : 0.8;
+    if (auto && perf.trial > now && fps < 48) { autoLevel(perf.level - 1); return; }   // Versuch misslungen: zurück und nicht wieder probieren
+    if (fps < 28) { perf.good = 0;
+      if (perf.dpr > floor + 0.01) { perf.dpr = Math.max(floor, perf.dpr * 0.88); applyDpr(); } else if (auto && fps < 26 && perf.level > 0 && ++perf.bad >= 2) autoLevel(perf.level - 1);
+      return; }
+    perf.bad = 0; if (fps < 56) { perf.good = 0; return; }
+    if (perf.dpr < perf.cap - 0.01) { perf.dpr = Math.min(perf.cap, perf.dpr * 1.1); applyDpr(); } else if (auto && ++perf.good >= 8 && perf.level < AUTO.max && (perf.level + 1 < AUTO.no || now - AUTO.noAt > 6e5)) autoLevel(perf.level + 1);
   }
   function setGraphics(mode) {
     if (!GFX.includes(mode)) return gfx; gfx = mode; try { localStorage.setItem('gfx', mode); } catch { /* egal */ }
-    const lowUrl = /[?&]low\b/.test(location.search), forced = /[?&]shadows\b/.test(location.search);
-    setDetail(mode !== 'niedrig' && !lowUrl); setMsaa(mode === 'niedrig' ? Math.min(msaa0, 2) : msaa0);
-    setShadows(mode === 'hoch' || (mode === 'auto' && (forced || (!isTouch && !navigator.webdriver && perf.level === 0))));
-    setPointShadows(mode === 'hoch'); setAO(mode === 'hoch');
-    if (mode === 'auto') perf.bad = 0;
-    return gfx;
+    perf.level = -1; perf.trial = 0; setLevel(FIXED[mode] ?? AUTO.lvl); return gfx;
   }
   setGraphics(gfx);
-  function degrade() {
-    perf.level++;
-    if (perf.level === 1) { setShadows(false); setPointShadows(false); setDetail(false); setMsaa(Math.min(msaa0, 2)); bloom.strength = 0.3; perf.cap = Math.min(perf.cap, 1.25); perf.dpr = Math.min(perf.dpr, perf.cap); fSnow.visible = false; }
-    else if (perf.level === 2) { setMsaa(0); bloom.enabled = false; perf.cap = 1; perf.dpr = Math.min(perf.dpr, 1); snowGeo.setDrawRange(0, 900); }
-    else return;
-    applyDpr(); console.info('Qualität reduziert auf Stufe', perf.level);
-  }
   let lodDist = 45;   // ab dieser Entfernung (m) zeigen die Häuschen ihr Fernmodell
   sprites = createSpriteBatches(scene, camera);
   const _pSph = new THREE.Sphere(), _pFr = new THREE.Frustum(), _pM = new THREE.Matrix4();
@@ -4301,7 +4355,7 @@ function takeTool(t) {
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
     simT += dt;   // Spielzeit (dt begrenzt) – für Tests
-    if (shadowsOn) { updateShadow(now); updateLampLights(now / 1000); paceShadows(); }
+    if (indoor.inside) updateRoom(now); else { roomAt = null; if (shadowsOn) updateShadow(now); if (!np.active || np.over) { if (lv.lamps) updateLampLights(now / 1000); if (shadowsOn) paceShadows(); } }
     if (contactAt && now > contactAt) {   // erst merken, 1,5 s später prüfen, wer stillsteht, dann bauen; einmal später nochmal (Nachzügler)
       if (!contactPhase) { contacts.collect(); contactPhase = 1; contactAt = now + 1500; } else { contacts.build(); contactPhase = 0; contactAt = contactRuns++ < 1 ? now + 12000 : 0; }
     }
@@ -4317,8 +4371,7 @@ function takeTool(t) {
         if (now - perf.t0 > 2500) {
           if (perf.t0) {
             const fps = perf.frames / ((now - perf.t0) / 1000);
-            if (fps < 30) { if (perf.dpr > 0.85) { perf.dpr = Math.max(0.8, perf.dpr * 0.88); applyDpr(); } else if (fps < 22 && perf.level < 2 && gfx === 'auto' && ++perf.bad >= 2) { perf.bad = 0; degrade(); } }
-            else { perf.bad = 0; if (fps >= 56 && perf.dpr < perf.cap) { perf.dpr = Math.min(perf.cap, perf.dpr * 1.1); applyDpr(); } }
+            measured(fps, now);
           }
           perf.t0 = now; perf.frames = 0;
         }
@@ -4469,7 +4522,7 @@ function takeTool(t) {
       if (y < 0 || (y < 7 && cabin?.covers(arr[i * 3], arr[i * 3 + 2]))) { y += SY; arr[i * 3] = cx + (rng() - 0.5) * SX; arr[i * 3 + 2] = cz + (rng() - 0.5) * SX; }   // im Blockhaus (unterm Dach) schneit es nicht
       arr[i * 3 + 1] = y;
     }
-    snowGeo.attributes.position.needsUpdate = true; snowPts.visible = fSnow.visible = !church?.inside();   // in der Kirche schneit es nicht durchs Dach
+    snowGeo.attributes.position.needsUpdate = true; snowPts.visible = !church?.inside(); fSnow.visible = snowPts.visible && lv.near;   // in der Kirche schneit es nicht durchs Dach
     { const fa = fGeo.attributes.position.array, gx = camera.position.x, gy = Math.max(0, camera.position.y - 5), gz = camera.position.z;
       for (let i = 0; i < FSN; i++) {
         let y = fa[i * 3 + 1] - fSpd[i] * dt; fa[i * 3] += Math.sin(t * 0.8 + i) * 0.006;
@@ -5046,7 +5099,7 @@ function takeTool(t) {
       }
     }
     prints.count = n; prints.userData.noCast = true; prints.renderOrder = 1; scene.add(prints); }
-  return { fireInfo: () => ({ boost: fire.boost, toss: fire.toss, light: fire.light.intensity }), setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), shadowInfo: () => { const point = fire.light.castShadow, lampLit = lampLights.filter((l) => l.visible && l.intensity > 0).length; let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { point, lampLit, on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
+  return { fireInfo: () => ({ boost: fire.boost, toss: fire.toss, light: fire.light.intensity }), setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, gfxMeasure: (fps) => { measured(fps, performance.now()); return perf.level; }, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), shadowInfo: () => { const pm = npMoon(), point = fire.light.castShadow, lampLit = lampLights.filter((l) => l.visible && l.intensity > 0).length; let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { level: perf.level, lamps: lv.lamps, ao: gtao.enabled, pole: !!pm?.castShadow, room: !!roomLamp?.castShadow, half: moonLight.shadow.camera.right, point, lampLit, on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
     setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })
     setCabinMap: (fn) => cabin?.setMapPainter(fn),
