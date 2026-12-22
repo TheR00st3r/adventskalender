@@ -317,6 +317,13 @@ export function snowRoof(mat, w, d) {
   return g;
 }
 
+/** Wie mergeStatic, aber in Kacheln von size Metern: Langgezogenes (Wege) wird nur gezeichnet, soweit es im Blick ist. */
+export function mergeCells(root, build = false, size = 24) {
+  const cells = new Map();
+  for (const o of [...root.children]) { const key = Math.floor(o.position.x / size) + ',' + Math.floor(o.position.z / size); let c = cells.get(key); if (!c) { cells.set(key, (c = new THREE.Group())); root.add(c); } c.add(o); }
+  for (const c of cells.values()) mergeStatic(c, build);
+}
+
 /** Halbkugel (Radius 1) als unregelmäßiger Schneeklumpen: verbeulter Umriss und buckelige Oberfläche statt glattem Ei. Drei Varianten, geteilt. */
 const lumps = [];
 export function snowLump(v = 0) {
