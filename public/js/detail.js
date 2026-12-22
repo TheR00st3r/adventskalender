@@ -3,7 +3,10 @@
 // Start niedrig mit ?low in der Adresse; world.js schaltet bei zu niedriger Bildrate ebenfalls ab (degrade).
 import * as THREE from 'three';
 
-const U = { value: /[?&]low\b/.test(location.search) ? 0 : 1 };   // gemeinsame Uniform: alle Materialien lesen denselben Wert
+// Dunst nach Höhe: in Bodennähe dichter, Gipfel und hohe Hänge bleiben klarer (gilt für alle Materialien mit Nebel)
+THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', '- mvPosition.z * mix(1.1, 0.7, smoothstep(0.0, 45.0, dot(viewMatrix[1].xyz, mvPosition.xyz) + cameraPosition.y))');
+
+export const U = { value: /[?&]low\b/.test(location.search) ? 0 : 1 };   // gemeinsame Uniform: alle Materialien lesen denselben Wert
 const bumps = new Set();
 export const detailOn = () => U.value > 0;
 export function setDetail(on) { U.value = on ? 1 : 0; for (const m of bumps) m.bumpScale = on ? m.userData.bump : 0; }
@@ -137,7 +140,8 @@ float dH(vec2 w) { vec2 q = vec2(w.x * 0.86 + w.y * 0.5, -w.x * 0.5 + w.y * 0.86
       .replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.rgb *= (0.84 + 0.22 * dN(vSw.xz * 0.075) + 0.1 * dN(vSw.xz * 0.31 + 7.0)) * (0.8 + 0.34 * smoothstep(0.15, 0.8, dH(vSw.xz)));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{ float h = dH(vSw.xz) * 0.32 * (1.0 - smoothstep(30.0, 80.0, length(vViewPosition)));   // Höhe in Metern: Rippel bis knapp 20 cm, in der Ferne flach
+{ float nz = length(vViewPosition), h = dH(vSw.xz) * 0.32 * (1.0 - smoothstep(30.0, 80.0, nz));   // Höhe in Metern: Rippel bis knapp 20 cm, in der Ferne flach
+  if (uSpark > 0.5 && nz < 16.0) h += dN(vSw.xz * 3.1 + 5.0) * 0.022 * (1.0 - smoothstep(8.0, 16.0, nz)) + dN(vSw.xz * 11.0) * 0.004 * (1.0 - smoothstep(3.0, 7.0, nz));   // lockerer Pulverschnee: weiche Mulden und Krümel in der Nähe
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
   normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`);
   };

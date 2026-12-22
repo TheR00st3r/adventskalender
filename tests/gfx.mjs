@@ -19,10 +19,12 @@ try {
   let i = await info(p); check('Automatisch: im Testbrowser ohne Schatten', i.gfx === 'auto' && !i.on, JSON.stringify(i));
   await p.evaluate(() => window.__advent.world.setGraphics('hoch')); await sleep(600); i = await info(p);
   check('Hoch: Schatten an, Lichtquelle wirft, Meshes markiert', i.on && i.light && i.cast > 500 && i.recv > 500 && i.map, JSON.stringify(i));
+  check('Hoch: Bodennebel in den Senken, Dorfplatz klar', i.mistOn && i.mist === 3 && i.mistPlaza === 0, JSON.stringify(i));
   check('Hoch: Laternenlicht an, Feuer und Laterne werfen Schatten', i.lampLit > 0 && i.point, JSON.stringify(i));
   await p.evaluate(() => window.__advent.world.setGraphics('gut')); await sleep(600); i = await info(p); check('Gut: Schatten und vier Laternen, ohne Feuerschatten und Eckenschatten', i.on && i.lamps === 4 && !i.point && !i.ao, JSON.stringify(i));
   await p.evaluate(() => window.__advent.world.setGraphics('mittel')); await sleep(600); i = await info(p); check('Mittel: kleine Schatten, zwei Laternen', i.on && i.half < 20 && i.lamps === 2 && i.lampLit <= 2 && !i.point, JSON.stringify(i));
   await p.evaluate(() => window.__advent.world.setGraphics('niedrig')); await sleep(300); i = await info(p); check('Niedrig: Schatten und Laternenlicht aus', !i.on && !i.light && !i.lampLit && i.gfx === 'niedrig', JSON.stringify(i));
+  check('Niedrig: kein Bodennebel', !i.mistOn);
   check('Wahl wird gemerkt', await p.evaluate(() => localStorage.getItem('gfx')) === 'niedrig');
   await p.evaluate(() => window.__advent.world.setGraphics('quatsch')); i = await info(p); check('Ungültige Wahl ändert nichts', i.gfx === 'niedrig');
   await p.close();
