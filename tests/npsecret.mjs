@@ -150,6 +150,7 @@ try {
   // ---- Neuladen am Nordpol ----
   check('Aufgestiegen (Neuladen)', await mount(-32, 0)); await w('smSpeed', 9); await p.keyboard.down('KeyW'); await toPole(); await p.keyboard.up('KeyW');
   await p.keyboard.press('KeyE'); await game(0.3); const homeAt = (await act()).home; await sleep(2600);   // Lage wird alle 2 s gemerkt
+  await fetch(BASE + '/api/door/24/open', { method: 'POST' });   // sonst startet man nach dem Neuladen am heutigen Türchen
   await load();
   { const pl = await w('getPlayer'), all = await sms(), m = all.find((x) => Math.hypot(x.home.x - homeAt.x, x.home.z - homeAt.z) < 0.1);
     check('Neu geladen: im Dorf neben dem Mobil, beide Mobile da', !(await np()).active && all.length === 2 && all.every((x) => !x.away) && Math.hypot(pl.x - m.x, pl.z - m.z) < 3.5, f1(Math.hypot(pl.x - m.x, pl.z - m.z)) + ' m'); }
