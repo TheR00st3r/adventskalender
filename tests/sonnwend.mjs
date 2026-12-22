@@ -1,5 +1,6 @@
 // Sonnwendfeuer (sonnwend.js): Termin aus der astronomischen Wintersonnenwende (Berlin), Aushang und Gerede ab 5 Tage vorher, wachsender Holzstoß,
 // am Tag ein großes Feuer mit Leuten im Kreis, danach Asche; Loipe weicht nördlich aus, Zuweg vom Ringweg
+// am Tag wartet das Dorf, bis man das Feuer selbst anzündet; am nächsten Tag Asche, ein verpasstes Fest lässt sich nachholen
 //   node tests/sonnwend.mjs        (Screenshots landen in ../screenshots, Präfix SW)
 import { GL } from './gl.mjs';
 import { chromium } from 'playwright';
@@ -41,6 +42,13 @@ try {
 
   // ---- Festtag (Server-Datum 21.12.2026)
   let s = await info();
+  check('Vor dem Anzünden: Holzstoß steht, Leute warten, kein Feuer', s.feast && !s.lit && !s.burning && s.pile && s.sign && s.light === 0 && !!s.pileAt && !s.warm && s.people >= 12, J(s));
+  await W((s) => window.__advent.world.setPlayer(s.pileAt.x, s.pileAt.z, Math.atan2(s.pileAt.x - s.x, s.pileAt.z - s.z), 0.2), s); await sleep(1500); await shot('vor-dem-anzuenden');
+  check('Knopf: Sonnwendfeuer anzünden', /anzünden/.test(await p.locator('#interact').innerText().catch(() => '')));
+  await p.keyboard.press('KeyE'); await sleep(700); await shot('angezuendet'); s = await info();
+  check('Angezündet: Feuer wächst, Meldung, gemerkt', s.lit && s.burning && s.grow > 0 && s.grow < 1 && /entzündet/.test(await p.locator('#toast').innerText().catch(() => '')) && await W(() => localStorage.getItem('sonnwendLit')) === '2026-12-21', J({ lit: s.lit, grow: s.grow }));
+  await p.waitForFunction(() => window.__advent.world.sonnwendInfo().grow === 1, null, { timeout: 60000 });
+  s = await info();
   check('Am 21.12.2026 brennt das Feuer, Aushang steht, Leute versammelt', s.phase === 'today' && s.burning && s.sign && s.people >= 12 && !s.ash && s.light > 50, J({ phase: s.phase, burning: s.burning, sign: s.sign, people: s.people, light: s.light }));
   // Übersicht wie die Skizze
   await W(() => { const w = window.__advent.world; w.setMode('orbit'); w.controls.autoRotate = false; w.controls.target.set(-40, 0, 6); w.controls.object.position.set(-5, 40, 3); w.controls.update(); });
@@ -88,7 +96,11 @@ try {
   check('Am Tag danach: Asche, kein Aushang, Leute weg', s.phase === 'after' && s.ash && !s.sign && !s.burning && !s.pile && s.light === 0 && s.near === 0, J({ phase: s.phase, ash: s.ash, light: s.light }));
   await sleep(1200); await shot('asche');
   s = await day('2027-12-17'); check('2027: Ankündigung ab 17.12. (Fest am 22.12.)', s.phase === 'soon' && s.left === 5 && s.day === '2027-12-22', J({ phase: s.phase, day: s.day }));
-  s = await day('2027-12-22'); check('2027: Feuer am 22.12.', s.phase === 'today' && s.burning, s.phase);
+  s = await day('2027-12-22'); check('2027: am 22.12. wieder ein frischer Holzstoß zum Anzünden', s.phase === 'today' && s.feast && !s.lit && s.pile, s.phase);
+  s = await day('2027-12-24'); const late = await W(() => window.__advent.world.sonnwendHints());
+  check('Verpasst: zwei Tage später noch anzündbar, ohne Aushang „Heute“', s.phase === 'after' && s.feast && s.pile && !s.ash && !s.sign && !!s.pileAt && late.some((t) => /zündest du/.test(t)) && !late.some((t) => /^Heute/.test(t)), J({ s, late }));
+  await W(() => window.__advent.world.sonnwendAct('pile')); s = await info(); check('Nachgeholt: es brennt', s.lit && s.burning, J({ lit: s.lit }));
+  s = await day('2027-12-25'); check('Nach dem Nachholen: Asche', s.ash && !s.pile && !s.feast, J({ ash: s.ash }));
   check('Keine Skriptfehler', !errs.length, errs.join(' | '));
 } finally { await b.close(); srv.kill(); }
 console.log(fails ? fails + ' Fehler' : 'Alles bestanden'); process.exit(fails ? 1 : 0);
