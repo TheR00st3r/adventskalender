@@ -214,8 +214,8 @@ export function createNorthPole(opts) {
       sky.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd6e0ff, size: 1.7, sizeAttenuation: false, fog: false, map: glowTex(), transparent: true, opacity: 0.85, depthWrite: false }))); }
     aurora = createAurora(sky);
     // Licht
-    scene.add(new THREE.HemisphereLight(0x9ab6ff, 0x3b4670, 1.15));
-    const moon = new THREE.DirectionalLight(0xc8dcff, 1.1); moon.position.set(-30, 45, 25); scene.add(moon);
+    scene.add(new THREE.HemisphereLight(0x9ab6ff, 0x3b4670, 0.75));
+    const moon = new THREE.DirectionalLight(0xc8dcff, 1.75); moon.name = 'mond'; moon.position.set(-30, 45, 25); scene.add(moon, moon.target);
     hallLight = new THREE.PointLight(0xffc477, 22, 24, 1.4); hallLight.position.set(OX, 4.6, -26); scene.add(hallLight);
     { const l = new THREE.PointLight(0xffb060, 14, 18, 1.5); l.position.set(OX, 6.5, -35.5); scene.add(l); }
     // Boden: weite Schneefläche, außerhalb der Strecke sanfte Dünen

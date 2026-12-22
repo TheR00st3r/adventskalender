@@ -194,7 +194,9 @@ cd assets/blender
 cd ../../tests && node view-model.mjs villager 0.9 3.4                                                 # Vorschau aus 4 Richtungen
 ```
 
-Feindetail (`public/js/detail.js`): Korn-Bump per Shader für Schnee, Fell, Stoff und Gebäudefarbe sowie echte Bump-Maps für Hauswände; Geländeschichten (`terrain()`: steile Hänge als Fels, Schneesorten), Rinde/Nadeln/Fels aus Vertexfarben (`foliage()`) und Muster für Gestein, Holz und Gefieder (`fabric(mat, 'rock'|'wood'|'feathers')`); alles lässt sich mit `setDetail(false)` abschalten (automatisch bei zu niedriger Bildrate in `degrade()`, von Anfang an mit `?low` in der Adresse).
+Feindetail (`public/js/detail.js`): Korn-Bump per Shader für Schnee, Fell, Stoff und Gebäudefarbe sowie echte Bump-Maps für Hauswände; Geländeschichten (`terrain()`: steile Hänge als Fels, Schneesorten), Rinde/Nadeln/Fels aus Vertexfarben (`foliage()`) und Muster für Gestein, Holz und Gefieder (`fabric(mat, 'rock'|'wood'|'feathers')`); alles lässt sich mit `setDetail(false)` abschalten (Grafikstufe „Niedrig“, von Anfang an mit `?low` in der Adresse).
+
+Grafikstufen (`LEVELS` in `world.js`): Niedrig, Mittel (kleine Mondschatten in der Nähe, 2 Laternenlichter), Gut (dazu Schatten in Innenräumen, 4 Laternenlichter) und Hoch (dazu Schatten von Feuer und Laterne, Eckenschatten); darunter gibt es nur für die Automatik eine Notstufe. „Automatisch“ beginnt je nach Gerät mit Niedrig, Mittel oder Gut, misst die Bildrate und wechselt in beide Richtungen; das Ergebnis merkt sich der Browser drei Tage (`gfxAuto`). Handys gehen von selbst höchstens bis Gut.
 
 Nach jedem Export `npm run optimize-models` ausführen (`tools/optimize-models.mjs`): entfernt ungenutzte UVs, behält leere Anker-Knoten und komprimiert verlustfrei mit Meshopt (27 MB -> 9 MB, übertragen ca. 4 MB statt 11 MB); `models.js` dekodiert und wandelt auf Float32 um.
 
