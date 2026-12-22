@@ -29,7 +29,7 @@ import { createIceRace } from './icerace.js';
 import { createAurora } from './aurora.js';
 import { createPacking, PACK_SPOT } from './nppack.js';
 import { createFlight } from './npflight.js';
-import { createLand, domeFloor, domeWall, DOME, CORRIDOR } from './npland.js';
+import { createLand, domeFloor, domeWall, DOME, CORRIDOR, dune } from './npland.js';
 import { createSlide, SLIDE_SPOT } from './npslide.js';
 import { createCast } from './npcast.js';
 import { createTrixiFlight, TRIXI_SPOT } from './nptrixi.js';
@@ -274,8 +274,7 @@ export function createNorthPole(opts) {
     arctic = createArctic({ scene, OX, player, audio, say, onThing, glow, softTex, CIRC, part, drive: () => startDrive() });
     arctic.build();
     husky = createHuskyRun({ scene, OX, player, camera, audio, say, onThing, glow, rig: arctic.rig, collide: (q) => collide(q), touch });
-    race = createIceRace({ scene, OX, player, camera, audio, say, onThing, glow, racers: arctic.racers, touch });
-    CIRC.push([ICE.x + Math.cos(4.24) * 7.15, ICE.z + Math.sin(4.24) * 7.15, 0.2]);   // Schild zum Wettrutschen
+    race = createIceRace({ scene, OX, player, camera, audio, say, onThing, glow, racers: arctic.racers, touch, glowTex, CIRC, OBOX, ground: dune, railDist: (x, z) => path.nearest(x + OX, z).d, elf: () => elfFig(slideElf) });
     buildNpGround({ scene, OX, CIRC });   // Platz, Wege und Randschmuck: erst jetzt, die Hindernisse stehen alle fest
     // Schneefall
     { const n = touch ? 500 : 900, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = OX + (Math.random() - 0.5) * 70; p[i * 3 + 1] = Math.random() * 24; p[i * 3 + 2] = (Math.random() - 0.5) * 70; }

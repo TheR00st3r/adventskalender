@@ -4,6 +4,7 @@
 // Lokale Koordinaten wie in northpole.js (x + OX in der Welt). Der Zufallsstrom der Welt wird nicht benutzt.
 import * as THREE from 'three';
 import { buildVillager } from './characters.js';
+import { nearTrack } from './icerace.js';
 
 export const DOME = { x: 0, z: -27, r: 13.5, h: 10, floor: 13.05, y: 0.34, door: 3.4 };
 const HILL = { x: -58, z: -95, top: 20, flat: 14.5, r: 41 };
@@ -196,13 +197,14 @@ export function createLand(env) {
     for (let i = 0; i < 70; i++) { const a = rnd() * 6.283, r = 19 + rnd() * 20, x = HILL.x + Math.cos(a) * r, z = HILL.z + Math.sin(a) * r; if (free(x, z) && !(z > HILL.z + 8 && x > HILL.x - 14 && x < HILL.x + 24)) spots.push([x, z, 0.8 + rnd() * 0.7]); }
     // Korridor vom Bergrücken zur Siedlung: dort fährt man mit dem Schneemobil querfeldein. Dichte Gruppen werden ausgedünnt (es bleiben Lücken zum
     // Durchfahren), jede Tanne, die stehen bleibt, bekommt Kollision (Radius etwa der unteren Zweige)
+    for (const sp of spots) if (nearTrack(sp[0], sp[1])) sp.drop = true;   // Platz für die Pinguin-Eisbahn
     const lanes = [];
     for (const sp of spots) { const [x, z, s] = sp; if (!inCorridor(x, z)) continue;
       if (lanes.some(([a, b, t]) => Math.hypot(a - x, b - z) < 2.0 * (s + t))) { sp.drop = true; thinned++; continue; }
       lanes.push(sp); CIRC.push([x, z, 1.1 * s]); }
     corridor = lanes.length;
     // einzelne Tannen in den Ecken der Siedlung (mit Kollision)
-    for (const [x, z, s] of [[-41, -2, 1.25], [-39.5, 4.5, 0.85], [-43, 8, 1.05], [-41, 37, 1.2], [-37, 40.5, 0.8], [42.5, 38, 1.15], [45, 24, 0.9], [43.5, 30, 1.3], [-39, -39, 1.3], [-43.5, -17, 1.0], [44, -34, 1.2], [38, -40, 0.9], [29, -41, 1.1], [-31, -41, 0.95], [19, 39, 0.75], [-20, 38.5, 0.9]]) { spots.push([x, z, s]); CIRC.push([x, z, 0.9 * s]); }
+    for (const [x, z, s] of [[-41, -2, 1.25], [-39.5, 4.5, 0.85], [-43, 8, 1.05], [-41, 37, 1.2], [-37, 40.5, 0.8], [42.5, 38, 1.15], [43.5, 30, 1.3], [-39, -39, 1.3], [-43.5, -17, 1.0], [44, -34, 1.2], [38, -40, 0.9], [29, -41, 1.1], [-31, -41, 0.95], [19, 39, 0.75], [-20, 38.5, 0.9]]) { spots.push([x, z, s]); CIRC.push([x, z, 0.9 * s]); }
     const kept = spots.filter((sp) => !sp.drop).length;
     const mesh = new THREE.InstancedMesh(firGeometry(), lam(0xffffff, { vertexColors: true, flatShading: true, emissive: 0x07101c }), kept), o = new THREE.Object3D();
     let k = 0;   // Drehung und Wuchs immer ziehen, auch für ausgedünnte Tannen: der Rest des Waldes sieht aus wie zuvor

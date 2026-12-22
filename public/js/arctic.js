@@ -251,15 +251,17 @@ export function createArctic(env) {
     P.head.rotation.x = a.pet > 0 ? -0.28 + Math.sin(t * 6) * 0.12 : near ? -0.06 : 0.12 + Math.sin(a.ph * 0.55) * 0.14;
   }
 
+  const _belly = new THREE.Quaternion(), _side = new THREE.Vector3(1, 0, 0);
   const racers = {
+    flap(i, t) { const P = animals.filter((o) => o.kind === 'penguin')[i].P; if (P.wingL) { P.wingL.rotation.z = 0.8 + Math.sin(t * 14 + i) * 0.6; P.wingR.rotation.z = -P.wingL.rotation.z; } },
     begin(n) {
       const P = animals.filter((a) => a.kind === 'penguin');
       P.forEach((a, i) => { a.home = { x: a.x, z: a.z }; a.racing = i < n; a.watching = i >= n; a.state = 'idle'; a.slide = 0; a.pet = 0;
         if (a.watching) { const w = 3.9 + (i === n ? -0.62 : 0.72); a.x = ICE.x + Math.cos(w) * 7.35; a.z = ICE.z + Math.sin(w) * 7.35; a.g.position.set(OX + a.x, 0.02, a.z); a.g.rotation.set(0, Math.atan2(ICE.x - a.x, ICE.z - a.z), 0); } });
     },
-    place(i, x, z, yaw, v, t) {
+    place(i, x, z, yaw, v, t, y = 0, tilt = null) {   // tilt = Lage der Bahn (Quaternion) statt der Blickrichtung yaw
       const a = animals.filter((o) => o.kind === 'penguin')[i]; a.x = x; a.z = z;
-      const k = Math.min(1, v / 1.5); a.g.rotation.order = 'YXZ'; a.g.rotation.set(1.38 * k, yaw, 0); a.g.position.set(OX + x, 0.02 + 0.166 * k, z);
+      const k = Math.min(1, v / 1.5); a.g.rotation.order = 'YXZ'; if (tilt) a.g.quaternion.copy(tilt).multiply(_belly.setFromAxisAngle(_side, 1.38 * k)); else a.g.rotation.set(1.38 * k, yaw, 0); a.g.position.set(OX + x, y + 0.02 + 0.166 * k, z);
       const P = a.P; if (P.wingL) { P.wingL.rotation.z = 0.7 + Math.sin(t * 17 + i) * 0.45 * k; P.wingR.rotation.z = -P.wingL.rotation.z; } if (P.head) P.head.rotation.set(-1.0 * k, 0, 0);
     },
     end() { for (const a of animals) if (a.kind === 'penguin' && a.home) { a.x = a.home.x; a.z = a.home.z; a.racing = a.watching = false; a.tilt = 0; a.g.rotation.set(0, a.g.rotation.y, 0); a.g.position.set(OX + a.x, 0.02, a.z); a.t = 1; delete a.home; } },

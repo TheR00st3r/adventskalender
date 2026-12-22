@@ -130,12 +130,18 @@ try {
       check('Husky-Schlitten: alle Tore fahrbar', r.done > 20 && r.done < 150 && r.gate === r.gates, JSON.stringify(r));
       check('Husky-Schlitten: Rekord gespeichert', await W(() => JSON.parse(localStorage.getItem('huskyrun')).best > 0));
       await npAct('stopActivity'); await wait(0.4); check('Husky-Schlitten: danach wieder zu Fuß', !(await np()).husky.on); }
-    // ---- Wettrutschen mit den Pinguinen ----
-    { const run = (key) => W((key) => { const w = window.__advent.world; w.npAct('stopActivity'); w.npAct('race'); w.npAct('simulate', { sec: 3.2 });
-        for (let i = 0; i < 400; i++) { const R = w.npInfo().race; if (R.done) break; w.npAct('simulate', { sec: 0.1, kf: key ? 1 : 0, ks: !key ? 0 : R.r > 4.4 ? 0.85 : R.r < 3.8 ? 0 : 0.5 }); } return w.npInfo().race; }, key);
-      const good = await run(true); check('Wettrutschen: gut gelenkt gewinnt man', good.done > 5 && good.rank === 1, JSON.stringify(good)); await wait(0.3); await shot('NP24-wettrutschen');
-      const lazy = await run(false); check('Wettrutschen: ohne Eingabe gewinnen die Pinguine', !lazy.done || lazy.rank > 1, JSON.stringify(lazy));
+    // ---- Wettrutschen mit den Pinguinen: vom Eisberg durch die Eisbahn bis aufs Podest ----
+    { const run = (steer) => W((steer) => { const w = window.__advent.world, R = () => w.npInfo().race; w.npAct('stopActivity'); w.npAct('race');
+        for (let i = 0; i < 900 && R().on && !R().done; i++) { const r = R(); w.npAct('simulate', { sec: 0.1, kf: 1, ks: steer ? Math.max(-1, Math.min(1, (r.next - r.x) * 2 + r.k * r.v * r.v * 0.05)) : 0 }); } return R(); }, steer);
+      const good = await run(true); check('Wettrutschen: gut gelenkt gewinnt man', good.done > 12 && good.done < 30 && good.rank === 1 && good.gates >= 4 && good.fish >= 4, JSON.stringify(good));
+      await npAct('simulate', { sec: 5 }); await wait(0.3); check('Wettrutschen: danach das Siegerpodest', (await np()).race.phase === 'podium' && /Podest/.test(await label()), await label()); await shot('NP24-wettrutschen');
+      check('Wettrutschen: Bestzeit gespeichert', await W(() => JSON.parse(localStorage.getItem('icerace')).bahn > 12));
+      await p.keyboard.press('KeyE'); await npAct('simulate', { sec: 4 }); { const i = await np(); check('Wettrutschen: vom Podest zurück ans Eis', !i.race.on && Math.hypot(i.pos.x - i.race.entry.x, i.pos.z - i.race.entry.z) < 1, JSON.stringify(i.pos)); }
+      const lazy = await run(false); check('Wettrutschen: ohne Lenken gewinnen die Pinguine', lazy.done > 0 && lazy.rank === 3, JSON.stringify(lazy));
       await npAct('stopActivity'); await wait(0.4); check('Wettrutschen: beendet', !(await np()).race.on); }
+    // Bahn im Weg? Tannen, Husky-Strecke und Rampe
+    { const r = await W(async () => { const { nearTrack } = await import('/js/icerace.js'), w = window.__advent.world; return { trees: w.npAct('trees').filter(([x, z]) => nearTrack(x, z, 0)).length, ramp: w.npAct('collideAt', { x: 32, z: 23.5 }), under: w.npAct('collideAt', { x: 38, z: 22.6 }) }; });
+      check('Eisbahn: keine Tannen darin, Rampe fest, Durchfahrt darunter frei', !r.trees && Math.hypot(r.ramp.x - 32, r.ramp.z - 23.5) > 1 && Math.hypot(r.under.x - 38, r.under.z - 22.6) < 0.05, JSON.stringify(r)); }
     await npAct('animals', 90);
     { const B2 = (await np()).arctic.animals.filter((a) => a.area); check('Eisbären und Pinguine bleiben in ihrem Gebiet', B2.every((a) => Math.hypot(a.x - a.area.x, a.z - a.area.z) < a.area.r + 0.2), JSON.stringify(B2.map((a) => [a.kind, +a.x.toFixed(1), +a.z.toFixed(1)]))); }
     const h0 = (await np()).arctic.herd; await npAct('at', { x: 0, z: 14 }); await wait(2); const h = (await np()).arctic.herd; check('Fliegende Rentiere kreisen hoch am Himmel', h.y > 15 && Math.hypot(h.x - h0.x, h.z - h0.z) > 5, JSON.stringify(h));
