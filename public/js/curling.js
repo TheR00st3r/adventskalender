@@ -87,7 +87,7 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
     g.fillStyle = '#ffe9b0'; g.font = 'bold 58px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Eisstockbahn', 256, 78);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
     const sm = new THREE.MeshBasicMaterial({ map: t, color: 0xcfcfcf }); for (const f of [1, -1]) { const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.46), sm); sign.position.set(0, 1.3, -0.34 + 0.03 * f); sign.rotation.y = f > 0 ? 0 : Math.PI; rack.add(sign); }   // von beiden Seiten lesbar
-    mergeStatic(rack);
+    mergeStatic(rack, true);
     for (const [x, c] of [[-0.45, 0xd43a3f], [0, 0x2f6fd0], [0.45, 0x2f9e66]]) { const s = buildStock(c); s.position.set(x, 0.46, 0.02); rack.add(s); }
     blockers.push({ x: rack.position.x, z: rack.position.z, r: 0.85 });
   }

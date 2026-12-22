@@ -262,7 +262,7 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
     box(2.6, 0.55, 0.3, dark, 0, 2.15, 0.0);
     for (let k = 0; k < 3; k++) { const m = bas(0x3a0a0a), l = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), m); l.position.set((k - 1) * 0.8, 2.15, 0); l.scale.z = 1.4; l.userData.dyn = true; g.add(l); lamps.push(m);
       const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff2a1a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(1.6, 1.6, 1); gl.position.copy(l.position); g.add(gl); lampGlow.push(gl); }
-    mergeStatic(g);
+    mergeStatic(g, true);
     // Zielstreifen: schwarz-weiß quer über das Band
     const ct = cvs(256, 64, (c, w, h) => { for (let i = 0; i < 16; i++) for (let k = 0; k < 4; k++) { c.fillStyle = (i + k) % 2 ? '#fff' : '#161616'; c.fillRect(i * 16, k * 16, 16, 16); } });
     const pos = [], uv = [], idx = [], K = 12, W2 = HALF;

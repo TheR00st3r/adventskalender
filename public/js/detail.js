@@ -6,7 +6,7 @@ import * as THREE from 'three';
 // Dunst nach Höhe: in Bodennähe dichter, Gipfel und hohe Hänge bleiben klarer (gilt für alle Materialien mit Nebel)
 THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', '- mvPosition.z * mix(1.1, 0.7, smoothstep(0.0, 45.0, dot(viewMatrix[1].xyz, mvPosition.xyz) + cameraPosition.y))');
 
-export const U = { value: /[?&]low\b/.test(location.search) ? 0 : 1 };   // gemeinsame Uniform: alle Materialien lesen denselben Wert
+export const U = { value: /[?&]low\b/.test(globalThis.location?.search) ? 0 : 1 };   // gemeinsame Uniform: alle Materialien lesen denselben Wert
 const bumps = new Set();
 export const detailOn = () => U.value > 0;
 export function setDetail(on) { U.value = on ? 1 : 0; for (const m of bumps) m.bumpScale = on ? m.userData.bump : 0; }
@@ -21,6 +21,7 @@ THREE.Material.prototype.copy = function (src) {
   copy0.call(this, src);
   if (src.userData.grain && this.userData.grain) grain(this, this.userData.grain);
   if (src.userData.figure) figureShader(this);
+  if (src.userData.bau) bau(this, src.userData.bau);
   if (src.bumpMap) bumps.add(this);
   return this;
 };
@@ -175,6 +176,63 @@ if (uSpark > 0.5) {
 
 
 
+/** Gebaute Dinge im Freien (Häuser, Buden, Zäune): Schnee sieht aus wie der Schneeboden (gleicher Ton, gleiche Zonen in Weltkoordinaten, weiche Mulden), Holz bekommt Maserung, Risse und verwitterte Stellen.
+ *  Welche Ecke was ist, steht im Attribut aSf (surfAttr): w = 0 glatt (x = Kornstärke), 1 Schnee, 2..3 rohes Holz, 3..4 gestrichenes Holz (Nachkomma = Ton des Bretts); xyz = Meter im Werkstück, y in Faserrichtung.
+ *  kind 'snow' = alles Schnee, ohne Attribut (auch InstancedMesh). */
+export function bau(mat, kind = 'mix') {
+  mat.userData.bau = kind; delete mat.userData.grain; const all = kind === 'snow';
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFab = U;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vBw; varying vec4 vSf;${all ? '' : ' attribute vec4 aSf;'}`).replace('#include <project_vertex>', `#include <project_vertex>
+{ vec4 w = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  w = instanceMatrix * w;
+#endif
+  vBw = (modelMatrix * w).xyz; vSf = ${all ? 'vec4(0.0, 0.0, 0.0, 1.0)' : 'aSf'}; }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBw; varying vec4 vSf; uniform float uFab; float bH = 0.0;\n' + FN)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ float z = length(vViewPosition);
+  if (vSf.w > 0.5 && vSf.w < 1.5) {
+    diffuseColor.rgb *= vec3(0.76, 0.83, 0.97);   // Ton des Schneebodens
+    if (uFab > 0.5) {
+      diffuseColor.rgb *= 0.85 + 0.2 * fN(vBw * 0.31) + 0.14 * fN(vBw * vec3(1.7, 2.4, 1.7) + 7.0);
+      if (z < 26.0) bH = (fN(vBw * 3.1 + 5.0) * 0.045 + fN(vBw * 9.0) * 0.009 * (1.0 - smoothstep(4.0, 9.0, z))) * (1.0 - smoothstep(12.0, 26.0, z));
+    }
+  } else if (vSf.w > 1.5 && uFab > 0.5) {
+    vec3 p = vSf.xyz; float raw = 1.0 - 0.55 * step(3.0, vSf.w), px = max(fwidth(p.x), fwidth(p.z)), k = 1.0 - smoothstep(0.25, 0.7, px * 60.0), k2 = 1.0 - smoothstep(0.25, 0.7, px * 18.0);
+    float mid = fN(vec3(p.x * 13.0, p.y * 0.9, p.z * 13.0)), fine = fN(vec3(p.x * 60.0, p.y * 2.6, p.z * 60.0)), cw = max(0.05, px * 40.0), cr = (1.0 - smoothstep(0.0, cw, abs(fN(vec3(p.x * 18.0, p.y * 1.3, p.z * 18.0) + 3.0) - 0.5))) * 0.05 / cw;   // Risse nie schmaler als ein Pixel, dafür schwächer (sonst gepunktet)
+    float wear = smoothstep(0.45, 0.8, fN(vec3(p.x * 4.0, p.y * 1.1, p.z * 4.0) + 11.0));
+    diffuseColor.rgb *= 1.0 + raw * ((fract(vSf.w) - 0.5) * 0.4 + (mid - 0.5) * 0.7 * k2 + (fine - 0.5) * 0.5 * k - cr * 0.38 * k2);
+    diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * vec3(1.25, 1.2, 1.2), wear * 0.4 * raw);   // silbrig verwittert
+    bH = ((fine - 0.5) * 0.0016 * k - cr * 0.0015 * k2) * raw * (1.0 - smoothstep(5.0, 12.0, z));
+  } else if (vSf.x > 0.05 && uFab > 0.5 && z < 12.0) bH = fN(vBw * 16.0) * 0.006 * vSf.x * (1.0 - smoothstep(6.0, 12.0, z));   // Putz und Stein
+}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
+  if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - sign(det) * (dFdx(bH) * r1 + dFdy(bH) * r2)); }`);
+  };
+  mat.customProgramCacheKey = () => 'bau-' + kind;
+  mat.needsUpdate = true; return mat;
+}
+/** Einzelnes Schneematerial im Ton des Schneebodens. */
+export const powder = (mat) => bau(mat, 'snow');
+const srgb = new THREE.Color();
+export function isWood(c) {   // Brauntöne wie in bakekit.grain_k
+  const h = srgb.copy(c).getHex(), r = (h >> 16) / 255, g = (h >> 8 & 255) / 255, b = (h & 255) / 255, v = Math.max(r, g, b), s = v ? (v - Math.min(r, g, b)) / v : 0, hu = v === r && r > b ? 60 * (g - b) / (r - Math.min(r, g, b)) : -1;
+  return hu >= 10 && hu <= 50 && s >= 0.25 && s <= 0.9 && v >= 0.2 && v <= 0.85;
+}
+export const isSnow = (c) => c.r > 0.82 && c.b > 0.94 && c.b - c.r > 0.02;   // bläuliches Weiß (Fensterrahmen sind reinweiß)
+/** Attribut aSf für ein Werkstück: Faser entlang der längsten Seite. sc = Maßstab des Objekts, kind 0 / 1 / 2 / 3 wie in bau(). */
+export function surfAttr(geo, kind, sc, piece, uv) {
+  const P = geo.attributes.position, out = new Float32Array(P.count * 4); geo.computeBoundingBox(); const bb = geo.boundingBox, s = [sc.x, sc.y, sc.z], len = ['x', 'y', 'z'].map((k, i) => (bb.max[k] - bb.min[k]) * s[i]);
+  const L = len.indexOf(Math.max(...len)), a = (L + 1) % 3, b = (L + 2) % 3, h = (Math.sin(piece * 12.9898) * 43758.5453 % 1 + 1) % 1;
+  if (kind) for (let i = 0; i < P.count; i++) {
+    if (uv) { out[i * 4] = uv.getX(i) * 1.3; out[i * 4 + 1] = uv.getY(i) * 1.3; } else { out[i * 4] = P.getComponent(i, a) * s[a] + h * 7; out[i * 4 + 1] = P.getComponent(i, L) * s[L] + h * 31; out[i * 4 + 2] = P.getComponent(i, b) * s[b]; }
+    out[i * 4 + 3] = kind < 2 ? kind : kind + 0.02 + (uv ? 0.48 : h * 0.96);
+  }
+  return new THREE.BufferAttribute(out, 4);
+}
+
 /** Bäume und Felsen aus Vertexfarben (Wald am Westhang, Weltbäume nach mergeStatic): die Farbe verrät den Teil – braun = Rinde (Längsfurchen, Platten),
  *  grün = Nadeln (Büschel, Strähnen, sonnige gelbgrüne Spitzen), dunkles Blaugrau = Fels (Schichten, Risse), hell = Schnee (feine Schatten). Objektraum, keine UVs. */
 export function foliage(mat) {
@@ -196,7 +254,7 @@ export function foliage(mat) {
   } else if (vc.b > vc.r * 1.12 && max(vc.r, max(vc.g, vc.b)) < 0.6) {
     float s = fN(vFp * vec3(2.0, 7.0, 2.0)), cr = 1.0 - smoothstep(0.0, 0.05, abs(fN(vFp * 4.5) - 0.5));
     diffuseColor.rgb *= (0.7 + 0.6 * s) * (1.0 - 0.45 * cr * k);
-  } else { diffuseColor.rgb *= 1.0 + (fN(vFp * 7.0) - 0.5) * 0.14 * k; }
+  } else { diffuseColor.rgb = min(diffuseColor.rgb, vec3(0.78, 0.85, 0.98)) * (1.0 + (fN(vFp * 7.0) - 0.5) * 0.2 * k); }   // Schnee im Ton des Bodens
 }
 #endif`);
   };

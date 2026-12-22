@@ -130,7 +130,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     }
     box(g, 0.55, 1.6, 0.55, stone, -2.0, 6.3, -1.2); box(g, 0.66, 0.14, 0.66, snow, -2.0, 7.15, -1.2);
     g.add(firGarland(-3.2, 3.2, 2.45, 2.62, 5, 0.18));
-    mergeStatic(g);
+    mergeStatic(g, true);
     mstar(g, 0, 5.85, 2.75, 0.55, lit(0xffd56a, 1.5)); glow(g, 0xffc860, 2.6, 0.35, 0, 5.85, 2.9);
     glow(g, 0xffb860, 3.6, 0.14, -2.0, 1.5, 2.9); glow(g, 0xffb860, 3.6, 0.14, 2.0, 1.5, 2.9);
     { const front = lightSpill(7.5, 4.2, 0.45); front.position.set(0, 0.07, 2.5); g.add(front); }

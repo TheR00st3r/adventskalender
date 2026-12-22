@@ -122,7 +122,7 @@ export function createIceCarving({ scene, camera, player, things, playerBlockers
     // Schild rechts
     box(0.08, 1.15, 0.08, dark, 1.5, 0.57, -0.4); box(1.0, 0.34, 0.05, wood, 1.5, 1.12, -0.4); box(1.04, 0.05, 0.1, snow, 1.5, 1.315, -0.4);
     for (const x of [-0.78, 0.78]) { box(0.14, 0.04, 0.14, dark, x, 0.02, 0.72); box(0.14, 0.03, 0.14, dark, x, 0.235, 0.72); mesh(new THREE.ConeGeometry(0.11, 0.08, 4), dark, x, 0.29, 0.72).rotation.y = Math.PI / 4; }   // Windlichter
-    mergeStatic(deco);
+    mergeStatic(deco, true);
     const flame = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb95a).multiplyScalar(1.7) });
     root.add(new THREE.Mesh(mergeGeometries([-0.78, 0.78].map((x) => new THREE.BoxGeometry(0.09, 0.18, 0.09).translate(x, 0.13, 0.72)), false), flame));
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 168; const g = cv.getContext('2d');

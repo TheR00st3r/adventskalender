@@ -44,7 +44,7 @@ export function createLantern(env) {
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     box(1.3, 0.35, 0.04, wood, 0, 2.02, -0.02); add(new THREE.PlaneGeometry(1.24, 0.31), new THREE.MeshBasicMaterial({ map: tex }), 0, 2.02, 0.005); box(1.34, 0.05, 0.1, snow, 0, 2.22, -0.01);
     [0xff5a4a, 0xffd35a, 0x7ad8ff, 0xa0ff8a].forEach((c, i) => { const x = -0.48 + i * 0.32; box(0.008, 0.16, 0.008, wood, x, 1.62, 0); add(new THREE.SphereGeometry(0.1, 12, 10), new THREE.MeshBasicMaterial({ color: hot(c, 0.9) }), x, 1.43, 0).scale.y = 1.15; box(0.09, 0.025, 0.09, wood, x, 1.545, 0); box(0.07, 0.025, 0.07, wood, x, 1.315, 0); });
-    mergeStatic(stand);
+    mergeStatic(stand, true);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc468, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(2.4, 1.2, 1); s.position.set(0, 1.45, 0.15); stand.add(s);
   }
   block(spot.x, spot.z, 0.55);

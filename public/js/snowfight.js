@@ -80,7 +80,7 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
     box(1.8, 0.72, 0.07, wood, 0, 1.38, 0); box(1.88, 0.08, 0.16, snow, 0, 1.78, 0);
     box(0.62, 0.36, 0.46, wood, 1.25, 0.18, 0.1); box(0.66, 0.05, 0.5, dark, 1.25, 0.37, 0.1);
     for (const [dx, y, dz] of [[-0.18, 0.5, 0], [0.04, 0.5, 0.06], [0.2, 0.5, -0.06], [0.02, 0.68, 0]]) { const o = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 9), snow); o.position.set(1.25 + dx, y, 0.1 + dz); s.add(o); }
-    mergeStatic(s);
+    mergeStatic(s, true);
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 200; const g = cv.getContext('2d');
     g.fillStyle = '#5a3a22'; g.fillRect(0, 0, 512, 200); g.strokeStyle = '#d9b56a'; g.lineWidth = 8; g.strokeRect(8, 8, 496, 184);
     g.fillStyle = '#ffe9b0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 60px Georgia, serif'; g.fillText('Schneeball-', 256, 66); g.fillText('schlacht ❄', 256, 138);

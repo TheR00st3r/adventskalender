@@ -246,7 +246,7 @@ export function createSauna({ scene, site, things, figBlockers, player, audio, g
   const steam = [];
   for (let k = 0; k < 10; k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xfff6ee, transparent: true, opacity: 0, depthWrite: false })); sp.userData.t = 1; int.add(sp); steam.push(sp); }
 
-  mergeStatic(ext); mergeStatic(int);
+  mergeStatic(ext, true); mergeStatic(int);
 
   // ---- Aufguss (Ding drinnen), Ausweichkreis für Dorfbewohner, Zustand ----
   const fog = createFog({ reduced });

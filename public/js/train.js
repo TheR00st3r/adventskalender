@@ -15,6 +15,7 @@ import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { PLAETZE } from './plaetze.js';
 import { mergeStatic } from './geom.js';
+import { powder } from './detail.js';
 import { nearForest } from './waldlod.js';
 import { SONGS, songLines } from './songs.js';
 import { buildVillager } from './characters.js';
@@ -201,12 +202,12 @@ export function createTrain(opts) {
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); rg.setIndex(ri); rg.computeVertexNormals();
     const rails = new THREE.Mesh(rg, lam(0xaab2c4, { vertexColors: true, side: THREE.DoubleSide })); rails.frustumCulled = false; root.add(rails);
     // Brücke über die Unterführung: Steinplatte unter dem Gleisbett, beidseits eine Brüstung mit Abdeckung (die Widerlager baut world.js an den Wänden der Mulde)
-    { const B = BRIDGE, g = new THREE.Group(), stone = lam(0x7f8493, { flatShading: true }), cap = lam(0xa6abb8), snow = lam(0xf2f6ff), y = site.Gat(B.s); path.at(B.s, _p);
+    { const B = BRIDGE, g = new THREE.Group(), stone = lam(0x7f8493, { flatShading: true }), cap = lam(0xa6abb8), snow = powder(lam(0xf2f6ff)), y = site.Gat(B.s); path.at(B.s, _p);
       g.position.set(_p.x, y, _p.z); g.rotation.y = Math.atan2(_p.hx, _p.hz); root.add(g);   // lokal: z = längs des Gleises, x = quer
       const bx = (w, h, d, m, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, yy, z); g.add(o); return o; };
       bx(3.9, 0.55, 2 * B.half, stone, 0, -0.29, 0); bx(4.1, 0.12, 2 * B.half + 0.1, cap, 0, -0.6, 0);
       for (const sd of [-1, 1]) { bx(0.32, 0.55, 2 * B.half, stone, sd * 1.8, 0.27, 0); bx(0.42, 0.1, 2 * B.half + 0.1, cap, sd * 1.8, 0.59, 0); bx(0.36, 0.06, 2 * B.half, snow, sd * 1.8, 0.66, 0); }
-      mergeStatic(g); }
+      mergeStatic(g, true); }
   }
 
   // ---------- Wolfswald: dichte Tannen auf der dorfabgewandten Seite (rechts der Fahrtrichtung, außen, bis r ~116 im Dunst), zum Dorf hin nur ein lockerer Saum
@@ -371,7 +372,7 @@ export function createTrain(opts) {
       const gl = glow(0xffc870, 0.7, 1.4); gl.position.set(b.x, b.y + 1.13, b.z); root.add(gl); lanterns.push(gl);
     }
     // Wölfe auf verschneiten Felsen (Plätze stehen schon fest, siehe wolfSpots)
-    { const rock = lam(0x7b84a0), snowM = lam(0xf4f8ff);
+    { const rock = lam(0x7b84a0), snowM = powder(lam(0xf4f8ff));
       for (const b of wolfSpots) {
         const g = new THREE.Group(); g.position.set(b.x, b.y, b.z); g.rotation.y = b.yaw + b.turn; root.add(g);
         const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 0), rock); rk.scale.set(1.4, 0.6, 1.1); rk.position.y = 0.25; g.add(rk);

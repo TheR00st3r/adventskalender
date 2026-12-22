@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { lookScore } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { mergeStatic, tierGeo, tierSnow } from './geom.js';
+import { powder } from './detail.js';
 import { GRAMMOPHON_SONGS as SONGS, hz } from './songs.js';
 import { woodMats, logGeometry } from './props.js';
 
@@ -108,7 +109,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
 
   // Vorgarten (den Weg samt Laternen baut ways.js): Lattenzaun, zwei Schneemänner, die zusammengehören, und ein paar Tannen
   const yard = new THREE.Group(); scene.add(yard);
-  const wood = lam(0x6a4326), snowM = lam(0xf2f6ff), greenA = lam(0x1f5c3c);
+  const wood = lam(0x6a4326), snowM = powder(lam(0xf2f6ff)), greenA = lam(0x1f5c3c);
   const put = (g, mat, x, y, z, parent = yard) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); parent.add(o); return o; };
   const ground = (lx, lz) => { const p = wx(lx, lz); return { ...p, y: heightAt(p.x, p.z) }; };
   for (const side of [-1, 1]) {   // Lattenzaun links und rechts vom Weg
@@ -137,7 +138,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     [[1.15, 1.2, 0.95], [0.93, 1.1, 1.6], [0.7, 0.95, 2.18], [0.46, 0.85, 2.72]].forEach(([r, h, y]) => { put(tierGeo(r, h, 9), greenA, 0, y, 0, t).rotation.y = y * 4; put(tierSnow(r, h, 9, Math.round(y * 3 + lx) & 1), snowM, 0, y, 0, t).rotation.y = y * 4; });
     playerBlockers.push({ x: p.x, z: p.z, r: 0.75 * sc });
   }
-  mergeStatic(yard);
+  mergeStatic(yard, true);
   figBlockers.push({ x: HX, z: HZ, r: 8.5 });
 
   // ---------- Tür und Wände ----------

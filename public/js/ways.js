@@ -304,7 +304,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     if (pools.length) root.add(new THREE.Mesh(mergeGeometries(pools), poolMat));
   }
 
-  mergeStatic(solid);
+  mergeStatic(solid, true);
   return {
     way, len,
     update(t) { glows.forEach((sp, i) => { sp.material.opacity = sp.userData.o * (1 + Math.sin(t * 4.6 + i * 2.1) * 0.1); }); },

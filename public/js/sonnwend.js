@@ -356,7 +356,7 @@ export function createSonnwend({ scene, camera, player, things, playerBlockers, 
     add(new THREE.BoxGeometry(1.9, 1.3, 0.07), brown, 0, 1.55, -0.04);
     { const r = add(new THREE.BoxGeometry(2.15, 0.07, 0.42), dark, 0, 2.3, 0.02); r.rotation.x = 0.18; const s = add(new THREE.BoxGeometry(2.1, 0.07, 0.38), snowM, 0, 2.35, 0.02); s.rotation.x = 0.18; }
     for (let i = 0; i < 11; i++) { const b = add(new THREE.SphereGeometry(1, 7, 5), i % 2 ? fir : firDark, -0.95 + i * 0.19, 2.22, 0.16); b.scale.set(0.12, 0.08, 0.1); }
-    mergeStatic(sign);
+    mergeStatic(sign, true);
     signFace = new THREE.Mesh(new THREE.PlaneGeometry(1.74, 1.16), new THREE.MeshLambertMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.32 })); signFace.position.set(0, 1.55, 0.002); sign.add(signFace);
     const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb050, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending })); lamp.position.set(0, 2.1, 0.45); lamp.scale.set(1.6, 1.6, 1); sign.add(lamp);
     playerBlockers.push({ x, z, r: 0.45 });

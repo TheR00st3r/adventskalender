@@ -3,6 +3,7 @@
 // Ausgenommen: Meshes/Gruppen mit userData.dyn, Instanzen, additive Materialien.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bau, powder, surfAttr, isWood, isSnow } from './detail.js';
 
 // Astetagen: je Größe einmal berechnet und geteilt
 const tierCache = new Map();
@@ -63,19 +64,19 @@ export function bulbGeometry(r) {
 
 /** Schneewehe an einer Wand: x = entlang der Wand (Länge len), z = 0 an der Wand bis width davor, weich auslaufend. */
 export function snowDrift(len, width, h, seed) {
-  const NX = Math.max(8, Math.round(len * 9)), NZ = 7, pos = [], idx = [];
+  const NX = Math.max(10, Math.round(len * 12)), NZ = 9, pos = [], idx = [], col = [];
   for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     const t = i / NX, k = j / NZ, x = (t - 0.5) * len, end = Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 8));
-    const reach = width * (0.62 + 0.38 * end) * (1 + 0.16 * Math.sin(x * 3.7 + seed) + 0.1 * Math.sin(x * 8.3 + seed * 2.1));
-    const high = h * end * (1 + 0.22 * Math.sin(x * 4.9 + seed * 1.3) + 0.12 * Math.sin(x * 11 + seed));
-    pos.push(x, Math.max(0, high) * (1 - k * k) ** 1.4 - 0.015 * k, k * reach);
+    const reach = width * (0.62 + 0.38 * end) * (1 + 0.16 * Math.sin(x * 3.7 + seed) + 0.08 * Math.sin(x * 6.1 + seed * 2.1));
+    const high = h * end * (1 + 0.22 * Math.sin(x * 4.9 + seed * 1.3) + 0.1 * Math.sin(x * 7.3 + seed));
+    pos.push(x, Math.max(0, high) * (0.5 + 0.5 * Math.cos(Math.PI * k)) ** 0.85 + 0.03, k * reach); col.push(1, 1, 1, Math.min(1, (1 - k) * 2.2) * Math.min(1, (1 - Math.abs(2 * t - 1)) * 9));   // Rand läuft durchsichtig in den Boden aus
   }
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1; idx.push(a, c, b, b, c, c + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
   g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-/** Material als Schnee markieren: die Quader-Helfer (boxGeo) bauen daraus weiche Schneedecken statt Klötze. */
-export const softSnow = (m) => (m.userData.soft = true, m);
+/** Material als Schnee markieren (Ton und Mulden wie der Schneeboden): die Quader-Helfer (boxGeo) bauen daraus weiche Schneedecken statt Klötze. */
+export const softSnow = (m) => (m.userData.soft = true, powder(m));
 export const boxGeo = (w, h, d, mat) => (mat?.userData.soft ? snowBox(w, h, d) : new THREE.BoxGeometry(w, h, d));
 /** Schneedecke mit den Maßen eines Quaders (Mitte im Ursprung): runde Ecken, unregelmäßiger Rand, buckelige Oberseite. Geteilt – vor dem Verformen klonen. */
 const slabs = new Map();
@@ -97,12 +98,12 @@ export function snowBox(w, h, d) {
   g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); g.computeVertexNormals();
   slabs.set(key, g); return g;
 }
-/** Schneewulst auf der Traufe: eine durchgehende Rolle mit wechselnder Dicke (Stützwerte radii), an den Enden rund. Entlang x. */
-export function snowRoll(len, radii) {
+/** Schneewulst auf der Traufe: eine durchgehende Rolle mit wechselnder Dicke (Stützwerte radii), an den Enden rund; flat = liegt unten flach auf (Fenstersturz). Entlang x. */
+export function snowRoll(len, radii, flat = false) {
   const NX = 44, M = 12, pos = [], idx = [];
   for (let i = 0; i <= NX; i++) {
     const t = i / NX, f = t * (radii.length - 1), a = Math.min(radii.length - 2, Math.floor(f)), r = (radii[a] + (radii[a + 1] - radii[a]) * (f - a)) * Math.max(0.05, 1 - (2 * t - 1) ** 10) ** 0.5;
-    for (let j = 0; j <= M; j++) { const an = (j / M) * Math.PI * 2; pos.push((t - 0.5) * len, Math.cos(an) * r * 0.36 + r * 0.04, Math.sin(an) * r * 0.66); }
+    for (let j = 0; j <= M; j++) { const an = (j / M) * Math.PI * 2; pos.push((t - 0.5) * len, Math.cos(an) * r * (flat ? (j > M / 4 && j < M * 0.75 ? 0.12 : 0.42) : 0.36) + r * 0.04, Math.sin(an) * r * (0.66 + 0.07 * Math.sin(t * len * 9 + len))); }
   }
   for (let i = 0; i < NX; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
@@ -129,6 +130,9 @@ export function firFrond() {
   layer(0.34, 0.74, 3, 0.56, 0.05, snow, shade);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals();
+  { const P = g.attributes.position, N = g.attributes.normal, m = new Map(), key = (i) => [P.getX(i), P.getY(i), P.getZ(i)].map((v) => v.toFixed(3)).join();   // Normalen über die Kanten mitteln: weicher Schnee statt gefaltetem Papier
+    for (let i = 0; i < P.count; i++) { const v = m.get(key(i)) || m.set(key(i), new THREE.Vector3()).get(key(i)); v.x += N.getX(i); v.y += N.getY(i); v.z += N.getZ(i); }
+    for (let i = 0; i < P.count; i++) { const v = m.get(key(i)); v.normalize(); N.setXYZ(i, v.x, v.y, v.z); } }
   return frondG = g;
 }
 let frondM = null;
@@ -228,7 +232,8 @@ export function farMesh(root, parts, material, minR = 0.08) {
   const mesh = new THREE.Mesh(mergeGeometries(geos, false), material); mesh.userData.dyn = true; mesh.visible = false; return mesh;
 }
 
-export function mergeStatic(root) {
+const _sc = new THREE.Vector3();
+export function mergeStatic(root, build = false) {   // build: Gebautes im Freien – Holz und Schnee bekommen ihre Oberfläche aus bau() (detail.js), nicht für Figuren
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert(), groups = new Map(), gone = [];
   root.traverse((o) => {
@@ -236,17 +241,19 @@ export function mergeStatic(root) {
     for (let p = o.parent; p && p !== root; p = p.parent) if (p.userData.dyn) return;
     const m = o.material; if (Array.isArray(m) || m.vertexColors || !(m.isMeshLambertMaterial || m.isMeshBasicMaterial) || m.blending !== THREE.NormalBlending) return;
     if (!o.geometry.attributes.normal || !o.geometry.attributes.position) return;
-    const key = [m.isMeshBasicMaterial ? 'b' : 'l', m.map ? m.map.uuid : '-', m.bumpMap ? m.bumpMap.uuid + m.userData.bump : '-', m.userData.grain ? JSON.stringify(m.userData.grain) : '-', m.transparent ? m.opacity : 1, m.side, m.depthWrite, m.emissive ? m.emissive.getHex() + ':' + m.emissiveIntensity : '', m.fog, m.flatShading].join('|');   // Materialien mit anderem Leuchten/Nebel nicht in einen Topf werfen
+    const lam = m.isMeshLambertMaterial, snow = m.userData.soft || m.userData.bau === 'snow' || (build && lam && !m.map && isSnow(m.color)), bk = !build || !lam || (m.map && !m.userData.wood) ? -1 : snow ? 1 : m.userData.wood ? 3 : isWood(m.color) ? 2 : 0;
+    const key = [bk >= 0 ? 'B' : snow ? 's' : '', m.isMeshBasicMaterial ? 'b' : 'l', m.map ? m.map.uuid : '-', m.bumpMap ? m.bumpMap.uuid + m.userData.bump : '-', bk < 0 && m.userData.grain ? JSON.stringify(m.userData.grain) : '-', m.transparent ? m.opacity : 1, m.side, m.depthWrite, m.emissive ? m.emissive.getHex() + ':' + m.emissiveIntensity : '', m.fog, m.flatShading].join('|');   // Materialien mit anderem Leuchten/Nebel nicht in einen Topf werfen
     const geo = o.geometry.clone(); geo.applyMatrix4(inv.clone().multiply(o.matrixWorld));
     const n = geo.attributes.position.count, col = new Float32Array(n * 3); const sh = o.geometry.userData.shade ? geo.attributes.color : null; for (let i = 0; i < n; i++) { const k = sh ? sh.getX(i) : 1; col[i * 3] = m.color.r * k; col[i * 3 + 1] = m.color.g * k; col[i * 3 + 2] = m.color.b * k; }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (!m.map) geo.deleteAttribute('uv');
     for (const nm of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(nm)) geo.deleteAttribute(nm);
-    let gr = groups.get(key); if (!gr) groups.set(key, (gr = { mat: m, geos: [] })); gr.geos.push(geo); gone.push(o);
+    if (bk >= 0) geo.setAttribute('aSf', surfAttr(o.geometry, bk, _sc.setFromMatrixScale(o.matrixWorld), gone.length + 1, m.map && o.geometry.attributes.uv));
+    let gr = groups.get(key); if (!gr) groups.set(key, (gr = { mat: m, geos: [], bau: bk >= 0 })); gr.geos.push(geo); gone.push(o);
   });
-  for (const { mat, geos } of groups.values()) {
+  for (const { mat, geos, bau: b } of groups.values()) {
     const list = geos.some((g) => !g.index) ? geos.map((g) => (g.index ? g.toNonIndexed() : g)) : geos;
     const merged = mergeGeometries(list, false); if (!merged) continue;
-    const nm = mat.clone(); nm.color.set(0xffffff); nm.vertexColors = true; nm.needsUpdate = true;
+    const nm = mat.clone(); nm.color.set(0xffffff); nm.vertexColors = true; nm.needsUpdate = true; if (b) bau(nm);
     root.add(new THREE.Mesh(merged, nm));
   }
   for (const o of gone) o.parent.remove(o);

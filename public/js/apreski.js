@@ -241,7 +241,7 @@ export function createApreSki(env) {
     for (let k = 0; k < 4; k++) add(g, new THREE.BoxGeometry(0.56, 0.025, 0.21), cloth(k % 2 ? 0xf6f1e6 : col), 0, 0.42 + k * 0.17, -0.12 - k * 0.12, 0.95);
   }
   // Ski bzw. Brett senkrecht in den Schnee gesteckt, Spitze nach oben: dasselbe Modell wie im Verleih unten am Lift (skihang.js gearGeo, RENTAL)
-  const gearMat = lam(0xffffff, { vertexColors: true }), gears = new THREE.Group(); site.add(gears);   // eigene Gruppe, nicht in mergeStatic(st): das würde die Vertexfarben glätten
+  const gearMat = lam(0xffffff, { vertexColors: true }), gears = new THREE.Group(); site.add(gears);   // eigene Gruppe, nicht in mergeStatic(st, true): das würde die Vertexfarben glätten
   const standGear = (kind, [c1, c2, look, bind], dx) => {   // Geometrie liegt in Länge entlang z (Spitze -z): um X auf Spitze oben drehen, Fuß auf Höhe 0
     const geo = gearGeo(kind, c1, c2, kind === 'ski' ? { single: true, look, bind } : { look, bind });
     return geo.applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).translate(dx, kind === 'board' ? 0.76 : 0.8, 0);
@@ -281,7 +281,7 @@ export function createApreSki(env) {
       stored.push({ kind, g, slot }); paintThing(); audio?.pop?.();
     } });
   }
-  mergeStatic(st);
+  mergeStatic(st, true);
   for (let x = -3.6; x <= 3.61; x += 1.2) { blk(x, -2.75, 1.25); blk(x, -4.85, 1.25); }   // Hütte (zwei Reihen Kreise)
 
   // ---------------- Leuchttanzfläche (Farben je Schlag) ----------------
