@@ -623,7 +623,7 @@ function buildHouse(n) {
   // Lichtschein auf dem Schnee
   g.userData.fz = fz;   // Weg zur Straße wird in der Welt gebaut (siehe ROADS)
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(6, 5), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffb55a, 1.0), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0.05, fz + 1.5); H.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0.006, fz + 1.5); H.add(ground);   // dicht am Boden (der ist per polygonOffset zurückgesetzt): höher legt sich der Schein als heller Streifen vor Sockel, Stufe und Eckbalken
 
   // Deko: Busch, Brennholz, Schatten
   if (rng() > 0.35) {
@@ -637,7 +637,7 @@ function buildHouse(n) {
     const lp = logPile(snowMat); lp.position.set(wx, 0, -0.1); H.add(lp);
   }
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(w, d) * 3.0, Math.max(w, d) * 3.0), new THREE.MeshBasicMaterial({ map: shadowTex(), color: 0x050a20, transparent: true, opacity: 0.5, depthWrite: false }));
-  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.025; blob.renderOrder = -2; blob.userData.dyn = true; H.add(blob);   // Häuser haben ihren eigenen weichen Fleck
+  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.004; blob.renderOrder = -2; blob.userData.dyn = true; H.add(blob);   // Häuser haben ihren eigenen weichen Fleck
 
   // Persönliche Dekoration: je Haus zwei von sechs Motiven
   const iron = lambert(0x2a2d3c), goldB = new THREE.MeshBasicMaterial({ color: hot(0xffd060, 1.3) });
@@ -744,7 +744,7 @@ function buildLamp() {
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffcf80, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.set(2.8, 2.8, 1); L.add(halo);
   const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff1cf, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); spark.scale.set(0.6, 0.6, 1); L.add(spark);
   const beam = new THREE.Mesh(G.beam, M.beam); beam.position.set(0, -1.2, 0); L.add(beam);
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffb55a, 0.85), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(0.62, 0.05, 0); g.add(pool);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2), new THREE.MeshBasicMaterial({ map: glowTex(), color: hot(0xffb55a, 0.85), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(0.62, 0.006, 0); g.add(pool);   // dicht am Boden wie der Schein vor den Häusern
   g.userData.flicker = { halo, spark, pool, ph: Math.random() * 10 };
   mergeStatic(g);
   return g;
@@ -1109,7 +1109,7 @@ export function createWorld(canvas, opts) {
 
   // Schneewehen an den Hauswänden: durchgehend um die Ecken, weich auslaufend (alle zusammen ein Zeichenaufruf)
   for (let i = 0; i < 24 * 14 * 3; i++) rng();   // hält die Zufallsfolge der Welt unverändert (früher: einzelne Buckel)
-  { const parts = Object.values(houses).map((h, i) => { h.updateMatrix(); h.userData.hasContact = true;   /* kein zweiter Fleck aus contact.js */ return snowDrift(h.userData.w + 0.04, h.userData.d + 0.04, 0.12, (i + 1) * 1.7, h.matrix); });
+  { const parts = Object.values(houses).map((h, i) => { h.updateMatrix(); h.userData.hasContact = true;   /* kein zweiter Fleck aus contact.js */ return snowDrift(h.userData.w + 0.04, h.userData.d + 0.04, (i + 1) * 1.7, h.matrix); });
     const drifts = new THREE.Mesh(mergeGeometries(parts), driftMaterial(powder(lambert(0xffffff, { vertexColors: true, transparent: true, depthWrite: false })))); drifts.renderOrder = -1; scene.add(drifts);   // nach den Hausschatten (-2); Lichtschein und Flecken (0 bis 5) legen sich darüber wie auf den Boden
     const depth = new THREE.Mesh(drifts.geometry, new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true })); depth.renderOrder = 6; scene.add(depth);   // Tiefe erst danach: früher schnitte sie den Lichtschein ab, ohne sie zeichnet die Umgebungsverschattung den verdeckten Wandfuß als gerade Kante hindurch
     for (const g of parts) g.dispose(); }

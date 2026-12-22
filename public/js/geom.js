@@ -62,13 +62,13 @@ export function bulbGeometry(r) {
   const g = mergeGeometries([paint(glass, (y) => 0.8 + 0.45 * y), paint(cap, () => 0.05)]); g.userData.shade = true; return g;
 }
 
-/** Schneewehe um ein Haus (Grundriss w × d, Vorderseite +z): ein Band um Rückseite und Seiten, das vorn je front hinter der Hausecke endet; weich auslaufend. matrix = Lage des Hauses. aFoot: äußerer Rand der Stelle, siehe driftMaterial. */
-export function snowDrift(w, d, front, seed, matrix) {
+/** Schneewehe um ein Haus (Grundriss w × d, Vorderseite +z): ein Band um Rückseite und Seiten, das hinter den vorderen Hausecken endet; weich auslaufend. matrix = Lage des Hauses. aFoot: äußerer Rand der Stelle, siehe driftMaterial. */
+export function snowDrift(w, d, seed, matrix) {
   const NZ = 10, HW = w / 2, HD = d / 2, path = [], pos = [], idx = [], col = [], wave = (s, a, b) => Math.sin(s * a + seed * b);
   let len = 0; const add = (x, z, nx, nz, step, corner) => { len += step; path.push([x, z, nx, nz, len, corner]); };
   const wall = (x0, z0, x1, z1, nx, nz) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.12); for (let i = 0; i <= n; i++) { const t = i / n, near = Math.min(t, 1 - t) * L; add(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, nx, nz, i ? L / n : 0, Math.max(0, 1 - near / 0.7)); } };
   const turn = (x, z, a) => { for (let i = 1; i < 8; i++) { const b = a + i / 8 * Math.PI / 2; add(x, z, Math.sin(b), Math.cos(b), 0.06, 1); } };   // Ecke: Fächer um den Eckbalken
-  wall(HW - front, HD, HW, HD, 0, 1); turn(HW, HD, 0); wall(HW, HD, HW, -HD, 1, 0); turn(HW, -HD, Math.PI / 2); wall(HW, -HD, -HW, -HD, 0, -1); turn(-HW, -HD, Math.PI); wall(-HW, -HD, -HW, HD, -1, 0); turn(-HW, HD, Math.PI * 1.5); wall(-HW, HD, -HW + front, HD, 0, 1);
+  wall(HW, HD - 0.05, HW, -HD, 1, 0); turn(HW, -HD, Math.PI / 2); wall(HW, -HD, -HW, -HD, 0, -1); turn(-HW, -HD, Math.PI); wall(-HW, -HD, -HW, HD - 0.05, -1, 0);   // beginnt und endet hinter den vorderen Eckbalken: um sie herum schnitt die Wehe sie schräg an
   for (const [x, z, nx, nz, s, corner] of path) {
     const e = Math.min(1, Math.min(s, len - s) / 0.7), end = e * e * (3 - 2 * e), c = corner * corner * (3 - 2 * corner);
     const reach = (0.95 + 0.12 * wave(s, 1.7, 1) + 0.07 * wave(s, 3.9, 2.1)) * (0.45 + 0.55 * end) * (1 - 0.18 * c), high = (0.33 + 0.07 * wave(s, 1.15, 1.3) + 0.03 * wave(s, 2.7, 1)) * end * (1 - 0.18 * c);   // an den Ecken verweht der Wind
