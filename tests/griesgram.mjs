@@ -20,7 +20,7 @@ try {
     const W = (fn, a) => p.evaluate(fn, a), info = () => W(() => window.__advent.world.griesgramInfo());
     const until = raffen((cond, ms = 30000) => p.waitForFunction(cond, null, { timeout: ms, polling: 50 }).then(() => true, () => false));
     // Sammelheft ohne die zufällige Sternschnuppe; Meldungen ebenso (auch den Hinweis auf den Gruß aus dem Norden)
-    const quiet = () => W(() => { const t = document.getElementById('toast'), x = t.hidden || /Sternschnuppe|Stern \d von|Trixi ist da|Tatzenspuren|mürrische Nachricht|⭐ /.test(t.textContent) ? '' : t.textContent; return x + '|' + Object.keys(JSON.parse(localStorage.getItem('album') || '{}')).filter((k) => k !== 'shooting').join(); });
+    const quiet = () => W(() => { const t = document.getElementById('toast'), x = t.hidden || /Sternschnuppe|Schneesturm|Der Sturm legt sich|Stern \d von|Trixi ist da|Tatzenspuren|mürrische Nachricht|⭐ /.test(t.textContent) ? '' : t.textContent; return x + '|' + Object.keys(JSON.parse(localStorage.getItem('album') || '{}')).filter((k) => k !== 'shooting').join(); });
     // Blick auf ihn richten (Standort bleibt)
     const look = () => W(() => { const w = window.__advent.world, g = w.griesgramInfo(), q = w.getPlayer(); w.setPlayer(q.x, q.z, Math.atan2(-(g.x - q.x), -(g.z - q.z)), -0.05); });
     const dist = () => W(() => { const w = window.__advent.world, g = w.griesgramInfo(), q = w.getPlayer(); return Math.hypot(g.x - q.x, g.z - q.z); });
