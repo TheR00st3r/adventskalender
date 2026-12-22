@@ -142,7 +142,6 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
   [[-0.95, 0.55, 0x3f6f8f], [0, 1.0, 0xe0b050], [0.95, 0.55, 0x6f8f5a]].forEach(([x, z, c]) => smooth(set, new THREE.CylinderGeometry(0.24, 0.26, 0.13, 14), c, x, 0.09, z));   // Sitzkissen für Besuch
   const SEAT = { x: 0, z: -1.25 };   // Brummels großes Fellkissen, gegenüber dem Besuch
   fur(den, sph(1, 18, 10), 0x9a7a5a, SEAT.x, 0.1, SEAT.z, 0.62, 0.2, 0.55, 4, 0.08);
-  const lamp = new THREE.PointLight(0xffc27a, 0.6, 8, 1.6); lamp.position.set(0, 1.2, 0); set.add(lamp);
   block(TABLE.x, TABLE.z, 0.55);
   const BED = { x: -4.4, z: -2.9 };
   { const g = put(grp(), BED.x, 0, BED.z);
@@ -170,7 +169,7 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
   const WOOD = { x: 5.4, z: -0.6 };
   { const lg = put(grp(), WOOD.x, 0, WOOD.z); for (let i = 0; i < 12; i++) smooth(lg, new THREE.CylinderGeometry(0.1, 0.1, 0.6, 8), i % 3 ? 0x7a5432 : 0x8a6440, (i % 4) * 0.21 - 0.32, 0.11 + Math.floor(i / 4) * 0.19, 0).rotation.x = Math.PI / 2; }
   block(WOOD.x, WOOD.z, 0.6);
-  { const wl = new THREE.PointLight(0xffb070, 0.8, 9, 1.6); wl.position.set(0, 2.2, -3.6); den.add(wl); }
+  // kein eigenes Licht: eine wechselnde Lichterzahl ließe alle Shader neu übersetzen. Das Höhlenlicht wird hier warm (gletscher.js)
   if (glowTex) {   // Lichterkette in drei Bögen an der Rückwand, Hängelaternen über dem Tisch, Kerzen
     const gl = (c, x, y, z, sc, op, p = den) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(sc); sp.position.set(x, y, z); p.add(sp); return sp; };
     const cols = [0xffd08a, 0xff9ab0, 0x9ad0ff, 0xb8f0a0];
@@ -276,7 +275,6 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
     cups[1].position.y = 0.48 + (tea > 0 && pour <= 0 ? Math.sin(Math.min(1, (6 - tea) / 0.6) * Math.PI) * 0.06 : 0);
     if (happy > 0) happy -= dt; if (tea > 0) tea -= dt;
     steam.forEach((sp, i) => { const u = ((t * 0.35 + i / steam.length) % 1); sp.position.set(0.25 + Math.sin(u * 6 + i) * 0.03, 0.62 + u * 0.9 + (pour > 0 ? 0.1 : 0), -0.1); sp.scale.setScalar(0.12 + u * 0.35); sp.material.opacity = (pour > 0 ? 0.5 : 0.32) * Math.sin(u * Math.PI); });
-    lamp.intensity = 0.6 + Math.sin(t * 7.3) * 0.06;
   }
   const info = () => { const p = toW(pos.x, pos.z); return { step: step(), met: !!rec.met, tea: !!rec.tea, gift: !!rec.pet, x: p.x, z: p.z, task, walking: path.length > 0, busy }; };
   return { tick, info, action, thing };

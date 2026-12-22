@@ -415,6 +415,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
       fragmentShader: 'varying float vA; void main() { float d = length(gl_PointCoord - 0.5); float s = max(0.0, 1.0 - d * 2.0); s = s * s + 0.6 * max(0.0, 1.0 - abs(gl_PointCoord.x - 0.5) * 14.0) * max(0.0, 1.0 - d * 2.0) + 0.6 * max(0.0, 1.0 - abs(gl_PointCoord.y - 0.5) * 14.0) * max(0.0, 1.0 - d * 2.0); gl_FragColor = vec4(vec3(0.75, 0.93, 1.0) * s * (0.25 + 0.95 * vA), 1.0); }' });
     const pts = new THREE.Points(g, m); pts.frustumCulled = false; cave.add(pts); return pts; })();
   const light = new THREE.PointLight(0x8fd4ff, 0, 22, 1.4); { const c = cen(TC - 0.06); light.position.set(c.x, floorY(y0, 1) + 4, c.z); cave.add(light); }
+  const lightY = light.position.y, WARM = new THREE.Color(0xffb878); let cosy = 0;
   const hall = cen(TC);   // Mitte der Haupthalle (dort wohnt Brummel)
   let atmoRef = null;
   const troll = createSnowTroll({ parent: cave, hall: { x: hall.x, y: floorY(y0, 1), z: hall.z, yaw: Math.atan2(-FX, -FZ), r: HR }, player, playerBlockers, things, audio, hearts, onThing, toast, glowTex, wisps: () => atmoRef?.info().wisps || 0 });
@@ -503,7 +504,8 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     for (const g of glows) g.material.opacity = 0.26 + 0.07 * Math.sin(time * 1.3 + g.position.x);
     if (far) { light.intensity = 0; return; }
     ICE_T.value = time; for (let i = 0; i < shafts.length; i++) shafts[i].material.opacity = 0.16 + 0.06 * Math.sin(time * 0.7 + i * 1.9);
-    const inside = inCave(player.x, player.z); light.intensity += ((inside ? 3.5 : 2.5) - light.intensity) * Math.min(1, dt * 3);
+    const inside = inCave(player.x, player.z); cosy = Math.max(0, Math.min(1, cosy + (inside && Math.hypot(player.x - hall.x, player.z - hall.z) < HR + 1 ? dt : -dt) * 0.8));   // in Brummels Halle: warmes Licht tief über dem Teetisch
+    light.intensity += ((inside ? 3.5 + cosy * 0.5 : 2.5) - light.intensity) * Math.min(1, dt * 3); light.color.set(0x8fd4ff).lerp(WARM, cosy * 0.75); light.position.y = lightY - cosy * 0.5;
     if (inside !== caveWas) { caveWas = inside; audio?.cave?.(inside); if (inside && !troll.info().met) toast('❄️ Die Gletscherhöhle: Das Eis leuchtet – geh bis ganz nach hinten!'); }   // bis Brummel begrüßt ist
     if (player.jy > 0.03) return;
     if (nearWater(player.x, player.z) && !onCreekBridge(player.x, player.z)) {   // Wasser ist eisig: zurück ans Ufer, der Hinweis zeigt die Brücke
