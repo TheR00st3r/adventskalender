@@ -177,7 +177,7 @@ if (uSpark > 0.5) {
 
 
 /** Gebaute Dinge im Freien (Häuser, Buden, Zäune): Schnee sieht aus wie der Schneeboden (gleicher Ton, gleiche Zonen in Weltkoordinaten, weiche Mulden), Holz bekommt Maserung, Risse und verwitterte Stellen.
- *  Welche Ecke was ist, steht im Attribut aSf (surfAttr): w = 0 glatt (x = Kornstärke), 1 Schnee, 2..3 rohes Holz, 3..4 gestrichenes Holz (Nachkomma = Ton des Bretts); xyz = Meter im Werkstück, y in Faserrichtung.
+ *  Welche Ecke was ist, steht im Attribut aSf (surfAttr): w = 0 glatt (x = Kornstärke), 1 Schnee, 2..3 rohes Holz, 3..4 gestrichenes Holz (Nachkomma = Ton des Bretts); in Tausendsteln (Int16, spart die Hälfte des Speichers); xyz = Meter im Werkstück, y in Faserrichtung.
  *  kind 'snow' = alles Schnee, ohne Attribut (auch InstancedMesh). */
 export function bau(mat, kind = 'mix') {
   mat.userData.bau = kind; delete mat.userData.grain; const all = kind === 'snow';
@@ -188,7 +188,7 @@ export function bau(mat, kind = 'mix') {
 #ifdef USE_INSTANCING
   w = instanceMatrix * w;
 #endif
-  vBw = (modelMatrix * w).xyz; vSf = ${all ? 'vec4(0.0, 0.0, 0.0, 1.0)' : 'aSf'}; }`);
+  vBw = (modelMatrix * w).xyz; vSf = ${all ? 'vec4(0.0, 0.0, 0.0, 1.0)' : 'aSf * 0.001'}; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBw; varying vec4 vSf; uniform float uFab; float bH = 0.0;\n' + FN)
       .replace('#include <color_fragment>', `#include <color_fragment>
 { float z = length(vViewPosition);
@@ -222,13 +222,14 @@ export function isWood(c) {   // Brauntöne wie in bakekit.grain_k
   return hu >= 10 && hu <= 50 && s >= 0.25 && s <= 0.9 && v >= 0.2 && v <= 0.85;
 }
 export const isSnow = (c) => c.r > 0.82 && c.b > 0.94 && c.b - c.r > 0.02;   // bläuliches Weiß (Fensterrahmen sind reinweiß)
+export const mm = (v) => Math.max(-32767, Math.min(32767, Math.round(v * 1000)));
 /** Attribut aSf für ein Werkstück: Faser entlang der längsten Seite. sc = Maßstab des Objekts, kind 0 / 1 / 2 / 3 wie in bau(). */
 export function surfAttr(geo, kind, sc, piece, uv) {
-  const P = geo.attributes.position, out = new Float32Array(P.count * 4); geo.computeBoundingBox(); const bb = geo.boundingBox, s = [sc.x, sc.y, sc.z], len = ['x', 'y', 'z'].map((k, i) => (bb.max[k] - bb.min[k]) * s[i]);
+  const P = geo.attributes.position, out = new Int16Array(P.count * 4); geo.computeBoundingBox(); const bb = geo.boundingBox, s = [sc.x, sc.y, sc.z], len = ['x', 'y', 'z'].map((k, i) => (bb.max[k] - bb.min[k]) * s[i]);
   const L = len.indexOf(Math.max(...len)), a = (L + 1) % 3, b = (L + 2) % 3, h = (Math.sin(piece * 12.9898) * 43758.5453 % 1 + 1) % 1;
   if (kind) for (let i = 0; i < P.count; i++) {
-    if (uv) { out[i * 4] = uv.getX(i) * 1.3; out[i * 4 + 1] = uv.getY(i) * 1.3; } else { out[i * 4] = P.getComponent(i, a) * s[a] + h * 7; out[i * 4 + 1] = P.getComponent(i, L) * s[L] + h * 31; out[i * 4 + 2] = P.getComponent(i, b) * s[b]; }
-    out[i * 4 + 3] = kind < 2 ? kind : kind + 0.02 + (uv ? 0.48 : h * 0.96);
+    if (uv) { out[i * 4] = mm(uv.getX(i) * 1.3); out[i * 4 + 1] = mm(uv.getY(i) * 1.3); } else { out[i * 4] = mm(P.getComponent(i, a) * s[a] + h * 7); out[i * 4 + 1] = mm(P.getComponent(i, L) * s[L] + h * 11); out[i * 4 + 2] = mm(P.getComponent(i, b) * s[b]); }
+    out[i * 4 + 3] = mm(kind < 2 ? kind : kind + 0.02 + (uv ? 0.48 : h * 0.96));
   }
   return new THREE.BufferAttribute(out, 4);
 }

@@ -1,7 +1,8 @@
 // Gestaltete Wege vom Dorf zum Blockhaus und zum Bahnhof: geschwungen statt schnurgerade, mit eigenem Belag, Schneewällen,
 // Laternen mit Lichtkegel und etwas Schmuck je Ziel. Eigener Zufall (fester Startwert): das übrige Dorf verschiebt sich nicht.
 import * as THREE from 'three';
-import { mergeStatic, tierGeo, tierSnow } from './geom.js';
+import { mergeStatic, mergeCells, tierGeo, tierSnow } from './geom.js';
+import { powder } from './detail.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -58,14 +59,14 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   const station = style === 'station', rnd = seeded(station ? 4711 : 1224), W = station ? 2.0 : 1.7, { len, at } = way;
   const root = new THREE.Group(), solid = new THREE.Group(); root.add(solid); scene.add(root);
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
-  const snow = lam(0xdbe5fb), wood = lam(0x6a4326), dark = lam(0x3c2a1c), green = lam(0x1f5c3c), red = lam(0xc4262e), iron = lam(0x1d3b34), gold = lam(0xd8a83c);
+  const snow = powder(lam(0xffffff)), wood = lam(0x6a4326), dark = lam(0x3c2a1c), green = lam(0x1f5c3c), red = lam(0xc4262e), iron = lam(0x1d3b34), gold = lam(0xd8a83c);
   const warm = new THREE.MeshBasicMaterial({ color: hot(0xffc766, 1.9) });
   const bulbs = [0xffd27a, 0xff6a5a, 0x7ae08a, 0x7ab8ff].map((c) => new THREE.MeshBasicMaterial({ color: hot(c, 1.25) }));
   const ball = new THREE.SphereGeometry(1, 12, 8), box = new THREE.BoxGeometry(1, 1, 1);
   const put = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, parent = solid) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); parent.add(o); return o; };
   const side = (d, off) => { const p = at(d), x = p.x + p.nx * off, z = p.z + p.nz * off; return { x, z, y: heightAt(x, z), p }; };
   // unregelmäßige Schneehaufen (zwei Formen), damit die Wälle nicht nach aufgereihten Kugeln aussehen
-  const lumps = [0, 1].map((v) => { const g = new THREE.SphereGeometry(1, 16, 11), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.2 * Math.sin(3.1 * x + v * 2) * Math.sin(2.7 * z + 1 + v) + 0.12 * Math.sin(5.3 * z + 4.1 * y + v * 3) + 0.08 * Math.sin(7 * x - 3 * z); P.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g; });
+  const lumps = [0, 1].map((v) => { const g = new THREE.SphereGeometry(1, 11, 5, 0, Math.PI * 2, 0, Math.PI * 0.62), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.2 * Math.sin(3.1 * x + v * 2) * Math.sin(2.7 * z + 1 + v) + 0.12 * Math.sin(5.3 * z + 4.1 * y + v * 3) + 0.08 * Math.sin(7 * x - 3 * z); P.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g; });
   const taken = [], trail = []; for (let d = 0; d <= len; d += 0.5) trail.push({ d, ...at(d) });
   // Spitzkehre: Wall und Tritte an der Innenseite würden sonst auf dem anderen Wegstück liegen
   const onPath = (q, d, m) => trail.some((t) => Math.abs(t.d - d) > 2.5 && Math.hypot(t.x - q.x, t.z - q.z) < width(t.d) / 2 + m);
@@ -304,7 +305,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     if (pools.length) root.add(new THREE.Mesh(mergeGeometries(pools), poolMat));
   }
 
-  mergeStatic(solid, true);
+  mergeCells(solid, true);
   return {
     way, len,
     update(t) { glows.forEach((sp, i) => { sp.material.opacity = sp.userData.o * (1 + Math.sin(t * 4.6 + i * 2.1) * 0.1); }); },
