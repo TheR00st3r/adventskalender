@@ -55,7 +55,7 @@ export function curveWay(a, b, { s = 0, bow = 0 } = {}) {
   return { a, b, len, at, pts: raw.filter((_, i) => i % 4 === 0).map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) })) };
 }
 
-export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free, lampBack = 0 }) {
+export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free, lampBack = style === 'laden' ? 3.2 : 0 }) {
   const station = style === 'station', rnd = seeded(station ? 4711 : 1224), W = station ? 2.0 : 1.7, { len, at } = way;
   const root = new THREE.Group(), solid = new THREE.Group(); root.add(solid); scene.add(root);
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
@@ -124,8 +124,8 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   }
 
   // ---------- Tore und Schilder am Anfang ----------
-  if (style === 'laden') {   // Lichtergirlande im Zickzack über den Weg, abwechselnd links und rechts an Pfosten aufgehängt
-    const H = 2.55, start = 0.7, end = len - 1.1, n = Math.max(3, Math.round((end - start) / 1.6) + 1), posts = [];
+  if (style === 'laden') {   // Lichtergirlanden links und rechts am Weg, an versetzten Pfosten (quer über den Weg hingen sie vor dem Ladenschild)
+    const H = 2.55, start = 0.7, end = len - 2.2, n = Math.max(3, Math.round((end - start) / 1.6) + 1), posts = [];
     for (let i = 0; i < n; i++) {
       const d = start + (end - start) * i / (n - 1), k = i % 2 ? -1 : 1;
       let q = null; for (const [dd, o] of [[0, 0.3], [0, 0.55], [0.35, 0.3], [-0.35, 0.3], [0, 0.12]]) { const c = side(d + dd, k * (width(d + dd) / 2 + o)); if (room(c, 0.16)) { q = c; break; } }
@@ -134,11 +134,12 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       put(new THREE.CylinderGeometry(0.05, 0.075, H, 8), wood, x, y + H / 2, z);
       put(new THREE.TorusGeometry(0.062, 0.018, 6, 12), red, x, y + H - 0.22, z).rotation.x = Math.PI / 2;
       put(ball, gold, x, y + H + 0.05, z, 0.07, 0.07, 0.07); put(ball, snow, x, y + H + 0.11, z, 0.07, 0.035, 0.07);
-      put(ball, snow, x, y, z, 0.26, 0.12, 0.26); claim(q, 0.22, 0.13); posts.push({ x, y: y + H - 0.05, z });
+      put(ball, snow, x, y, z, 0.26, 0.12, 0.26); claim(q, 0.22, 0.13); posts.push({ x, y: y + H - 0.05, z, k });
     }
     const up = new THREE.Vector3(0, 1, 0), wire = new THREE.CylinderGeometry(1, 1, 1, 5);
-    for (let i = 0; i + 1 < posts.length; i++) {
-      const a = posts[i], b = posts[i + 1], N = 14, at2 = (t) => new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.26, a.z + (b.z - a.z) * t);
+    for (let i = 0; i < posts.length; i++) {
+      const a = posts[i], b = posts.slice(i + 1).find((q) => q.k === a.k), N = 14; if (!b) continue;
+      const at2 = (t) => new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.26, a.z + (b.z - a.z) * t);
       for (let j = 0; j < N; j++) {
         const p0 = at2(j / N), p1 = at2((j + 1) / N), dir = p1.clone().sub(p0), l = dir.length(), m = p0.clone().add(p1).multiplyScalar(0.5);
         put(wire, dark, m.x, m.y, m.z, 0.011, l, 0.011).quaternion.setFromUnitVectors(up, dir.normalize());
