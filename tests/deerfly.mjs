@@ -133,6 +133,7 @@ try {
     await W(p, () => window.__advent.world.fly.at(10, 10, 25, 0)); await sleep(2500);   // gemerkt wird der Startplatz am Boden
     const saved = await W(p, () => JSON.parse(localStorage.getItem('pos') || 'null'));
     check('gemerkte Position bleibt am Boden (Startplatz)', saved && Math.hypot(saved.x - take.x, saved.z - take.z) < 0.01, JSON.stringify(saved));
+    await fetch(BASE + '/api/door/20/open', { method: 'POST' });   // sonst startet man nach dem Neuladen am heutigen Türchen
     await p.reload(); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(2500);
     f1 = await fi(p); const me3 = await W(p, () => window.__advent.world.getPlayer());
     check('nach dem Neuladen: zu Fuß am Startplatz, keine Tasse', !f1.on && !f1.mug && f1.mounts.find((m) => m.name === 'Rudolf').ok && Math.hypot(me3.x - take.x, me3.z - take.z) < 1, JSON.stringify(me3));

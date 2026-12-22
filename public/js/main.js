@@ -662,7 +662,8 @@ async function boot() {
     startMusic?.();
     const t = todayDoor();
     let saved = null; try { saved = JSON.parse(localStorage.getItem('pos') || 'null'); } catch { /* egal */ }
-    if (!fresh && saved && Math.hypot(saved.x, saved.z) < 120 && world.getMode() === 'walk') world.setPlayer(saved.x, saved.z, saved.yaw, saved.pitch);   // Neuladen: dort weitermachen, wo man war
+    const newest = state.doors.filter((d) => d.unlocked).pop(), waiting = newest && !newest.opened;   // nur das neueste: ein früher verpasstes zieht nicht bei jedem Neuladen dorthin
+    if (!fresh && !waiting && saved && Math.hypot(saved.x, saved.z) < 120 && world.getMode() === 'walk') world.setPlayer(saved.x, saved.z, saved.yaw, saved.pitch);   // Neuladen: dort weitermachen, wo man war – außer das heutige Türchen ist noch zu
     else if (t) setTimeout(() => world.focusDoor(t, 2.4), fresh ? 300 : 800);
     window.__posReady();
     // Neues an der Krippe einmal pro Tag und Gerät erwähnen

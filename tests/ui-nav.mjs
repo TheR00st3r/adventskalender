@@ -14,8 +14,13 @@ const P = () => p.evaluate(() => window.__advent.world.getPlayer()); const p0 = 
 await p.touchscreen.tap(206, 620); await sleep(800); let p1 = await P();
 for (let i = 0; i < 40; i++) { await sleep(400); const q = await P(); const still = Math.hypot(q.x - p1.x, q.z - p1.z) < 0.01; p1 = q; if (still) break; }   // warten, bis die Figur angekommen ist (Software-Rendering ist langsam)
 check('Tippen auf den Boden läuft dorthin', Math.hypot(p1.x - p0.x, p1.z - p0.z) > 1.5, Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1) + ' m');
-await sleep(2500); const p2 = await P(); await p.reload(); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(2500);
-const p3 = await P(); check('Position nach Neuladen erhalten', Math.hypot(p3.x - p2.x, p3.z - p2.z) < 2, JSON.stringify([p2.x.toFixed(1), p2.z.toFixed(1), p3.x.toFixed(1), p3.z.toFixed(1)]));
+const reload = async () => { await sleep(2500); const at = await P(); await p.reload(); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(4500); return [at, await P()]; };
+const toDoor = (q) => p.evaluate((q) => { const h = window.__advent.world.houseInfo(9); return Math.hypot(h.x - q.x, h.z - q.z); }, q);
+await p.evaluate(() => { const h = window.__advent.world.houseInfo(9), l = Math.hypot(h.x, h.z); window.__advent.world.setPlayer(-h.x / l * 12, -h.z / l * 12, 0, 0); });   // gegenüber am Platz
+{ const [a, q] = await reload(), da = await toDoor(a), dq = await toDoor(q); check('Heutiges Türchen noch zu: Neuladen startet davor', da > 8 && dq < 6, da.toFixed(1) + ' → ' + dq.toFixed(1) + ' m'); }
+await fetch(BASE + '/api/door/9/open', { method: 'POST' }); await p.evaluate(() => window.__advent.world.setPlayer(0, 14, Math.PI, 0));   // geöffnet, ältere (1–8) bleiben zu
+const [p2, p3] = await reload();
+check('Position nach Neuladen erhalten', Math.hypot(p3.x - p2.x, p3.z - p2.z) < 2, JSON.stringify([p2.x.toFixed(1), p2.z.toFixed(1), p3.x.toFixed(1), p3.z.toFixed(1)]));
 
 check('keine JS-Fehler', errs.length === 0, errs.join('|'));
 await b.close(); srv.kill(); console.log(fails ? fails + ' FEHLER' : 'alles ok');

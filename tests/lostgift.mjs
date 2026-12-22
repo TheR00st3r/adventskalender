@@ -12,6 +12,7 @@ const PORT = 3991, BASE = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-lost-')) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
+for (const d of (await (await fetch(BASE + '/api/state')).json()).doors.filter((d) => d.unlocked)) await fetch(`${BASE}/api/door/${d.n}/open`, { method: 'POST' });   // sonst startet man nach dem Neuladen am heutigen Türchen im Dorf und der Empfänger kommt schon beim Laden
 const b = zeitraffer(await chromium.launch({ args: GL }));
 try {
   for (const [name, opt] of [['desktop', { viewport: { width: 1100, height: 760 } }], ['handy', { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }]]) {
