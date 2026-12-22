@@ -1,7 +1,7 @@
 // Sonnwendfeuer zur Wintersonnenwende: neben dem Weihnachtsladen (Platz in plaetze.js), ein eigener Zuweg vom äußeren Ringweg (world.js baut ihn mit ways.js).
 // Termin: astronomische Wintersonnenwende des Jahres, das im Spiel gerade gilt (Server- bzw. Admin-Datum), als Kalendertag in Europe/Berlin.
 // Ablauf: 5 Tage vorher kündigt ein Aushang am Zuweg das Fest an, im Dorf und in den Läden redet man davon, der Holzstoß wächst von Tag zu Tag.
-// Am Tag selbst brennt ein mächtiges Feuer (ein Zeichenaufruf für alle Flammen, Funken und Rauch rechnet die Grafikkarte), das Dorf steht im Kreis darum.
+// Am Tag selbst steht das Dorf wartend im Kreis: Wer spielt, zündet den Holzstoß selbst an (gemerkt im Browser). Wer den Tag verpasst, kann es in den Tagen danach nachholen. Dann brennt bis Mitternacht ein mächtiges Feuer (ein Zeichenaufruf für alle Flammen, Funken und Rauch rechnet die Grafikkarte), das Dorf steht im Kreis darum.
 // Danach bleibt ein Aschekreis. Außerhalb dieser Tage liegt nur der festgetretene Platz mit seinem Steinkranz da.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -41,7 +41,7 @@ export function sonnwendPhase(iso) {
   const ok = /^\d{4}-\d{2}-\d{2}$/.test(iso || ''), today = ok ? iso : new Date().toISOString().slice(0, 10), year = +today.slice(0, 4);
   const day = solsticeDay(year), left = dayNum(day) - dayNum(today), [, m, d] = day.split('-').map(Number), wd = WEEKDAYS[new Date(Date.UTC(year, m - 1, d)).getUTCDay()];
   const phase = left === 0 ? 'today' : left > 0 && left <= ANNOUNCE ? 'soon' : left < 0 && left >= -10 ? 'after' : 'off';
-  return { phase, day, left, label: `${wd}, ${d}. ${MONTHS[m - 1]}`, wd, dm: `${d}.${m}.` };
+  return { iso: today, phase, day, left, label: `${wd}, ${d}. ${MONTHS[m - 1]}`, wd, dm: `${d}.${m}.` };
 }
 
 // ---------- Gerede im Dorf und in den Läden ----------
@@ -51,7 +51,7 @@ const told = {};
 const when = (n, big) => { const w = n.left === 0 ? 'heute Abend' : n.left === 1 ? 'morgen' : n.left === 2 ? 'übermorgen' : 'am ' + n.wd + ' (' + n.dm + ')'; return big ? w[0].toUpperCase() + w.slice(1) : w; };
 const TALK = {
   laden: { soon: (n) => [`🎅 Herr Lametta: „${when(n, true)} brennt gleich neben meinem Laden das große Sonnwendfeuer – zur längsten Nacht des Jahres. Da kommt das ganze Dorf!“`, '🎅 Herr Lametta: „Hast du den Holzstoß hinter dem Laden gesehen? Jeden Tag wird er höher. Zur Sonnwende zünden wir ihn an.“'],
-    today: () => ['🎅 Herr Lametta: „Heute ist die längste Nacht! Draußen neben dem Laden lodert das Sonnwendfeuer – geh nur hin, ich komme nach Ladenschluss nach.“'],
+    today: (n) => [n.lit ? '🎅 Herr Lametta: „Heute ist die längste Nacht! Draußen neben dem Laden lodert das Sonnwendfeuer – geh nur hin, ich komme nach Ladenschluss nach.“' : '🎅 Herr Lametta: „Heute ist die längste Nacht! Draußen neben dem Laden warten alle am Holzstoß fürs Sonnwendfeuer – magst du ihn anzünden?“'],
     after: () => ['🎅 Herr Lametta: „Was für ein Feuer gestern! Ab jetzt werden die Tage wieder länger – jeden Tag ein Hahnenschritt.“'] },
   cafe: { soon: (n) => [`☕ Frau Zimt: „${when(n, true)} ist Sonnwendfeuer beim Weihnachtsladen! Ich bringe Glühwein und Lebkuchen mit.“`],
     today: () => ['☕ Frau Zimt: „Heute Abend ist Sonnwendfeuer! Der Holzstoß neben dem Weihnachtsladen ist höher als ein Haus. Ich schließe heute früher.“'],
@@ -60,7 +60,7 @@ const TALK = {
     today: () => ['📰 „Dorfzeitung: Heute Sonnwendfeuer zur längsten Nacht! Treffpunkt neben dem Weihnachtsladen, Holz ist genug da.“'],
     after: () => ['📰 „Dorfzeitung: Funken bis zu den Sternen – das Sonnwendfeuer war das schönste seit Jahren.“'] },
   eule: { soon: (n) => [`🦉 Schuhu! ${when(n, true)} ist Wintersonnenwende. Dann brennt das große Feuer neben dem Weihnachtsladen – und danach werden die Nächte wieder kürzer.`],
-    today: () => ['🦉 Schuhu! Heute ist die längste Nacht des Jahres. Draußen am Weihnachtsladen brennt das Sonnwendfeuer – das sollte man gesehen haben!'],
+    today: (n) => ['🦉 Schuhu! Heute ist die längste Nacht des Jahres. ' + (n.lit ? 'Draußen am Weihnachtsladen brennt das Sonnwendfeuer – das sollte man gesehen haben!' : 'Das Sonnwendfeuer am Weihnachtsladen wartet noch auf jemanden, der es anzündet!')],
     after: () => ['🦉 Schuhu! Seit gestern werden die Tage wieder länger. Eine Eule merkt so etwas.'] },
   bahnhof: { soon: (n) => [`🎫 ${when(n, true)} kommen viele Leute ins Dorf – zum Sonnwendfeuer am Weihnachtsladen. Da wird der Zug voll!`],
     today: () => ['🎫 Heute fahren alle zum Sonnwendfeuer am Weihnachtsladen. Bis zum letzten Zug sieht man die Funken fliegen!'],
@@ -69,12 +69,20 @@ const TALK = {
     today: () => ['🔥 Heute ist Sonnwendfeuer am Weihnachtsladen! Sobald die Bude zu ist, geh ich rüber.'],
     after: () => ['🔥 Warst du gestern beim Sonnwendfeuer? So hoch hat es noch nie gebrannt!'] },
   dorf: { soon: (n) => [`Kommst du ${when(n)} zum Sonnwendfeuer? Neben dem Weihnachtsladen!`, 'Am Weg neben dem Weihnachtsladen hängt ein Aushang – Sonnwendfeuer zur längsten Nacht!'],
-    today: () => ['Heute ist Sonnwendfeuer neben dem Weihnachtsladen – gehst du auch hin?', 'Siehst du den Feuerschein dort drüben? Das Sonnwendfeuer brennt!'],
+    today: (n) => (n.lit ? ['Siehst du den Feuerschein dort drüben? Das Sonnwendfeuer brennt!'] : ['Alle stehen schon am Holzstoß neben dem Weihnachtsladen – zündest du das Sonnwendfeuer an?', ...(n.late ? [] : ['Heute ist Sonnwendfeuer neben dem Weihnachtsladen – gehst du auch hin?'])]),
     after: () => ['Seit gestern werden die Tage wieder länger. Das Sonnwendfeuer war wunderbar!'] },
 };
+const LIT = 'sonnwendLit';   // Tag, an dem das Feuer angezündet wurde
+const litDay = () => { try { return localStorage.getItem(LIT) || ''; } catch { return ''; } };
+/** Stand samt Anzünden: feast = Holzstoß bereit oder brennend, lit = brennt, late = Fest verpasst und noch nicht nachgeholt (gilt als Festtag). */
+function festival(iso) {
+  const n = sonnwendPhase(iso), on = litDay(), lit = on === n.iso;
+  const late = n.phase === 'after' && (lit || on.slice(0, 4) !== n.iso.slice(0, 4));
+  return { ...n, lit: lit && (late || n.phase === 'today'), late, feast: late || n.phase === 'today' };
+}
 /** Satz über das Fest für einen Laden (laden, cafe, zeitung, eule, bahnhof, stand) oder null; jedes zweite Gespräch, außerhalb der Festtage nie. */
 export function sonnwendNews(who) {
-  const n = NEWS, T = TALK[who]; if (!n || !T) return null;
+  const n = NEWS, T = TALK[who]; if (!n || !T || n.late) return null;
   const key = n.phase === 'today' ? 'today' : n.phase === 'soon' ? 'soon' : n.phase === 'after' && n.left === -1 ? 'after' : null;
   if (!key) return null;
   const c = (told[who] = (told[who] || 0) + 1);
@@ -214,7 +222,7 @@ export function createSonnwend({ scene, camera, player, things, playerBlockers, 
   }
   for (const st of stages) { mergeStatic(st.w); mergeStatic(st.sn); }
   const woodTint = []; wood.traverse((o) => { if (o.isMesh) woodTint.push([o.material, o.material.color.clone().multiplyScalar(1.35)]); });   // etwas heller als die Rinde im Dorf, sonst nachts fast schwarz
-  const charred = (on) => { for (const [m, c] of woodTint) { m.color.copy(c).multiplyScalar(on ? 0.07 : 1); if (m.emissive) m.emissive.setHex(on ? 0x160500 : 0x000000); } };
+  const charred = (k) => { for (const [m, c] of woodTint) { m.color.copy(c).multiplyScalar(1 - 0.93 * k); if (m.emissive) m.emissive.setHex(0x160500).multiplyScalar(k); } };   // 0 = frisches Holz, 1 = verkohlt
 
   // ---------- Feuer ----------
   const fire = new THREE.Group(); root.add(fire);
@@ -313,9 +321,15 @@ export function createSonnwend({ scene, camera, player, things, playerBlockers, 
     if (p && say) say(p.fig, CROWD_LINES[talks++ % CROWD_LINES.length]);
     onThing?.('sonnwend', { fire: true, text: WARM_LINES[warmI++ % WARM_LINES.length] });
   } };
-  const pileThing = { x: 1e5, z: 1e5, see: { x: F.x, z: F.z }, w: 3, r: 3.6, label: '🪵 Holzstoß anschauen', action: () => {
-    const n = state.n; onThing?.('sonnwend', { text: n.left === 1 ? '🪵 Fertig aufgeschichtet. Morgen Abend wird er angezündet – zur längsten Nacht des Jahres!' : `🪵 Der Holzstoß für das Sonnwendfeuer wächst jeden Tag. Noch ${n.left} Tage bis zur Wintersonnenwende (${n.label}).` });
+  const pileThing = { x: 1e5, z: 1e5, see: { x: F.x, z: F.z }, w: 3, r: 3.6, label: '', action: () => {
+    const n = state.n; if (n.feast) { ignite(); return; } onThing?.('sonnwend', { text: n.left === 1 ? '🪵 Fertig aufgeschichtet. Morgen Abend wird er angezündet – zur längsten Nacht des Jahres!' : `🪵 Der Holzstoß für das Sonnwendfeuer wächst jeden Tag. Noch ${n.left} Tage bis zur Wintersonnenwende (${n.label}).` });
   } };
+  function ignite() {
+    if (!state.n.feast || state.n.lit) return;
+    try { localStorage.setItem(LIT, state.n.iso); } catch { /* egal */ }
+    state.n = { ...state.n, lit: true }; apply(); grow = 0.04; flare = 1; nextFlare = 14; audio?.flare?.();
+    onThing?.('sonnwend', { fire: true, text: '🔥 Erst knistert es nur, dann greifen die Flammen um sich. Alle jubeln – du hast das Sonnwendfeuer entzündet!' });
+  }
   things.push(fireThing, pileThing);
 
   // ---------- Aushang am Zuweg (setWay, sobald world.js den Weg gebaut hat) ----------
@@ -368,26 +382,28 @@ export function createSonnwend({ scene, camera, player, things, playerBlockers, 
   }
 
   // ---------- Zustand je Tag ----------
-  const state = { n: sonnwendPhase(date) };
+  const state = { n: festival(date) };
+  let grow = 0;   // 0 = aus, 1 = volle Größe; wächst nach dem Anzünden in etwa sechs Sekunden
   const hide = (t) => { t.x = 1e5; t.z = 1e5; };
   function apply() {
-    const n = state.n, ph = n.phase, burning = ph === 'today';
-    NEWS = ph === 'off' ? null : n;
-    sign.visible = ph === 'soon' || burning;
+    const n = state.n, ph = n.feast ? 'today' : n.phase, feast = n.feast, burning = n.lit;
+    grow = burning ? 1 : 0; NEWS = ph === 'off' ? null : n;
+    sign.visible = ph === 'soon' || (feast && !n.late);
     if (signThing) { if (sign.visible) { signThing.x = signThing.home.x; signThing.z = signThing.home.z; } else hide(signThing); }
     if (sign.visible) paintSign(n);
-    pile.visible = ph === 'soon' || burning;
+    pile.visible = ph === 'soon' || feast;
     const built = ph === 'soon' ? Math.min(ANNOUNCE, ANNOUNCE - n.left + 1) : ANNOUNCE; stages.forEach((st, i) => { st.w.visible = st.sn.visible = i < built; }); state.built = built;
-    snowCap.visible = ph === 'soon'; charred(burning);
+    snowCap.visible = pile.visible && !burning; charred(grow);
     fire.visible = burning; ash.visible = ph === 'after';
-    pileBlk.r = pile.visible ? (burning ? 4.6 : built < 2 ? 3.0 : 4.0) : 0; figBlk.r = burning ? 7.5 : pile.visible ? 4.4 : 0;
-    for (const p of people) { p.blk.r = burning ? 0.38 : 0; if (!burning) show(p, false); }
-    crowd.visible = burning && crowdOk; lod = null;
+    pileBlk.r = pile.visible ? (feast ? 4.6 : built < 2 ? 3.0 : 4.0) : 0; figBlk.r = feast ? 7.5 : pile.visible ? 4.4 : 0;
+    for (const p of people) { p.blk.r = feast ? 0.38 : 0; if (!feast) show(p, false); }
+    crowd.visible = feast && crowdOk; lod = null;
     if (burning) { fireThing.x = warmAt.x; fireThing.z = warmAt.z; } else hide(fireThing);
-    if (ph === 'soon') { pileThing.x = warmAt.x; pileThing.z = warmAt.z; } else hide(pileThing);
-    light.visible = burning; if (!burning) { light.intensity = 0; if (snd) snd.mix.gain.value = 0; }
+    pileThing.label = feast ? '🔥 Sonnwendfeuer anzünden' : '🪵 Holzstoß anschauen';
+    if (pile.visible && !burning) { pileThing.x = warmAt.x; pileThing.z = warmAt.z; } else hide(pileThing);
+    light.visible = feast; if (!burning) { light.intensity = 0; if (snd) snd.mix.gain.value = 0; }
   }
-  function setDay(iso) { state.n = sonnwendPhase(iso); apply(); }
+  function setDay(iso) { state.n = festival(iso); apply(); }
 
   // ---------- Klang: eigenes Knistern (wie das Lagerfeuer, nur lauter und tiefer), an den Ort des Feuers gebunden ----------
   let snd = null, sndT = 0;
@@ -404,15 +420,16 @@ export function createSonnwend({ scene, camera, player, things, playerBlockers, 
   // ---------- Lauf je Frame ----------
   let lod = null;
   function update(dt) {
-    if (state.n.phase !== 'today') return;
+    if (!state.n.feast) return;
+    const lit = state.n.lit; if (lit && grow < 1) { grow = Math.min(1, grow + dt / 6); charred(grow); }
     const t = performance.now() / 1000, cx = camera.position.x - F.x, cz = camera.position.z - F.z, camD = Math.hypot(cx, cz);
-    nextFlare -= dt; if (nextFlare <= 0) { flare = Math.max(flare, 0.75); nextFlare = 16 + Math.random() * 14; }
+    if (lit) nextFlare -= dt; if (nextFlare <= 0) { flare = Math.max(flare, 0.75); nextFlare = 16 + Math.random() * 14; }
     flare = Math.max(0, flare - dt / 3.5); const blaze = flare * Math.min(1, (1 - flare) * 6 + 0.35);
     U.uTime.value = t; U.uBlaze.value = blaze; U.uScale.value = (innerHeight * Math.min(2, devicePixelRatio || 1)) / (2 * Math.tan(camera.fov * Math.PI / 360));
-    light.intensity = 120 + Math.sin(t * 9) * 14 + Math.sin(t * 23) * 8 + blaze * 90;
+    fire.scale.setScalar(Math.max(0.05, grow)); if (lit) light.intensity = (120 + Math.sin(t * 9) * 14 + Math.sin(t * 23) * 8 + blaze * 90) * grow;
     const close = Math.min(1, Math.max(0, (camD - 5) / 14));   // aus der Nähe nicht den ganzen Blick überstrahlen
-    for (const h of halo) { h.material.opacity = h.userData.o * (0.25 + 0.75 * close) * (0.92 + Math.sin(t * 7 + h.userData.s) * 0.08 + blaze * 0.5); h.scale.setScalar(h.userData.s * (1 + blaze * 0.25)); }
-    shine.material.opacity = 0.4 + Math.sin(t * 8) * 0.03 + blaze * 0.15;
+    for (const h of halo) { h.material.opacity = grow * h.userData.o * (0.25 + 0.75 * close) * (0.92 + Math.sin(t * 7 + h.userData.s) * 0.08 + blaze * 0.5); h.scale.setScalar(h.userData.s * (1 + blaze * 0.25)); }
+    shine.material.opacity = grow * (0.4 + Math.sin(t * 8) * 0.03 + blaze * 0.15);
     // in der Nähe: Leute einzeln und bewegt; von weitem das gemeinsame Mesh
     const near = crowdOk ? camD < 32 : camD < 140;
     if (lod !== near) { lod = near; for (const p of people) show(p, near); crowd.visible = !near && crowdOk; }
@@ -422,12 +439,12 @@ export function createSonnwend({ scene, camera, player, things, playerBlockers, 
       if (p.kid) p.g.position.y = heightAt(p.g.position.x, p.g.position.z) + Math.max(0, Math.sin(k * 3)) * (cheer ? 0.12 : 0.02);
       if (P.head) { P.head.rotation.x = -0.12 - blaze * 0.35 - Math.max(0, Math.sin(k * 0.27)) * 0.18; P.head.rotation.y = Math.sin(k * 0.33) * 0.35; }
       if (P.armL && P.armR) {
-        const fwd = p.warm ? -0.95 + Math.sin(k * 0.8) * 0.12 : -0.15, up = cheer ? 2.4 + Math.sin(k * 11) * 0.2 : 0.12;
+        const fwd = p.warm && lit ? -0.95 + Math.sin(k * 0.8) * 0.12 : -0.15, up = cheer ? 2.4 + Math.sin(k * 11) * 0.2 : 0.12;
         P.armL.rotation.x += (fwd - P.armL.rotation.x) * Math.min(1, dt * 3); P.armR.rotation.x += ((cheer ? 0 : fwd) - P.armR.rotation.x) * Math.min(1, dt * 3);
         P.armR.rotation.z += (up - P.armR.rotation.z) * Math.min(1, dt * 4); P.armL.rotation.z += ((cheer && !p.warm ? -up : -0.08) - P.armL.rotation.z) * Math.min(1, dt * 4);
       }
     }
-    sound(dt, Math.hypot(player.x - F.x, player.z - F.z) < 60 && camD < 90);
+    sound(dt, lit && Math.hypot(player.x - F.x, player.z - F.z) < 60 && camD < 90);
   }
 
   apply();
@@ -435,8 +452,8 @@ export function createSonnwend({ scene, camera, player, things, playerBlockers, 
     place: { x: F.x, z: F.z, r: site.r, weg: site.weg },
     pick: people.map((p) => p.g),
     setDay, setWay, update,
-    hints: () => { const n = state.n; if (n.phase === 'off' || (n.phase === 'after' && n.left !== -1)) return []; return TALK.dorf[n.phase === 'today' ? 'today' : n.phase](n); },
-    info: () => { const n = state.n; return { ...n, x: F.x, z: F.z, sign: sign.visible, signAt: sign.userData.at || null, pile: pile.visible, pileH: (state.built || 0) / ANNOUNCE, burning: fire.visible, ash: ash.visible, people: people.length,
+    hints: () => { const n = state.n; if (!n.feast && (n.phase === 'off' || (n.phase === 'after' && n.left !== -1))) return []; return TALK.dorf[n.feast ? 'today' : n.phase](n); },
+    info: () => { const n = state.n; return { ...n, x: F.x, z: F.z, sign: sign.visible, signAt: sign.userData.at || null, pile: pile.visible, pileH: (state.built || 0) / ANNOUNCE, burning: fire.visible, grow, ash: ash.visible, people: people.length,
       near: people.filter((p) => p.g.visible).length, crowd: crowd.visible, light: light.intensity, blocker: pileBlk.r, warm: fireThing.x < 1e4 ? { x: fireThing.x, z: fireThing.z } : null, pileAt: pileThing.x < 1e4 ? { x: pileThing.x, z: pileThing.z } : null, signThing: signThing && signThing.x < 1e4 ? { x: signThing.x, z: signThing.z } : null }; },
     act: (k) => ({ warm: () => fireThing.action(), pile: () => pileThing.action(), sign: () => signThing?.action(), flare: () => { flare = 1; } }[k]?.()),
   };
