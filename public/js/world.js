@@ -4136,8 +4136,13 @@ function takeTool(t) {
     composer.addPass(out);
   }
 
-  // Shader parallel im Treiber übersetzen lassen, solange der Ladebildschirm noch steht (statt beim ersten Bild nacheinander)
-  try { renderer.compileAsync(scene, camera).catch(() => {}); } catch { /* ältere Treiber: dann eben beim ersten Bild */ }
+  // Shader der ganzen Szene (auch des noch Unsichtbaren) parallel im Treiber übersetzen lassen, sonst steht das Bild unterwegs, sobald etwas Neues auftaucht (#35).
+  // Muss zu den späteren Bildern passen: gleiche Lichter und Schatten (also nach setLevel) und Ausgabe in den Puffer der Nachbearbeitung.
+  let warmAt = 0;
+  function warmShaders() {
+    const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.readBuffer);
+    try { renderer.compileAsync(scene, camera).catch(() => {}); } catch { /* ältere Treiber: dann eben beim ersten Bild */ } finally { renderer.setRenderTarget(rt); }
+  }
 
   const PIXEL_BUDGET = 3.2e6;
   function resize() {
@@ -4312,6 +4317,7 @@ function takeTool(t) {
     setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); mist.setLayers(lv.mist); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; });
     if (!lv.moon) { const m = npMoon(); if (m) m.castShadow = false; }
     perf.cap = Math.min(dpr0, lv.cap); perf.dpr = Math.min(Math.max(perf.dpr, Math.min(1, perf.cap)), perf.cap); applyDpr();
+    warmAt = 1;   // im nächsten Bild
     perf.bad = perf.good = 0; perf.warm = performance.now() + 4000; perf.t0 = 0;   // neue Shader übersetzen: erst danach wieder messen
   }
   // Automatik: Startstufe nach Gerät, danach entscheidet die gemessene Bildrate. Das Ergebnis merkt sich der Browser drei Tage lang, samt der Stufe, ab der es ruckelte (nach zehn Minuten darf sie noch einmal versucht werden).
@@ -4355,6 +4361,7 @@ function takeTool(t) {
   // Nur für Tests (window.__warp = n): je Bild n Zeitschritte rechnen und nur den letzten zeichnen. Der Test stellt dazu performance.now() auf eine Uhr mit Vorlauf (window.__skew).
   let noDraw = false;
   function frame() {
+    if (warmAt && performance.now() > warmAt) { const first = warmAt === 1; warmAt = first ? performance.now() + 3000 : 0; if (!indoor.inside && !np.active) warmShaders(); }   // nach 3 s noch einmal für nachgeladene Modelle
     for (let i = Math.min(window.__warp | 0, 40) - 1; i > 0; i--) { window.__skew += 50; noDraw = true; try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); } }
     noDraw = false;
     try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); }
