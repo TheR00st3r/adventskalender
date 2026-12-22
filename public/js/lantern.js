@@ -15,7 +15,7 @@ const FOLK = [
   ['Lotte', 0xc2587a, 0x4a8bff, 0xffffff, 0x3a2a20, 0.66, 0xa0ff8a], ['Frau Wachsmann', 0x6a4a8e, 0x3fbf7f, 0xf3ead6, 0x8a5a30, 0.97, 0xff8ac8],
   ['Ben', 0xd98b2b, 0x2f6fb3, 0x2f9e66, 0x6a4a30, 0.72, 0xffa040], ['Opa Kerzl', 0x7a5230, 0x8e1d2c, 0x2f5fb3, 0xd8d4cc, 1.02, 0xffc860],
 ];
-const LINES = ['Ich geh mit meiner Laterne … 🏮', 'Pass gut auf dein Licht auf!', 'Schau, wie schön das leuchtet!', 'Sing doch mit!', 'Meine Laterne habe ich selbst gebastelt.', 'Gleich sind wir da.'];
+const LINES = ['Ihr Kinderlein, kommet … 🏮', 'Pass gut auf dein Licht auf!', 'Schau, wie schön das leuchtet!', 'Sing doch mit!', 'Meine Laterne habe ich selbst gebastelt.', 'Gleich sind wir da.'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function createLantern(env) {

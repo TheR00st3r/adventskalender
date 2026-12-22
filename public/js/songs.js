@@ -48,17 +48,16 @@ export const GRAMMOPHON_SONGS = [...SONGS,
 
 ];
 
-// Nur für den Laternenumzug (Volksweise, G-Dur, 6/8; beat = eine Achtel). Kein Teil von SONGS: PolarXpress und Häuschen behalten ihre Lieder.
-const R1 = ['B4 1 D5 2 B4 1 G4 2', 'G4 B4 G4 D4'];
-const R2 = ['G4 1 A4 1 A4 1 A4 1 A4 1 B4 1 A4 1 G4 5', 'D4 F#4 F#4 F#4 F#4 G4 F#4 B3'];
-const REFRAIN = [['Mein Licht ist aus,', ...R1], ['ich geh’ nach Haus.', ...R1], ['Rabimmel, rabammel, rabum.', ...R2]];
+// Nur für den Laternenumzug, der zur Krippe zieht (Text: Christoph von Schmid, Melodie: Johann Abraham Peter Schulz, D-Dur, 2/4; beat = eine Achtel).
+// Kein Teil von SONGS: PolarXpress und Häuschen behalten ihre Lieder.
+const K1 = ['A4 1 A4 2 F#4 1 A4 1 A4 2 F#4 1 A4 1 G4 2 E4 1 G4 1 F#4 3', 'F#4 F#4 D4 F#4 F#4 D4 F#4 E4 C#4 E4 D4'];
+const K3 = ['F#4 1 E4 2 E4 1 E4 1 G4 2 G4 1 G4 1 F#4 2 F#4 1 F#4 1 B4 3', 'D4 C#4 C#4 C#4 E4 E4 E4 D4 D4 D4 G4'];
+const K4 = ['B4 1 A4 2 A4 1 A4 1 D5 2 A4 1 F#4 1 G4 2 E4 1 C#4 1 D4 3', 'G4 F#4 F#4 F#4 F#4 F#4 D4 E4 C#4 A3 F#3'];
+const kinderlein = (a, b, c, d) => [[a, ...K1], [b, ...K1], [c, ...K3], [d, ...K4]];
 
-export const LANTERN_SONG = { title: 'Ich geh’ mit meiner Laterne', key: 'G', beat: 0.34, lines: [
-  ['Ich geh’ mit meiner Laterne', 'D4 1 G4 2 G4 1 B4 1 G4 1 B4 1 D5 3 B4 2', 'D4 D4 D4 G4 D4 G4 B4 G4'],
-  ['und meine Laterne mit mir.', 'G4 1 A4 1 A4 1 A4 1 A4 1 B4 1 A4 1 G4 5', 'D4 F#4 F#4 F#4 F#4 G4 F#4 B3'],
-  ['Da oben leuchten die Sterne', 'D4 1 G4 2 G4 1 B4 1 G4 1 B4 1 D5 3 B4 2', 'D4 D4 D4 G4 D4 G4 B4 G4'],
-  ['und unten, da leuchten wir.', 'G4 1 A4 2 A4 1 A4 1 B4 1 A4 1 G4 5', 'D4 F#4 F#4 F#4 G4 F#4 B3'],
-  ...REFRAIN, ...REFRAIN,
+export const LANTERN_SONG = { title: 'Ihr Kinderlein, kommet', key: 'D', beat: 0.32, lines: [
+  ...kinderlein('Ihr Kinderlein, kommet, o kommet doch all!', 'Zur Krippe her kommet in Bethlehems Stall', 'und seht, was in dieser hochheiligen Nacht', 'der Vater im Himmel für Freude uns macht!'),
+  ...kinderlein('Da liegt es, das Kindlein, auf Heu und auf Stroh,', 'Maria und Josef betrachten es froh;', 'die redlichen Hirten knien betend davor,', 'hoch oben schwebt jubelnd der Engelein Chor.'),
 ] };
 
 // Aufnahmen aus SoundCraft (sounds/grammophon-N.mp3), Reihenfolge wie GRAMMOPHON_SONGS
