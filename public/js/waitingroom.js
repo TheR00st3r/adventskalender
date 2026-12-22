@@ -15,7 +15,7 @@ const CLERK = { x: -2.5, z: -0.7 }, STOVE = { x: 2.3, z: -1.7 }, BOARD_X = 0.45;
 const SEAT = { x: -0.85, y: 1.12, z: -1.92, yaw: Math.PI };
 // Hindernisse [x0, x1, z0, z1]: Schalter samt Raum dahinter, Bank hinten, Bank rechts, Gepäckwagen
 const BOXES = [[-3, -1.85, -1.65, 0.45], [-1.85, 0.15, -2.3, -1.72], [2.45, 3, -0.3, 1.2], [-2.95, -1.95, 1.55, 2.3]];
-const DORF = { wall: 0xd8c39a, panel: 0x2f5a45, door: 0x2f6e52, clerk: { coat: 0x1f2f5a, hat: 0x1f2f5a, scarf: 0xd9364a, hair: 0x8a8a92, beard: true }, clerkScale: 1.15, sign: 'Fahrkarten',
+const DORF = { wall: 0xd8c39a, panel: 0x2f5a45, door: 0x2f6e52, clerk: { coat: 0x1f2f5a, hat: 0x1f2f5a, scarf: 0xd9364a, hair: 0x8a8a92 }, clerkScale: 1.15, sign: 'Fahrkarten',
   board: [['Rund ums Dorf', 'laufend'], ['Nordpol', 'ab 24.12.']], enterText: '🚉 Die Tür knarrt …', id: 'station' };
 const CLERK_LINES = ['🎫 Grüß Gott! Die Fahrkarte gibt’s beim Schaffner im Zug – und gelocht wird sie auch dort.', '🎫 Der PolarXpress hält, sobald jemand am Bahnsteig wartet. Pünktlich ist er fast immer.', '🎫 Eine Runde ums Dorf? Links sitzen, dann duftet die Backstube herein.', '🎫 Nordpol? Nur an Heiligabend, und nur für gute Nerven.'];
 const BOARD_LINES = ['🕰️ Abfahrt: „Rund ums Dorf“ – sobald der Zug am Bahnsteig steht.', '🕰️ Sonderzug zum Nordpol: ab dem 24. Dezember.', '🕰️ Verspätung heute: 3 Minuten. Ein Elch stand auf dem Gleis.'];

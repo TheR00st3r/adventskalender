@@ -4,17 +4,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
-import { hasModel } from './models.js';
 import { mergeStatic, softSnow, boxGeo } from './geom.js';
 import { LANTERN_SONG, songLines } from './songs.js';
 
 const GAP = 1.15, SPEED = 1.05, STAY = 28, CELL = 0.5, HALF = 34;
-// Reihenfolge = Platz im Zug: Mantel, Mütze, Schal, Haar, Größe, Bart, Laternenfarbe
+// Reihenfolge = Platz im Zug: Mantel, Mütze, Schal, Haar, Größe, Laternenfarbe
 const FOLK = [
-  ['Frau Lichtblick', 0x8e1d2c, 0xe5484d, 0xf3ead6, 0x5a3a22, 1.0, 0, 0xffb23c], ['Mia', 0x2f6fb3, 0xffc83d, 0xe5484d, 0xc9a45a, 0.7, 0, 0xff5a4a],
-  ['Paul', 0x2f9e66, 0xe5484d, 0xffc83d, 0x6a4a30, 0.74, 0, 0x7ad8ff], ['Herr Docht', 0x3a3f6e, 0x2f6e4c, 0xd98b2b, 0x4a3220, 1.04, 1, 0xffd35a],
-  ['Lotte', 0xc2587a, 0x4a8bff, 0xffffff, 0x3a2a20, 0.66, 0, 0xa0ff8a], ['Frau Wachsmann', 0x6a4a8e, 0x3fbf7f, 0xf3ead6, 0x8a5a30, 0.97, 0, 0xff8ac8],
-  ['Ben', 0xd98b2b, 0x2f6fb3, 0x2f9e66, 0x6a4a30, 0.72, 0, 0xffa040], ['Opa Kerzl', 0x7a5230, 0x8e1d2c, 0x2f5fb3, 0xd8d4cc, 1.02, 1, 0xffc860],
+  ['Frau Lichtblick', 0x8e1d2c, 0xe5484d, 0xf3ead6, 0x5a3a22, 1.0, 0xffb23c], ['Mia', 0x2f6fb3, 0xffc83d, 0xe5484d, 0xc9a45a, 0.7, 0xff5a4a],
+  ['Paul', 0x2f9e66, 0xe5484d, 0xffc83d, 0x6a4a30, 0.74, 0x7ad8ff], ['Herr Docht', 0x3a3f6e, 0x2f6e4c, 0xd98b2b, 0x4a3220, 1.04, 0xffd35a],
+  ['Lotte', 0xc2587a, 0x4a8bff, 0xffffff, 0x3a2a20, 0.66, 0xa0ff8a], ['Frau Wachsmann', 0x6a4a8e, 0x3fbf7f, 0xf3ead6, 0x8a5a30, 0.97, 0xff8ac8],
+  ['Ben', 0xd98b2b, 0x2f6fb3, 0x2f9e66, 0x6a4a30, 0.72, 0xffa040], ['Opa Kerzl', 0x7a5230, 0x8e1d2c, 0x2f5fb3, 0xd8d4cc, 1.02, 0xffc860],
 ];
 const LINES = ['Ich geh mit meiner Laterne … 🏮', 'Pass gut auf dein Licht auf!', 'Schau, wie schön das leuchtet!', 'Sing doch mit!', 'Meine Laterne habe ich selbst gebastelt.', 'Gleich sind wir da.'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -56,28 +55,27 @@ export function createLantern(env) {
   const SENT = [0x112233, 0x223344, 0x334455, 0x445566].map((h) => new THREE.Color(h));
   const attr = (k, size, i) => new THREE.InstancedBufferAttribute(Float32Array.from(FOLK.flatMap(i)), size);
   const rgb = (n) => (f) => new THREE.Color(f[n]).toArray();
-  const inst = { iCoat: attr('c', 3, rgb(1)), iHat: attr('h', 3, rgb(2)), iScarf: attr('s', 3, rgb(3)), iHair: attr('a', 3, rgb(4)), iBeard: attr('b', 1, (f) => [f[6]]) };
+  const inst = { iCoat: attr('c', 3, rgb(1)), iHat: attr('h', 3, rgb(2)), iScarf: attr('s', 3, rgb(3)), iHair: attr('a', 3, rgb(4)) };
   const folkMat = lam(0xffffff, { vertexColors: true });
   folkMat.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float slot, iBeard;\nattribute vec3 iCoat, iHat, iScarf, iHair;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nif (slot > 0.5 && slot < 4.5) vColor.rgb *= slot < 1.5 ? iCoat : slot < 2.5 ? iHat : slot < 3.5 ? iScarf : iHair;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (slot > 4.5 && iBeard < 0.5) transformed = vec3(0.0);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float slot;\nattribute vec3 iCoat, iHat, iScarf, iHair;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nif (slot > 0.5) vColor.rgb *= slot < 1.5 ? iCoat : slot < 2.5 ? iHat : slot < 3.5 ? iScarf : iHair;');
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.16;');
   };
   folkMat.customProgramCacheKey = () => 'laternenvolk';
   const PARTS = ['body', 'head', 'armL', 'armR', 'legL', 'legR'], parts = {};
   {
-    const g = buildVillager({ coat: 0x112233, hat: 0x223344, scarf: 0x334455, hair: 0x445566, beard: hasModel('villager'), raw: true }); g.updateMatrixWorld(true);
+    const g = buildVillager({ coat: 0x112233, hat: 0x223344, scarf: 0x334455, hair: 0x445566, raw: true }); g.updateMatrixWorld(true);
     const P = g.userData.parts, geos = Object.fromEntries(PARTS.map((k) => [k, []])), v = new THREE.Color();
     g.traverseVisible((o) => {
       if (!o.isMesh) return;
-      let part = 'body', beard = false;
-      for (let q = o; q && q !== g; q = q.parent) { if (q.name === 'beard') beard = true; const k = PARTS.find((n) => n !== 'body' && P[n] === q); if (k) part = k; }
+      let part = 'body';
+      for (let q = o; q && q !== g; q = q.parent) { const k = PARTS.find((n) => n !== 'body' && P[n] === q); if (k) part = k; }
       const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); geo.applyMatrix4((part === 'body' ? g : P[part]).matrixWorld.clone().invert().multiply(o.matrixWorld));
       const n = geo.attributes.position.count, col = new Float32Array(n * 3), slot = new Float32Array(n), src = geo.attributes.color, mc = o.material.color;
       for (let i = 0; i < n; i++) {
-        const s = beard ? 4 : SENT.findIndex((c) => Math.abs(c.r - mc.r) + Math.abs(c.g - mc.g) + Math.abs(c.b - mc.b) < 0.002);
-        if (s < 0 || beard) v.copy(mc); else v.setRGB(1, 1, 1);   // umgefärbte Teile: nur die Schattierung merken
+        const s = SENT.findIndex((c) => Math.abs(c.r - mc.r) + Math.abs(c.g - mc.g) + Math.abs(c.b - mc.b) < 0.002);
+        if (s < 0) v.copy(mc); else v.setRGB(1, 1, 1);   // umgefärbte Teile: nur die Schattierung merken
         if (src && o.material.vertexColors) { v.r *= src.getX(i); v.g *= src.getY(i); v.b *= src.getZ(i); }
         slot[i] = s + 1; v.toArray(col, i * 3);
       }
@@ -100,8 +98,8 @@ export function createLantern(env) {
   const frameGeo = mergeGeometries([bar(0.018, 0.018, 0.34, 0, 0, 0.15), bar(0.008, 0.09, 0.008, 0, -0.04, 0.3), bar(0.12, 0.025, 0.12, 0, -0.075, 0.3), bar(0.09, 0.025, 0.09, 0, -0.345, 0.3)]);
   const paperMat = new THREE.MeshBasicMaterial({ vertexColors: true }), frameMat = lam(0x3a2a20, { emissive: 0x120a06 });
   const lanterns = new THREE.InstancedMesh(paper, paperMat, N), frames = new THREE.InstancedMesh(frameGeo, frameMat, N);
-  FOLK.forEach((f, i) => lanterns.setColorAt(i, hot(f[7], 1.5)));
-  const glowGeo = new THREE.BufferGeometry(); glowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); glowGeo.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(FOLK.flatMap(rgb(7))), 3));
+  FOLK.forEach((f, i) => lanterns.setColorAt(i, hot(f[6], 1.5)));
+  const glowGeo = new THREE.BufferGeometry(); glowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); glowGeo.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(FOLK.flatMap(rgb(6))), 3));
   const glows = new THREE.Points(glowGeo, new THREE.PointsMaterial({ map: glowTex(), size: 1.25, vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
   for (const o of [lanterns, frames, glows]) { o.frustumCulled = false; folk.add(o); }
   const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffa850, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), N + 1);

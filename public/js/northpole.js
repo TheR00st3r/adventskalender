@@ -257,7 +257,7 @@ export function createNorthPole(opts) {
     buildSleigh(); buildCharacters(); buildBelt(); buildFun();
     // wartende Fahrgäste auf dem Bahnsteig: eine auf der Bank, einer steht (Kollision: BOXES bzw. CIRC)
     { const sitter = buildVillager({ coat: 0xc2587a, hat: 0x3fbf7f, scarf: 0xffc83d, hair: 0x6a4a30 }); const P = sitter.userData.parts; if (P.legL) { P.legL.rotation.x = -1.45; P.legR.rotation.x = -1.45; } put(sitter, -7.4, PLAT.y + 0.16, 41.12);
-      put(buildVillager({ coat: 0x2f9e66, hat: 0xe5484d, scarf: 0xffffff, beard: true }), -18, PLAT.y, 41.2, -0.4); }
+      put(buildVillager({ coat: 0x2f9e66, hat: 0xe5484d, scarf: 0xffffff }), -18, PLAT.y, 41.2, -0.4); }
     { const DOM = hasModel('npdome') ? instance('npdome') : null;
       land = createLand({ scene, OX, model: !!DOM, glow, glowTex, CIRC, OBOX, smokeAt, track: { len: NL, at: (s, p) => path.at(s, p) },
         part: (n) => { const o = DOM?.getObjectByName(n); if (!o) return null; const c = o.clone(true); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); return fixMats(c); } });

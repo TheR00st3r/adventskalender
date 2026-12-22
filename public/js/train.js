@@ -281,7 +281,7 @@ export function createTrain(opts) {
     // wartende Fahrgäste: eine auf der Bank, einer steht (Kollision: ONDECK bzw. POSTS)
     { const sitter = buildVillager({ coat: 0x7a3f8f, hat: 0xffc83d, scarf: 0x3fbf7f, hair: 0xc9a45a }); sitter.position.set(-12.7, 1.16, -2.82);
       const P = sitter.userData.parts; if (P.legL) { P.legL.rotation.x = -1.45; P.legR.rotation.x = -1.45; } stG.add(sitter);
-      const waiter = buildVillager({ coat: 0x2f6fb3, hat: 0xe5484d, scarf: 0xffffff, beard: true }); waiter.position.set(-7.5, 1.0, -2.75); waiter.rotation.y = 0.35; stG.add(waiter); }
+      const waiter = buildVillager({ coat: 0x2f6fb3, hat: 0xe5484d, scarf: 0xffffff }); waiter.position.set(-7.5, 1.0, -2.75); waiter.rotation.y = 0.35; stG.add(waiter); }
     // Bahnhof
     if (models.station) {
       const m = instance('station'); fixMats(m); stG.add(m);
@@ -456,9 +456,9 @@ export function createTrain(opts) {
     headPool.rotation.x = -Math.PI / 2; headPool.position.set(0, 0.05, 9.5); loco.g.add(headPool); headGlow.position.set(0, 3.04, 3.75); loco.g.add(headGlow);
     // Fahrgäste (singen im Personenwagen), Schaffner mit Mütze, Kakao-Wirt hinter der Theke
     const sit = (v, i, colors) => { const f = buildVillager(colors), st = v.seats[i]; st.who = f; f.position.set(st.x - Math.sign(st.x) * 0.02, 0.94, st.z - st.f * 0.06); f.rotation.y = st.f > 0 ? 0 : Math.PI; const P = f.userData.parts; if (P.legL) { P.legL.rotation.x = -1.45; P.legR.rotation.x = -1.45; } if (P.armL) { P.armL.rotation.x = -0.5; P.armR.rotation.x = -0.5; } v.m.add(f); v.inner.push(f); return f; };
-    crew.passengers = [sit(cars[0], 5, { coat: 0x2f6fb3, hat: 0xffc83d, scarf: 0xffffff, hair: 0x6a4a30 }), sit(cars[0], 6, { coat: 0xc2587a, hat: 0x3fbf7f, scarf: 0xffc83d, hair: 0xc9a45a }), sit(cars[0], 11, { coat: 0x2f9e66, hat: 0xe5484d, scarf: 0xffffff, beard: true }), sit(cars[1], 1, { coat: 0xd98b2b, hat: 0x4a8bff, scarf: 0xe5484d })];
+    crew.passengers = [sit(cars[0], 5, { coat: 0x2f6fb3, hat: 0xffc83d, scarf: 0xffffff, hair: 0x6a4a30 }), sit(cars[0], 6, { coat: 0xc2587a, hat: 0x3fbf7f, scarf: 0xffc83d, hair: 0xc9a45a }), sit(cars[0], 11, { coat: 0x2f9e66, hat: 0xe5484d, scarf: 0xffffff }), sit(cars[1], 1, { coat: 0xd98b2b, hat: 0x4a8bff, scarf: 0xe5484d })];
     crew.singers = crew.passengers.slice(0, 3);
-    const cond = buildVillager({ coat: 0x1d2a5a, hat: 0x1d2a5a, scarf: 0xc4262e, hair: 0x3a2a20, beard: true, noHat: true });
+    const cond = buildVillager({ coat: 0x1d2a5a, hat: 0x1d2a5a, scarf: 0xc4262e, hair: 0x3a2a20, noHat: true });
     { const head = cond.userData.parts.head; // Schaffnermütze statt Zipfelmütze (noHat)
       const cap = new THREE.Group(); cap.position.set(0, 0.26, 0); (head || cond).add(cap);   // sitzt auf dem Kopf (Kopfkugel r 0.2), nicht im Gesicht
       const navy = lam(0x1d2a5a), gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe8b13a).multiplyScalar(1.1) });

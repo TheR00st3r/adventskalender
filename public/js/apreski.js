@@ -369,7 +369,7 @@ export function createApreSki(env) {
   }
   const faceTo = (ax, az, bx, bz) => Math.atan2(bx - ax, bz - az);
   const wirt = fig('Wirtin Burgi', { coat: 0x2f6b3a, hat: 0xb3242c, scarf: 0xf6f1e6, hair: 0x8a5a2a }, BAR.x, BAR.z - 0.9, 0, 'bar', ['Grüß di! Bei mir gibt’s Kakao und Kinderpunsch – ganz ohne Schwips.', 'Die Gaudi kommt bei uns von der Musik, nicht aus dem Glas!', 'Noch einen Kakao? Mit extra Sahne?']);
-  const toni = fig('Akkordeon-Toni', { coat: 0x3a2a20, hat: 0x2f6b3a, scarf: 0xffc83d, hair: 0x3a2a20, beard: true }, STAGE.x - 0.1, STAGE.z - 0.1, faceTo(STAGE.x, STAGE.z, FLOOR.x, FLOOR.z + 1), 'band', ['Servus! Was darf ich spielen?', 'Polka, Walzer oder Disco – ich kann alles!', 'Wenn alle schunkeln, spiel ich am liebsten.']);
+  const toni = fig('Akkordeon-Toni', { coat: 0x3a2a20, hat: 0x2f6b3a, scarf: 0xffc83d, hair: 0x3a2a20 }, STAGE.x - 0.1, STAGE.z - 0.1, faceTo(STAGE.x, STAGE.z, FLOOR.x, FLOOR.z + 1), 'band', ['Servus! Was darf ich spielen?', 'Polka, Walzer oder Disco – ich kann alles!', 'Wenn alle schunkeln, spiel ich am liebsten.']);
   toni.g.position.y += 0.37;
   { const acc = new THREE.Group(); acc.position.set(0, 0.62, 0.24); toni.g.add(acc); acc.userData.dyn = true;
     for (const s of [-1, 1]) { const e = add(acc, new THREE.BoxGeometry(0.1, 0.32, 0.22), lam(s < 0 ? 0xb3242c : 0x1a1a22), s * 0.2, 0, 0); e.userData.dyn = true; }
@@ -380,7 +380,7 @@ export function createApreSki(env) {
   const dancers = DANCE.map(([n, coat, hat], i) => { const a = i / DANCE.length * Math.PI * 2, f = fig(n, { coat, hat, scarf: 0xffffff, hair: [0x6a4a30, 0x3a2a20, 0xc9a45a][i % 3] }, FLOOR.x + Math.cos(a) * 1.3, FLOOR.z + Math.sin(a) * 1.0, 0, 'dance', LINES.dance); f.a = a; return f; });
   const guests = [
     fig('Gitti', { coat: 0x7a4ad8, hat: 0xffffff, scarf: 0xe5484d }, BAR.x - 0.4, BAR.z + 0.75, Math.PI, 'bar', LINES.bar),
-    fig('Franzl', { coat: 0x5a3a22, hat: 0x2f6b3a, scarf: 0xd9364a, beard: true }, TABLES[1].x - 1.02, TABLES[1].z + 0.15, faceTo(-1.02, 0.15, 0, 0), 'table', LINES.table),
+    fig('Franzl', { coat: 0x5a3a22, hat: 0x2f6b3a, scarf: 0xd9364a }, TABLES[1].x - 1.02, TABLES[1].z + 0.15, faceTo(-1.02, 0.15, 0, 0), 'table', LINES.table),
     fig('Leni', { coat: 0xff6a9a, hat: 0xffffff, scarf: 0x3fbf7f, hair: 0x6a4a30 }, TABLES[0].x + 0.86, TABLES[0].z - 0.55, faceTo(0.86, -0.55, 0, 0), 'table', LINES.table),
   ];
   for (const f of guests) if (f.kind === 'bar') f.face = Math.PI;

@@ -172,7 +172,7 @@ export function createCafe({ camera, player, audio, onThing, setPrompt, canStart
       person({ coat: 0x8a4ab0, hat: 0x2f9e66, scarf: 0xf6f4ee, hair: 0xc9a45a }, -3.2, -0.4, [1, 0.12], true),
       person({ coat: 0x2f9e66, hat: 0xd8343c, scarf: 0x6cc0ff, hair: 0x3a2a20 }, -1.92, -0.8, [-1, 0], true),
       person({ coat: 0xa8782f, hat: 0x1f3f6e, scarf: 0xc4262e, hair: 0x5a3a22 }, 0.3, -0.17, [0, 1], true),
-      person({ coat: 0x4a4a5a, hat: 0x7a1c22, scarf: 0x2f6e4a, hair: 0xf2f2f2, beard: true }, 2.13, 0.9, [1, 0], true),
+      person({ coat: 0x4a4a5a, hat: 0x7a1c22, scarf: 0x2f6e4a, hair: 0xf2f2f2 }, 2.13, 0.9, [1, 0], true),
     ];
     // Zeitung des Lesers: zwei Blätter Rücken an Rücken. Die Titelseite zeigt zu ihm, außen ist die Rückseite; oben leicht von ihm weg gekippt
     { const page = (draw) => { const c = document.createElement('canvas'); c.width = 256; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#efe9da'; g.fillRect(0, 0, 256, 160); g.fillStyle = '#2a2a2a'; draw(g);
