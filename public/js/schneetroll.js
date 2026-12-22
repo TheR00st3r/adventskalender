@@ -64,8 +64,8 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
   const toW = (x, z) => ({ x: hall.x + cy * x + sy * z, z: hall.z - sy * x + cy * z }), toL = (x, z) => { const dx = x - hall.x, dz = z - hall.z; return { x: cy * dx - sy * dz, z: sy * dx + cy * dz }; };
   const root = new THREE.Group(); den.add(root);
   const T = new THREE.Group(); root.add(T);
-    // ---- Körper: gedrungener, leicht gebeugter Eistroll mit kurzem, dichtem, anliegendem Fell, blauer Gletscherhaut im Gesicht, zwei Eishörnern und Hauern ----
-  const FUR = 0xc4d6e8, LIGHT = 0xeef6fc, SKIN = 0x7fb0d6, ICE = 0xcdefff;
+    // ---- Körper: gedrungener, leicht gebeugter Eistroll mit kurzem, dichtem, anliegendem Fell, hellem Gesicht mit großen Augen und rosa Backen, zwei runden Hörnchen ----
+  const FUR = 0xc4d6e8, LIGHT = 0xeef6fc, SKIN = 0xc4d8f0, HORN = 0xf3e6cf;
   const F = (p, geo, c, x, y, z, sx, sy, sz, uv, len, open = 0) => fur(p, geo, c, x, y, z, sx, sy, sz, Math.min(uv, 3), len * 0.4, shells, 1, open);   // kurzes Fell dicht am Körper, schattierte Wurzeln
   const hunch = new THREE.Group(); hunch.rotation.x = 0.08; T.add(hunch);
   const body = F(hunch, sph(0.62), FUR, 0, 0.72, 0.0, 1.1, 1.05, 0.84, 5, 0.16);   // in der Tiefe flacher: kein runder Ball hinter dem Kopf
@@ -74,24 +74,24 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
   const head = new THREE.Group(); head.position.set(0, 1.28, 0.3); hunch.add(head);   // Kopf sitzt tief und vorn zwischen den Schultern
   // Kopf aus einem Stück: Ellipsoid, vorn nackte Gesichtshaut mit herausgeformtem Stirnwulst, Augenhöhlen, Backen, Knollennase und Schnauze.
   // Mund und Nasenlöcher sind in die Haut eingeformt (Vertiefung + dunkle Farbe), hinten und seitlich wächst das Fell aus derselben Fläche.
-  const sk = { emissive: 0x16385a, emissiveIntensity: 0.35 };
+  const sk = { emissive: 0x6a7698, emissiveIntensity: 0.45 };
   const HA = 0.5, HB = 0.42, HC = 0.44, HZ = -0.02, SS = THREE.MathUtils.smoothstep;   // Halbachsen und Mitte des Kopfes
   const G = (x, y, bx, by, w) => Math.exp(-((x - bx) ** 2 + (y - by) ** 2) / (2 * w * w));
-  const smile = (x) => -0.2 + 0.9 * x * x;   // Mundlinie
+  const smile = (x) => -0.225 + 2.6 * x * x;   // Mundlinie
   const sculpt = (x, y) => {   // Höhe über dem Ellipsoid und Farbanteile an (x, y) im Kopfraum
-    const no = G(x, y, 0, -0.02, 0.06), m = Math.exp(-((y - smile(x)) ** 2) / (2 * 0.03 ** 2)) * (1 - SS(Math.abs(x), 0.13, 0.17));
-    let d = 0.1 * G(x, y, 0, -0.02, 0.055) + 0.05 * G(x, y, 0, -0.12, 0.1) + 0.025 * G(x, y, 0, 0.17, 0.07) - 0.065 * m, ch = 0, br = 0, so = 0, nl = 0;
-    for (const s of [-1, 1]) { const c = G(x, y, s * 0.21, -0.08, 0.07), b = G(x, y, s * 0.16, 0.17, 0.06), e = G(x, y, s * 0.17, 0.06, 0.055), n = G(x, y, s * 0.042, -0.065, 0.016); d += 0.035 * c + 0.04 * b - 0.05 * e - 0.018 * n; ch = Math.max(ch, c); br = Math.max(br, b); so = Math.max(so, e); nl = Math.max(nl, n); }
-    return { d, no, ch, br, so, dark: Math.max(nl, m), tongue: m * G(x, y, 0, smile(0) - 0.012, 0.045) };
+    const no = G(x, y, 0, -0.03, 0.05), m = Math.exp(-((y - smile(x)) ** 2) / (2 * 0.0125 ** 2)) * (1 - SS(Math.abs(x), 0.125, 0.145));
+    let d = 0.1 * G(x, y, 0, -0.03, 0.055) + 0.05 * G(x, y, 0, -0.13, 0.1) - 0.018 * m, ch = 0, br = 0, so = 0;
+    for (const s of [-1, 1]) { const c = G(x, y, s * 0.235, -0.1, 0.06), b = G(x, y, s * 0.16, 0.17, 0.06), e = G(x, y, s * 0.17, 0.06, 0.055); d += 0.04 * c + 0.008 * b - 0.035 * e; ch = Math.max(ch, c); br = Math.max(br, b); so = Math.max(so, e); }
+    return { d, no, ch, br, so, dark: m };
   };
   const surf = (x, y) => HZ + HC * Math.sqrt(Math.max(0, 1 - (x / HA) ** 2 - (y / HB) ** 2)) + sculpt(x, y).d;   // Tiefe der Haut an (x, y), zum Einsetzen von Augen und Hauern
   { const g = new THREE.SphereGeometry(1, 112, 80), P = g.attributes.position, cols = [], v = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Color(), K = (h) => new THREE.Color(h);
-    const furC = K(FUR).multiplyScalar(0.78), skin = K(SKIN), nose = K(0x5a68b4), blush = K(0xb7a6d8), brow = K(0xa8cce6), sock = K(0x3e6a96), dark = K(0x2a1424), tongue = K(0xd0607a);
+    const furC = K(FUR).multiplyScalar(0.78), skin = K(SKIN), nose = K(0xf08aa2), blush = K(0xff9fb6), brow = K(0xe6f0fa), sock = K(0xa9c2e2), dark = K(0x4a2038);
     for (let i = 0; i < P.count; i++) {
       v.fromBufferAttribute(P, i); n.set(v.x / HA, v.y / HB, v.z / HC).normalize(); v.set(v.x * HA, v.y * HB, v.z * HC);
       const fm = SS(n.z, 0.6, 0.88), q = sculpt(v.x, v.y), front = SS(n.z, 0.2, 0.5);   // fm wie beim Fell („open“): 1 = Haut, 0 = Fell
       v.addScaledVector(n, q.d * front); P.setXYZ(i, v.x, v.y, v.z);
-      c.copy(skin).lerp(nose, q.no * 0.7).lerp(blush, q.ch * 0.4).lerp(brow, q.br * 0.35).lerp(sock, q.so * 0.3).lerp(dark, Math.min(1, q.dark * 1.3)).lerp(tongue, Math.min(1, q.tongue * 1.4));
+      c.copy(skin).lerp(nose, Math.min(1, q.no * 1.3)).lerp(blush, q.ch * 0.75).lerp(brow, q.br * 0.35).lerp(sock, q.so * 0.3).lerp(dark, Math.min(1, q.dark * 1.8));
       c.lerp(furC, 1 - fm); cols.push(c.r, c.g, c.b);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.computeVertexNormals();
@@ -101,23 +101,23 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
   for (const s of [-1, 1]) {
     const ear = smooth(head, sph(0.13, 16, 12), FUR, s * 0.5, 0.12, -0.04, 1.35, 0.8, 0.4); ear.rotation.set(0, -s * 0.35, s * 0.3);   // runde, abstehende Ohren (keine Stacheln: nur die Hörner sind spitz)
     smooth(ear, sph(0.09, 14, 10), SKIN, 0, -0.01, 0.075, 1, 1, 0.6, sk);   // Ohrmuschel: sitzt vorn im Ohr (Kind des Ohrs, dreht und skaliert mit)
-    smooth(head, new THREE.ConeGeometry(0.07, 0.34, 6), ICE, s * 0.22, 0.52, 0.08, 1, 1, 1, { emissive: 0x3a86c0, emissiveIntensity: 0.6 }).rotation.z = -s * 0.35;   // Eishörner
+    const hn = smooth(head, new THREE.CapsuleGeometry(0.055, 0.09, 6, 14), HORN, s * 0.2, 0.44, 0.06, 1, 1, 1, { emissive: 0x4a4030 }); hn.rotation.z = -s * 0.35;   // runde Hörnchen
+    const br = smooth(head, new THREE.CapsuleGeometry(0.022, 0.075, 4, 10), LIGHT, s * 0.175, 0.21, surf(s * 0.175, 0.21) + 0.012, 1, 1, 1, { emissive: 0x8fa6c4 }); br.rotation.set(-0.35, 0, Math.PI / 2 - s * 0.12);   // hochgezogene, weiche Brauen
   }
-  const eyes = [];   // Augäpfel stecken in den Augenhöhlen, die Haut schließt ringsum an; blinzeln: sie ducken sich flach in die Höhle
+  const eyes = [], lids = [];   // große runde Augen mit viel Pupille; beim Blinzeln und Freuen werden daraus kleine Bögen
   for (const s of [-1, 1]) {
-    const ex = s * 0.17, ey = 0.06, R = 0.092, e = new THREE.Group(); e.position.set(ex, ey, surf(ex, ey) - R + 0.05); head.add(e); eyes.push(e);
-    smooth(e, sph(R, 24, 18), 0xf2fbff, 0, 0, 0, 1, 1, 1, { emissive: 0x9ae8ff, emissiveIntensity: 0.12 });
-    smooth(e, sph(0.05, 16, 12), 0x3d8fd0, -s * 0.005, -0.006, R - 0.012, 1, 1, 0.4, { emissive: 0x1a5a90, emissiveIntensity: 0.5 });   // eisblaue Iris
-    smooth(e, sph(0.028, 12, 8), 0x07101c, -s * 0.005, -0.006, R + 0.002, 1, 1, 0.4);   // Pupille deutlich vor der Iris (sonst flimmert sie aus der Ferne)
-    smooth(e, sph(0.013, 8, 6), 0xffffff, s * 0.012, 0.016, R + 0.004, 1, 1, 1, { emissive: 0xffffff });
+    const ex = s * 0.17, ey = 0.055, R = 0.105, e = new THREE.Group(); e.position.set(ex, ey, surf(ex, ey) - R + 0.055); head.add(e); eyes.push(e);
+    smooth(e, sph(R, 28, 20), 0xffffff, 0, 0, 0, 1, 1, 1, { emissive: 0xc8dcf0, emissiveIntensity: 0.3 });
+    smooth(e, sph(0.08, 24, 14), 0x5aa9e6, -s * 0.008, -0.004, R - 0.022, 1, 1, 0.4, { emissive: 0x2a6aa0, emissiveIntensity: 0.5 });
+    smooth(e, sph(0.06, 20, 12), 0x141c30, -s * 0.008, -0.004, R - 0.004, 1, 1, 0.4);   // Pupille deutlich vor der Iris (sonst flimmert sie aus der Ferne)
+    for (const [x, y, r] of [[0.022, 0.026, 0.02], [-0.022, -0.024, 0.01]]) smooth(e, sph(r, 10, 8), 0xffffff, -s * 0.008 + x, y, R + 0.016, 1, 1, 0.5, { emissive: 0xffffff });
+    const lid = smooth(head, new THREE.TorusGeometry(0.062, 0.011, 6, 18, Math.PI), 0x5a4058, ex, ey - 0.025, surf(ex, ey) + 0.03); lid.rotation.x = -0.1; lid.visible = false; lids.push(lid);
   }
-  for (const s of [-1, 1]) smooth(head, new THREE.ConeGeometry(0.034, 0.12, 8), 0xf6f2e0, s * 0.11, smile(0.11) - 0.005, surf(s * 0.11, smile(0.11) - 0.005) + 0.004, 1, 1, 1).rotation.set(0.35, 0, s * 0.2);   // Hauer aus dem Unterkiefer
   // lange Arme mit großen Pranken, breite Füße
   const arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * 0.62, 1.02, 0.06); hunch.add(a); F(hunch, sph(0.3), FUR, s * 0.5, 1.0, 0.0, 1, 0.95, 1, 4, 0.14); a.rotation.x = -0.3; F(a, sph(0.18), FUR, s * 0.09, -0.24, 0.05, 1.1, 1.7, 1.1, 4, 0.08);
     F(a, sph(0.13), FUR, s * 0.1, -0.55, 0.08, 1.1, 0.55, 1.1, 3, 0.1);   // Fellmanschette: Arm geht ohne Absatz in die Tatze über
     const h = new THREE.Group(); h.position.set(s * 0.1, -0.7, 0.1); h.rotation.x = 0.35; a.add(h);   // Tatze aus einem Stück, Finger leicht nach vorn gekrümmt
     smooth(h, pawGeo(s), SKIN, 0, 0, 0, 1, 1, 1, sk);
-    for (const k of [-1, 0, 1]) smooth(h, new THREE.ConeGeometry(0.02, 0.055, 6), 0xe8f2fa, s * 0.01 + k * 0.06, -0.16, 0.05, 1, 1, 1).rotation.x = Math.PI * 0.72;   // kurze helle Krallen an den Fingerballen
     a.rotation.z = s * 0.05; return a; });
   const feet = [-1, 1].map((s) => { const g = new THREE.Group(); T.add(g); F(g, sph(0.26), FUR, s * 0.32, 0.14, 0.18, 1, 0.6, 1.4, 3, 0.1); for (const k of [-1, 0, 1]) smooth(g, sph(0.05, 10, 8), SKIN, s * 0.32 + k * 0.09, 0.06, 0.52, 1, 0.7, 1.2, sk); return g; });   // Füße mit Zehen
   T.scale.setScalar(1.18);
@@ -263,7 +263,7 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
     const br = Math.sin(t * 1.6); body.scale.y = 1.05 + br * 0.015; head.position.y = 1.28 + br * 0.012;
     { let hy = Math.atan2(pw.x - pos.x, pw.z - pos.z) - yaw; hy = Math.atan2(Math.sin(hy), Math.cos(hy)); head.rotation.y += ((dP < 6 ? Math.max(-0.6, Math.min(0.6, hy)) : 0) - head.rotation.y) * Math.min(1, dt * 4); }
     head.rotation.z = Math.sin(t * 0.7) * 0.05 + (happy > 0 ? Math.sin(t * 6) * 0.08 : 0);
-    blink -= dt; const closed = blink < 0.12 && blink > 0; for (const e of eyes) e.scale.y = closed ? 0.15 : 1; if (blink < 0) blink = 2.5 + Math.random() * 3;
+    blink -= dt; const closed = blink < 0.12 && blink > 0; for (const e of eyes) e.visible = !(closed || happy > 0); for (const l of lids) l.visible = closed || happy > 0; if (blink < 0) blink = 2.5 + Math.random() * 3;
     const busyArm = !moving && !path.length && dance <= 0 && SPOTS[task] && Math.hypot(pos.x - SPOTS[task].x, pos.z - SPOTS[task].z) < 0.3 ? task : '';   // was er am Platz tut: Bücher sortieren, Holz stapeln, in der Truhe kramen, Kissen klopfen
     const swing = (a, i) => { const wantX = moving ? -0.3 + (i ? sw : -sw) * 0.45 : dance > 0 ? -0.3 - 1.2 - Math.sin(t * 7 + i * 3) * 0.5
       : busyArm === 'shelf' && i ? -1.9 + Math.sin(t * 2) * 0.25 : busyArm === 'wood' || busyArm === 'chest' ? -0.9 + Math.sin(t * 3 + i * 2) * 0.35 : busyArm === 'bed' ? -0.8 + Math.abs(Math.sin(t * 5 + i)) * -0.5 : -0.3;
