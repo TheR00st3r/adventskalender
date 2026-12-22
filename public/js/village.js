@@ -99,7 +99,11 @@ export function createVillage(env) {
   function windowTex(kind) {
     return canvas(256, 192, (g, w, h) => {
       const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e8bd74'); gr.addColorStop(1, '#b8702f'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      if (kind === 'books') for (let row = 0; row < 3; row++) { let x = 10; while (x < w - 18) { const bw = 8 + ((x * 7 + row * 13) % 11), bh = 34 + ((x * 3 + row * 5) % 16); g.fillStyle = ['#8e2f2f', '#2f5f8e', '#2f6e4c', '#7a4a8e', '#a8782f'][(x + row * 2) % 5]; g.fillRect(x, 60 + row * 58 - bh, bw, bh); x += bw + 2; } g.fillStyle = '#5a3a22'; g.fillRect(0, 60 + row * 58, w, 7); }
+      if (kind === 'door') {   // Türfenster: Spitzengardine an der Stange, Sprossenkreuz
+        g.fillStyle = 'rgba(255,248,230,.75)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, 0); g.lineTo(w, h * 0.42); for (let i = 8; i > 0; i--) g.quadraticCurveTo(w * (i - 0.5) / 8, h * 0.58, w * (i - 1) / 8, h * 0.42); g.fill();
+        g.strokeStyle = 'rgba(150,95,45,.35)'; g.lineWidth = 5; for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(w * i / 12, 0); g.lineTo(w * i / 12, h * 0.44); g.stroke(); }
+        g.strokeStyle = '#4a2f18'; g.lineWidth = 12; g.beginPath(); g.moveTo(0, h * 0.62); g.lineTo(w, h * 0.62); g.stroke();
+      } else if (kind === 'books') for (let row = 0; row < 3; row++) { let x = 10; while (x < w - 18) { const bw = 8 + ((x * 7 + row * 13) % 11), bh = 34 + ((x * 3 + row * 5) % 16); g.fillStyle = ['#8e2f2f', '#2f5f8e', '#2f6e4c', '#7a4a8e', '#a8782f'][(x + row * 2) % 5]; g.fillRect(x, 60 + row * 58 - bh, bw, bh); x += bw + 2; } g.fillStyle = '#5a3a22'; g.fillRect(0, 60 + row * 58, w, 7); }
       else { g.fillStyle = '#5a3a22'; g.fillRect(0, 140, w, 52); for (let i = 0; i < 3; i++) { const x = 38 + i * 82; g.fillStyle = '#fff'; g.fillRect(x, 108, 34, 32); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(x + 36, 122, 9, -1.4, 1.4); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 4; g.beginPath(); g.moveTo(x + 17, 100); g.bezierCurveTo(x + 2, 80, x + 32, 70, x + 17, 46); g.stroke(); } }
       g.strokeStyle = '#4a2f18'; g.lineWidth = 12; g.strokeRect(0, 0, w, h); g.lineWidth = 6; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
     });
@@ -122,7 +126,7 @@ export function createVillage(env) {
       for (const s of [-1, 1]) { const mx = s * (0.975 + Math.cos(ang) * 0.15), my = 3.375 - Math.sin(ang) * 0.15; box(g, len, 0.14, 3.6, wood, mx, my + 0.06, 0).rotation.z = -s * ang; box(g, len, 0.16, 3.55, snow, mx + s * 0.05, my + 0.2, 0).rotation.z = -s * ang; }
       box(g, 0.22, 0.2, 3.6, snow, 0, 4.24, 0); }
     // Tür, Schaufenster, Markise, Schild
-    box(g, 0.9, 1.75, 0.08, wood, 1.1, 1.07, 1.58); box(g, 0.5, 0.5, 0.04, lit(0xffd27a, 1.1), 1.1, 1.62, 1.63); box(g, 0.08, 0.08, 0.06, lam(0xe8b13a), 0.8, 1.0, 1.65);
+    box(g, 0.9, 1.75, 0.08, wood, 1.1, 1.07, 1.58); board(g, windowTex('door'), 0.5, 0.5, 1.1, 1.62, 1.63); box(g, 0.08, 0.08, 0.06, lam(0xe8b13a), 0.8, 1.0, 1.65);
     board(g, windowTex(cafe ? 'cups' : 'books'), 1.85, 1.25, -0.62, 1.32, 1.575); box(g, 2.0, 0.1, 0.22, snow, -0.62, 0.64, 1.62);
     for (let i = 0; i < 8; i++) { const s = box(g, 0.26, 0.06, 0.62, lam(i % 2 ? 0xf4f1e8 : cafe ? 0xc4262e : 0x1f3f6e), -1.53 + i * 0.26, 2.1, 1.82); s.rotation.x = 0.42; }
     board(g, signTex(cafe ? 'Café Zimtstern' : 'Buchhandlung', cafe ? 'Kakao & Kuchen' : 'Eulenfeder', cafe ? '#6e2a1c' : '#1d3550'), 2.3, 0.67, 0, 2.62, 1.6);
