@@ -233,7 +233,8 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     for (const z of [-0.045, 0.045]) box(doorPivot, 0.05, 0.05, 0.05, gold, DW - 0.14, 1.0, z);   // Griffe beidseits
     const k = add(doorPivot, new THREE.TorusGeometry(0.2, 0.06, 8, 20), lam(0x1f6a40, { emissive: 0x0a2414 }), DR, DHS - 0.1, 0.05); k.scale.y = 1;   // Kranz auf der Außenseite
     box(doorPivot, 0.16, 0.09, 0.05, lam(0xd43a3f, { emissive: 0x3a0c0e }), DR, DHS - 0.29, 0.08); }
-  // Schneewehen am Sockel
+  // Schneewehen am Sockel, am Portal links und rechts neben der Stufe (der Weg zur Tür bleibt frei)
+  for (const s of [-1, 1]) [[1.42, 0.16, 0.26], [1.8, 0.1, 0.36], [1.36, 0.62, 0.17], [TH + 0.05, 0.05, 0.3]].forEach(([x, dz, r], i) => { const m = add(g, snowLump(i + s), snow, s * x, -0.06, FACE + dz); m.scale.set(r * 1.25, r * 0.75, r); m.rotation.y = i * 1.7 + s; });
   for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.max(Math.abs(c) / (HW + 0.25), Math.abs(s) / (NL / 2 + 1.1)), x = c * k, z = s * k + NM; if (z > 1.9 && Math.abs(x) < TH + 0.5 || z < NZ0 + 0.3) continue;   // nie innerhalb von Turm und Apsis
     if (i < 5) { const b = Math.PI * (0.15 + i * 0.175), m = add(g, snowLump(i), snow, Math.cos(b) * (APR + 0.45), 0.04, NZ0 - Math.sin(b) * (APR + 0.45)); m.scale.set(0.32, 0.28, 0.32); }   // Verwehungen um die Apsis
     const r = 0.34 + (i % 3) * 0.08, m = add(g, snowLump(i), snow, x, 0.04, z); m.scale.set(r, r * 0.85, r); m.rotation.y = i * 2.4; }

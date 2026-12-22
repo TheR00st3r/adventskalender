@@ -4,7 +4,7 @@
 // Hüttenkoordinaten: Ursprung Bodenmitte, Tür +z. Alles prozedural; die Kollision sind Kreise in playerBlockers: ein Ring für die Wand (mit Lücke an der Tür),
 // dazu Feuer, Bänke und die Gastgeberin. Der Boden drinnen folgt dem Gelände (Reisig und Felle), gelaufen wird auf heightAt. Kein localStorage.
 import * as THREE from 'three';
-import { mergeStatic, snowLump, softSnow, snowBox } from './geom.js';
+import { mergeStatic, snowLump, softSnow, snowBox, snowRoll } from './geom.js';
 import { buildVillager } from './characters.js';
 
 const N8 = 8, HALF = Math.PI / N8;                // Achteck: Seite k hat ihre Mitte bei Winkel k·45° (Seite 0 = Tür, +z)
@@ -151,7 +151,9 @@ export function createKota({ scene, site, things, playerBlockers, figBlockers, p
       roof.setIndex(s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]); roof.computeVertexNormals();
       if (roof.attributes.normal.getY(0) < 0) { const ix = roof.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; } roof.computeVertexNormals(); }   // Vorderseite nach oben
       put(shell, roof, lam(0xffffff, { map: roofTex() })); put(shell, roof.clone(), lam(0x6a4a30, { side: THREE.BackSide, emissive: 0x3a1a06 })).position.y = -0.03;
+      const an = Math.atan2(ridge - ey, notchFront), sn = put(shell, snowBox(Math.hypot(ridge - ey, notchFront) - 0.04, 0.08, front - rNotch + 0.04), snowM, e / 2, (ridge + 0.04 + ey) / 2 + 0.05, (front + rNotch) / 2); sn.rotation.z = -s * an;   // Schneedecke statt flacher Dreiecke
     }
+    put(shell, snowRoll(front - rRidge, [0.1, 0.13, 0.11, 0.14, 0.1]), snowM, 0, ridge + 0.1, (front + rRidge) / 2).rotation.y = Math.PI / 2;
     // Türblatt (nach außen aufgeschlagen, hängt am rechten Pfosten)
     const leaf = new THREE.Group(); leaf.position.copy(S.p(DOOR_W + 0.02, AP + 0.16, doorG + 0.04)); leaf.rotation.y = 2.35; shell.add(leaf);
     put(leaf, new THREE.BoxGeometry(DOOR_W * 2 - 0.04, DOOR_H - 0.08, 0.05), plankM, -(DOOR_W - 0.02), (DOOR_H - 0.08) / 2, 0);
