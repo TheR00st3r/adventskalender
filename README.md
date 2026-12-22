@@ -229,6 +229,7 @@ Kollisionen mit Häusern, Bäumen, Weihnachtsbaum, Feuer und Marktstand sind ein
 ## Komfort & Technik
 
 - **Ladescreen** mit Fortschrittsbalken und lustigen Sprüchen; freundliche Fehlerseite mit „Nochmal versuchen“, falls der Server nicht erreichbar ist (Abfragen werden bei WLAN-Aussetzern wiederholt).
+- **Wegweiser:** runde Karte am Bildschirmrand (Norden oben, heutiges Türchen und eigener Punkt am Rand als Wegweiser) oder Kompassstreifen, umschaltbar im Menü unter Einstellungen; Antippen oder `M` öffnet die große Karte.
 - **Position bleibt beim Neuladen erhalten**; solange das heutige Türchen noch zu ist, startet man stattdessen davor. Die Kopfzeile blendet sich in Ruhe aus.
 - **Türchen-Fenster** schließt per Zurück-Taste, Wischen nach unten oder Tippen daneben; Handy vibriert kurz bei besonderen Momenten.
 - **Leistung:** Auflösung passt sich fließend an das Gerät an, Dateien werden gzip-komprimiert und per ETag zwischengespeichert (zweiter Start lädt fast nichts neu). Ton pausiert im Hintergrund.

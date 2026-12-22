@@ -13,7 +13,7 @@ await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-toke
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const b = await chromium.launch({ args: GL });
 const SCREENS = [['hoch', { ...devices['Pixel 7'] }, true], ['klein', { ...devices['iPhone SE'] }, true], ['quer', { ...devices['Pixel 7 landscape'] }, true], ['klein-quer', { ...devices['iPhone SE landscape'] }, true], ['desktop', { viewport: { width: 1280, height: 800 } }, false]];
-const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#album-chip', '#compass', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#rc-hud', '#bk-hud', '#bk-bag', '#tr-hud', '#bell'];
+const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#album-chip', '#minimap', '#compass', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#rc-hud', '#bk-hud', '#bk-bag', '#tr-hud', '#bell'];
 const BAKE = JSON.stringify({ stage: 'deco', roll: 1, shape: 'star', cuts: [0, 1, 2, 3, 4, 5].map((i) => ({ s: ['star', 'tree', 'heart', 'moon', 'ginger', 'star'][i], i })), p: 1, grade: 'golden', deco: [0, 1, 2, 3, 4, 5].map(() => ({ c: -1, t: -1, done: false })), bag: [0, 1, 2, 3, 4, 5].map(() => ({ s: 'star', g: 'golden', d: 1 })), given: 0, batches: 1 });   // Backstube: Verziertisch, 6 im Beutel
 for (const [name, opts, touch] of SCREENS) {
   const ctx = await b.newContext(opts); await ctx.addInitScript((s) => { localStorage.setItem('bakery', s); localStorage.setItem('bell', JSON.stringify({ got: '2026-12-24', rings: 0 })); }, BAKE);   /* mit Glöckchen-Knopf */ const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
@@ -40,6 +40,13 @@ for (const [name, opts, touch] of SCREENS) {
   check(`${name}: Plätzchen-Zähler sichtbar`, !!info.els['#bk-bag']);
   check(`${name}: Glöckchen-Knopf sichtbar`, !!info.els['#bell']);
   await p.screenshot({ path: path.join(out, `layout-${name}.png`) });
+  // Kompass statt Karte (Einstellungen → Wegweiser): bleibt nach dem Schließen, überdeckt nichts; danach zurück zur Karte
+  const nav = (v) => p.evaluate((v) => { document.getElementById('btn-menu').click(); document.getElementById('mn-set').click(); const e = document.getElementById('set-nav'); e.value = v; e.dispatchEvent(new Event('change')); document.getElementById('modal-close').click(); }, v);
+  await nav('kompass'); await p.waitForFunction(() => !document.getElementById('compass').hidden && document.getElementById('minimap').hidden, null, { timeout: 15000 }).catch(() => {});
+  const kom = await p.evaluate((ELEMS) => { const q = (s) => { const e = document.querySelector(s); return e && !e.hidden && getComputedStyle(e).display !== 'none' ? e.getBoundingClientRect() : null; }, c = q('#compass'); return { karte: !!q('#minimap'), da: !!c, merkt: localStorage.getItem('hudNav'), drauf: c && ELEMS.filter((s) => { const r = s !== '#compass' && s !== '#cross' && q(s); return r && r.width && Math.min(r.right, c.right) - Math.max(r.left, c.left) > 3 && Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 3; }) }; }, ELEMS);
+  check(`${name}: umschaltbar auf Kompass, ohne Überlappung`, kom.da && !kom.karte && kom.merkt === 'kompass' && !kom.drauf.length, JSON.stringify(kom));
+  await p.screenshot({ path: path.join(out, `layout-kompass-${name}.png`) });
+  await nav('karte'); await p.waitForFunction(() => document.getElementById('compass').hidden && !document.getElementById('minimap').hidden, null, { timeout: 15000 });
   // Zweiter Zustand: laufendes Eisstockschießen (Spielstand, Kraftbalken, Wurfknopf, Meldung)
   await p.evaluate(() => window.__advent.world.curlingStart()); await sleep(1500);
   for (let i = 0; i < 20 && !(await p.locator('#curl-power').isVisible()); i++) { await p.locator('#interact').dispatchEvent('click'); await sleep(700); }   // Startplatz und Richtung bestätigen, bis der Kraftbalken da ist

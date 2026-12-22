@@ -3,7 +3,7 @@ import { showGreeting, SENDER } from './gruesse.js';
 import { showGoldenBook } from './npbook.js';
 import { showPostOffice } from './nppost.js';
 import { api } from './api.js';
-import { openBigMap, closeBigMap, isMapOpen, drawMap } from './bigmap.js';
+import { openBigMap, closeBigMap, isMapOpen, drawMap, startMiniMap } from './bigmap.js';
 import { createWorld } from './world.js';
 import * as ui from './ui.js';
 import { createAudio } from './audio.js';
@@ -573,10 +573,13 @@ async function boot() {
 
   // Menü: ein Dialog mit Hilfe und Einstellungen; die eigentlichen Knöpfe (#hud-menu, unsichtbar) bleiben die Quelle der Funktionen
   const modalOpen = (icon, day, title, html) => { $('modal-icon').textContent = icon; $('modal-day').textContent = day; $('modal-title').textContent = title; $('modal-body').innerHTML = html; $('modal').hidden = false; };
+  let hudNav = 'karte'; try { if (localStorage.getItem('hudNav') === 'kompass') hudNav = 'kompass'; } catch { /* egal */ }
   const showSettings = () => {
     modalOpen('⚙️', 'Menü', 'Einstellungen', '<div class="text-block" style="font-size:16px;line-height:1.6"><h3>Grafik</h3><select id="gfx" aria-label="Grafikqualität" style="width:100%;padding:8px;border-radius:8px;font:inherit">' + [['auto', 'Automatisch (passt sich dem Gerät an)'], ['hoch', 'Hoch (für starke Rechner)'], ['gut', 'Gut (für normale Rechner)'], ['mittel', 'Mittel (für gute Handys)'], ['niedrig', 'Niedrig (für schwache Geräte)']].map(([v, t]) => '<option value="' + v + '"' + (world.getGraphics() === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>'
+      + '<h3 style="margin-top:14px">Wegweiser</h3><select id="set-nav" aria-label="Karte oder Kompass anzeigen" style="width:100%;padding:8px;border-radius:8px;font:inherit">' + [['karte', 'Runde Karte'], ['kompass', 'Kompass']].map(([v, t]) => '<option value="' + v + '"' + (hudNav === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>'
       + '<h3 style="margin-top:14px">Lautstärke</h3><input id="vol" type="range" min="0" max="100" value="' + Math.round(audio.getVolume() * 100) + '" aria-label="Lautstärke" style="width:100%;accent-color:#ffc83d"><div class="menu-list" id="set-list" style="margin-top:14px"></div></div>');
     $('gfx').addEventListener('change', (e) => world.setGraphics(e.target.value));
+    $('set-nav').addEventListener('change', (e) => { hudNav = e.target.value; try { localStorage.setItem('hudNav', hudNav); } catch { /* egal */ } });
     $('vol').addEventListener('input', (e) => { const v = e.target.value / 100; audio.start(); audio.setVolume(v); ui.setMusicVolume(v); });
     for (const id of ['btn-sound', 'btn-music']) proxy($('set-list'), id);
   };
@@ -613,7 +616,7 @@ async function boot() {
   const takePhoto = async () => { const b = await world.photo(); const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'adventsdorf-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); ui.toast('📷 Foto gespeichert!', 2500); };
   $('btn-photo').addEventListener('click', takePhoto);
   addEventListener('keydown', (e) => { if (e.code === 'KeyP' && !e.target.closest?.('input, textarea') && $('modal').hidden && $('intro').hidden) takePhoto(); });
-  // Kompassstreifen oben: Himmelsrichtungen, Häuschen, heutige Hütte und der eigene Punkt (Karte: M)
+  // Wegweiser am Bildschirmrand: runde Karte oder Kompassstreifen (Einstellungen); Antippen oder M öffnet die große Karte
   const PIN_KEY = 'mapPin';
   let pin = null; try { pin = JSON.parse(localStorage.getItem(PIN_KEY) || 'null'); } catch { /* egal */ }
   const setPin = (p) => { pin = p; try { if (p) localStorage.setItem(PIN_KEY, JSON.stringify(p)); else localStorage.removeItem(PIN_KEY); } catch { /* egal */ } };
@@ -621,10 +624,12 @@ async function boot() {
     goDoor: (n) => world.focusDoor(n, 0.05), goCabin: () => { const c = world.features.cabin; if (c) world.setPlayer(c.door.x, c.door.z, c.outYaw); } });
   window.__openMap = openMap; window.__closeMap = closeBigMap;
   world.setCabinMap((g, S) => drawMap(g, S, { world, doors: state.doors, today: todayDoor(), pin, player: world.mapPlayer?.() || world.getPlayer() }));
+  startMiniMap({ world, state, todayDoor, getPin: () => pin, active: () => hudNav === 'karte' });
+  // Kompassstreifen oben: Himmelsrichtungen, Häuschen, heutige Hütte und der eigene Punkt
   { const cv = $('compass'), g = cv.getContext('2d'), W = cv.width, H = cv.height, half = Math.PI * 0.75, feat = world.features;   // sichtbar: ±135°
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     const draw = () => {
-      cv.hidden = world.getMode() !== 'walk'; if (cv.hidden || document.hidden) return;
+      cv.hidden = hudNav !== 'kompass' || world.getMode() !== 'walk'; if (cv.hidden || document.hidden) return;
       const pl = world.mapPlayer?.() || world.getPlayer(), X = (rel) => W / 2 - rel / half * (W / 2 - 16);   // links vom Blick = positiver Winkel
       const rel = (x, z) => wrap(Math.atan2(-(x - pl.x), -(z - pl.z)) - pl.yaw), dist = (x, z) => Math.hypot(x - pl.x, z - pl.z);
       g.clearRect(0, 0, W, H); g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -639,7 +644,7 @@ async function boot() {
       g.fillStyle = '#fff'; g.beginPath(); g.moveTo(W / 2, 17); g.lineTo(W / 2 - 3, 12); g.lineTo(W / 2 + 3, 12); g.fill();   // Mittelmarke
     };
     const loop = () => { draw(); requestAnimationFrame(loop); }; loop(); }   // jedes Bild statt 10×/s: sonst ruckelt es beim Drehen
-  $('compass').addEventListener('click', () => (isMapOpen() ? closeBigMap() : openMap()));
+  for (const id of ['minimap', 'compass']) $(id).addEventListener('click', () => (isMapOpen() ? closeBigMap() : openMap()));
   addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.target.closest?.('input, textarea') && $('modal').hidden && $('intro').hidden) (isMapOpen() ? closeBigMap() : openMap()); });
   const sb = $('btn-sound'); const paintSound = () => { sb.textContent = audio.isMuted() ? '🔇' : '🔊'; sb.title = audio.isMuted() ? 'Ton an' : 'Ton aus'; }; paintSound();
   sb.addEventListener('click', () => { audio.start(); audio.setMuted(!audio.isMuted()); paintSound(); });

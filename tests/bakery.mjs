@@ -53,7 +53,7 @@ try {
   await toDoor();
   check('Knopf „Backstube betreten“ an der Tür', await poll(async () => /Backstube betreten/.test(await label()), 15000));
   await p.keyboard.press('KeyE'); check('E führt hinein (mit Überblendung)', await inside(), JSON.stringify(await info()));
-  check('Drinnen: Schritt-Anzeige, keine Karte', await p.locator('#bk-hud').isVisible() && !(await p.locator('#compass').isVisible()));
+  check('Drinnen: Schritt-Anzeige, keine Karte', await p.locator('#bk-hud').isVisible() && !(await p.locator('#minimap').isVisible()));
   await wait(0.5); await shot('BK2-backstube-innen');
   await sleep(2300);
   { const pos = await W(() => JSON.parse(localStorage.getItem('pos'))); check('Gemerkte Position bleibt die Haustür', pos && Math.hypot(pos.x - B.door.x, pos.z - B.door.z) < 0.5, JSON.stringify(pos)); }

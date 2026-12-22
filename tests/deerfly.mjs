@@ -32,7 +32,7 @@ const nearHerd = (p, id) => W(p, (id) => { const w = window.__advent.world, d = 
 const box = (p, sels) => W(p, (sels) => { const out = {}; for (const s of sels) { const e = document.querySelector(s); if (!e || e.hidden || getComputedStyle(e).display === 'none') continue; const r = e.getBoundingClientRect(); if (r.width >= 1) out[s] = { l: r.left, r: r.right, t: r.top, b: r.bottom }; } return { els: out, vw: innerWidth, vh: innerHeight }; }, sels);
 function overlaps(m) { const n = Object.keys(m.els), bad = []; for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) { const a = m.els[n[i]], c = m.els[n[j]], ox = Math.min(a.r, c.r) - Math.max(a.l, c.l), oy = Math.min(a.b, c.b) - Math.max(a.t, c.t); if (ox > 3 && oy > 3) bad.push(`${n[i]} × ${n[j]} (${Math.round(ox)}×${Math.round(oy)})`); } return bad; }
 const offscreen = (m) => Object.keys(m.els).filter((s) => { const e = m.els[s]; return e.l < -1 || e.t < -1 || e.r > m.vw + 1 || e.b > m.vh + 1; });
-const UI = ['.hud-buttons', '#fl-hud', '#fl-pad', '#joy', '#compass', '#toast', '#album-chip', '#stars', '#look', '#actions', '#interact', '#bell'];
+const UI = ['.hud-buttons', '#fl-hud', '#fl-pad', '#joy', '#minimap', '#toast', '#album-chip', '#stars', '#look', '#actions', '#interact', '#bell'];
 
 try {
   // ================= Rechner =================
