@@ -15,7 +15,7 @@ import { updateForests, forestInfo } from './waldlod.js';
 import { snowTexture } from './npground.js';
 import { createAurora } from './aurora.js';
 import { createSpriteBatches } from './spritebatch.js';
-import { firFrond, frondMaterial, firGarland, snowDrift, snowRoll, snowLump } from './geom.js';
+import { firFrond, frondMaterial, firGarland, snowDrift, driftMaterial, snowRoll, snowLump } from './geom.js';
 import { logPile, bushGeometry, bushSnowGeometry, campfire, adventWreath, grassTuft, reedGeometry, sprigMaterial, woodMats, logGeometry } from './props.js';
 import { createContacts } from './contact.js';
 import { grain, bumped, setDetail, sparkle, drifts, terrain, foliage, figureShader, powder } from './detail.js';
@@ -637,7 +637,7 @@ function buildHouse(n) {
     const lp = logPile(snowMat); lp.position.set(wx, 0, -0.1); H.add(lp);
   }
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(w, d) * 3.0, Math.max(w, d) * 3.0), new THREE.MeshBasicMaterial({ map: shadowTex(), color: 0x050a20, transparent: true, opacity: 0.5, depthWrite: false }));
-  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.025; blob.renderOrder = -2; blob.userData.dyn = true; H.add(blob); H.userData.hasContact = true;   // Häuser haben ihren eigenen weichen Fleck
+  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.025; blob.renderOrder = -2; blob.userData.dyn = true; H.add(blob);   // Häuser haben ihren eigenen weichen Fleck
 
   // Persönliche Dekoration: je Haus zwei von sechs Motiven
   const iron = lambert(0x2a2d3c), goldB = new THREE.MeshBasicMaterial({ color: hot(0xffd060, 1.3) });
@@ -1109,8 +1109,9 @@ export function createWorld(canvas, opts) {
 
   // Schneewehen an den Hauswänden: durchgehend um die Ecken, weich auslaufend (alle zusammen ein Zeichenaufruf)
   for (let i = 0; i < 24 * 14 * 3; i++) rng();   // hält die Zufallsfolge der Welt unverändert (früher: einzelne Buckel)
-  { const parts = Object.values(houses).map((h, i) => { h.updateMatrix(); return snowDrift(h.userData.w + 0.04, h.userData.d + 0.04, 0.85, (i + 1) * 1.7).applyMatrix4(h.matrix); });
-    const drifts = new THREE.Mesh(mergeGeometries(parts), powder(lambert(0xffffff, { vertexColors: true, transparent: true }))); drifts.renderOrder = -1; scene.add(drifts);   // nach den Hausschatten (-2); schreibt Tiefe, sonst zeichnet die Umgebungsverschattung den verdeckten Wandfuß als gerade Kante hindurch
+  { const parts = Object.values(houses).map((h, i) => { h.updateMatrix(); h.userData.hasContact = true;   /* kein zweiter Fleck aus contact.js */ return snowDrift(h.userData.w + 0.04, h.userData.d + 0.04, 0.12, (i + 1) * 1.7, h.matrix); });
+    const drifts = new THREE.Mesh(mergeGeometries(parts), driftMaterial(powder(lambert(0xffffff, { vertexColors: true, transparent: true, depthWrite: false })))); drifts.renderOrder = -1; scene.add(drifts);   // nach den Hausschatten (-2); Lichtschein und Flecken (0 bis 5) legen sich darüber wie auf den Boden
+    const depth = new THREE.Mesh(drifts.geometry, new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true })); depth.renderOrder = 6; scene.add(depth);   // Tiefe erst danach: früher schnitte sie den Lichtschein ab, ohne sie zeichnet die Umgebungsverschattung den verdeckten Wandfuß als gerade Kante hindurch
     for (const g of parts) g.dispose(); }
 
   // ---- Dorf-Charakter: Teich, Lagerfeuer, Marktstand, Dorfwege, Laternen, Felsen ----

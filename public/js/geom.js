@@ -62,8 +62,8 @@ export function bulbGeometry(r) {
   const g = mergeGeometries([paint(glass, (y) => 0.8 + 0.45 * y), paint(cap, () => 0.05)]); g.userData.shade = true; return g;
 }
 
-/** Schneewehe um ein Haus (Grundriss w × d, Vorderseite +z): ein Band von der Haustür um alle vier Ecken bis zurück zur Tür, vorn je front lang; weich auslaufend. */
-export function snowDrift(w, d, front, seed) {
+/** Schneewehe um ein Haus (Grundriss w × d, Vorderseite +z): ein Band um Rückseite und Seiten, das vorn je front hinter der Hausecke endet; weich auslaufend. matrix = Lage des Hauses. aFoot: äußerer Rand der Stelle, siehe driftMaterial. */
+export function snowDrift(w, d, front, seed, matrix) {
   const NZ = 10, HW = w / 2, HD = d / 2, path = [], pos = [], idx = [], col = [], wave = (s, a, b) => Math.sin(s * a + seed * b);
   let len = 0; const add = (x, z, nx, nz, step, corner) => { len += step; path.push([x, z, nx, nz, len, corner]); };
   const wall = (x0, z0, x1, z1, nx, nz) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.12); for (let i = 0; i <= n; i++) { const t = i / n, near = Math.min(t, 1 - t) * L; add(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, nx, nz, i ? L / n : 0, Math.max(0, 1 - near / 0.7)); } };
@@ -72,11 +72,19 @@ export function snowDrift(w, d, front, seed) {
   for (const [x, z, nx, nz, s, corner] of path) {
     const e = Math.min(1, Math.min(s, len - s) / 0.7), end = e * e * (3 - 2 * e), c = corner * corner * (3 - 2 * corner);
     const reach = (0.95 + 0.12 * wave(s, 1.7, 1) + 0.07 * wave(s, 3.9, 2.1)) * (0.45 + 0.55 * end) * (1 - 0.18 * c), high = (0.33 + 0.07 * wave(s, 1.15, 1.3) + 0.03 * wave(s, 2.7, 1)) * end * (1 - 0.18 * c);   // an den Ecken verweht der Wind
-    for (let j = 0; j <= NZ; j++) { const k = j / NZ; pos.push(x + nx * k * reach, 0.03 + high * (0.5 + 0.5 * Math.cos(Math.PI * k)) ** 1.7, z + nz * k * reach); const f = Math.min(1, (1 - k) * 1.35), t = 0.86 - 0.3 * k; col.push(t, t, t + 0.02, f * f * (3 - 2 * f) * Math.min(1, end * 3)); }   // Rand läuft durchsichtig in den Boden aus und wird so dunkel wie dieser im Hausschatten
+    for (let j = 0; j <= NZ; j++) { const k = j / NZ; pos.push(x + nx * k * reach, 0.03 + high * (0.5 + 0.5 * Math.cos(Math.PI * k)) ** 1.7, z + nz * k * reach); const f = Math.min(1, (1 - k) * 1.35), px = x + nx * k * reach, pz = z + nz * k * reach, r = Math.min(1, Math.hypot(px, pz) / (Math.max(w, d) * 1.5)), t = 1 - 0.5 * (r < 0.55 ? 1 - r * 0.61 : (1 - r) * 1.48); col.push(t, t, t, f * f * (3 - 2 * f) * Math.min(1, end * 3)); }   // Rand läuft durchsichtig in den Boden aus; t = der weiche Hausschatten, der dort auf dem Boden liegt (blob in buildHouse)
   }
   for (let i = 0; i < path.length - 1; i++) for (let j = 0; j < NZ; j++) { const a = i * (NZ + 1) + j, b = a + NZ + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
-  g.setIndex(idx); g.computeVertexNormals(); return g;
+  g.setIndex(idx); g.computeVertexNormals(); g.applyMatrix4(matrix);
+  const P = g.attributes.position, foot = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const o = i - i % (NZ + 1) + NZ; foot.set([P.getX(o), P.getY(o), P.getZ(o)], i * 3); }
+  g.setAttribute('aFoot', new THREE.BufferAttribute(foot, 3)); return g;
+}
+/** Schneewehen nehmen den Schatten ihres äußeren Rands: sonst zeichnet die Dachkante dicht an der Wand einen geraden Schattenstreifen hinein. */
+export function driftMaterial(m) {
+  const base = m.onBeforeCompile, key = m.customProgramCacheKey?.();
+  m.onBeforeCompile = (sh, r) => { base.call(m, sh, r); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFoot;').replace('#include <shadowmap_vertex>', '#define worldPosition vec4(aFoot, 1.0)\n#include <shadowmap_vertex>\n#undef worldPosition'); };
+  m.customProgramCacheKey = () => key + '|drift'; return m;
 }
 /** Material als Schnee markieren (Ton und Mulden wie der Schneeboden): die Quader-Helfer (boxGeo) bauen daraus weiche Schneedecken statt Klötze. */
 export const softSnow = (m) => (m.userData.soft = true, powder(m));
