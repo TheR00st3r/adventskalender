@@ -194,6 +194,11 @@ try {
     check(`${name}: Knüppel nach rechts lenkt nach rechts`, h0 - h1 > 0.1, J({ h0, h1 }));   // Echtzeit: in der CPU-Grafik unter Last laufen weniger Bilder
     const hp0 = (await Q(() => window.__advent.world.skiInfo())).hops; await q.locator('#act-jump').tap(); await sleep(150);
     check(`${name}: ⤴️ springt`, (await Q(() => window.__advent.world.skiInfo())).hops > hp0);
+    // Umschauen: der Blick schwenkt von selbst zurück in Fahrtrichtung; aus dem Stand fährt man dorthin, wohin man schaut (#30)
+    const off = () => Q(() => { const i = window.__advent.world.skiInfo(), a = i.look - i.hd; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); });
+    const wipe = async () => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: vw * 0.55, y: vh * 0.4, id: 3 }] }); for (let k = 1; k <= 6; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: vw * 0.55 + k * 22, y: vh * 0.4, id: 3 }] }); await sleep(60); const v = await off(); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); return v; };
+    await Q(() => window.__advent.world.skiAt(100, -3, Math.PI, 6)); await sleep(200); const w0 = await wipe(); await Q(() => window.__advent.world.skiSim(1.2)); const w1 = await off();
+    check(`${name}: nach dem Umschauen schaut man wieder in Fahrtrichtung`, w0 > 0.25 && w1 < 0.1, J({ w0, w1 }));
     // 💨 gedrückt halten = schneller, loslassen = aus
     const bb = await q.locator('#act-boost').boundingBox();
     let bOn = -1, bOff = -1, hit = null;

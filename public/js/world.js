@@ -4714,7 +4714,7 @@ function takeTool(t) {
     collide: () => collidePlayer(),
     input: () => {   // Ski: W/↑ bzw. Knüppel vor = Hocke/anschieben, S/↓ zurück = bremsen, A/D/←/→ bzw. Knüppel quer = lenken, Shift = schneller (Handy: 💨 halten, in skihang.js); rechter Knüppel = umschauen
       const k = (c) => (keys.has(c) ? 1 : 0);
-      return { f: Math.max(-1, Math.min(1, k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown') + joy.y)), s: Math.max(-1, Math.min(1, k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + joy.x)), lx: lookPad.x, ly: lookPad.y, boost: Math.max(k('ShiftLeft'), k('ShiftRight')) };
+      return { f: Math.max(-1, Math.min(1, k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown') + joy.y)), s: Math.max(-1, Math.min(1, k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + joy.x)), lx: lookPad.x, ly: lookPad.y, boost: Math.max(k('ShiftLeft'), k('ShiftRight')), touch: isTouch };
     },
   });
   features.ski = ski.place; pickables.push(...ski.pick); colliders = null;
