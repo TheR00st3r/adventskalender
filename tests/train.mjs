@@ -12,6 +12,7 @@ const PORT = 3984, BASE = `http://localhost:${PORT}`, sleep = (ms) => new Promis
 const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, ADMIN_TOKEN: 't', CONTENT_DIR: path.join(root, 'content.example'), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'adv-px-')) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch {} await sleep(100); }
 await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-token': 't', 'Content-Type': 'application/json' }, body: '{"date":"2026-12-06"}' });
+await fetch(BASE + '/api/door/6/open', { method: 'POST' });   // sonst startet man nach dem Neuladen am heutigen Türchen
 // Abfragen warten großzügig (x6): im Software-Rendering dauert ein Bild oft eine halbe Sekunde
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const poll = async (fn, ms) => { const end = Date.now() + ms * 6; while (Date.now() < end) { if (await fn()) return true; await sleep(150); } return false; };
