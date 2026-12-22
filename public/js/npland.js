@@ -3,6 +3,8 @@
 // das Riesengeschenk, Tannenwälder, Schneehügel und Lichtergirlanden. Modelle: assets/blender/npdome.py (ohne Modell fehlt nur der Schmuck).
 // Lokale Koordinaten wie in northpole.js (x + OX in der Welt). Der Zufallsstrom der Welt wird nicht benutzt.
 import * as THREE from 'three';
+import { tierGeo, tierSnow } from './geom.js';
+import { nearForest } from './waldlod.js';
 import { buildVillager } from './characters.js';
 import { nearTrack } from './icerace.js';
 
@@ -167,15 +169,12 @@ export function createLand(env) {
   }
 
   // ---------- Tannenwälder und Schneehügel rundum ----------
-  function firGeometry() {
+  function firGeometry(seg) {
     const pos = [], nor = [], col = [];
-    const add = (g, c) => { const n = g.toNonIndexed(); pos.push(...n.attributes.position.array); nor.push(...n.attributes.normal.array); for (let i = 0; i < n.attributes.position.count; i++) col.push(c.r, c.g, c.b); };
+    const add = (g, c) => { const n = g.toNonIndexed(), sh = n.attributes.color?.array; pos.push(...n.attributes.position.array); nor.push(...n.attributes.normal.array); for (let i = 0; i < n.attributes.position.count; i++) { const k = sh ? sh[i * 3] : 1; col.push(c.r * k, c.g * k, c.b * k); } };
     const dark = new THREE.Color(0x1d4f47), snow = new THREE.Color(0xdfe9ff);
     add(new THREE.CylinderGeometry(0.16, 0.2, 0.7, 6).translate(0, 0.35, 0), new THREE.Color(0x4a3426));
-    for (const [r, h, y] of [[1.55, 1.9, 0.5], [1.2, 1.7, 1.55], [0.82, 1.5, 2.6]]) {
-      add(new THREE.ConeGeometry(r, h, 8).translate(0, y + h / 2, 0), dark);
-      add(new THREE.ConeGeometry(r * 0.66, h * 0.62, 8).translate(0, y + h * 0.72, 0), snow);
-    }
+    [[1.55, 1.9, 0.5], [1.2, 1.7, 1.55], [0.82, 1.5, 2.6]].forEach(([r, h, y], i) => { add(tierGeo(r, h, 7, seg).clone().translate(0, y + h / 2, 0), dark); add(tierSnow(r, h, 7, i, seg).clone().translate(0, y + h / 2, 0), snow); });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
   }
   function buildForest() {
@@ -206,10 +205,10 @@ export function createLand(env) {
     // einzelne Tannen in den Ecken der Siedlung (mit Kollision)
     for (const [x, z, s] of [[-41, -2, 1.25], [-39.5, 4.5, 0.85], [-43, 8, 1.05], [-41, 37, 1.2], [-37, 40.5, 0.8], [42.5, 38, 1.15], [43.5, 30, 1.3], [-39, -39, 1.3], [-43.5, -17, 1.0], [44, -34, 1.2], [38, -40, 0.9], [29, -41, 1.1], [-31, -41, 0.95], [19, 39, 0.75], [-20, 38.5, 0.9]]) { spots.push([x, z, s]); CIRC.push([x, z, 0.9 * s]); }
     const kept = spots.filter((sp) => !sp.drop).length;
-    const mesh = new THREE.InstancedMesh(firGeometry(), lam(0xffffff, { vertexColors: true, flatShading: true, emissive: 0x07101c }), kept), o = new THREE.Object3D();
+    const mesh = new THREE.InstancedMesh(firGeometry(12), lam(0xffffff, { vertexColors: true, emissive: 0x07101c }), kept), o = new THREE.Object3D();
     let k = 0;   // Drehung und Wuchs immer ziehen, auch für ausgedünnte Tannen: der Rest des Waldes sieht aus wie zuvor
     spots.forEach(([x, z, s], i) => { o.position.set(OX + x, hillAt(x, z) - 0.15, z); o.rotation.y = rnd() * 6.283; o.scale.set(s, s * (0.9 + rnd() * 0.35), s); o.updateMatrix(); if (!spots[i].drop) mesh.setMatrixAt(k++, o.matrix); });
-    mesh.frustumCulled = false; scene.add(mesh);
+    mesh.frustumCulled = false; scene.add(nearForest(mesh, firGeometry(24)));
     trees = spots.filter((sp) => !sp.drop).map(([x, z, s]) => [x, z, s]);
     // sanfte Schneeberge in der Ferne (vor den dunklen Gipfeln)
     const hillM = lam(0x93a6da, { emissive: 0x101a3a, flatShading: true });

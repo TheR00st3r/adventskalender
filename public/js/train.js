@@ -15,6 +15,7 @@ import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { PLAETZE } from './plaetze.js';
 import { mergeStatic } from './geom.js';
+import { nearForest } from './waldlod.js';
 import { SONGS, songLines } from './songs.js';
 import { buildVillager } from './characters.js';
 import { tierGeo, tierSnow } from './geom.js';
@@ -234,18 +235,18 @@ export function createTrain(opts) {
           const J = PLAETZE.sternschanze, u = clamp((x - J.x) * J.dx + (z - J.z) * J.dz, -22, 40);
           if (Math.hypot(x - J.x - J.dx * u, z - J.z - J.dz * u) < 10 || (Math.abs(q.x) > TL / 2 - 2 && Math.abs(q.z) < 9) || steep(x, z, y) || firs.concat(avoid).some((o) => Math.hypot(o.x - x, o.z - z) < 2.2 + (o.r || 0))) continue;
           firs.push({ x, z, y, h, rot: rnd() * 6, hill: true }); got++; } }
-      const fg = (() => { const parts = []; const tint = (g, c) => { const n = g.toNonIndexed(), col = new THREE.Color(c), arr = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < arr.length; i += 3) col.toArray(arr, i); n.deleteAttribute('uv'); n.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return n; };
-        const cone = (r, h, y, c, v) => [tint(tierGeo(r, h, 6, 12).clone().translate(0, y, 0), c), tint(tierSnow(r, h, 6, v, 12, 3).clone().translate(0, y, 0), 0xe4ecfb)];
+      const fir = (seg) => { const parts = []; const tint = (g, c) => { const n = g.toNonIndexed(), col = new THREE.Color(c), arr = new Float32Array(n.attributes.position.count * 3), sh = n.attributes.color?.array; for (let i = 0; i < arr.length; i += 3) { const k = sh ? sh[i] : 1; arr[i] = col.r * k; arr[i + 1] = col.g * k; arr[i + 2] = col.b * k; } n.deleteAttribute('uv'); n.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return n; };
+        const cone = (r, h, y, c, v) => [tint(tierGeo(r, h, 6, seg).clone().translate(0, y, 0), c), tint(tierSnow(r, h, 6, v, seg).clone().translate(0, y, 0), 0xe4ecfb)];
         parts.push(new THREE.CylinderGeometry(0.06, 0.09, 0.4, 5).translate(0, 0.2, 0).toNonIndexed()); parts.at(-1).setAttribute('color', new THREE.Float32BufferAttribute(new Array(parts.at(-1).attributes.position.count * 3).fill(0.3), 3));
         parts.push(...cone(0.42, 0.55, 0.55, 0x1d4f36, 0), ...cone(0.33, 0.48, 0.85, 0x22583c, 1), ...cone(0.22, 0.42, 1.12, 0x266040, 2));
         const pos = [], col = []; for (const p of parts) { pos.push(...p.attributes.position.array); col.push(...p.attributes.color.array); }
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; })();
-      const im = new THREE.InstancedMesh(fg, lam(0xffffff, { vertexColors: true }), firs.length), o = new THREE.Object3D();
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; };
+      const im = new THREE.InstancedMesh(fir(12), lam(0xffffff, { vertexColors: true }), firs.length), o = new THREE.Object3D();
       firs.forEach((f, i) => { o.position.set(f.x, f.y - 0.05, f.z); o.rotation.set(0, f.rot, 0); o.scale.setScalar(f.h / 1.35); o.updateMatrix(); im.setMatrixAt(i, o.matrix); f.block = { x: f.x, z: f.z, r: 0.32 * f.h / 1.35 + 0.15 }; blockers.push(f.block); });
       // Die Wege entstehen erst nach dem Zug: wo einer durch den Saum führt, weicht die Tanne samt Sperrkreis
       const gone = new THREE.Matrix4().makeScale(0, 0, 0);
       clearFirs = (hit) => { firs.forEach((f, i) => { const k = blockers.indexOf(f.block); if (k < 0 || !hit(f.x, f.z, 0.31 * f.h + 0.3)) return; blockers.splice(k, 1); im.setMatrixAt(i, gone); im.instanceMatrix.needsUpdate = true; }); };
-      im.computeBoundingSphere(); root.add(im);
+      im.computeBoundingSphere(); root.add(nearForest(im, fir(24)));
   }
 
   // ---------- Bahnhof, Viadukt, Tunnel, Signale, Laternen, Wald und Wölfe (Modelle werden nachgeladen) ----------

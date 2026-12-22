@@ -9,6 +9,7 @@
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt.
 import * as THREE from 'three';
 import { hasModel, instance } from './models.js';
+import { nearForest } from './waldlod.js';
 import { mergeStatic, drapeOnGrid, tierGeo, tierSnow, softSnow, snowBox } from './geom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
@@ -169,8 +170,8 @@ const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 const bas = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
 function bake(parts) {
   const list = parts.map(([g, c]) => {
-    g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-    const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; }
+    g = g.index ? g.toNonIndexed() : g; const sh = g.attributes.color?.array; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const k = sh ? sh[i * 3] : 1; a[i * 3] = col.r * k; a[i * 3 + 1] = col.g * k; a[i * 3 + 2] = col.b * k; }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
   });
   return mergeGeometries(list, false);
@@ -289,9 +290,10 @@ export function createSki(env) {
 
   // ---- Wald an den Flanken und hinter dem Gipfel (instanziert: eine Tanne = ein Stück, ein Zeichenaufruf) ----
   {
-    const parts = [[CY(0.13, 0.18, 1.0, 0, 0.5, 0, 6), 0x5a3a22]];
-    [[1.25, 1.8, 1.35], [0.92, 1.7, 2.45], [0.58, 1.5, 3.5]].forEach(([r, h, y], i) => { parts.push([tierGeo(r, h, 6, 12).clone().translate(0, y, 0), 0x1d5a40]); parts.push([tierSnow(r, h, 6, i, 12, 3).clone().translate(0, y, 0), 0xf2f6ff]); });
-    const geo = bake(parts), spots = [];
+    const fir = (seg) => { const parts = [[CY(0.13, 0.18, 1.0, 0, 0.5, 0, 6), 0x5a3a22]];
+    [[1.25, 1.8, 1.35], [0.92, 1.7, 2.45], [0.58, 1.5, 3.5]].forEach(([r, h, y], i) => { parts.push([tierGeo(r, h, 6, seg).clone().translate(0, y, 0), 0x1d5a40]); parts.push([tierSnow(r, h, 6, i, seg).clone().translate(0, y, 0), 0xf2f6ff]); });
+      return bake(parts); };
+    const geo = fir(12), fine = fir(24), spots = [];
     const near = (x, z, d) => spots.some((q) => Math.hypot(q.x - x, q.z - z) < d) || trees.some((t) => t.r > 0 && Math.hypot(t.x - x, t.z - z) < t.r + 1.4);
     for (let tries = 0; tries < 22000 && spots.length < 1150; tries++) {
       const s = -10 + rnd() * 295, w = -82 + rnd() * 200;
@@ -307,7 +309,7 @@ export function createSki(env) {
     }
     const inst = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true }), spots.length), o = new THREE.Object3D();
     spots.forEach((q, i) => { o.position.set(q.x, meshH(q.x, q.z) - 0.12, q.z); o.rotation.set(0, q.a, 0); o.scale.setScalar(q.k); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); if (plan.inside(q.x, q.z)) playerBlockers.push({ x: q.x, z: q.z, r: 0.55 * q.k + 0.2 }); });
-    grp.add(inst);
+    grp.add(nearForest(inst, fine));
     // Tannen auf dem Ausläufer (eigene Instanzen an der Szene: er liegt fern vom Hang, wo die Skigruppe ausgeblendet wird), abseits von Gleis und Portalen
     const sp = [];
     for (let tries = 0; tries < 600 && sp.length < 45; tries++) {
@@ -317,7 +319,7 @@ export function createSki(env) {
     }
     const si = new THREE.InstancedMesh(geo, inst.material, sp.length);
     sp.forEach((q, i) => { o.position.set(q.x, meshH(q.x, q.z) - 0.12, q.z); o.rotation.set(0, q.a, 0); o.scale.setScalar(q.k); o.updateMatrix(); si.setMatrixAt(i, o.matrix); playerBlockers.push({ x: q.x, z: q.z, r: 0.55 * q.k + 0.2 }); });
-    scene.add(si);
+    scene.add(nearForest(si, fine));
   }
 
   // ---- Felsen an den Kämmen (instanziert, Schnee auf den oberen Flächen) ----
