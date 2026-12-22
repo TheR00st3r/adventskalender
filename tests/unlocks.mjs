@@ -50,10 +50,9 @@ try {
   await setDate('2026-12-03');
   // Plätzchen im Beutel (Zähler 🍪 muss mit der Backstube verschwinden und wiederkommen)
   const p = await openPage(undefined, '/?skipintro', () => {
-    // Große Karte: welche Zeichen (Farbe|Radius) hat das zuletzt vollständig gemalte Bild? (Eisstock #3a72d8|10, Backstube #c8873c|11, Schneeball #eef5ff|11, Bahnhof #8e1d26|rr)
+    // Große Karte: welche Schriftzüge hat das zuletzt vollständig gemalte Bild?
     { const P = CanvasRenderingContext2D.prototype, mm = (c) => c.canvas?.id === 'bigmap'; window.__mm = { cur: new Set(), last: new Set() };
-      const ar = P.arc; P.arc = function (x, y, r, ...a) { if (mm(this)) window.__mm.cur.add(this.fillStyle + '|' + r); return ar.call(this, x, y, r, ...a); };
-      const rr = P.roundRect; P.roundRect = function (...a) { if (mm(this)) window.__mm.cur.add(this.fillStyle + '|rr'); return rr.apply(this, a); };
+      const ft = P.fillText; P.fillText = function (t, ...a) { if (mm(this)) window.__mm.cur.add(t); return ft.call(this, t, ...a); };
       const cl = P.clearRect; P.clearRect = function (...a) { if (mm(this)) { window.__mm.last = window.__mm.cur; window.__mm.cur = new Set(); } return cl.apply(this, a); }; }
     if (!localStorage.getItem('bakery')) localStorage.setItem('bakery', JSON.stringify({ stage: 'roll', bag: [{ s: 'star', g: 'golden', d: 1 }, { s: 'heart', g: 'pale', d: 0 }], given: 0, batches: 1 })); });
   const W = (fn, a) => p.evaluate(fn, a), info = () => W(() => window.__advent.world.lockInfo());
@@ -63,7 +62,7 @@ try {
   const origin = await W(() => performance.timeOrigin), layout3 = await layout(p);
   const shot = async (n) => { await sleep(500); await p.screenshot({ path: path.join(shots, 'FS-' + n + '.png') }); };
   // Große Karte öffnen: Zeichen des letzten vollständigen Bildes, danach wieder schließen; Hinweise der Dorfbewohner (nur am Öffnungstag)
-  const minimap = async () => { await W(() => { window.__advent.world.setMode('walk'); window.__mm.last = new Set(); window.__openMap(); }); await sleep(300); const r = await W(() => [...window.__mm.last]); minimap.kb = await W(() => 1200 / 900 * Math.max(1, Math.min(2.6, 700 / document.getElementById('bigmap').getBoundingClientRect().width))); await W(() => { window.__closeMap(); }); return r; };   // Radien hängen am Kartenmaßstab
+  const minimap = async () => { await W(() => { window.__advent.world.setMode('walk'); window.__mm.last = new Set(); window.__openMap(); }); await sleep(300); const r = await W(() => [...window.__mm.last]); await W(() => { window.__closeMap(); }); return r; };
   const hintKeys = () => W(async () => { const { UNLOCKS } = await import('/js/unlocks.js'), h = window.__advent.hints(); return UNLOCKS.filter((u) => u.hint && h.includes(u.hint)).map((u) => u.key); });
   const sign = async (k) => (await info()).signs.find((s) => s.key === k);
   // vor das Schild stellen (bzw. dorthin, wo es bei Sperre steht), Blick darauf
@@ -124,8 +123,7 @@ try {
       if (i.sleigh !== e.sleigh) bad.push(d + '.sleigh:objekte');
       if (i.grove.some((v) => v !== e.grove)) bad.push(d + '.grove:objekte');
       if (i.bag !== e.bakery) bad.push(d + '.bakery:zähler');
-      { const m = await minimap(), kb = minimap.kb;
-        const has = (col, r) => m.some((s) => s.startsWith(col + '|') && (r == null || Math.abs(parseFloat(s.split('|')[1]) - r) < 0.05)), got = { curling: has('#3a72d8', 11.25 * 1200 / 900), bakery: has('#c8873c'), snowfight: has('#3a72d8', 13 * kb), train: has('#8e1d26') };
+      { const m = await minimap(), got = { curling: m.includes('Eisstockbahn'), bakery: m.includes('Backstube'), snowfight: m.includes('Schneeballschlacht'), train: m.includes('Bahnhof') };
         for (const k in got) if (got[k] !== e[k]) bad.push(d + '.' + k + ':karte');
         if (m.length < 5) bad.push(d + ':karte-leer');   // Häuser (Nummern) müssen immer da sein: sonst wurde nichts gemalt
         const hs = (await hintKeys()).sort().join(), hw = Object.keys(DAYS).filter((k) => DAYS[k] === d && k !== 'nordpol').sort().join(); if (hs !== hw) bad.push(d + ':hinweis[' + hs + '≠' + hw + ']'); }

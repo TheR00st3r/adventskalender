@@ -293,7 +293,6 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
       const ok = unlockedLevels(readRecord()), take = (k) => { for (const c of k) if (keys.has(c)) { keys.delete(c); return true; } return false; };
       const stepPick = (d) => { for (let i = C.pick + d; i >= 0 && i < LEVELS.length; i += d) if (ok[i]) { C.pick = i; paintLevels(); return; } };
       if (take(['ArrowLeft', 'KeyA'])) stepPick(-1); if (take(['ArrowRight', 'KeyD'])) stepPick(1);
-      for (let i = 0; i < LEVELS.length; i++) if (take(['Digit' + (i + 1), 'Numpad' + (i + 1)]) && ok[i]) { pickLevel(i); return; }
       if (tap) { pickLevel(C.pick); return; }
     } else if (C.phase === 'aim') {
       if (C.step === 'place') {
@@ -374,8 +373,8 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
     on: false, start, stop, update, setLocked, get locked() { return locked; },
     rackPose: { x: rack.position.x, z: rack.position.z, out: { ...out } },   // Platz des Gestells (Hinweisschild), out = vom Eis weg
     cancelCharge: () => { C.tap = false; C.move = 0; },
+    chooseLevel: (i) => { if (C.on && C.phase === 'choose' && unlockedLevels(readRecord())[i]) { pickLevel(i); return true; } return false; },   // Tasten 1–3
     // Hilfen für automatische Tests
-    chooseLevel: (i) => { if (C.on && C.phase === 'choose' && unlockedLevels(readRecord())[i]) { pickLevel(i); return true; } return false; },
     info: () => ({ on: C.on, phase: C.phase, step: C.step, q0: C.q0, dirX: C.dirX, level: C.lv.key, pick: C.pick, cpuQ: C.plan?.q ?? null, n: C.n, team: C.n % 2, power: C.power, aim: C.aim, result: C.result, clacks: C.clacks, record: readRecord(),
       daube: { s: daube.s, q: daube.q }, stocks: bodies.filter((b) => b.active).map((b) => ({ team: b.team, i: b.i, s: b.s, q: b.q, v: Math.hypot(b.vs, b.vq), out: b.out, visible: b.m.visible })), snowman: { x: man.position.x, z: man.position.z } }),
     throwNow: (power, aim = 0) => { if (!C.on || C.phase !== 'aim') return false; C.power = power; C.aim = aim; player.yaw = C.setYaw = YAW0 + aim; throwPlayer(); return true; },

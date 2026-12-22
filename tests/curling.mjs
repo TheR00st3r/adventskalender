@@ -103,7 +103,7 @@ try {
   check('Ergebnis im Browser gespeichert', rec && rec.games === 1 && rec.wins === (won ? 1 : 0) && rec.won.easy === (won ? 1 : 0), JSON.stringify(rec));
   check('Sieg auf Leicht schaltet Mittel frei', won ? end.result.unlocked === 'Mittel' : end.result.unlocked === null, String(end.result.unlocked));
   await p.keyboard.press('KeyE');
-  if (won) { check('Nochmal spielen mit E: Stufenwahl, Mittel vorgewählt', await poll(async () => { const i = await info(); return i.phase === 'choose' && i.pick === 1; }, 10000) && await p.locator('#curl-levels').isVisible()); await p.keyboard.press('KeyE'); }
+  if (won) { check('Nochmal spielen mit E: Stufenwahl, Mittel vorgewählt', await poll(async () => { const i = await info(); return i.phase === 'choose' && i.pick === 1; }, 10000) && await poll(() => p.locator('#curl-levels').isVisible(), 5000)); await wait(0.5); await p.keyboard.press('KeyE'); }   // 0,3 s nach dem Wechsel zählt ein Tipp noch nicht
   check('Nochmal spielen mit E', await poll(async () => { const i = await info(); return i.phase === 'aim' && i.n === 0 && i.stocks.length === 1 && i.level === (won ? 'mid' : 'easy'); }, 10000));
   await p.click('#curl-exit'); check('Knopf ✕ beendet das Spiel', !(await info()).on);
 

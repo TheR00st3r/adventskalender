@@ -517,7 +517,7 @@ body.curling #msgs { top: calc(132px + env(safe-area-inset-top)); }
   #curl-status { order: -1; }
   body.curling #msgs { top: calc(110px + env(safe-area-inset-top)); max-width: calc(100vw - 24px); }
 }
-@media (max-width: 380px) { #curl-power, #curl-dir, #curl-move { bottom: calc(216px + env(safe-area-inset-bottom)); } .curl-row { gap: 10px; font-size: 14px; } }
+@media (max-width: 380px) { body.curling #msgs { top: calc(156px + env(safe-area-inset-top)); } #curl-power, #curl-dir, #curl-move { bottom: calc(216px + env(safe-area-inset-bottom)); } .curl-row { gap: 10px; font-size: 14px; } }
 
 /* Schneeballschlacht: Spielstand oben, Schneeflash beim Treffer; was stört, ist währenddessen ausgeblendet */
 #sf-hud { position: fixed; left: 50%; top: calc(60px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 7; background: #16244de8; border: 1px solid #ffffff30; border-radius: 16px; padding: 4px 8px 6px 14px; width: max-content; max-width: calc(100vw - 16px); font-size: 16px; text-align: center; }

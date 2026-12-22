@@ -2780,6 +2780,7 @@ export function createWorld(canvas, opts) {
     if (cans?.on && cans.key(e.code, e.repeat)) { e.preventDefault(); return; }   // Dosenwerfen: Pfeile/WASD = zielen, Leertaste = werfen, Esc/B = beenden
     if ((e.code === 'KeyE' || e.code === 'Enter') && snow.playing()) { e.preventDefault(); if (!e.repeat) throwBall(); return; }
     if (e.code === 'KeyE' || e.code === 'Enter') { grove.hold = true; if (e.repeat && (grove.chop || curl.on || indoor.on || train.on)) return; interact(); return; }   // gehalten: Säge sägt weiter; Axt braucht einzelne Drücke
+    if (curl.on && /^(Digit|Numpad)[1-3]$/.test(e.code)) { curl.chooseLevel(e.code.at(-1) - 1); e.preventDefault(); return; }   // Stufe wählen
     if (e.code === 'KeyB' && (curl.on || snow.on)) { (curl.on ? curl : snow).stop(); e.preventDefault(); return; }   // B = Spiel beenden: wirkt auch bei gefangener Maus (dort schluckt der Browser das erste Esc)
     if (np.key(e.code)) { e.preventDefault(); return; }      // G = Glöckchen läuten; am Nordpol Esc: Geschenkkarte zu / Ansprache überspringen
     if (train.key(e.code)) { e.preventDefault(); return; }   // im Zug: Q Pfeife, L Lied, K Fahrkarte

@@ -157,10 +157,7 @@ try {
     check('Foto-Knopf lädt ein PNG herunter', /^adventsdorf-.*.png$/.test(dl.suggestedFilename()), dl.suggestedFilename()); }
   { await page.keyboard.press('KeyM'); await sleep(300); const ok = await page.locator('#bigmap').isVisible(); await page.keyboard.press('KeyM'); await sleep(150);
     check('Taste M öffnet die große Karte, Kompass steht oben', ok && await page.locator('#compass').isVisible() && !(await page.locator('#mapview').isVisible())); }
-  { const th = (await W(() => window.__advent.world.features)).things.find((t) => /Rodeln/.test(t.label)); const L = Math.hypot(th.x, th.z);
-    await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y), [th.x + (th.x / L) * 2, th.z + (th.z / L) * 2, Math.atan2(th.x / L, th.z / L)]); await sleep(300);
-    check('Rodelbahn: Knopf „Rodeln!“ erscheint', !!(await poll(async () => (await page.locator('#interact').isVisible()) && /Rodeln/.test(await page.locator('#interact').innerText()), 15000)));
-    await page.keyboard.press('KeyE'); check('Rodeln startet', !!(await poll(() => W(() => window.__advent.world.sledOn()), 8000)));
+  { await W(() => window.__advent.world.startSled()); check('Rodeln startet', !!(await poll(() => W(() => window.__advent.world.sledOn()), 8000)));   // die Bahn hat kein Schild mehr, der Schlitten fährt nur noch per Aufruf
     const pa = await getP(); await poll(async () => { const q = await getP(); return Math.hypot(q.x, q.z) < Math.hypot(pa.x, pa.z) - 1; }, 25000); const pb = await getP(); check('Schlitten rutscht den Hügel hinab (Richtung Dorf)', Math.hypot(pb.x, pb.z) < Math.hypot(pa.x, pa.z) - 1, (Math.hypot(pa.x, pa.z) - Math.hypot(pb.x, pb.z)).toFixed(1) + ' Einheiten');
     await W(() => window.__advent.world.stopSled()); await sleep(300); }
 

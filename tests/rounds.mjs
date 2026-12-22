@@ -72,7 +72,7 @@ await W(() => { const w = window.__advent.world; w.setPlayer(0, 10.5, 0, 0.1); w
   await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.02), [px, pz, face(px, pz, c.x, c.z)]); await sleep(2500); await shot('C-chor'); }
 // M Minikarte + Rodeln
 await W(() => window.__advent.world.setPlayer(0, 10.5, 0.3, -0.05)); await shot('M-map');
-{ const th = (await W(() => window.__advent.world.features)).things.find((t) => /Rodeln/.test(t.label)); const L = Math.hypot(th.x, th.z), px = th.x + (th.x / L) * 2.5, pz = th.z + (th.z / L) * 2.5;
+{ const th = await W(() => window.__advent.world.sledLane()); const L = Math.hypot(th.x, th.z), px = th.x + (th.x / L) * 2.5, pz = th.z + (th.z / L) * 2.5;
   await W(([x, z, y]) => window.__advent.world.setPlayer(x, z, y, -0.1), [px, pz, Math.atan2(th.x / L, th.z / L)]); await sleep(300); await shot('M-sled-start');
   await W(() => window.__advent.world.startSled()); await sleep(5000); await shot('M-sled-ride'); }
 console.log('STATS', JSON.stringify(await W(() => window.__advent.world.stats())));
