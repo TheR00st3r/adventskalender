@@ -29,13 +29,13 @@ try {
   // ---- Lage der Wellen ----
   const waves = await W(() => window.__advent.world.features.waves);
   check('Ein paar Schneewellen im Umland', waves.length >= 4, waves.map((q) => f1(q.x) + '/' + f1(q.z) + ' H' + q.H).join(', '));
-  const geo = await W((waves) => {
-    const w = window.__advent.world, f = w.features, min = (l, x, z) => Math.min(...l.map((q) => Math.hypot((q.x ?? q[0]) - x, (q.z ?? q[1]) - z) - (q.r || 0)));
+  const geo = await W(async (waves) => {
+    const m = await import('/js/world.js'), w = window.__advent.world, f = w.features, min = (l, x, z) => Math.min(...l.map((q) => Math.hypot((q.x ?? q[0]) - x, (q.z ?? q[1]) - z) - (q.r || 0)));
     return waves.map(({ x, z, R }) => ({ r: Math.hypot(x, z), tree: min(w.treeSpots(), x, z) - R, rock: min(w.rockSpots(), x, z) - R, house: min([...Array(24)].map((_, i) => w.houseInfo(i + 1)), x, z) - R,
-      path: w.onPath(x, z, R), loop: min(f.village.loop, x, z) - R, ways: min(f.ways.flat(), x, z) - R, rail: min(f.train.pts, x, z) - R, race: min(f.race.pts, x, z) - R, things: min(f.things, x, z) - R }));
+      path: w.onPath(x, z, R), loop: min(f.village.loop, x, z) - R, ways: min(f.ways.flat(), x, z) - R, rail: min(f.train.pts, x, z) - R, race: min(f.race.pts, x, z) - R, things: min(f.things, x, z) - R, ice: m.pondSd(x, z) - R }));
   }, waves);
-  const bad = geo.map((g, i) => [i, g]).filter(([, g]) => g.r > 90 || g.tree < 0.5 || g.rock < 0.5 || g.house < 4 || g.path || g.loop < 2 || g.ways < 1.5 || g.rail < 5 || g.race < 3 || g.things < 1.5);
-  check('Wellen liegen frei (Bäume, Felsen, Häuser, Wege, Loipe, Gleis, Rennstrecke, Dinge)', !bad.length, JSON.stringify(bad, (k, v) => (typeof v === 'number' ? +v.toFixed(1) : v)));
+  const bad = geo.map((g, i) => [i, g]).filter(([, g]) => g.r > 90 || g.tree < 0.5 || g.rock < 0.5 || g.house < 4 || g.path || g.loop < 2 || g.ways < 1.5 || g.rail < 5 || g.race < 3 || g.things < 1.5 || g.ice < 3);
+  check('Wellen liegen frei (Bäume, Felsen, Häuser, Wege, Loipe, Gleis, Rennstrecke, Dinge, Eis)', !bad.length, JSON.stringify(bad, (k, v) => (typeof v === 'number' ? +v.toFixed(1) : v)));
 
   // ---- Fahren: zuerst das rote Mobil ----
   const all = await w('smAll'), red = all.find((m) => !m.blue);

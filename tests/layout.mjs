@@ -42,6 +42,7 @@ for (const [name, opts, touch] of SCREENS) {
   await p.screenshot({ path: path.join(out, `layout-${name}.png`) });
   // Zweiter Zustand: laufendes Eisstockschießen (Spielstand, Kraftbalken, Wurfknopf, Meldung)
   await p.evaluate(() => window.__advent.world.curlingStart()); await sleep(1500);
+  for (let i = 0; i < 20 && !(await p.locator('#curl-power').isVisible()); i++) { await p.locator('#interact').dispatchEvent('click'); await sleep(700); }   // Startplatz und Richtung bestätigen, bis der Kraftbalken da ist
   await p.evaluate(() => { const t = document.getElementById('toast'); t.textContent = '🥌 Wischen = zielen · Knopf halten = Kraft, loslassen = werfen.'; t.hidden = false; document.getElementById('help').classList.add('show'); });
   await sleep(500);
   const game = await p.evaluate((ELEMS) => { const out = {}; for (const s of ELEMS) { const e = document.querySelector(s); if (!e || e.hidden || getComputedStyle(e).display === 'none') continue; const r = e.getBoundingClientRect(); if (r.width >= 1) out[s] = { l: r.left, r: r.right, t: r.top, b: r.bottom }; } return { els: out, vw: innerWidth, vh: innerHeight }; }, ELEMS);

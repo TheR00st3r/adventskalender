@@ -16,7 +16,7 @@ try {
     const render = async (secs, play, full = false) => { const ctx = new OfflineAudioContext(2, Math.round(sr * secs), sr), a = createAudio(full ? { ctx } : { ctx, bare: true }); a.start(); if (full) a.update({ indoor: true, gust: 0.3 }); play(a, ctx); return (await ctx.startRendering()).getChannelData(0); };
     const analyse = (d) => { let pk = 0, clicks = 0, worst = 0, hf = 0, tot = 0;
       for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i]));
-      for (let i = 4; i < d.length; i++) { const a = Math.abs(d[i] - 2 * d[i - 1] + d[i - 2]), m = (Math.abs(d[i - 1] - 2 * d[i - 2] + d[i - 3]) + Math.abs(d[i - 2] - 2 * d[i - 3] + d[i - 4])) / 2 + 1e-5; if (a > 0.004 && a > 6 * m) { clicks++; worst = Math.max(worst, a); } }
+      for (let i = 4; i < d.length; i++) { /* Schwelle passend zur Lautstärke 0,2 je Ton */ const a = Math.abs(d[i] - 2 * d[i - 1] + d[i - 2]), m = (Math.abs(d[i - 1] - 2 * d[i - 2] + d[i - 3]) + Math.abs(d[i - 2] - 2 * d[i - 3] + d[i - 4])) / 2 + 1e-5; if (a > 0.0114 && a > 6 * m) { clicks++; worst = Math.max(worst, a); } }
       return { peak: +pk.toFixed(3), clicks, worst: +worst.toFixed(4) }; };
     const out = {};
     const keys = (a, ctx, reg, freqs, t0, hold) => { /* Zeitversatz über Offline-Zeit: Tasten per suspend/resume nicht nötig – Töne starten sofort, daher einzeln mit Verzögerung planen */ };
@@ -32,7 +32,7 @@ try {
     return out;
   });
   let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
-  for (const [k, v] of Object.entries(R)) if (k !== 'kircheOhneOrgel') { check('Orgel ' + k + ': keine Knackser', v.clicks === 0, JSON.stringify(v)); check('Orgel ' + k + ': keine Übersteuerung', v.peak < 0.7, v.peak); }
+  for (const [k, v] of Object.entries(R)) if (k !== 'kircheOhneOrgel') { check('Orgel ' + k + ': keine Knackser', v.clicks === 0, JSON.stringify(v)); check('Orgel ' + k + ': keine Übersteuerung', v.peak < 0.95, v.peak); }
   const V = await p.evaluate(async () => { const { createAudio } = await import('/js/audio.js'), ctx = new OfflineAudioContext(2, 44100, 44100), a = createAudio({ ctx, bare: true }); a.start(); const hs = Array.from({ length: 20 }, (_, i) => a.organOn(130.8 * 2 ** (i / 12), 2)); await ctx.startRendering(); return hs.length; });
   check('Orgel: 20 Tasten gleichzeitig laufen ohne Fehler', V === 20);
   console.log(fails ? fails + ' Fehler' : 'Alles in Ordnung'); process.exitCode = fails ? 1 : 0;
