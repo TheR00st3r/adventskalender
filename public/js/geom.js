@@ -4,37 +4,54 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// Astetage mit durchhängendem, gewelltem Rand (statt glattem Kegel); je Größe einmal berechnet und geteilt
+// Astetagen: je Größe einmal berechnet und geteilt
 const tierCache = new Map();
+// Eine Astetage = Kern plus einzelne, überhängende Zweige (spitz zulaufend, mit gezacktem Rand). Der Schnee liegt auf denselben Zweigen, daher passen beide immer aufeinander.
+// segs < 16: grobe Form für die Ferne (ein Kranz, kurze Zweige); sonst zwei Kränze. Eigene Winkel statt Zufall: die Welt bleibt gleich.
+function tierBranches(r, hh, lobes, segs) {
+  const far = segs < 16, out = [], ring = (n, r0, y0, r1, y1, w, ph) => { for (let i = 0; i < n; i++) { const j = Math.sin(i * 12.9 + ph * 7.1 + lobes) * 0.5, q = Math.sin(i * 5.3 + ph * 3.7); out.push({ a: (i + 0.28 * j) / n * Math.PI * 2 + ph, r0, y0, r1: r1 * (1 + 0.09 * q), y1: y1 - 0.05 * r * q, w: w * (1 + 0.15 * j), K: far ? 2 : 4 }); } };
+  if (far) ring(lobes + 2, r * 0.1, hh * 0.36, r * 1.04, -hh * 0.47, r * 0.44, 0.3);
+  else { ring(lobes + 5, r * 0.3, hh * 0.02, r * 1.05, -hh * 0.46, r * 0.3, 0); ring(lobes, r * 0.05, hh * 0.42, r * 0.72, -hh * 0.18, r * 0.27, 0.4); }
+  return out;
+}
+/** Ein Zweig als schmales Dach: Grat in der Mitte, Ränder tiefer. lift/narrow/end formen daraus die Schneeauflage. */
+function addBranch(G, b, { lift = 0, narrow = 1, end = 1, under = true, shade = null }) {
+  const ca = Math.cos(b.a), sa = Math.sin(b.a), at = [];
+  for (let k = 0; k <= b.K; k++) {
+    const s = k / b.K * end, tip = k === b.K, R = b.r0 + (b.r1 - b.r0) * s, y = b.y0 + (b.y1 - b.y0) * Math.pow(s, 0.85) + 0.05 * b.r1 * Math.max(0, s - 0.7) / 0.3;
+    const w = tip ? 0.012 : b.w * narrow * (0.45 + 0.55 * Math.sin(Math.min(1, s * 1.7) * Math.PI / 2)) * (1 - 0.62 * s * s) * (b.K > 2 && k % 2 ? 1.12 : 0.9);
+    at.push([R, y + lift * (tip ? 0.25 : 1), w]);
+  }
+  const put = (R, y, side) => { G.pos.push(ca * R - sa * side, y, sa * R + ca * side); if (shade) { const f = shade(Math.hypot(R, side)); G.col.push(f, f, f); } return G.pos.length / 3 - 1; };
+  const top = at.map(([R, y, w]) => [put(R - w * 0.12, y - w * 0.42, -w), put(R, y, 0), put(R - w * 0.12, y - w * 0.42, w)]);
+  for (let k = 0; k < b.K; k++) { const [a, m, c] = top[k], [d, n, e] = top[k + 1]; G.idx.push(a, m, d, m, n, d, m, c, n, c, e, n); }
+  if (!under) return;
+  const low = at.map(([R, y, w]) => [put(R - w * 0.12, y - w * 0.44, -w), put(R - w * 0.12, y - w * 0.44, w)]);
+  for (let k = 0; k < b.K; k++) { const [a, c] = low[k], [d, e] = low[k + 1]; G.idx.push(a, d, c, c, d, e); }
+}
+function addCore(G, prof, seg, shade) {
+  const o = G.pos.length / 3; prof.forEach(([R, y]) => { for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2; G.pos.push(Math.cos(a) * R, y, Math.sin(a) * R); if (shade) { const f = shade(R); G.col.push(f, f, f); } } });
+  for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < seg; i++) { const p = o + j * (seg + 1) + i, q = p + seg + 1; if (prof[j][0] > 0) G.idx.push(p, p + 1, q); if (prof[j + 1][0] > 0) G.idx.push(p + 1, q + 1, q); }
+}
+function tierDone(G) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(G.pos.length / 3 * 2), 2));
+  if (G.col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(G.col, 3)); g.setIndex(G.idx); g.computeVertexNormals(); return g;
+}
 export function tierGeo(r, hh, lobes = 7, segs = 24) {
   const key = r.toFixed(2) + hh.toFixed(2) + lobes + '/' + segs; let g = tierCache.get(key); if (g) return g;
-  const full = [[0, hh / 2], [r * 0.22, hh * 0.2], [r * 0.52, -hh * 0.12], [r * 0.82, -hh * 0.38], [r, -hh / 2 + 0.05], [r * 0.93, -hh / 2], [r * 0.6, -hh / 2 + 0.12], [0, -hh / 2 + 0.25]];
-  const pts = (segs < 16 ? [full[0], full[2], full[4], full[7]] : full).reverse().map(([x, y]) => new THREE.Vector2(x, y));   // wenige Segmente: Wälder in der Ferne, gröberes Profil
-  g = new THREE.LatheGeometry(pts, segs); const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), rr = Math.hypot(x, z); if (rr < 0.01) continue; const a = Math.atan2(z, x), f = rr / r, w = Math.cos(a * lobes), k = 1 + 0.08 * w * f; p.setXYZ(i, x * k, p.getY(i) - 0.1 * Math.max(0, w) * f * f * r, z * k); }
-  g.computeVertexNormals();
-  const col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) col.fill(0.55 + 0.75 * Math.min(1, Math.hypot(p.getX(i), p.getZ(i)) / r) ** 2, i * 3, i * 3 + 3);
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.userData.shade = true;   // mergeStatic rechnet die Helligkeit ein
+  const G = { pos: [], col: [], idx: [] }, shade = (R) => 0.5 + 0.8 * Math.min(1, R / r) ** 2;   // innen dunkel, Zweigspitzen hell
+  addCore(G, [[0, hh / 2], [r * 0.4, hh * 0.04], [r * 0.66, -hh * 0.34], [0, -hh * 0.2]], segs < 16 ? 6 : 10, (R) => 0.8 * shade(R));
+  for (const b of tierBranches(r, hh, lobes, segs)) addBranch(G, b, { shade });
+  g = tierDone(G); g.userData.shade = true;   // mergeStatic rechnet die Helligkeit ein
   tierCache.set(key, g); return g;
 }
-// Schnee auf einer Astetage: unregelmäßige Decke von der Spitze herab, die auf den Zweigspitzen weiter reicht als dazwischen (kein gleichmäßiger Ring).
-// Folgt der Form von tierGeo; variant gibt drei verschiedene Verwehungen (eigene Winkel statt Zufall: die Welt bleibt gleich).
-export function tierSnow(r, hh, lobes, variant, SEG = 42, ROW = 6) {
+// Schnee auf einer Astetage: Kappe an der Spitze und je Zweig eine Auflage, die unterschiedlich weit hinausreicht. variant gibt drei verschiedene Verwehungen.
+export function tierSnow(r, hh, lobes, variant, SEG = 42) {
   const key = 's' + r.toFixed(2) + hh.toFixed(2) + lobes + variant + '/' + SEG; let g = tierCache.get(key); if (g) return g;
-  const pos = [], idx = [], prof = [[0, hh / 2], [r * 0.22, hh * 0.2], [r * 0.52, -hh * 0.12], [r * 0.82, -hh * 0.38], [r, -hh / 2 + 0.05]];
-  const at = (u) => { const t = Math.min(0.999, u) * 4, i = Math.floor(t), k = t - i; return [prof[i][0] + (prof[i + 1][0] - prof[i][0]) * k, prof[i][1] + (prof[i + 1][1] - prof[i][1]) * k]; };
-  const thick = 0.025 + r * 0.035, ph = variant * 2.1;
-  for (let j = 0; j <= ROW; j++) for (let i = 0; i <= SEG; i++) {
-    const a = (i % SEG) / SEG * Math.PI * 2, w = Math.cos(a * lobes);
-    const reach = Math.min(0.95, 0.43 + 0.3 * Math.max(0, w) + 0.1 * Math.sin(a * 3 + ph) + 0.07 * Math.sin(a * 5 + ph * 2));
-    const edge = j === ROW, u = edge ? reach + 0.035 : reach * j / (ROW - 1), [pr, py] = at(u), fr = pr / r, k = 1 + 0.08 * w * fr;
-    const lift = edge ? 0 : thick * (j === ROW - 1 ? 0.75 : 1) * (1 + 0.35 * Math.sin(a * 7 + j * 2.3 + ph)) + (j ? 0 : thick);
-    const out = pr * k + (j ? 0.012 : 0);
-    pos.push(Math.cos(a) * out, py - 0.1 * Math.max(0, w) * fr * fr * r + lift, Math.sin(a) * out);
-  }
-  for (let j = 0; j < ROW; j++) for (let i = 0; i < SEG; i++) { const p = j * (SEG + 1) + i, q = p + SEG + 1; idx.push(p, p + 1, q, p + 1, q + 1, q); }
-  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); g.computeVertexNormals();
-  tierCache.set(key, g); return g;
+  const G = { pos: [], col: [], idx: [] }, thick = 0.02 + r * 0.035;
+  addCore(G, [[0, hh / 2 + thick * 1.6], [r * 0.2, hh * 0.3 + thick], [r * 0.36, hh * 0.08]], SEG < 16 ? 6 : 10);
+  tierBranches(r, hh, lobes, SEG).forEach((b, i) => { const k = 0.5 + 0.5 * Math.sin(i * 2.4 + variant * 2.1); addBranch(G, b, { lift: thick, narrow: 0.62 + 0.2 * k, end: 0.6 + 0.32 * k, under: false }); });
+  g = tierDone(G); tierCache.set(key, g); return g;
 }
 /** Lichterketten-Birne: leicht länglich, oben heller, mit dunkler Fassung. Die Helligkeit steckt in den Vertexfarben (userData.shade: mergeStatic rechnet sie mit ein),
  *  damit die Birne aus der Nähe nicht wie eine flache Scheibe aussieht. Einzeln gezeichnete Materialien brauchen vertexColors. */

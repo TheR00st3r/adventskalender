@@ -20,6 +20,8 @@ try {
   await p.evaluate(() => window.__advent.world.setGraphics('hoch')); await sleep(600); i = await info(p);
   check('Hoch: Schatten an, Lichtquelle wirft, Meshes markiert', i.on && i.light && i.cast > 500 && i.recv > 500 && i.map, JSON.stringify(i));
   check('Hoch: Bodennebel in den Senken, Dorfplatz klar', i.mistOn && i.mist === 3 && i.mistPlaza === 0, JSON.stringify(i));
+  let f = await p.evaluate(() => { const w = window.__advent.world; w.setMode('walk'); w.setPlayer(-31, -223, 0, 0); return new Promise((r) => setTimeout(() => r(w.forestInfo()), 1200)); }); check('Hoch: Wald nah fein, fern einfach, kein Baum fehlt', f.near > 20 && f.far > f.near && f.near + f.far === f.all, JSON.stringify(f));
+  await p.evaluate(() => window.__advent.world.setPlayer(0, 12, 0, 0)); await sleep(500);
   check('Hoch: Laternenlicht an, Feuer und Laterne werfen Schatten', i.lampLit > 0 && i.point, JSON.stringify(i));
   await p.evaluate(() => window.__advent.world.setGraphics('gut')); await sleep(600); i = await info(p); check('Gut: Schatten und vier Laternen, ohne Feuerschatten und Eckenschatten', i.on && i.lamps === 4 && !i.point && !i.ao, JSON.stringify(i));
   await p.evaluate(() => window.__advent.world.setGraphics('mittel')); await sleep(600); i = await info(p); check('Mittel: kleine Schatten, zwei Laternen', i.on && i.half < 20 && i.lamps === 2 && i.lampLit <= 2 && !i.point, JSON.stringify(i));
