@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
 import { compactFigure } from './figmerge.js';
-import { mergeStatic } from './geom.js';
+import { mergeStatic, snowHeap } from './geom.js';
 import { woodMats } from './props.js';
 import { createFire } from './audio.js';
 
@@ -366,7 +366,7 @@ export function createSonnwend({ scene, camera, player, things, playerBlockers, 
     sign.position.set(x, y, z); sign.rotation.y = Math.atan2(fx, fz);
     const brown = lam(0x5a3a22), dark = lam(0x3a2616);
     const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); sign.add(o); return o; };
-    for (const sx of [-0.85, 0.85]) { add(new THREE.CylinderGeometry(0.06, 0.075, 2.3, 7), dark, sx, 1.15, 0); add(new THREE.SphereGeometry(1, 8, 6), snowM, sx, 0.02, 0).scale.set(0.24, 0.1, 0.24); }
+    for (const sx of [-0.85, 0.85]) { add(new THREE.CylinderGeometry(0.06, 0.075, 2.3, 7), dark, sx, 1.15, 0); add(snowHeap(sx > 0 ? 1 : 2), snowM, sx, -0.015, 0).scale.set(0.42, 0.14, 0.42); }
     add(new THREE.BoxGeometry(1.9, 1.3, 0.07), brown, 0, 1.55, -0.04);
     { const r = add(new THREE.BoxGeometry(2.15, 0.07, 0.42), dark, 0, 2.3, 0.02); r.rotation.x = 0.18; const s = add(new THREE.BoxGeometry(2.1, 0.07, 0.38), snowM, 0, 2.35, 0.02); s.rotation.x = 0.18; }
     for (let i = 0; i < 11; i++) { const b = add(new THREE.SphereGeometry(1, 7, 5), i % 2 ? fir : firDark, -0.95 + i * 0.19, 2.22, 0.16); b.scale.set(0.12, 0.08, 0.1); }

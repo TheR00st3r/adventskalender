@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
-import { mergeStatic, softSnow, boxGeo } from './geom.js';
+import { mergeStatic, softSnow, snowHeap, boxGeo } from './geom.js';
 import { LANTERN_SONG, songLines } from './songs.js';
 
 const GAP = 1.15, SPEED = 1.05, STAY = 28, CELL = 0.5, HALF = 34;
@@ -37,7 +37,7 @@ export function createLantern(env) {
   {
     const wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); stand.add(m); return m; };
     const box = (w, h, d, mat, x, y, z) => add(boxGeo(w, h, d, mat), mat, x, y, z);
-    for (const x of [-0.72, 0.72]) { box(0.09, 1.85, 0.09, wood, x, 0.92, 0); box(0.14, 0.06, 0.14, snow, x, 1.88, 0); add(new THREE.SphereGeometry(0.22, 10, 8), snow, x, 0, 0).scale.y = 0.4; }
+    for (const x of [-0.72, 0.72]) { box(0.09, 1.85, 0.09, wood, x, 0.92, 0); box(0.14, 0.06, 0.14, snow, x, 1.88, 0); add(snowHeap(x > 0 ? 1 : 2), snow, x, -0.015, 0).scale.set(0.42, 0.13, 0.42); }
     box(1.62, 0.07, 0.07, wood, 0, 1.72, 0);
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
     g.fillStyle = '#1d2f63'; g.fillRect(0, 0, 512, 128); g.strokeStyle = '#ffd25a'; g.lineWidth = 7; g.strokeRect(6, 6, 500, 116); g.fillStyle = '#ffeec2'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 50px Georgia, serif'; g.fillText('Laternenumzug', 256, 66);

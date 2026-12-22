@@ -3,7 +3,7 @@
 // Der Zufallsstrom der Welt (rng) wird nie benutzt, hier gilt ein eigener Zufall: Das übrige Dorf bleibt unverändert.
 import * as THREE from 'three';
 import { buildVillager, buildFox, buildSquirrel } from './characters.js';
-import { mergeStatic, snowRoof, bulbGeometry, lightSpill, firGarland, snowLump, softSnow, boxGeo } from './geom.js';
+import { mergeStatic, snowRoof, bulbGeometry, lightSpill, firGarland, snowLump, snowHeap, softSnow, boxGeo } from './geom.js';
 import { powder } from './detail.js';
 import { createCrib } from './crib.js';
 import { PLAETZE } from './plaetze.js';
@@ -155,17 +155,15 @@ export function createVillage(env) {
     { const w = board(g, back, 0.55, 0.42, 0, 3.15, -1.575); w.rotation.y = Math.PI; }
     if (cafe) for (let r = 0; r < 3; r++) for (let i = 0; i < 6 - r; i++) { const x = -0.75 + i * 0.27 + r * 0.135, y = 0.14 + r * 0.23; const l = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.6, 9), lam(0x6b4527)); l.rotation.x = Math.PI / 2; l.position.set(x, y, -1.95); g.add(l); const e = new THREE.Mesh(new THREE.CircleGeometry(0.095, 9), lam(0xd9a86a)); e.rotation.y = Math.PI; e.position.set(x, y, -2.26); g.add(e); }
     else for (const [x, y, s, ry] of [[-0.45, 0.27, 0.54, 0.1], [0.18, 0.22, 0.44, -0.2], [-0.3, 0.72, 0.36, 0.45]]) { box(g, s, s, s, lam(0x8a6236), x, y, -1.92).rotation.y = ry; box(g, s + 0.02, 0.07, s + 0.02, wood, x, y, -1.92).rotation.y = ry; }
-    // Fensterläden an den Seiten, Eiszapfen an den Traufen, Schneewehen am Sockel
+    // Fensterläden an den Seiten, Eiszapfen an den Traufen
     for (const s of [-1, 1]) for (const z of [-0.57, 0.57]) box(g, 0.07, 0.86, 0.17, lam(cafe ? 0x2f6e4c : 0xa8442f), s * 1.985, 1.45, z);
     const ice = lam(0xdcefff, { emissive: 0x24425c });
     for (const s of [-1, 1]) for (let i = 0; i < 17; i++) { const h = 0.1 + ((i * 7 + (s > 0 ? 3 : 0)) % 5) * 0.045, c = new THREE.Mesh(new THREE.ConeGeometry(0.028, h, 5), ice); c.rotation.x = Math.PI; c.position.set(s * 2.2, 2.55 - h / 2, -1.7 + i * 0.212); g.add(c); }
-    for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.max(Math.abs(c) / 2.1, Math.abs(s) / 1.7), x = c * k, z = s * k; if (z > 1.2 && x > -1.75) continue;
-      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26 + (i % 3) * 0.07, 1), snow); m.position.set(x, 0.02, z); m.scale.set(1, 0.5, 1); g.add(m); }
     { const k = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.055, 8, 20), lam(0x1f6a40, { emissive: 0x0a2414 })); k.position.set(1.1, 1.1, 1.68); g.add(k); box(g, 0.14, 0.08, 0.05, lam(0xd43a3f, { emissive: 0x3a0c0e }), 1.1, 0.94, 1.73); for (const a of [0.7, 2.3, 4.4]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), lit(0xff5a4a, 1.2)); b.position.set(1.1 + Math.cos(a) * 0.17, 1.1 + Math.sin(a) * 0.17, 1.74); g.add(b); } }
     mergeStatic(g, true);
     glow(g, 0xffb860, 0.16, 3.0, 1.9, 0, 1.5, -2.0);
     glows.push(glow(g, 0xffb860, 0.24, 4.2, 2.8, -0.4, 1.4, 2.0));
-    { const front = lightSpill(5.2, 3.8, 0.42); front.position.set(-0.3, 0.07, 1.65); g.add(front); for (const s of [-1, 1]) { const side = lightSpill(2.6, 2.2, 0.3); side.position.set(s * 2.05, 0.07, 0); side.rotation.y = s * Math.PI / 2; g.add(side); } } glow(g, 0xffc070, 0.4, 1.6, 1.6, 1.1, 2.2, 1.8);
+    { const front = lightSpill(5.2, 3.8, 0.42); front.position.set(-0.3, 0.07, 1.65); g.add(front); for (const s of [-1, 1]) { const side = lightSpill(2.6, 2.2, 0.3); side.position.set(s * 2.05, 0.07, 0); side.rotation.y = s * Math.PI / 2; side.renderOrder = -1.5; side.userData.onDrift = 'spill'; g.add(side); } } glow(g, 0xffc070, 0.4, 1.6, 1.6, 1.1, 2.2, 1.8);
     g.updateMatrixWorld(true);
     const at = (x, z) => g.localToWorld(new THREE.Vector3(x, 0, z));
     for (const x of [-0.85, 0.85]) { const p = at(x, 0); block(p.x, p.z, 1.65); env.figBlockers.push({ x: p.x, z: p.z, r: 2.0 }); }
@@ -660,7 +658,7 @@ export function createVillage(env) {
       const g = new THREE.Group(); g.position.set(spot.x, heightAt(spot.x, spot.z), spot.z); scene.add(g);
       const pole = new THREE.Group(); g.add(pole);
       box(pole, 0.12, 2.2, 0.12, wood, 0, 1.1, 0); const top = new THREE.Mesh(snowLump(1), powder(lam(0xf6f9ff))); top.scale.set(0.12, 0.11, 0.12); top.position.y = 2.19; pole.add(top);
-      for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), powder(lam(0xf6f9ff))); m.position.set(Math.cos(i * 0.7) * 0.17, 0.02, Math.sin(i * 0.7) * 0.17); m.scale.y = 0.5; pole.add(m); }
+      { const m = new THREE.Mesh(snowHeap(1), powder(lam(0xf6f9ff))); m.position.y = -0.015; m.scale.set(0.55, 0.16, 0.55); pole.add(m); }
       mergeStatic(pole, true);
       const post = { ...spot, g, mid, boards: [], block: block(spot.x, spot.z, 0.18), thing: null };
       post.boards = group.filter((t) => !t.later).map((t) => entry(post, t));

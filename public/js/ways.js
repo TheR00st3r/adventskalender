@@ -1,7 +1,7 @@
 // Gestaltete Wege vom Dorf zum Blockhaus und zum Bahnhof: geschwungen statt schnurgerade, mit eigenem Belag, Schneewällen,
 // Laternen mit Lichtkegel und etwas Schmuck je Ziel. Eigener Zufall (fester Startwert): das übrige Dorf verschiebt sich nicht.
 import * as THREE from 'three';
-import { mergeStatic, mergeCells, tierGeo, tierSnow } from './geom.js';
+import { mergeStatic, mergeCells, tierGeo, tierSnow, snowHeap } from './geom.js';
 import { powder } from './detail.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -62,7 +62,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   const snow = powder(lam(0xffffff)), wood = lam(0x6a4326), dark = lam(0x3c2a1c), green = lam(0x1f5c3c), red = lam(0xc4262e), iron = lam(0x1d3b34), gold = lam(0xd8a83c);
   const warm = new THREE.MeshBasicMaterial({ color: hot(0xffc766, 1.9) });
   const bulbs = [0xffd27a, 0xff6a5a, 0x7ae08a, 0x7ab8ff].map((c) => new THREE.MeshBasicMaterial({ color: hot(c, 1.25) }));
-  const ball = new THREE.SphereGeometry(1, 12, 8), box = new THREE.BoxGeometry(1, 1, 1);
+  const ball = new THREE.SphereGeometry(1, 12, 8), box = new THREE.BoxGeometry(1, 1, 1), heap = snowHeap(1);
   const put = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, parent = solid) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); parent.add(o); return o; };
   const side = (d, off) => { const p = at(d), x = p.x + p.nx * off, z = p.z + p.nz * off; return { x, z, y: heightAt(x, z), p }; };
   // unregelmäßige Schneehaufen (zwei Formen), damit die Wälle nicht nach aufgereihten Kugeln aussehen
@@ -115,13 +115,26 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     const stone = [lam(0x7d7f94), lam(0x91909f), lam(0x6c6f88)];
     for (const k of [-1, 1]) for (let d = 1.4; d < len - 0.3; d += 0.36) { const q = side(d, k * (width(d) / 2 - 0.12)); if (!free(q.x, q.z, 0.15)) continue; const yaw = Math.atan2(q.p.tx, q.p.tz) + (rnd() - 0.5) * 0.2, h = 0.07 + rnd() * 0.035; put(lumps[(rnd() * 2) | 0], stone[(rnd() * 3) | 0], q.x, q.y + 0.03, q.z, 0.1 + rnd() * 0.035, h, 0.16 + rnd() * 0.04).rotation.y = yaw; if (rnd() < 0.4) put(lumps[0], snow, q.x, q.y + 0.03 + h * 0.85, q.z, 0.075, 0.03, 0.11).rotation.y = yaw; }
   }
-  // Schneewälle links und rechts, an Querungen (Loipe) offen
-  for (const k of [-1, 1]) for (let d = 1.2; d < len - (station ? 2.4 : 3.2); d += 0.21 + rnd() * 0.13) {
-    const end = smooth(1.2, 2.6, d) * smooth(0, 1.2, len - (station ? 2.4 : 3.2) - d), r = (0.13 + rnd() * 0.12 + 0.09 * Math.max(0, Math.sin(d * 1.3 + k * 2))) * (0.55 + 0.45 * end), q = side(d, k * (width(d) / 2 + 0.06 + rnd() * 0.16));
-    if (!free(q.x, q.z, r * 0.5) || onPath(q, d, r)) continue;
-    const o = put(lumps[(rnd() * 2) | 0], snow, q.x, q.y - 0.025, q.z, r * 1.4, r * (0.42 + rnd() * 0.22), r * 0.95); o.rotation.y = Math.atan2(q.p.tx, q.p.tz) + Math.PI / 2 + (rnd() - 0.5) * 0.6;
-    if (rnd() < 0.3) { const c = side(d + rnd() * 0.3, k * (width(d) / 2 + 0.34 + rnd() * 0.25)); if (free(c.x, c.z, 0.1) && !onPath(c, d, 0.1)) put(lumps[(rnd() * 2) | 0], snow, c.x, c.y - 0.03, c.z, 0.07 + rnd() * 0.08, 0.06, 0.07 + rnd() * 0.07).rotation.y = rnd() * 6; }
+  // Schneewälle links und rechts: weiche, unregelmäßige Rücken in einem Stück, an Querungen (Loipe) und Spitzkehren offen
+  for (const k of [-1, 1]) {
+    const D0 = 1.2, D1 = len - (station ? 2.4 : 3.2), ok = (d) => { const q = side(d, k * (width(d) / 2 + 0.2)); return free(q.x, q.z, 0.12) && !onPath(q, d, 0.25); }, runs = [];
+    for (let d = D0, run = null; d < D1; d += 0.16) { if (!ok(d)) { run = null; continue; } if (!run) runs.push((run = [])); run.push(d); }
+    for (const run of runs) { if (run.length < 6) continue;
+      const M = 8, pos = [], fade = [], idx = [], CH = 24;
+      for (const d of run) {
+        const e = Math.min(1, Math.min(d - run[0], run[run.length - 1] - d) / 0.9), end = e * e * (3 - 2 * e), n1 = Math.sin(d * 2.1 + k * 2), n2 = Math.sin(d * 5.3 + k), n3 = Math.sin(d * 0.83 + k * 4), h = (0.11 + 0.035 * n1 + 0.02 * n2 + 0.045 * n3) * end, w = 0.64 + 0.16 * n3 + 0.09 * Math.sin(d * 3.7 + k * 3), in0 = -0.07 + 0.05 * Math.sin(d * 4.4 + k * 5);
+        for (let j = 0; j <= M; j++) { const t = j / M, q = side(d, k * (width(d) / 2 + in0 + w * t)); pos.push(q.x, q.y - 0.02 + 0.035 * end * Math.sin(Math.PI * t) + h * (0.5 - 0.5 * Math.cos(Math.PI * 2 * t ** 0.8)), q.z); fade.push(end * Math.min(1, t / 0.25, (1 - t) / 0.35)); }
+      }
+      for (let i = 0; i < run.length - 1; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; if (k > 0) idx.push(a, b, a + 1, b, b + 1, a + 1); else idx.push(a, a + 1, b, b, a + 1, b + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); if (g.attributes.normal.getY(M + 1 + 4) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
+      const N = g.attributes.normal.array;
+      for (let i = 0; i < run.length - 1; i += CH) {   // in Stücke geteilt (gleiche Normalen an den Nähten): mergeCells sortiert nach Position
+        const e = Math.min(run.length - 1, i + CH), a = i * (M + 1) * 3, b = (e + 1) * (M + 1) * 3, [x, y, z] = pos.slice(a, a + 3), c = new THREE.BufferGeometry();
+        c.setAttribute('position', new THREE.Float32BufferAttribute(pos.slice(a, b).map((v, n) => v - [x, y, z][n % 3]), 3)); c.setAttribute('normal', new THREE.Float32BufferAttribute(N.slice(a, b), 3)); c.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((b - a) / 3 * 2), 2)); c.setAttribute('aFade', new THREE.Float32BufferAttribute(fade.slice(a / 3, b / 3), 1)); c.setIndex(idx.slice(i * M * 6, e * M * 6).map((v) => v - i * (M + 1))); put(c, snow, x, y, z);
+      }
+    }
   }
+  for (const k of [-1, 1]) for (let d = 1.2; d < len - (station ? 2.4 : 3.2); d += 0.21 + rnd() * 0.13) { const r = (0.13 + rnd() * 0.12 + 0.09 * Math.max(0, Math.sin(d * 1.3 + k * 2))) * (0.55 + 0.45 * smooth(1.2, 2.6, d) * smooth(0, 1.2, len - (station ? 2.4 : 3.2) - d)), q = side(d, k * (width(d) / 2 + 0.06 + rnd() * 0.16)); if (!free(q.x, q.z, r * 0.5) || onPath(q, d, r)) continue; rnd(); rnd(); rnd(); if (rnd() < 0.3) { const c = side(d + rnd() * 0.3, k * (width(d) / 2 + 0.34 + rnd() * 0.25)); if (free(c.x, c.z, 0.1) && !onPath(c, d, 0.1)) { rnd(); rnd(); rnd(); rnd(); } } }   // hält die Zufallsfolge (Laternen, Schmuck) unverändert
 
   // ---------- Tore und Schilder am Anfang ----------
   if (style === 'laden') {   // Lichtergirlanden links und rechts am Weg, an versetzten Pfosten (quer über den Weg hingen sie vor dem Ladenschild)
@@ -134,7 +147,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       put(new THREE.CylinderGeometry(0.05, 0.075, H, 8), wood, x, y + H / 2, z);
       put(new THREE.TorusGeometry(0.062, 0.018, 6, 12), red, x, y + H - 0.22, z).rotation.x = Math.PI / 2;
       put(ball, gold, x, y + H + 0.05, z, 0.07, 0.07, 0.07); put(ball, snow, x, y + H + 0.11, z, 0.07, 0.035, 0.07);
-      put(ball, snow, x, y, z, 0.26, 0.12, 0.26); claim(q, 0.22, 0.13); posts.push({ x, y: y + H - 0.05, z, k });
+      put(heap, snow, x, y - 0.015, z, 0.42, 0.09, 0.42); claim(q, 0.22, 0.13); posts.push({ x, y: y + H - 0.05, z, k });
     }
     const up = new THREE.Vector3(0, 1, 0), wire = new THREE.CylinderGeometry(1, 1, 1, 5);
     for (let i = 0; i < posts.length; i++) {
@@ -156,7 +169,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     for (const k of [-1, 1]) {
       put(new THREE.CylinderGeometry(0.085, 0.11, 1.85, 9), birch, k * span, 0.92, 0, 1, 1, 1, arch);
       for (let i = 0; i < 7; i++) put(box, dark, k * span + (rnd() - 0.5) * 0.07, 0.2 + i * 0.24, (i % 2 ? 1 : -1) * 0.092, 0.08, 0.025, 0.02, arch);
-      put(ball, snow, k * span, 0.02, 0, 0.32, 0.15, 0.32, arch);
+      put(heap, snow, k * span, -0.01, 0, 0.5, 0.2, 0.5, arch);
       claim(side(d, k * span), 0.4, 0.22);
     }
     put(new THREE.TorusGeometry(span, 0.06, 8, 40, Math.PI), birch, 0, 1.8, 0, 1, 0.6, 1, arch);
@@ -178,7 +191,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       put(box, iron, 0, 1.1, -0.015, 1.34, 0.5, 0.05, sg); put(box, snow, 0, 1.39, 0, 1.38, 0.08, 0.11, sg);
       const tex = canvas(512, 192, (g) => { g.fillStyle = '#8e1d26'; g.fillRect(0, 0, 512, 192); g.strokeStyle = '#ffd25a'; g.lineWidth = 9; g.strokeRect(10, 10, 492, 172); g.fillStyle = '#fff0c8'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 54px Georgia, serif'; g.fillText('Zum Bahnhof', 256, 70); g.font = '44px Georgia, serif'; g.fillText('🚂  PolarXpress  ➜', 256, 136); });
       put(new THREE.PlaneGeometry(1.24, 0.465), new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.4 }), 0, 1.1, 0.014, 1, 1, 1, sg);
-      put(ball, snow, 0, 0.02, 0, 0.75, 0.13, 0.28, sg); claim(q, 0.8, 0.5);
+      put(heap, snow, 0, -0.01, 0, 1.0, 0.17, 0.5, sg); claim(q, 0.8, 0.5);
     }
   }
 
@@ -188,7 +201,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       const q = side(d, (k % 2 ? 1 : -1) * (width(d) / 2 + 0.36)); if (!room(q, 0.3)) continue;
       const { x, y, z } = q;
       put(new THREE.CylinderGeometry(0.045, 0.065, 0.86, 7), wood, x, y + 0.43, z); put(box, dark, x, y + 0.86, z, 0.2, 0.035, 0.2); put(box, warm, x, y + 0.98, z, 0.14, 0.2, 0.14);
-      put(new THREE.ConeGeometry(0.17, 0.14, 4), snow, x, y + 1.15, z).rotation.y = Math.PI / 4; put(ball, snow, x, y - 0.02, z, 0.24, 0.1, 0.24);
+      put(new THREE.ConeGeometry(0.17, 0.14, 4), snow, x, y + 1.15, z).rotation.y = Math.PI / 4; put(heap, snow, x, y - 0.015, z, 0.4, 0.09, 0.4);
       put(new THREE.TorusGeometry(0.075, 0.022, 6, 12), red, x, y + 0.72, z).rotation.x = Math.PI / 2;
       glow(x, y + 0.98, z, 1.5, 0.34); pool(x, z, 3.0); claim(q, 0.35, 0.3);
     }
@@ -201,7 +214,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       put(new THREE.CylinderGeometry(0.1, 0.14, 0.2, 10), iron, x, y + 0.1, z); put(new THREE.CylinderGeometry(0.04, 0.055, 1.85, 8), iron, x, y + 1.02, z);
       put(box, warm, x, y + 2.08, z, 0.19, 0.24, 0.19); put(box, iron, x, y + 1.94, z, 0.25, 0.035, 0.25); put(new THREE.ConeGeometry(0.2, 0.15, 4), iron, x, y + 2.27, z).rotation.y = Math.PI / 4; put(ball, snow, x, y + 2.34, z, 0.09, 0.05, 0.09);
       for (const k of [-1, 1]) { put(ball, red, x + k * q.p.tx * 0.085, y + 1.72, z + k * q.p.tz * 0.085, 0.075, 0.055, 0.075); put(box, red, x + k * q.p.tx * 0.04, y + 1.6, z + k * q.p.tz * 0.04, 0.03, 0.18, 0.03); }
-      put(ball, snow, x, y - 0.02, z, 0.27, 0.11, 0.27);
+      put(heap, snow, x, y - 0.015, z, 0.42, 0.09, 0.42);
       glow(x, y + 2.08, z, 1.8, 0.34); pool(x + q.p.nx * 0.8, z + q.p.nz * 0.8, 3.6); claim(q, 0.35, 0.25); posts.push({ x, y: y + 1.86, z });
     }
     for (let i = 0; i + 1 < posts.length; i++) {
@@ -218,7 +231,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       const q = side(d, width(d) / 2 + 0.34); if (!room(q, 0.2)) continue;
       const g = new THREE.Group(); g.position.set(q.x, q.y, q.z); g.rotation.y = Math.atan2(q.p.tx, q.p.tz); solid.add(g);
       put(new THREE.CylinderGeometry(0.045, 0.045, 0.62, 8), candy, 0, 0.31, 0, 1, 1, 1, g); put(new THREE.TorusGeometry(0.12, 0.045, 8, 14, Math.PI), candyArc, 0.12, 0.62, 0, 1, 1, 1, g);
-      put(ball, snow, 0, 0, 0, 0.18, 0.08, 0.18, g); claim(q, 0.25, 0.15);
+      put(heap, snow, 0, -0.01, 0, 0.32, 0.12, 0.32, g); claim(q, 0.25, 0.15);
     }
   }
 
@@ -273,7 +286,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       for (const a of [rnd() * 6.283, rnd() * 6.283]) { const r = 0.05 + rnd() * 0.015; put(lumps[0], snow, q.x + Math.cos(a) * 0.41, q.y + 0.03, q.z + Math.sin(a) * 0.41, r, r * 0.9, r); }   // zwei Bälle, die noch danebenliegen
       const dome = new THREE.Mesh(mergeGeometries(balls, false), snowGlow); dome.position.set(q.x, q.y, q.z); root.add(dome);
       put(ball, core, q.x, q.y + 0.12, q.z, 0.12, 0.15, 0.12, root);
-      put(ball, snow, q.x, q.y - 0.035, q.z, 0.4, 0.07, 0.4);
+      put(heap, snow, q.x, q.y - 0.015, q.z, 0.6, 0.06, 0.6);
       glow(q.x, q.y + 0.18, q.z, 0.85, 0.22, 0xffa040); pool(q.x, q.z, 2.1); claim(q, 0.36, 0.3);
     }
   }

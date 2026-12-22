@@ -3,7 +3,7 @@
 // Rekord in localStorage „glockenspiel“. Platz ohne den Zufallsstrom der Welt; die Deko hat ihren eigenen Zufall, die Spielrunden nutzen Math.random.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, softSnow, boxGeo } from './geom.js';
+import { mergeStatic, softSnow, snowHeap, boxGeo } from './geom.js';
 
 // von tief nach hoch: c d e f g a (unten die tiefen Glocken, oben die hohen)
 export const BELLS = [
@@ -56,7 +56,7 @@ export function createGlockenspiel({ scene, camera, player, things, playerBlocke
     const box = (w, h, d, m, x, y, z) => mesh(boxGeo(w, h, d, m), m, x, y, z);
     for (const k of [-1, 1]) {
       box(0.13, 2.5, 0.13, wood, k * 1.06, 1.25, 0); box(0.3, 0.12, 0.6, dark, k * 1.06, 0.06, 0);
-      mesh(new THREE.SphereGeometry(0.2, 10, 8), snow, k * 1.14, 0.08, 0.2).scale.y = 0.5;
+      mesh(snowHeap(k), snow, k * 1.1, -0.015, 0.08).scale.set(0.46, 0.18, 0.52);
       for (let i = 0; i < 3; i++) mesh(new THREE.SphereGeometry(0.06, 8, 6), red, k * 1.06 + (i - 1) * 0.08, 2.42 - (i % 2) * 0.07, 0.11);
     }
     for (const y of [1.55, 2.35]) box(2.24, 0.09, 0.11, dark, 0, y, 0);

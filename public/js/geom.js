@@ -62,23 +62,41 @@ export function bulbGeometry(r) {
   const g = mergeGeometries([paint(glass, (y) => 0.8 + 0.45 * y), paint(cap, () => 0.05)]); g.userData.shade = true; return g;
 }
 
-/** Schneewehe um ein Haus (Grundriss w × d, Vorderseite +z): ein Band um Rückseite und Seiten, das hinter den vorderen Hausecken endet; weich auslaufend. matrix = Lage des Hauses. aFoot: äußerer Rand der Stelle, siehe driftMaterial. */
-export function snowDrift(w, d, seed, matrix) {
-  const NZ = 10, HW = w / 2, HD = d / 2, path = [], pos = [], idx = [], col = [], wave = (s, a, b) => Math.sin(s * a + seed * b);
+/** Schneewehe an Mauern: ein Band entlang des offenen Linienzugs walls ([x, z] in Hauskoordinaten, von vorn rechts hinten herum nach vorn links), an den Enden und nach außen weich auslaufend.
+ *  matrix = Lage des Hauses, shade = Größe [b, t] und Mitte des Hausschattens (footShade) am Boden, high/reach = Höhe und Breite, ground = Bodenhöhe. aFoot: äußerer Rand der Stelle, siehe driftMaterial. */
+export function snowDrift(walls, matrix, { seed = 1, shade = null, high: hk = 1, reach: rk = 1, ground = null } = {}) {
+  const NZ = 10, path = [], pos = [], idx = [], col = [], wave = (s, a, b) => Math.sin(s * a + seed * b);
   let len = 0; const add = (x, z, nx, nz, step, corner) => { len += step; path.push([x, z, nx, nz, len, corner]); };
-  const wall = (x0, z0, x1, z1, nx, nz) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.12); for (let i = 0; i <= n; i++) { const t = i / n, near = Math.min(t, 1 - t) * L; add(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, nx, nz, i ? L / n : 0, Math.max(0, 1 - near / 0.7)); } };
-  const turn = (x, z, a) => { for (let i = 1; i < 8; i++) { const b = a + i / 8 * Math.PI / 2; add(x, z, Math.sin(b), Math.cos(b), 0.06, 1); } };   // Ecke: Fächer um den Eckbalken
-  wall(HW, HD - 0.05, HW, -HD, 1, 0); turn(HW, -HD, Math.PI / 2); wall(HW, -HD, -HW, -HD, 0, -1); turn(-HW, -HD, Math.PI); wall(-HW, -HD, -HW, HD - 0.05, -1, 0);   // beginnt und endet hinter den vorderen Eckbalken: um sie herum schnitt die Wehe sie schräg an
+  const dirs = walls.slice(1).map(([x, z], i) => { const dx = x - walls[i][0], dz = z - walls[i][1], L = Math.hypot(dx, dz); return { L, nx: -dz / L, nz: dx / L, a: Math.atan2(-dz, dx) }; });
+  const bend = dirs.map((d, i) => { const t = i ? d.a - dirs[i - 1].a : 0; return Math.atan2(Math.sin(t), Math.cos(t)); }), sharp = (i) => (i <= 0 || i >= dirs.length ? 1 : Math.min(1, Math.abs(bend[i]) / 1.5));
+  dirs.forEach(({ L, nx, nz, a }, w) => {
+    const [x0, z0] = walls[w], [x1, z1] = walls[w + 1], n = Math.ceil(L / 0.12), fan = bend[w] > 0 ? Math.round(bend[w] / (Math.PI / 16)) : 0;
+    for (let i = 1; i < fan; i++) { const b = a - bend[w] * (1 - i / fan); add(x0, z0, Math.sin(b), Math.cos(b), 0.06, sharp(w)); }   // Außenecke: Fächer um den Eckbalken
+    for (let i = 0; i <= n; i++) { const t = i / n; add(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, nx, nz, i ? L / n : 0, Math.max(0, (1 - t * L / 0.7) * sharp(w), (1 - (1 - t) * L / 0.7) * sharp(w + 1))); }
+  });
   for (const [x, z, nx, nz, s, corner] of path) {
     const e = Math.min(1, Math.min(s, len - s) / 0.7), end = e * e * (3 - 2 * e), solid = Math.min(1, end * 20), c = corner * corner * (3 - 2 * corner);
-    const reach = (0.95 + 0.12 * wave(s, 1.7, 1) + 0.07 * wave(s, 3.9, 2.1)) * (0.45 + 0.55 * end) * (1 - 0.18 * c), high = (0.33 + 0.07 * wave(s, 1.15, 1.3) + 0.03 * wave(s, 2.7, 1)) * end * (1 - 0.18 * c);   // an den Ecken verweht der Wind
-    for (let j = 0; j <= NZ; j++) { const k = j / NZ; pos.push(x + nx * k * reach, 0.03 * solid + high * (0.5 + 0.5 * Math.cos(Math.PI * k)) ** 1.7, z + nz * k * reach); const f = Math.min(1, (1 - k) * 2.2), px = x + nx * k * reach, pz = z + nz * k * reach, r = Math.min(1, Math.hypot(px, pz) / (Math.max(w, d) * 1.5)), t = 1 - 0.5 * (r < 0.55 ? 1 - r * 0.61 : (1 - r) * 1.48); col.push(t, t, t, f * f * (3 - 2 * f) * solid); }   // Rand läuft durchsichtig in den Boden aus; t = der weiche Hausschatten, der dort auf dem Boden liegt (blob in buildHouse)
+    const reach = rk * (0.95 + 0.12 * wave(s, 1.7, 1) + 0.07 * wave(s, 3.9, 2.1)) * (0.45 + 0.55 * end) * (1 - 0.18 * c), high = hk * (0.33 + 0.07 * wave(s, 1.15, 1.3) + 0.03 * wave(s, 2.7, 1)) * end * (1 - 0.18 * c);   // an den Ecken verweht der Wind
+    for (let j = 0; j <= NZ; j++) {
+      const k = j / NZ, px = x + nx * k * reach, pz = z + nz * k * reach, f = Math.min(1, (1 - k) * 2.2); pos.push(px, 0.03 * solid + high * (0.5 + 0.5 * Math.cos(Math.PI * k)) ** 1.7, pz);
+      const r = shade ? Math.min(1, Math.hypot((px - (shade[2] || 0)) / shade[0], (pz - (shade[3] || 0)) / shade[1]) * 2) : 1, t = 1 - 0.5 * (r < 0.55 ? 1 - r * 0.61 : (1 - r) * 1.48); col.push(t, t, t, f * f * (3 - 2 * f) * solid);   // Rand läuft durchsichtig in den Boden aus; t = der weiche Hausschatten, der dort auf dem Boden liegt
+    }
   }
   for (let i = 0; i < path.length - 1; i++) for (let j = 0; j < NZ; j++) { const a = i * (NZ + 1) + j, b = a + NZ + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
   g.setIndex(idx); g.computeVertexNormals(); g.applyMatrix4(matrix);
-  const P = g.attributes.position, foot = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const o = i - i % (NZ + 1) + NZ; foot.set([P.getX(o), P.getY(o), P.getZ(o)], i * 3); }
+  const P = g.attributes.position, foot = new Float32Array(P.count * 3);
+  if (ground) { const y0 = matrix.elements[13]; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) - y0 + ground(P.getX(i), P.getZ(i))); }
+  for (let i = 0; i < P.count; i++) { const o = i - i % (NZ + 1) + NZ; foot.set([P.getX(o), P.getY(o), P.getZ(o)], i * 3); }
   g.setAttribute('aFoot', new THREE.BufferAttribute(foot, 3)); g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(P.count), 1)); return g;
+}
+/** Linienzug für runde Mauern: Bogen von Winkel a0 bis a1 (0 = vorn, π/2 = rechts, π = hinten). */
+export const arcWall = (r, a0, a1, cz = 0, n = 20) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [Math.sin(a) * r, cz + Math.cos(a) * r]; });
+/** Weicher Hausschatten [b, t, x, z] als Fläche, die dem Boden folgt. */
+export function footShade([w, d, cx = 0, cz = 0], matrix, ground) {
+  const g = new THREE.PlaneGeometry(w, d, 14, 14).rotateX(-Math.PI / 2).translate(cx, 0, cz).applyMatrix4(matrix), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) { const h = ground(P.getX(i), P.getZ(i)); P.setY(i, h + (Math.abs(h) < 1e-4 ? 0.004 : 0.03)); }
+  return g;
 }
 /** Schneewehen nehmen den Schatten ihres äußeren Rands: sonst zeichnet die Dachkante dicht an der Wand einen geraden Schattenstreifen hinein.
  *  aGlow = Stärke des warmen Scheins (Farbe glow) an dieser Stelle: die Lichtflächen am Boden enden an der verdeckten Wand, auf der Wehe gäbe das eine Kante. */
@@ -256,19 +274,20 @@ export function mergeStatic(root, build = false) {   // build: Gebautes im Freie
     const m = o.material; if (Array.isArray(m) || m.vertexColors || !(m.isMeshLambertMaterial || m.isMeshBasicMaterial) || m.blending !== THREE.NormalBlending) return;
     if (!o.geometry.attributes.normal || !o.geometry.attributes.position) return;
     const lam = m.isMeshLambertMaterial, snow = m.userData.soft || m.userData.bau === 'snow' || (build && lam && !m.map && isSnow(m.color)), bk = !build || !lam || (m.map && !m.userData.wood) ? -1 : snow ? 1 : m.userData.wood ? 3 : isWood(m.color) ? 2 : 0;
-    const key = [bk >= 0 ? 'B' : snow ? 's' : '', m.isMeshBasicMaterial ? 'b' : 'l', m.map ? m.map.uuid : '-', m.bumpMap ? m.bumpMap.uuid + m.userData.bump : '-', bk < 0 && m.userData.grain ? JSON.stringify(m.userData.grain) : '-', m.transparent ? m.opacity : 1, m.side, m.depthWrite, m.emissive ? m.emissive.getHex() + ':' + m.emissiveIntensity : '', m.fog, m.flatShading].join('|');   // Materialien mit anderem Leuchten/Nebel nicht in einen Topf werfen
+    const key = [bk >= 0 ? 'B' : snow ? 's' : '', m.isMeshBasicMaterial ? 'b' : 'l', m.map ? m.map.uuid : '-', m.bumpMap ? m.bumpMap.uuid + m.userData.bump : '-', bk < 0 && m.userData.grain ? JSON.stringify(m.userData.grain) : '-', m.transparent ? m.opacity : 1, m.side, m.depthWrite, m.emissive ? m.emissive.getHex() + ':' + m.emissiveIntensity : '', m.fog, m.flatShading, o.geometry.attributes.aFade ? 'f' : ''].join('|');   // Materialien mit anderem Leuchten/Nebel nicht in einen Topf werfen
     const geo = o.geometry.clone(); geo.applyMatrix4(inv.clone().multiply(o.matrixWorld));
-    const n = geo.attributes.position.count, col = new Float32Array(n * 3); const sh = o.geometry.userData.shade ? geo.attributes.color : null; for (let i = 0; i < n; i++) { const k = sh ? sh.getX(i) : 1; col[i * 3] = m.color.r * k; col[i * 3 + 1] = m.color.g * k; col[i * 3 + 2] = m.color.b * k; }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (!m.map) geo.deleteAttribute('uv');
+    const n = geo.attributes.position.count, fade = o.geometry.attributes.aFade, C = fade ? 4 : 3, col = new Float32Array(n * C); const sh = o.geometry.userData.shade ? geo.attributes.color : null; for (let i = 0; i < n; i++) { const k = sh ? sh.getX(i) : 1; col[i * C] = m.color.r * k; col[i * C + 1] = m.color.g * k; col[i * C + 2] = m.color.b * k; if (fade) col[i * C + 3] = fade.getX(i); }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, C)); if (!m.map) geo.deleteAttribute('uv');
     for (const nm of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(nm)) geo.deleteAttribute(nm);
     if (bk >= 0) geo.setAttribute('aSf', surfAttr(o.geometry, bk, _sc.setFromMatrixScale(o.matrixWorld), gone.length + 1, m.map && o.geometry.attributes.uv));
-    let gr = groups.get(key); if (!gr) groups.set(key, (gr = { mat: m, geos: [], bau: bk >= 0 })); gr.geos.push(geo); gone.push(o);
+    let gr = groups.get(key); if (!gr) groups.set(key, (gr = { mat: m, geos: [], bau: bk >= 0, fade })); gr.geos.push(geo); gone.push(o);
   });
-  for (const { mat, geos, bau: b } of groups.values()) {
+  for (const { mat, geos, bau: b, fade } of groups.values()) {
     const list = geos.some((g) => !g.index) ? geos.map((g) => (g.index ? g.toNonIndexed() : g)) : geos;
     const merged = mergeGeometries(list, false); if (!merged) continue;
     const nm = mat.clone(); nm.color.set(0xffffff); nm.vertexColors = true; nm.needsUpdate = true; if (b) bau(nm);
-    root.add(new THREE.Mesh(merged, nm));
+    const out = new THREE.Mesh(merged, nm); root.add(out);
+    if (fade) { nm.transparent = true; nm.depthWrite = false; out.renderOrder = 5; }   // Schneehaufen: laufen am Rand weich in den Boden aus, gezeichnet nach Lichtflecken und Kontaktschatten (die sonst als Kante hindurchschneiden)
   }
   for (const o of gone) o.parent.remove(o);
 }
@@ -350,6 +369,36 @@ export function snowLump(v = 0) {
     p.setXYZ(i, x * rim, y * top, z * rim);
   }
   g.computeVertexNormals(); return (lumps[v] = g);
+}
+
+/** Schneehaufen am Boden (Radius 1, Höhe 1, Fuß bei y = 0): Glockenform, die flach in den Boden ausläuft, unregelmäßiger Umriss, Gipfel leicht versetzt. Drei Varianten, geteilt. */
+const heaps = [];
+export function snowHeap(v = 0) {
+  v = ((v % 3) + 3) % 3; if (heaps[v]) return heaps[v];
+  const N = 28, M = 9, ph = v * 2.3 + 0.7, pos = [0, 1, 0], uv = [0, 0], fade = [1], idx = [];
+  for (let j = 1; j <= M; j++) for (let i = 0; i < N; i++) {
+    const k = j / M, a = i / N * Math.PI * 2, r = k * (1 + 0.14 * Math.sin(a * 2 + ph) + 0.09 * Math.sin(a * 3 + ph * 2.1) + 0.04 * Math.sin(a * 5 + ph)), x = Math.cos(a) * r, z = Math.sin(a) * r;
+    pos.push(x + (1 - k) * k * 0.5 * Math.cos(ph), (0.5 + 0.5 * Math.cos(Math.PI * k)) * (1 + k * 0.45 * Math.sin(x * 3.1 + ph) * Math.sin(z * 2.7 + ph * 1.7)), z); uv.push(0, 0); fade.push(Math.min(1, (1 - k) / 0.45) ** 1.3);
+  }
+  for (let i = 0; i < N; i++) { const n = (i + 1) % N; idx.push(0, 1 + n, 1 + i); for (let j = 0; j < M - 1; j++) { const a = 1 + j * N + i, b = 1 + j * N + n; idx.push(a, b, a + N, b, b + N, a + N); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aFade', new THREE.Float32BufferAttribute(fade, 1)); g.setIndex(idx); g.computeVertexNormals(); return (heaps[v] = g);
+}
+
+/** Viele weich auslaufende Schneehaufen (wie in mergeStatic, nur instanziert). */
+export function heapField(v, n) {
+  const g = snowHeap(v).clone(), F = g.attributes.aFade, col = new Float32Array(F.count * 4).fill(1); for (let i = 0; i < F.count; i++) col[i * 4 + 3] = F.getX(i);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.deleteAttribute('aFade');
+  const m = new THREE.InstancedMesh(g, powder(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false })), n); m.renderOrder = 5; return m;
+}
+
+/** Schneeschicht über einer gekrümmten Fläche: at(u, v, h) liefert den Punkt in Höhe h über der Fläche (u, v von 0 bis 1), h läuft an den Rändern rund auf null. Rand edges: [u-Rand, v0-Rand, v1-Rand]. */
+export function snowSheet(NU, NV, thick, at, { closed = false } = {}) {
+  const pos = [], idx = [], fall = (d) => Math.sqrt(1 - (1 - Math.max(0, Math.min(1, d))) ** 2);
+  for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) { const u = i / NU, v = 0.5 - 0.5 * Math.cos(Math.PI * j / NV), e = fall(Math.min(v, 1 - v) * 9) * (closed ? 1 : fall(Math.min(u, 1 - u) * 14)); pos.push(...at(u, v, e * thick(u, v) - (1 - e) * 0.02)); }
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + NV + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); g.computeVertexNormals();
+  if (closed) { const n = g.attributes.normal, L = NU * (NV + 1); for (let j = 0; j <= NV; j++) { const x = n.getX(j) + n.getX(L + j), y = n.getY(j) + n.getY(L + j), z = n.getZ(j) + n.getZ(L + j), l = Math.hypot(x, y, z) || 1; for (const o of [j, L + j]) n.setXYZ(o, x / l, y / l, z / l); } }   // Naht
+  return g;
 }
 
 /** Weiche Schneehaube ohne Randwulst: flach gewölbt, leicht überstehend, mit zwei flachen Buckeln. Unterseite bei y = 0, Mitte im Ursprung. */

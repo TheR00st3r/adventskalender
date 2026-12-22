@@ -6,7 +6,7 @@ import * as THREE from 'three';
 const _t = new THREE.Box3(), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
 const bad = (m) => !m || m.blending === THREE.AdditiveBlending || (m.transparent && m.depthWrite === false);   // Leuchtflächen und Bodenauflagen zählen nicht zur Grundfläche
 
-export function createContacts({ scene, ground, tex }) {
+export function createContacts({ scene, ground, tex, skip: covered = () => false }) {
   const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); mesh.renderOrder = 4; mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
   let cand = [];
@@ -23,7 +23,7 @@ export function createContacts({ scene, ground, tex }) {
     const sx = b.max.x - b.min.x, sy = b.max.y - b.min.y, sz = b.max.z - b.min.z;
     if (Math.max(sx, sz) > 7) { for (const c of o.children) visit(c, out); return; }   // zu groß für einen Fleck (Markt, ganze Gruppe): in die Teile hineingehen
     const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, g = ground(cx, cz);
-    if (sy < 0.35 || b.min.y > g + 1.2 || b.min.y < g - 1.5) return;   // flach, schwebend oder vergraben
+    if (sy < 0.35 || b.min.y > g + 1.2 || b.min.y < g - 1.5 || covered(cx, cz)) return;   // flach, schwebend oder vergraben
     o.getWorldPosition(_p);
     out.push({ x: cx, z: cz, rx: Math.min(3.5, Math.max(0.2, sx / 2 * 1.1 + 0.12)), rz: Math.min(3.5, Math.max(0.2, sz / 2 * 1.1 + 0.12)), a: Math.min(0.55, 0.28 + Math.min(sy, 6) * 0.05), o, px: _p.x, py: _p.y, pz: _p.z });
   }
