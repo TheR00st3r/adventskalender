@@ -51,7 +51,7 @@ try {
   const before = await getP();
   await p.keyboard.press('KeyE'); check('Start über das Schild (E)', await poll(async () => (await info()).on, 10000));
   await wait(0.2);
-  check('Spielstand sichtbar, Karte ausgeblendet', await p.locator('#sf-hud').isVisible() && !(await p.locator('#compass').isVisible()) && (await info()).hearts === 3);
+  check('Spielstand sichtbar, Karte ausgeblendet', await p.locator('#sf-hud').isVisible() && !(await p.locator('#minimap').isVisible()) && (await info()).hearts === 3);
   check('Kinder sind da', (await info()).kids.filter((k) => k.visible).length >= 3);
   await phase('play', 30000);
   check('Kinder tauchen auf', await poll(async () => (await info()).kids.some((k) => k.exposed), 60000)); await shot('SF3-spiel');
@@ -110,7 +110,7 @@ try {
   await p.keyboard.press('Escape'); check('Esc beendet das Spiel', await poll(async () => !(await info()).on, 10000));
   await W(() => window.__advent.world.snowfightStart()); await phase('play', 30000); await p.keyboard.press('KeyB'); check('B beendet das Spiel', await poll(async () => !(await info()).on, 10000));
   const after = await getP(); check('Spieler steht wieder wie vorher', Math.hypot(after.x - before.x, after.z - before.z) < 0.1);
-  check('Oberfläche wieder normal, Kinder weg', !(await p.locator('#sf-hud').isVisible()) && await p.locator('#compass').isVisible() && !(await info()).kids.some((k) => k.visible));
+  check('Oberfläche wieder normal, Kinder weg', !(await p.locator('#sf-hud').isVisible()) && await p.locator('#minimap').isVisible() && !(await info()).kids.some((k) => k.visible));
   await p.keyboard.down('KeyS'); await wait(0.7); await p.keyboard.up('KeyS'); const w2 = await getP(); check('Zu Fuß geht es wieder normal weiter', Math.hypot(w2.x - after.x, w2.z - after.z) > 0.8);
 
   // Drei Treffer = Runde verloren

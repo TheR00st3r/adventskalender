@@ -132,6 +132,37 @@ export function drawMap(g, S, o) {
   return { RA, cxA, czA, toScreen: (x, z) => P(x, z), spots, toWorld: (px, pz) => ({ x: cx + (px - C) / sc, z: cz + (pz - C) / sc }) };
 }
 
+// Runde Karte in der Ecke (Norden oben): das gemalte Kartenbild entsteht nur bei Änderungen neu, je Bild wird es bloß verschoben und bekommt Pfeil und bewegliche Zeichen
+export function startMiniMap({ world, state, todayDoor, getPin, active }) {
+  const cv = document.getElementById('minimap'), g = cv.getContext('2d'), S = cv.width, C = S / 2, SEE = 29, sc = C / SEE, sheet = document.createElement('canvas'), feat = world.features;   // SEE: Meter von der Mitte bis zum Rand
+  let key = null, map = null;
+  const paint = () => {
+    const now = state.doors.map((d) => +d.unlocked + +d.opened).join('') + world.unlocks().upTo + Object.keys(feat).length; if (now === key) return; key = now;
+    const o = { world, doors: state.doors }; sheet.width = sheet.height = 8; map = drawMap(sheet.getContext('2d'), 8, o);   // winzig vorweg: liefert nur die Größe des Landes (RA)
+    const N = Math.round(2 * map.RA * sc); sheet.width = sheet.height = N; map = drawMap(sheet.getContext('2d'), N, { ...o, boost: 0.95 * 900 / N });
+  };
+  const draw = () => {
+    requestAnimationFrame(draw);
+    cv.hidden = !active() || world.getMode() !== 'walk'; if (cv.hidden || document.hidden || !cv.offsetWidth) return;
+    paint();
+    const pl = world.mapPlayer?.() || world.getPlayer(), [px, pz] = map.toScreen(pl.x, pl.z), beat = Math.sin(Date.now() / 260);
+    g.save(); g.beginPath(); g.arc(C, C, C, 0, TAU); g.clip(); g.fillStyle = '#cfb383'; g.fillRect(0, 0, S, S); g.drawImage(sheet, C - px, C - pz);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const at = (q, rim, paintAt) => { let x = (q.x - pl.x) * sc, y = (q.z - pl.z) * sc; const d = Math.hypot(x, y), max = C - 20; if (d > max) { if (!rim) return; x *= max / d; y *= max / d; } paintAt(C + x, C + y, d > max); };   // rim: außerhalb am Rand als Wegweiser
+    const disc = (x, y, r, fill, txt, col, size) => { g.fillStyle = fill; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.stroke(); g.fillStyle = col; g.font = `bold ${size}px system-ui, sans-serif`; g.fillText(txt, x, y + 1); };
+    const icon = (txt, size) => (x, y) => { g.font = size + 'px system-ui, sans-serif'; g.fillStyle = '#000'; g.fillText(txt, x, y); };
+    const train = world.trainPos?.(); if (train) at(train, false, icon('🚂', 21));
+    const lamp = world.lanternMark?.(); if (lamp?.head) at(lamp.head, false, icon('🏮', 21));
+    if (feat.cabin) at(feat.cabin, true, (x, y, far) => { if (far) icon('🏡', 25)(x, y); });
+    const pin = getPin(); if (pin) at(pin, true, icon('📍', 28));
+    const post = world.greetMark?.(); if (post) at(post, true, (x, y) => disc(x, y, 13 + beat * 1.5, '#c2587a', '✉', '#fff', 17));
+    const t = todayDoor(), door = t && state.doors.find((d) => d.n === t); if (door && !door.opened) at(world.houseInfo(t), true, (x, y) => disc(x, y, 15 + beat * 1.5, '#ffd25a', String(t), '#3a2400', 17));
+    g.fillStyle = '#c1342c'; g.font = 'bold 19px ' + SERIF; g.lineWidth = 4; g.strokeStyle = '#fffaf0'; g.strokeText('N', C, 13); g.fillText('N', C, 13);
+    g.translate(C, C); g.rotate(-pl.yaw); g.fillStyle = '#3a72d8'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, -17); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.stroke(); g.fill(); g.restore();
+  };
+  draw();
+}
+
 let view = null;
 export const closeBigMap = () => { const m = document.getElementById('mapview'); if (m) m.hidden = true; clearInterval(view?.timer); };
 export const isMapOpen = () => { const m = document.getElementById('mapview'); return !!m && !m.hidden; };

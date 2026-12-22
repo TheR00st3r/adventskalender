@@ -25,7 +25,7 @@ try {
   const here = async () => loc(await W(() => window.__advent.world.getPlayer()));
   const hold = async (secs, key = 'KeyW') => { const track = []; await p.keyboard.down(key); for (let t = 0; t < secs; t += 0.25) { await sleep(250); track.push(await here()); } await p.keyboard.up(key); return track; };
   const shot = async (name) => { await p.screenshot({ path: path.join(out, 'church-' + name + '.png') }); };
-  await W(() => { for (const s of ['#hud', '#compass', '#bubbles', '#toast']) { const e = document.querySelector(s); if (e) e.style.display = 'none'; } });
+  await W(() => { for (const s of ['#hud', '#minimap', '#bubbles', '#toast']) { const e = document.querySelector(s); if (e) e.style.display = 'none'; } });
 
   const i0 = await info();
   check('Kirche steht, Tür zu', !!f && i0.door.open === false && i0.door.k === 0);

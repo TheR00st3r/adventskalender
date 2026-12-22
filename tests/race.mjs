@@ -66,7 +66,7 @@ try {
   check('Knopf „Rennen starten“ an der Startlinie', await poll(async () => (await p.locator('#interact').isVisible()) && /Rennen starten/.test(await p.locator('#interact').innerText()), 8000));
   await p.keyboard.press('KeyE');
   check('Start per E: Ampel läuft', await poll(async () => (await info()).phase === 'count', 5000));
-  check('Spielstand sichtbar, Karte ausgeblendet', (await p.locator('#rc-hud').isVisible()) && !(await p.locator('#compass').isVisible()));
+  check('Spielstand sichtbar, Karte ausgeblendet', (await p.locator('#rc-hud').isVisible()) && !(await p.locator('#minimap').isVisible()));
   // Aufstellung: Spieler steht in seinem Feld, Gegner daneben
   { const s = await sm(), i = await info(); check('Aufstellung: Spieler und zwei Gegner hinter der Linie', Math.hypot(s.x - site.slots.player.x, s.z - site.slots.player.z) < 0.5 && i.ai.length === 2 && i.ai.every((a) => a.visible && Math.hypot(a.x - ln.x, a.z - ln.z) < 11)); }
   await p.keyboard.down('KeyW'); await sim(1.2); await shot('start-ampel');

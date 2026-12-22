@@ -289,7 +289,7 @@ try {
     await q.locator('#tr-btns button[data-k="ticket"]').tap(); check(name + ': 🎫 zeigt die Fahrkarte', await q.locator('#tr-ticket').isVisible()); await h.shot('PX17-handy-' + name + '-fahrkarte');
     await q.locator('#tr-ticket').tap(); check(name + ': Fahrkarte schließt per Antippen', !(await q.locator('#tr-ticket').isVisible()));
     await q.locator('#tr-btns button[data-k="off"]').tap(); check(name + ': 🛑 Aussteigen', await poll(async () => !(await h.info()).on, 60000));
-    const over = await q.evaluate(() => { const els = ['#tr-hud', '#interact', '#joy', '#look', '#compass', '.hud-buttons'].map((s) => document.querySelector(s)).filter((e) => e && !e.hidden && getComputedStyle(e).display !== 'none'); return els.length; });
+    const over = await q.evaluate(() => { const els = ['#tr-hud', '#interact', '#joy', '#look', '#minimap', '.hud-buttons'].map((s) => document.querySelector(s)).filter((e) => e && !e.hidden && getComputedStyle(e).display !== 'none'); return els.length; });
     check(name + ': keine JS-Fehler', !h.errs.length, h.errs.slice(0, 3).join(' | '));
     await h.ctx.close();
   }

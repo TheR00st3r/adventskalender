@@ -23,7 +23,7 @@ for (const [name, ctxOpts, touch] of [['hoch', { ...devices['Pixel 7'] }, true],
   const r = await p.evaluate(() => { const q = (s) => { const e = document.querySelector(s); if (!e || e.hidden || getComputedStyle(e).display === 'none') return null; const { left, right, top, bottom } = e.getBoundingClientRect(); return { left, right, top, bottom }; }; return { toast: q('#toast'), hud: q('.hud-buttons'), help: q('#help.show'), joy: q('#joy'), actions: q('#actions'), interact: q('#interact'), minimap: q('#minimap'), vh: innerHeight, vw: innerWidth }; });
   check(`${name}: Meldung erscheint im oberen Drittel`, r.toast.bottom < r.vh * 0.34, `top ${Math.round(r.toast.top)} bottom ${Math.round(r.toast.bottom)} von ${r.vh}`);
   check(`${name}: Meldung passt in die Breite`, r.toast.left >= 0 && r.toast.right <= r.vw, `${Math.round(r.toast.left)}–${Math.round(r.toast.right)} von ${r.vw}`);
-  for (const k of ['hud', 'help', 'joy', 'actions', 'interact', 'compass']) check(`${name}: Meldung verdeckt ${k} nicht`, !overlap(r.toast, r[k]));
+  for (const k of ['hud', 'help', 'joy', 'actions', 'interact', 'minimap']) check(`${name}: Meldung verdeckt ${k} nicht`, !overlap(r.toast, r[k]));
   check(`${name}: Meldung fängt keine Berührungen ab`, await p.evaluate(() => getComputedStyle(document.getElementById('toast')).pointerEvents === 'none'));
   await p.screenshot({ path: path.join(out, `toast-${name}.png`) });
   check(`${name}: keine JS-Fehler`, !errs.length, errs.join('|')); await ctx.close();
