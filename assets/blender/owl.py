@@ -56,22 +56,20 @@ body = join([body] + wings + flecks, 'body'); body['blended'] = True
 
 # ---- Kopf ----
 hp = (0, 0, 0.88)
-TUFT = [((s * 0.14, -0.05, 1.08), (s * 0.235, -0.01, 1.3), 0.062) for s in (-1, 1)]
+TUFT = [((s * 0.14, -0.05, 1.08), (s * 0.215, -0.01, 1.22), 0.06) for s in (-1, 1)]
 hparts = [ellipsoid('h1', hp, (0.285, 0.24, 0.235)), ellipsoid('h0', (0, 0.0, 0.79), (0.21, 0.185, 0.13))]
 for s in (-1, 1):
     hparts += [ellipsoid('h2', (s * 0.1, -0.165, 0.87), (0.145, 0.065, 0.15)),                                                     # Gesichtsschleier
-               limb('h4', [(s * 0.03, -0.235, 0.935, 0.022), (s * 0.13, -0.2, 1.01, 0.03), (s * 0.2, -0.11, 1.08, 0.035)], n=8),   # Brauen, laufen in die Federohren aus
                ear('tuft', *TUFT[0 if s < 0 else 1], d=0.5)]
 head = join(hparts, 'head')
 blend_smooth(head, voxel=0.0088, smooth_iters=4, target_faces=4000, fill=0.022)
 head.data.materials.append(neutral)
 def head_color(w, n):
-    if any(((w - Vector(a)) - (Vector(b) - Vector(a)) * min(1, max(0.12, (w - Vector(a)).dot(Vector(b) - Vector(a)) / (Vector(b) - Vector(a)).length_squared))).length < 0.058 for a, b, _ in TUFT): return DEEP
+    if any(((w - Vector(a)) - (Vector(b) - Vector(a)) * min(1, max(0.12, (w - Vector(a)).dot(Vector(b) - Vector(a)) / (Vector(b) - Vector(a)).length_squared))).length < 0.05 for a, b, _ in TUFT): return DARK
     q = min(math.hypot((abs(w.x) - 0.1) / 0.142, (w.z - 0.865) / 0.15), 9)
-    if w.y < -0.1 and w.z < 0.95 + 0.42 * (abs(w.x) - 0.03):
-        if q < 0.86: return srgb('#f5e8d2')
-        if q < 1.03: return DARK   # dunkler Rand um den Schleier
-    if w.y < -0.1 and abs(w.x) > 0.02 and 0 < w.z - (0.95 + 0.42 * (abs(w.x) - 0.03)) < 0.075: return DEEP   # Brauen
+    if w.y < -0.1:   # runder, heller Gesichtsschleier mit weichem braunem Rand (keine Brauen: die wirken böse)
+        if q < 0.9: return srgb('#f5e8d2')
+        if q < 1.03: return lerp3(BASE, DARK, 0.6)
     k = 0.5 + 0.5 * math.sin(w.x * 60 + w.z * 45)
     return lerp3(BASE, DARK, 0.3 * k)
 paint_world(head, head_color, noise=0.05)
@@ -79,12 +77,12 @@ pivot_to(head, hp)
 
 # ---- Gesichtsdetails als Kinder des Kopfes ----
 objs = []
-beak = join([limb('beak', [(0, -0.2, 0.845, 0.036, 0.03, 0.04), (0, -0.262, 0.822, 0.03, 0.028, 0.036), (0, -0.288, 0.778, 0.016, 0.014, 0.024), (0, -0.28, 0.745, 0.005)], n=10, seg=14, rings=10)], 'beak')   # gebogener Hakenschnabel
+beak = join([limb('beak', [(0, -0.2, 0.822, 0.03, 0.028, 0.03), (0, -0.25, 0.808, 0.026, 0.024, 0.028), (0, -0.268, 0.78, 0.015, 0.013, 0.018), (0, -0.264, 0.76, 0.006)], n=10, seg=14, rings=10)], 'beak')   # gebogener Hakenschnabel
 blend_smooth(beak, voxel=0.004, smooth_iters=2, target_faces=500); beak.data.materials.append(amber_m); objs.append(beak)
 for s, nm in ((1, 'eyeR'), (-1, 'eyeL')):
-    e = ellipsoid(nm, (s * 0.1, -0.2, hp[2] + 0.005), (0.08, 0.05, 0.08), eye_m, seg=32, rings=18)
-    p = ellipsoid(nm + 'p', (s * 0.1, -0.24, hp[2] + 0.005), (0.045, 0.022, 0.045), dark_m, seg=24, rings=14)
-    sh = ellipsoid(nm + 's', (s * 0.1 + 0.02, -0.257, hp[2] + 0.03), (0.015, 0.008, 0.015), white_m, seg=16, rings=10)
+    e = ellipsoid(nm, (s * 0.1, -0.2, hp[2] + 0.005), (0.088, 0.05, 0.088), eye_m, seg=32, rings=18)
+    p = ellipsoid(nm + 'p', (s * 0.1, -0.24, hp[2] + 0.005), (0.064, 0.022, 0.064), dark_m, seg=24, rings=14)
+    sh = ellipsoid(nm + 's', (s * 0.1 + 0.022, -0.257, hp[2] + 0.032), (0.02, 0.008, 0.02), white_m, seg=16, rings=10)
     # Auge + Pupille + Glanzpunkt zu einem Objekt (blinzelt als Ganzes), Ursprung = Augenmitte
     ey = join([e, p, sh], nm)
     objs.append(ey)
