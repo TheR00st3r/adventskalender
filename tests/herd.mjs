@@ -55,6 +55,8 @@ try {
     const graze = await W(() => { const x = window.__advent.world.herd.deer[0]; x.state = 'graze'; x.t = 60; x.cool = 60; return 0; });
     await sleep(2500); await side(graze); await sleep(400); await shot('aest');
     check(name + ': äst mit gesenktem Kopf', (await info()).deer[0].neck > 1.6, (await info()).deer[0].neck);
+    const hoof = await W(() => { const w = window.__advent.world, d = w.herd.deer[0]; d.g.updateMatrixWorld(true); return d.parts.legs.map((l) => { const q = l.localToWorld(l.position.clone().set(0, -l.position.y, 0)); return +(q.y - w.groundAt(q.x, q.z)).toFixed(3); }); });
+    check(name + ': beim Äsen stehen alle vier Hufe im Schnee', hoof.every((h) => Math.abs(h) < 0.09), hoof.join(' '));
     await W(() => { const x = window.__advent.world.herd.deer[0]; x.state = 'look'; x.t = 60; }); await sleep(1500); await side(0); await sleep(300); await shot('kopf-hoch');
     check(name + ': hebt den Kopf', Math.abs((await info()).deer[0].neck) < 0.4);
 

@@ -32,17 +32,28 @@ function template() {
   return { scale, head, legs, parts };
 }
 
-// Hals biegen: Punkte vom Schulteransatz an aufwärts drehen sich anteilig um die x-Achse durch `base`
+// Hals biegen: Die Schulter bleibt stehen (sonst schaut der Beinansatz heraus). Ab dem Halsansatz `base` läuft die Mittellinie erst durch einen engen
+// Bogen (ARC), dann gerade weiter zum Kopf; gesenkt wird der Hals etwas länger. Alle Rechnungen in der Ebene (y, z).
+const ARC = 0.17, LONG = 0.25;
+function neckEnd(base, dir, len, a) {   // Lage des Kopfgelenks am Ende des gebogenen Halses (dieselbe Kurve wie im Shader)
+  const s = len * (1 + LONG * Math.max(a, 0)), k = (Math.abs(a) < 1e-3 ? 1e-3 : a) / ARC, th = k * ARC, f = Math.sin(th) / k + Math.cos(th) * (s - ARC), n = (1 - Math.cos(th)) / k + Math.sin(th) * (s - ARC);
+  return { y: base.y + dir.y * f - dir.z * n, z: base.z + dir.z * f + dir.y * n, a };
+}
 function bend(mat, base, dir) {
-  const m = mat.clone(), v = (p) => `vec3(${p.x.toFixed(4)}, ${p.y.toFixed(4)}, ${p.z.toFixed(4)})`;
-  const rot = (name) => `{ float na = aNeck * smoothstep(-0.04, 0.44, dot(position - ${v(base)}, ${v(dir)})) * smoothstep(0.08, 0.46, position.z); float nc = cos(na), ns = sin(na); mat2 nm = mat2(nc, ns, -ns, nc);
-    ${name} }`;
-  const before = m.onBeforeCompile;   // Fellkorn (detail.js) bleibt erhalten
+  const m = mat.clone(), F = (v) => v.toFixed(4), before = m.onBeforeCompile;   // Fellkorn (detail.js) bleibt erhalten
   m.onBeforeCompile = (sh, r) => {
     before.call(m, sh, r);
-    sh.vertexShader = 'attribute float aNeck;\n' + sh.vertexShader
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + rot('objectNormal.yz = nm * objectNormal.yz;'))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + rot(`transformed.yz = ${v(base)}.yz + nm * (transformed.yz - ${v(base)}.yz);`));
+    sh.vertexShader = `attribute float aNeck;
+vec2 neckBend(vec2 q, out float th) {
+  vec2 B = vec2(${F(base.y)}, ${F(base.z)}), D = vec2(${F(dir.y)}, ${F(dir.z)}), P = vec2(-D.y, D.x);
+  float s = dot(q - B, D), n = dot(q - B, P), a = aNeck * smoothstep(0.2, 0.46, q.y); th = 0.0; if (s <= 0.0 || abs(a) < 1e-3) return q;
+  s *= 1.0 + ${F(LONG)} * max(a, 0.0); float k = a / ${F(ARC)}, u = min(s, ${F(ARC)}); th = k * u;
+  if (k > 0.0) n = min(n, mix(0.9 / k, 1.0, smoothstep(${F(ARC)}, ${F(ARC * 2.2)}, s)));   // Innenseite des Bogens: die Haut staut sich, statt sich zu überschlagen
+  return B + D * (sin(th) / k) + P * ((1.0 - cos(th)) / k) + (D * cos(th) + P * sin(th)) * (s - u) + (P * cos(th) - D * sin(th)) * n;
+}
+` + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ float th; neckBend(position.yz, th); objectNormal.yz = mat2(cos(th), sin(th), -sin(th), cos(th)) * objectNormal.yz; }')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float th; transformed.yz = neckBend(position.yz, th); }');
   };
   m.customProgramCacheKey = () => 'herd-neck';
   return m;
@@ -57,7 +68,7 @@ export function createHerd({ scene, camera, player, things, site, free, ground, 
   const okPath = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.5); for (let k = 1; k <= n; k++) if (!walkable(x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n)) return false; return true; };
 
   // ---------- Tiere ----------
-  const T = template(), base = T.head.clone().add(new THREE.Vector3(0, -0.42, -0.38)), dir = T.head.clone().sub(base).normalize();
+  const T = template(), base = T.head.clone().add(new THREE.Vector3(0, -0.4, -0.2)), dir = T.head.clone().sub(base).normalize(), neckLen = T.head.distanceTo(base);
   const deer = [], hitGeo = new THREE.BoxGeometry(0.9, 1.9, 1.7).translate(0, 0.95, 0.15), hitMat = new THREE.MeshBasicMaterial();
   const apart = (x, z, me, d = 2) => deer.every((o) => o === me || o.held || (Math.hypot(o.g.position.x - x, o.g.position.z - z) > d && Math.hypot(o.tx - x, o.tz - z) > d));
   function spot(cx, cz, d0, d1, me, from) {   // freie Stelle im Abstand d0..d1 um (cx, cz), ggf. mit freiem Weg von `from`
@@ -75,7 +86,7 @@ export function createHerd({ scene, camera, player, things, site, free, ground, 
     const parts = { head: joint(T.head), legs: T.legs.map(joint) };
     const p = (mother ? spot(mother.g.position.x, mother.g.position.z, 1.4, 3, null) : spot(site.x, site.z, i ? 2 : 0, LEASH - 3, null)) || { x: site.x, z: site.z };
     g.position.set(p.x, ground(p.x, p.z), p.z); g.rotation.y = R() * 6.283;
-    const d = { id: i, g, parts, calf, scale, mother, held: false, state: 'graze', t: rand(1, 8), tx: p.x, tz: p.z, ph: R() * 6, neck: 2, speed: 0, cool: 0, pets: 0, face: null };
+    const d = { id: i, g, parts, calf, scale, mother, held: false, state: 'graze', t: rand(1, 8), tx: p.x, tz: p.z, ph: R() * 6, neck: 2, speed: 0, cool: 0, pets: 0, face: null, slope: 0 };
     const fig = { g, name: calf ? 'Rentierkalb' : 'Rentier', snowman: false, deer: true, quotes: LINES, state: 'idle', hop: 0, wave: 0, idle: 0 };
     fig.tap = (dist) => { if (dist < 6 && !d.held) d.thing.action(); else say(fig, LINES[(R() * LINES.length) | 0]); };
     hit.userData.fig = fig; d.fig = fig; d.hit = hit;
@@ -103,7 +114,7 @@ export function createHerd({ scene, camera, player, things, site, free, ground, 
       if (!frustum.intersectsSphere(ball3)) continue;
       neckAttr.array[n++] = d.neck;
       // Kopf: am Hals mitgedreht, dann um seinen eigenen Drehpunkt
-      mNeck.makeTranslation(base.x, base.y, base.z).multiply(mA.makeRotationX(d.neck)).multiply(mB.makeTranslation(-base.x, -base.y, -base.z));
+      const e = neckEnd(base, dir, neckLen, d.neck); mNeck.makeTranslation(T.head.x, e.y, e.z).multiply(mA.makeRotationX(e.a)).multiply(mB.makeTranslation(-T.head.x, -T.head.y, -T.head.z));
       d.parts.head.updateMatrix(); mHead.multiplyMatrices(d.g.matrixWorld, mNeck).multiply(d.parts.head.matrix);
       d.parts.legs.forEach((l, k) => { l.updateMatrix(); mLeg[k].multiplyMatrices(d.g.matrixWorld, l.matrix); });
       for (const p of meshes) {
@@ -179,12 +190,16 @@ export function createHerd({ scene, camera, player, things, site, free, ground, 
     d.neck += (neck - d.neck) * Math.min(1, dt * (st === 'graze' ? 2 : 4.5));
     P.head.rotation.x += (hx - P.head.rotation.x) * Math.min(1, dt * 9);
     P.head.rotation.y += (hy - P.head.rotation.y) * Math.min(1, dt * 3.5);
+    // Äsen: Rumpf vorn abgesenkt, die Vorderbeine dafür versetzt gestellt, die Hinterbeine bleiben senkrecht
+    const low = moving ? 0 : Math.max(0, Math.min(1, d.neck - 1)), tilt = 0.12 * low;
     P.legs.forEach((l, k) => {   // Schritt: über Kreuz; Galopp: vorn und hinten versetzt
-      const to = !moving ? 0 : gallop ? Math.sin(d.ph + (k > 1 ? 2.4 : 0) + (k % 2) * 0.35) * 0.75 : Math.sin(d.ph + (k === 1 || k === 2 ? Math.PI : 0)) * 0.42;
+      const to = !moving ? (k > 1 ? 0 : ((k + d.id) % 2 ? 0.48 : -0.48) * low) - tilt : gallop ? Math.sin(d.ph + (k > 1 ? 2.4 : 0) + (k % 2) * 0.35) * 0.75 : Math.sin(d.ph + (k === 1 || k === 2 ? Math.PI : 0)) * 0.42;
       l.rotation.x += (to - l.rotation.x) * Math.min(1, dt * 14);
     });
-    me.y = ground(me.x, me.z) + (moving ? Math.abs(Math.sin(d.ph * (gallop ? 0.5 : 1))) * (gallop ? 0.28 : 0.025) * d.scale : 0);
-    d.g.rotation.x = moving && gallop ? Math.sin(d.ph) * 0.07 : 0;
+    me.y = ground(me.x, me.z) + (moving ? Math.abs(Math.sin(d.ph * (gallop ? 0.5 : 1))) * (gallop ? 0.28 : 0.025) * d.scale : 0) + T.legs[2].z * Math.sin(tilt) * d.scale;
+    const L = 0.45 * d.scale, sx = Math.sin(d.g.rotation.y) * L, sz = Math.cos(d.g.rotation.y) * L, slope = Math.atan2(ground(me.x - sx, me.z - sz) - ground(me.x + sx, me.z + sz), 2 * L);
+    d.slope += (slope - d.slope) * Math.min(1, dt * 8);   // Rumpf folgt dem Hang, sonst schweben die Hufe
+    d.g.rotation.x = d.slope + (moving && gallop ? Math.sin(d.ph) * 0.07 : tilt);
   }
 
   let px = player.x, pz = player.z, speed = 0, asleep = false;

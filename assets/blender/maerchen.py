@@ -231,21 +231,24 @@ l.obj('laterne'); g.obj('laterneGlas')
 neutral = mat('fur'); OR = C('#c25f22'); ORD = C('#9c4417'); WH = C('#f3ebdf'); BK = C('#2a1b16'); eye_m = mat('eye', '#1b120d'); shine = mat('shine'); nose_m = mat('nose', '#17110f')
 P = lambda a, r, z: (math.cos(math.radians(a)) * r, math.sin(math.radians(a)) * r * 0.86, z)
 fur = lambda w: 0.5 + 0.5 * nv(w.x * 30, w.y * 30, w.z * 13)
-kp = join([limb('k', [(*P(205, 0.27, 0.13), 0.095), (*P(175, 0.265, 0.155), 0.125), (*P(130, 0.255, 0.165), 0.145), (*P(80, 0.25, 0.165), 0.15), (*P(30, 0.25, 0.165), 0.155), (*P(-10, 0.24, 0.15), 0.145), (*P(-40, 0.22, 0.12), 0.1)], n=30),
-           ellipsoid('h', (0.2, -0.08, 0.13), (0.13, 0.15, 0.125)), ellipsoid('s', P(180, 0.25, 0.13), (0.1, 0.13, 0.115)), ellipsoid('b', (0, 0.0, 0.07), (0.17, 0.14, 0.07)),
+kp = join([limb('k', [(*P(212, 0.23, 0.15), 0.1), (*P(182, 0.22, 0.165), 0.13), (*P(135, 0.21, 0.15), 0.128), (*P(80, 0.205, 0.145), 0.13), (*P(30, 0.205, 0.145), 0.135), (*P(-10, 0.2, 0.13), 0.13), (*P(-40, 0.2, 0.11), 0.095)], n=30),
+           ellipsoid('h', (0.24, -0.035, 0.165), (0.125, 0.175, 0.16), rot=(0, 0, 0.25)), ellipsoid('s', P(172, 0.255, 0.155), (0.1, 0.115, 0.14), rot=(0, 0, -0.2)), ellipsoid('b', (0, 0.0, 0.08), (0.2, 0.17, 0.09)),   # Keule, Schulter, Bauch
+           ellipsoid('kr', (-0.2, -0.115, 0.19), (0.12, 0.1, 0.085)),                                                                 # Halskrause unter dem Kopf
            limb('v', [(-0.22, -0.13, 0.05, 0.05), (-0.1, -0.24, 0.035, 0.035), (0.02, -0.28, 0.03, 0.034)], n=10, seg=14, rings=8)], 'fuchsKoerper')
-blend_smooth(kp, voxel=0.007, smooth_iters=5, target_faces=6500, fill=0.03); kp.data.materials.append(neutral)
+blend_smooth(kp, voxel=0.007, smooth_iters=3, target_faces=8000, fill=0.01); kp.data.materials.append(neutral)
+for v in kp.data.vertices: w = math.atan2(v.co.y, v.co.x); v.co += v.normal * 0.009 * nv(w * 5, math.hypot(v.co.x, v.co.y) * 32, v.co.z * 32)   # Strähnen in Wuchsrichtung
 def koerper(q, n):
     if q.y < -0.2 and q.z < 0.085 and -0.16 < q.x < 0.08: return lerp3(BK, OR, 0.12 * fur(q))
-    c = lerp3(OR, ORD, 0.55 * sst(0.2, 0.31, q.z) * (0.5 + 0.5 * fur(q))); return lerp3(c, WH, 0.85 * sst(0.1, 0.03, math.hypot(q.x, q.y * 1.1) - 0.05) * sst(0.2, 0.1, q.z))
+    c = lerp3(OR, ORD, 0.55 * sst(0.2, 0.32, q.z) * (0.5 + 0.5 * fur(q))); c = lerp3(c, ORD, 0.8 * sst(0.1, 0.02, math.hypot(q.x, q.y) - 0.04) * sst(0.22, 0.12, q.z)); return lerp3(c, WH, 0.9 * sst(0.15, 0.1, math.hypot(q.x + 0.21, (q.y + 0.17) * 1.2, (q.z - 0.17) * 1.1)))   # Mulde dunkler, helle Halskrause
 paint_world(kp, koerper, noise=0.06)
-sw = join([limb('s', [(*P(-25, 0.3, 0.09), 0.045), (*P(-48, 0.4, 0.085), 0.075), (*P(-75, 0.43, 0.092), 0.095), (*P(-103, 0.43, 0.095), 0.098), (*P(-128, 0.42, 0.085), 0.082), (*P(-148, 0.42, 0.07), 0.052), (*P(-160, 0.43, 0.06), 0.018)], n=34)], 'fuchsSchwanz')
-blend_smooth(sw, voxel=0.007, smooth_iters=3, target_faces=3600); sw.data.materials.append(neutral)
-for v in sw.data.vertices: v.co += v.normal * 0.008 * nv(v.co.x * 26, v.co.y * 26, v.co.z * 26)
+sw = join([limb('s', [(*P(-25, 0.3, 0.09), 0.045), (*P(-48, 0.4, 0.09), 0.08), (*P(-75, 0.43, 0.098), 0.102), (*P(-103, 0.435, 0.1), 0.106), (*P(-130, 0.425, 0.09), 0.09), (*P(-152, 0.425, 0.075), 0.055), (*P(-168, 0.44, 0.06), 0.012)], n=36)], 'fuchsSchwanz')
+blend_smooth(sw, voxel=0.007, smooth_iters=3, target_faces=5200); sw.data.materials.append(neutral)
+for v in sw.data.vertices: w = math.atan2(v.co.y / 0.86, v.co.x); v.co += v.normal * 0.016 * nv(w * 6, math.hypot(v.co.x, v.co.y / 0.86) * 30, v.co.z * 30)   # buschig: lange Strähnen
 paint_world(sw, lambda q, n: WH if math.degrees(math.atan2(q.y / 0.86, q.x)) < -126 + 9 * nv(q.x * 20, q.y * 20, q.z * 20) else lerp3(OR, ORD, 0.7 * (1 - fur(q))), noise=0.08)
 pivot_to(sw, P(-25, 0.3, 0.09))
-EARS = [((s * 0.06, 0.02, 0.055), (s * 0.09, 0.03, 0.175), 0.046) for s in (-1, 1)]
-kf = join([ellipsoid('s', (0, 0, 0), (0.1, 0.096, 0.084)), limb('m', [(0, -0.05, -0.012, 0.062, 0.05, 0.05), (0, -0.12, -0.025, 0.036, 0.04, 0.031), (0, -0.178, -0.03, 0.021, 0.025, 0.02)], n=10)] + [ellipsoid('k', (s * 0.063, 0.0, -0.03), (0.055, 0.056, 0.045)) for s in (-1, 1)] + [ear('e', *e) for e in EARS], 'fuchsKopf')
+EARS = [((s * 0.066, 0.02, 0.06), (s * 0.098, 0.03, 0.19), 0.054) for s in (-1, 1)]
+kf = join([ellipsoid('s', (0, 0, 0), (0.113, 0.104, 0.093)), limb('m', [(0, -0.05, -0.014, 0.07, 0.05, 0.054), (0, -0.12, -0.027, 0.041, 0.04, 0.035), (0, -0.178, -0.031, 0.025, 0.025, 0.024)], n=12)] + [ellipsoid('k', (s * 0.07, 0.0, -0.033), (0.06, 0.06, 0.05)) for s in (-1, 1)] + [ear('e', *e, d=0.5) for e in EARS]
+          + [tuft((s * 0.1, 0.015, z), (s, 0.5, dz), l, 0.028) for s in (-1, 1) for z, dz, l in ((-0.005, -0.35, 0.042), (-0.035, -0.75, 0.05), (-0.062, -1.3, 0.04))], 'fuchsKopf')
 blend_smooth(kf, voxel=0.0045, smooth_iters=4, target_faces=5000, fill=0.018); kf.data.materials.append(neutral)
 def kopf(q, n):
     if any(in_ear(q, *e) for e in EARS) and n.y < -0.2: return lerp3(WH, C('#c98f7c'), 0.5)
@@ -261,7 +264,7 @@ zu = join(zu, 'fuchsZu'); au = []
 for s in (-1, 1):
     p = on_skin(kf, s * 0.043, 0.018, -0.003); au.append(ellipsoid('a', p, (0.0135, 0.009, 0.0155), eye_m, seg=14, rings=10)); au.append(ellipsoid('g', (p[0] + 0.005, p[1] - 0.0085, p[2] + 0.006), (0.0045, 0.003, 0.005), shine, seg=8, rings=6))
 au = join(au, 'fuchsAuf'); kf = join([kf, no], 'fuchsKopf')
-KM = T(-0.235, -0.2, 0.225) @ R(47, 'Z') @ R(9, 'X')   # Kopf auf den Schwanz legen; Gelenk = Hinterkopf
+KM = T(-0.225, -0.205, 0.285) @ R(47, 'Z') @ R(9, 'X')   # Kopf auf den Schwanz legen; Gelenk = Hinterkopf
 for o in (kf, zu, au): o.data.transform(Matrix.Translation(o.location)); o.location = (0, 0, 0); o.data.transform(T(0, -0.06, 0)); o.matrix_world = KM; o['blended'] = True
 # ---------- Am Weg: Rastbank mit Laternenpfahl, Steinmännchen, Gipfelkreuz ----------
 b = B(0.12)

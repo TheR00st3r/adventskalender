@@ -129,6 +129,11 @@ def _fill_creases(o, width, voxel):
     me.vertices.foreach_set('co', co.ravel()); me.update()
 
 
+def tuft(p, d, l, w):
+    """Fellspitze: flacher Keil von p in Richtung d (Länge l, halbe Breite w), wird mit dem Körper verschmolzen."""
+    d = Vector(d).normalized(); a = Vector(p); return ear('f', tuple(a - d * w * 0.6), tuple(a + d * l), w, d=0.7)
+
+
 def blend_smooth(o, voxel=0.012, smooth_iters=12, target_faces=6000, fill=0.0):
     """Alle überlappenden Teile zu EINER weich verlaufenden Oberfläche verschmelzen (Voxel-Remesh), Kehlen auf Breite fill ausrunden, glätten, auf Zielgröße reduzieren."""
     target_faces = max(250, int(target_faces * FACE_SCALE))

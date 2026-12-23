@@ -17,7 +17,7 @@ export function setModelEnv(renderer) {
 }
 // Neue Adresse = am Browser-Cache vorbei. Früher wurden Modelle bis zu einer Woche zwischengespeichert; seit Server-Header 'no-cache'
 // kommen Updates von selbst an – hochzählen ist nur nötig, falls je wieder lange gecacht wird (dann auch die Preload-Links in index.html).
-const MODEL_V = 2;
+const MODEL_V = 3;
 const UNLIT = new Set(['eye', 'pupil', 'shine', 'iris']);
 // Kornbump je Materialart (siehe detail.js): Schnee und Fell grob-weich, Holz/Metall/Glattes bleibt glatt
 // scale = Körner je Meter (Weltmaß, auch bei skalierten Modellen)

@@ -41,9 +41,8 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
   const mesh = (g, m, x = 0, y = 0, z = 0, parent = root) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); parent.add(o); return o; };
   const ball = (r, m, sx, sy, sz, x, y, z, parent) => { const o = mesh(new THREE.SphereGeometry(r, 12, 9), m, x, y, z, parent); o.scale.set(sx, sy, sz); return o; };
   const near = (x, z) => Math.hypot(player.x - x, player.z - z);
-  const rock = (r, x, z) => {   // rundlicher Fels mit Schneehaube
-    const g = new THREE.Group(), y = ground(x, z); g.position.set(x, y, z); g.rotation.y = rnd() * 6; root.add(g);
-    ball(r, mat(0x727a89), 1.15 + rnd() * 0.3, 0.62, 1, 0, r * 0.18, 0, g); ball(r * 0.8, mat(0xf2f6ff, 0.12), 1.05, 0.3, 0.9, 0, r * 0.52, 0, g);
+  const rock = (r, x, z) => {   // kantiger Fels mit Schnee auf den flachen Stellen, oben eben
+    const o = modelPart('ibex', 'fels'), y = ground(x, z); o.position.set(x, y, z); o.scale.setScalar(r); o.rotation.y = rnd() * 6; root.add(o);
     clearArea?.(x, z, r + 0.4); return { top: y + r * 0.62 };
   };
   const ticks = [], marks = {};   // marks: benannte Orte für Tests und Kamerafahrten
@@ -98,38 +97,16 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
   ticks.push((t, dt) => { for (const m of marmots) marmotTick(t, dt, m); });
 
   // ---------- Steinbock ----------
-  function ibex() {
-    const g = new THREE.Group(), reg = [], dark = mat(0x5b4a35), light = mat(0xcdbb98), black = new THREE.MeshBasicMaterial({ color: 0x15110d }), horn = mat(0xbfae8a), hoof = mat(0x2b231a, 0.1); furRegs.push({ g, reg });
-    const body = new THREE.Group(); body.position.y = 0.8; g.add(body);
-    fur(body, sp(0.3), 0x9b8665, 0, 0, 0, 1.0, 0.95, 1.9, 4, 0.06, reg); fur(body, sp(0.22), 0xd8c8a6, 0, -0.1, 0.18, 0.85, 0.7, 1.3, 3, 0.05, reg);   // Zottelfell, heller Bauch
-    fur(body, sp(0.18), 0x7a6648, 0, 0.14, -0.1, 1, 0.6, 1.6, 3, 0.05, reg);   // dunkler Aalstrich über dem Rücken
-    for (const sx of [-1, 1]) { fur(body, sp(0.1), 0x867251, sx * 0.25, -0.05, 0.05, 0.22, 0.4, 2.2, 3, 0.05, reg); }   // schmaler, weicher Flankenstreif (die Brust bleibt hell wie der Hals)   // dunkler Flankenstreif, dunkle Brust
-    for (const [x, z] of [[-0.16, 0.42], [0.16, 0.42], [-0.16, -0.42], [0.16, -0.42]]) {   // Beine: Oberschenkel, Gelenk, dünner Lauf, gespaltener Huf
-      fur(body, sp(0.075), 0x9b8665, x, -0.2, z, 1, 1.9, 1, 2, 0.04, reg);
-      mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.5, 7), dark, x, -0.6, z, body); ball(0.038, dark, 1, 1, 1, x, -0.36, z, body);
-      for (const h of [-1, 1]) ball(0.026, hoof, 0.8, 1.1, 1.5, x + h * 0.017, -0.86, z + 0.015, body);
-    }
-    mesh(new THREE.ConeGeometry(0.05, 0.14, 6), dark, 0, 0.12, -0.58, body).rotation.x = -2.3;   // kurzer Stummelschwanz
-    const neck = new THREE.Group(); neck.position.set(0, 0.1, 0.52); neck.rotation.x = -0.7; body.add(neck);
-    fur(neck, new THREE.CylinderGeometry(0.1, 0.15, 0.5, 12), 0x9b8665, 0, 0.25, 0, 1, 1, 1, 3, 0.05, reg);
-    fur(neck, sp(0.12), 0xb8a584, 0, 0.05, 0.02, 1, 1.4, 1.3, 3, 0.07, reg);   // Mähne
-    const head = new THREE.Group(); head.position.set(0, 0.52, 0.04); head.rotation.x = 0.7; neck.add(head);
-    fur(head, sp(0.12), 0x9b8665, 0, 0, 0.04, 1, 1, 1.35, 3, 0.03, reg); fur(head, sp(0.07), 0xcdbb98, 0, -0.04, 0.17, 0.9, 0.9, 1.15, 2, 0.02, reg);
-    ball(0.03, mat(0x2a211b, 0.1), 1.2, 0.9, 1, 0, -0.02, 0.24, head);   // Nase
-    mesh(new THREE.BoxGeometry(0.05, 0.14, 0.05), dark, 0, 0.03, 0.2, head).rotation.x = 0.1;   // dunkle Gesichtsstreifen
-    fur(head, new THREE.ConeGeometry(0.04, 0.18, 8), 0x4a3b2a, 0, -0.2, 0.12, 1, 1, 1, 2, 0.03, reg).rotation.x = Math.PI;   // Kinnbart
-    for (const s of [-1, 1]) {
-      ball(0.02, new THREE.MeshBasicMaterial({ color: 0xc8a24a }), 1, 1, 0.5, s * 0.1, 0.04, 0.1, head); ball(0.01, black, 1.6, 0.5, 1, s * 0.108, 0.04, 0.105, head);   // Auge mit waagerechter Pupille
-      mesh(new THREE.ConeGeometry(0.035, 0.12, 6), dark, s * 0.12, 0.1, -0.03, head).rotation.z = -s * 1.2;   // Ohren
-      const pts = Array.from({ length: 14 }, (_, i) => { const u = i / 13; return new THREE.Vector3(s * (0.05 + 0.07 * Math.sin(u * 2.2)), 0.0 + 0.5 * u - 0.1 * u * u, -0.02 - 0.42 * u * u); });   // Hörner: gebogen nach hinten, mit Wülsten
-      const cv = new THREE.CatmullRomCurve3(pts); mesh(new THREE.TubeGeometry(cv, 24, 0.028, 7), horn, 0, 0.05, 0.02, head);
-      for (let i = 1; i < 12; i++) { const q = cv.getPoint(i / 12), tg = cv.getTangent(i / 12), r = mesh(new THREE.TorusGeometry(0.03 * (1 - i * 0.035), 0.008, 5, 10), dark, q.x, q.y + 0.05, q.z + 0.02, head); r.lookAt(r.position.clone().add(tg)); }
-    }
+  let ibexFur;
+  function ibex(kid) {   // in Blender modelliert (assets/blender/ibex.py): der Hals dreht in der Schulter, der Kopf im Genick
+    const g = new THREE.Group(), [body, neck, head, horn, ...face] = ['rumpf', 'hals', 'kopf', 'horn', 'gesicht', 'iris', 'shine'].map((n) => modelPart('ibex', n));
+    g.add(body, neck, head, horn, ...face); g.updateMatrixWorld(true); for (const o of [horn, ...face]) head.attach(o); neck.attach(head); if (kid) horn.scale.setScalar(0.42);
+    g.traverse((o) => { if (o.isMesh && ['fur', 'horn'].includes(o.material.name)) o.material = o.material.name === 'horn' ? o.material : (ibexFur ||= Object.assign(o.material.clone(), { emissive: new THREE.Color(0x40372c) })); });   // etwas Eigenlicht wie die anderen Tiere
     return { g, body, neck, head };
   }
   const ibexes = [];
   for (const q of PLAN.ibex) {   // zwei Böcke und ein Kitz
-    const sc = q.sc, r = rock(sc < 0.8 ? 0.85 : 1.2, q.x, q.z), b = ibex(); b.g.scale.setScalar(sc); b.g.position.set(q.x, r.top - 0.08, q.z);
+    const sc = q.sc, r = rock(sc < 0.8 ? 0.85 : 1.2, q.x, q.z), b = ibex(sc < 0.8); b.g.scale.setScalar(sc); b.g.position.set(q.x, r.top - 0.02, q.z);
     b.g.rotation.y = Math.atan2(-q.ox, -q.oz) + (rnd() - 0.5) * 0.8; root.add(b.g); marks['bock' + ibexes.length] = { x: q.x, z: q.z, ox: q.ox, oz: q.oz }; Object.assign(b, { x: q.x, z: q.z, ph: rnd() * 6, seen: false, base: b.g.rotation.y, graze: 0 }); ibexes.push(b);
   }
   ticks.push((t, dt) => {
@@ -137,8 +114,8 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
       const d = near(b.x, b.z), alert = d < 16;
       b.graze = alert ? 0 : Math.max(0, Math.sin(t * 0.25 + b.ph));   // äst im Schnee, bis jemand kommt
       const ty = alert ? Math.atan2(player.x - b.x, player.z - b.z) : b.base; let dy = ty - b.g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.g.rotation.y += dy * Math.min(1, dt * 2.5);
-      b.neck.rotation.x += ((alert ? -0.35 : -0.7 + 1.0 * b.graze) - b.neck.rotation.x) * Math.min(1, dt * 3); b.head.rotation.z = Math.sin(t * 0.9 + b.ph) * 0.05 * (1 - b.graze);
-      b.body.position.y = 0.8 + 0.01 * Math.sin(t * 1.7 + b.ph);
+      b.neck.rotation.x += ((alert ? -0.08 : 1.5 * b.graze) - b.neck.rotation.x) * Math.min(1, dt * 3); b.head.rotation.x = -0.3 * Math.max(0, b.neck.rotation.x); b.head.rotation.z = Math.sin(t * 0.9 + b.ph) * 0.05 * (1 - b.graze);
+      b.body.scale.y = 1 + 0.006 * Math.sin(t * 1.7 + b.ph);   // atmet
       if (!b.seen && d < 14) { b.seen = true; onThing?.('ibex'); }
     }
   });

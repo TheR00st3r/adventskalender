@@ -17,7 +17,7 @@ body = join([
     limb('n', [(0, -0.4, 1.12, 0.2, 0.2, 0.26), (0, -0.57, 1.31, 0.145, 0.16, 0.18), (0, -0.7, 1.5, 0.122, 0.13, 0.13)], n=10),
     ellipsoid('ma', (0, -0.64, 1.14), (0.105, 0.1, 0.19)),                                                   # Kehlmähne
     limb('tl', [(0, 0.66, 1.16, 0.06), (0, 0.76, 1.17, 0.062, 0.06, 0.05), (0, 0.83, 1.12, 0.025)], n=6),
-] + [ellipsoid('sh', (s * 0.16, -0.4, 0.92), (0.11, 0.18, 0.25)) for s in (-1, 1)] + [ellipsoid('ha', (s * 0.155, 0.45, 0.95), (0.12, 0.22, 0.26)) for s in (-1, 1)], 'body')
+] + [ellipsoid('sh', (s * 0.165, -0.42, 0.94), (0.118, 0.2, 0.26)) for s in (-1, 1)] + [ellipsoid('ha', (s * 0.155, 0.45, 0.95), (0.12, 0.22, 0.26)) for s in (-1, 1)], 'body')
 blend_smooth(body, voxel=0.012, smooth_iters=5, target_faces=6500, fill=0.085); body.data.materials.append(neutral)
 def body_col(w, n):
     k = 0.5 + 0.5 * math.sin(w.y * 21 + math.sin(w.x * 17 + w.z * 14) * 2.2)
@@ -59,17 +59,17 @@ pivot_to(antlers, (0, -0.7, 1.5))
 
 # ---- Beine (starke Oberschenkel, ragen in den Körper hinein) ----
 for nm, (lx, ly) in (('FL', (-0.17, -0.44)), ('FR', (0.17, -0.44)), ('BL', (-0.17, 0.46)), ('BR', (0.17, 0.46))):
-    ks = [(lx, ly, 0.93, 0.1, 0.14, 0.14), (lx, ly, 0.7, 0.078, 0.095, 0.1), (lx, ly - 0.012, 0.46, 0.055, 0.062, 0.06), (lx, ly, 0.23, 0.04), (lx, ly - 0.012, 0.1, 0.052, 0.058, 0.05)] if ly < 0 else \
+    ks = [(lx, ly, 0.94, 0.085, 0.12, 0.12), (lx, ly, 0.7, 0.078, 0.095, 0.1), (lx, ly - 0.012, 0.46, 0.055, 0.062, 0.06), (lx, ly, 0.23, 0.04), (lx, ly - 0.012, 0.1, 0.052, 0.058, 0.05)] if ly < 0 else \
          [(lx, ly, 0.95, 0.11, 0.2, 0.16), (lx, ly - 0.05, 0.72, 0.085, 0.125, 0.11), (lx, ly + 0.075, 0.48, 0.05, 0.062, 0.06), (lx, ly + 0.05, 0.24, 0.04), (lx, ly + 0.02, 0.1, 0.052, 0.058, 0.05)]
     fy = ks[-1][1]
-    leg = join([limb('l', ks, n=16, seg=16, rings=10)] + [limb('hoof', [(lx + d * 0.026, fy, 0.085, 0.032, 0.05, 0.03), (lx + d * 0.031, fy - 0.022, 0.026, 0.034, 0.062, 0.026)], n=5, seg=14, rings=10) for d in (-1, 1)], 'leg' + nm)   # Paarhufer: zwei Klauen
+    leg = join([limb('l', ks, n=44, seg=16, rings=10)] + [limb('hoof', [(lx + d * 0.026, fy, 0.085, 0.032, 0.05, 0.03), (lx + d * 0.031, fy - 0.022, 0.026, 0.034, 0.062, 0.026)], n=5, seg=14, rings=10) for d in (-1, 1)], 'leg' + nm)   # Paarhufer: zwei Klauen
     blend_smooth(leg, voxel=0.0078, smooth_iters=2, target_faces=1500, fill=0.012); leg.data.materials.append(neutral)
     def leg_col(w, n):
         if w.z < 0.075: return HOOF
         if w.z < 0.16: return CREAM   # heller Fesselring
         return lerp3(BROWN, DARKB, min(0.7, max(0.0, (0.75 - w.z) * 1.6)))
     paint_world(leg, leg_col, noise=0.04)
-    pivot_to(leg, (lx, ly, 0.9))
+    pivot_to(leg, (lx, ly, 1.0 if ly < 0 else 0.9))   # vorn hoch in der Schulter: der Beinansatz bleibt auch beim Ausschreiten darin
 
 export('reindeer', ao=0.6)
 if os.environ.get('PREVIEW'):
