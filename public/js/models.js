@@ -18,7 +18,7 @@ export function setModelEnv(renderer) {
 // Neue Adresse = am Browser-Cache vorbei. Früher wurden Modelle bis zu einer Woche zwischengespeichert; seit Server-Header 'no-cache'
 // kommen Updates von selbst an – hochzählen ist nur nötig, falls je wieder lange gecacht wird (dann auch die Preload-Links in index.html).
 const MODEL_V = 2;
-const UNLIT = new Set(['eye', 'pupil', 'shine']);
+const UNLIT = new Set(['eye', 'pupil', 'shine', 'iris']);
 // Kornbump je Materialart (siehe detail.js): Schnee und Fell grob-weich, Holz/Metall/Glattes bleibt glatt
 // scale = Körner je Meter (Weltmaß, auch bei skalierten Modellen)
 const GRAIN = { snow: { scale: 12, amount: 0.7 }, fur: { scale: 45, amount: 0.7, fur: true }, coat: { scale: 40, amount: 0.45 }, hat: { scale: 40, amount: 0.45 }, scarf: { scale: 50, amount: 0.7 }, hair: { scale: 45, amount: 0.5 }, roof: { scale: 12, amount: 0.7 },
@@ -35,7 +35,7 @@ function toFloat(g) {
 }
 
 // Gebäude: Holz und Schnee im Sammelmaterial 'paint' erhalten dieselbe Oberfläche wie die gebauten Häuser. Die Art verrät das Alpha der Vertexfarbe (bakekit.grain_k: Holz 0,85, Schnee 1).
-const BUILD = new Set(['bakery', 'blockhaus', 'station', 'nordpol', 'trackside']);
+const BUILD = new Set(['bakery', 'blockhaus', 'station', 'nordpol', 'trackside']), FASER = new Set([...BUILD, 'blockstube']);   // FASER: nur die Faserrichtung (Stube: stubenlicht.js malt selbst)
 function surfaces(g) {
   const P = g.attributes.position, C = g.attributes.color, n = P.count, I = g.index, up = new Int32Array(n).map((_, i) => i), out = new Int16Array(n * 4);
   const find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
@@ -52,11 +52,11 @@ function surfaces(g) {
   g.setAttribute('aSf', new THREE.BufferAttribute(out, 4));
 }
 
-function prepare(scene, build) {
+function prepare(scene, build, faser) {
   const mats = new Map(), geos = new Set();
   scene.traverse((o) => {
     if (!o.isMesh) return;
-    if (!geos.has(o.geometry)) { geos.add(o.geometry); toFloat(o.geometry); if (build && o.material.name === 'paint') surfaces(o.geometry); }
+    if (!geos.has(o.geometry)) { geos.add(o.geometry); toFloat(o.geometry); if (faser && o.material.name === 'paint') surfaces(o.geometry); }
     const m = o.material; let nm = mats.get(m);
     if (!nm) {
       if (UNLIT.has(m.name)) nm = new THREE.MeshBasicMaterial({ color: m.name === 'eye' ? m.color.clone().multiplyScalar(1.15) : m.color });
@@ -71,7 +71,7 @@ function prepare(scene, build) {
 export async function loadModels(names, onProgress) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); let done = 0;
   await Promise.all(names.map(async (n) => {
-    try { const g = await loader.loadAsync(`/models/${n}.glb?v=${MODEL_V}`); prepare(g.scene, BUILD.has(n)); cache[n] = g.scene; }
+    try { const g = await loader.loadAsync(`/models/${n}.glb?v=${MODEL_V}`); prepare(g.scene, BUILD.has(n), FASER.has(n)); cache[n] = g.scene; }
     catch (e) { console.warn('Modell nicht geladen:', n, e.message); }
     onProgress?.(++done, names.length);
   }));

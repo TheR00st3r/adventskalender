@@ -611,6 +611,14 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     },
     log() { if (!ctx || muted) return; burst({ freq: 220, q: 2, dur: 0.14, gain: 0.22 }); burst({ freq: 380, q: 2.5, dur: 0.1, gain: 0.14, when: 0.16 }); for (let i = 0; i < 14; i++) burst({ freq: rnd(1400, 4200), q: 2.5, dur: 0.018, gain: rnd(0.03, 0.12), attack: 0.001, when: 0.3 + Math.random() * 1.4 }); },   // Scheit aufs Feuer, dann Prasseln
     kettle() { if (!ctx || muted) return; burst({ freq: 2600, q: 0.7, dur: 2.8, gain: 0.035, attack: 1.8, type: 'highpass' }); tone(1500, { dur: 1.2, gain: 0.012, when: 2.0, glide: 1.35 }); },   // Wasser rauscht, der Kessel pfeift leise
+    meow(v = 1) {   // Miau: Tonhöhe steigt kurz und fällt lang, der Mund geht dabei auf und zu (wanderndes Bandfilter)
+      if (!ctx || muted) return;
+      const t = ctx.currentTime, d = 0.55 + Math.random() * 0.3, f = 560 + Math.random() * 120, o = ctx.createOscillator(), m = biquad(ctx, 'bandpass', 900, 2.2), g = ctx.createGain(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f * 0.85, t); o.frequency.linearRampToValueAtTime(f * 1.25, t + d * 0.3); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + d);
+      m.frequency.setValueAtTime(800, t); m.frequency.linearRampToValueAtTime(2300, t + d * 0.35); m.frequency.exponentialRampToValueAtTime(700, t + d);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * v, t + 0.07); g.gain.setValueAtTime(0.16 * v, t + d * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(m).connect(g).connect(via || master); o.start(t); o.stop(t + d + 0.05);
+    },
     purr() { if (!ctx || muted) return; for (let i = 0; i < 44; i++) burst({ freq: 110 + (i % 2) * 25, q: 1.4, dur: 0.045, gain: 0.16 * Math.sin(Math.PI * ((i % 22) + 0.5) / 22), type: 'lowpass', when: i * 0.055 }); },   // zwei Atemzüge Schnurren
     musicbox(notes, url) { return ctx && url ? this.recPlay(url, () => this.musicboxSynth(notes), { hold: total(notes) + 1 }) : this.musicboxSynth(notes); },   // mit url: Aufnahme aus SoundCraft, sonst Synth
     musicboxSynth(notes) {   // Schallplatte: Spieldose mit zwei Stimmen und leisem Knistern; notes = [[Frequenz, Dauer s, Frequenz zweite Stimme]]; Rückgabe { stop }

@@ -257,6 +257,18 @@ export function buildFox() {
   g.userData.parts = parts; mergeStatic(g); return g;
 }
 
+// ---------- Graue Katze ----------
+let catFur;
+export function buildCat() {
+  const g = new THREE.Group(); g.rotation.order = 'YXZ';   // Körper neigt sich im Sprung
+  if (!hasModel('cat')) return null;   // in Blender modelliert (assets/blender/cat.py)
+  const m = instance('cat'); g.add(m); g.updateMatrixWorld(true);
+  const head = m.getObjectByName('head'); for (const n of ['nose', 'iris', 'eyes', 'shine', 'hair', 'lid']) head.attach(m.getObjectByName(n));
+  g.traverse((o) => { if (o.isMesh && o.material.name === 'fur') o.material = catFur ||= Object.assign(o.material.clone(), { emissive: new THREE.Color(0x3c3b42) }); });   // etwas Eigenleuchten wie beim Fuchs
+  g.userData.parts = { head, tail: m.getObjectByName('tail'), legs: ['legFL', 'legFR', 'legBL', 'legBR'].map((n) => m.getObjectByName(n)) };
+  return compactFigure(g, [head, g.userData.parts.tail, ...g.userData.parts.legs]);
+}
+
 // ---------- Eichhörnchen ----------
 // Rotbraun mit hellem Bauch, Pinselohren und buschigem, über den Rücken gebogenem Schwanz. Beweglich: Oberkörper (aufrichten zum Knabbern),
 // Kopf, Vorderpfoten und Schwanz; parts.nut ist die Nuss zwischen den Pfoten (sichtbar nur beim Fressen).

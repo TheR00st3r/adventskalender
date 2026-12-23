@@ -70,6 +70,7 @@ try {
   const step = Math.max(...all.slice(1).map((q, k) => Math.hypot(q.x - all[k].x, q.z - all[k].z)));
   check('Unterwegs kein Sprung (größter Schritt je 0,25 s)', step < 1.6, step.toFixed(2));
   check('Drinnen gemeldet', (await info()).here);
+  check('Lichtraster mit Schatten geladen', (await info()).shadows === true);
   await shot('stube');
   const spot = async (name, lx, lz, tx, tz, pitch, word) => { await put(lx, lz, tx, tz, pitch); const l = await p.locator('#interact').isVisible() ? await p.locator('#interact').textContent() : ''; check('Knopf: ' + name, l.includes(word), l); };
   await spot('Küche', 1.9, -1.5, 3.4, -1.5, -0.2, 'Kakao');
@@ -77,6 +78,13 @@ try {
   c = await info(); check('Kakao gekocht, Becher stehen da', c.sips === 5 && c.mugs === true, 'Schlücke ' + c.sips);
   await spot('Katze', 1.65, -1.55, 1.65, -2.45, -0.6, 'Katze');
   await p.keyboard.press('KeyE'); await sleep(400); check('Katze wacht auf', (await info()).cat > 0);
+  { // Graue Katze: spielt ums Haus, solange man drinnen ist; draußen kommt sie angerannt und miaut, ins Haus geht sie nie (auch nicht bei offener Tür)
+    const kz = (sec) => W(([sec]) => { const w = window.__advent.world, k = w.graukatze(), r = { bad: 0, hops: 0, ang: new Set(), far: 0 }; let y = k.info().y; for (let i = 0; i < sec * 10; i++) { k.step(0.1); const q = k.info(); if (q.taboo) r.bad++; if (q.y - y > 0.04) r.hops++; y = q.y; r.far = Math.max(r.far, Math.hypot(...q.at)); r.ang.add(Math.floor((Math.atan2(...q.at) + Math.PI) / 1.5708)); } return { ...r, ang: r.ang.size, ...k.info() }; }, [sec]);
+    const m0 = await W(() => window.__advent.world.graukatze().info().meows), spiel = await kz(150);
+    check('Graue Katze springt ums Haus, nie hinein', spiel.bad === 0 && spiel.hops > 50 && spiel.ang >= 4 && spiel.far < 12 && spiel.meows === m0, JSON.stringify(spiel));
+    for (const [n, x, z] of [['vor dem Haus', 0.5, 10], ['hinter dem Haus', 0, -9], ['neben dem Klohäuschen', 9, 1]]) { await W(([x, z]) => { const w = window.__advent.world, q = w.cabinPlace().at(x, z); w.setPlayer(q.x, q.z, 0); }, [x, z]); await sleep(300); const m = await kz(8); check('Graue Katze kommt angerannt und miaut: ' + n, m.dp < 2.6 && m.meows > m0 && m.bad === 0, JSON.stringify(m)); }
+    await W(() => { const w = window.__advent.world, q = w.cabinPlace().at(0, 4); w.cabinAct('door'); w.setPlayer(q.x, q.z, 0); }); await sleep(1200); const v = await kz(8);
+    await W(() => window.__advent.world.cabinAt(0, 1.6, 0)); await sleep(300); const drin = await kz(30); check('Graue Katze bleibt draußen, auch bei offener Tür', v.bad === 0 && v.dp < 4 && drin.bad === 0, JSON.stringify([v, drin])); await W(() => window.__advent.world.cabinAct('door')); await sleep(900); }
   await spot('Kamin', 0.85, -1.55, 0, -2.8, -0.35, 'Holz');
   await p.keyboard.press('KeyE'); await sleep(700); check('Feuer lodert auf', (await info()).boost > 5);
   await shot('kamin');
