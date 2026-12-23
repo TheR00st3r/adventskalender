@@ -1,7 +1,7 @@
 """Die Stube im eigenen Blockhaus -> public/models/blockstube.glb. Raum 7 x 6 x 3 m (die Blockwände, Fensteröffnungen und die Tür liefert das Außenmodell blockhaus.py), Dielen, Balkendecke, Steinkamin mit
 Strümpfen, Sofa davor, Tischchen, Flickenteppich, Katze im Korb, Christbaum, Bett mit Flickendecke, Küchenecke mit Herd und Kessel,
 Fensterplatz, Bücherregal, Grammophon, Garderobe. Vorne (Eingang) -Y, Kamin an der Rückwand +Y, Ursprung Bodenmitte.
-Bewegliche/leuchtende Knoten: 'exitDoor', 'cat', 'catHead', 'mugs', 'kettle', 'record', 'treeLights', 'candles', 'embers', 'view'.
+Bewegliche/leuchtende Knoten: 'exitDoor', 'cat', 'catHead', 'mugs', 'bretle_0'…'bretle_4', 'kettle', 'record', 'treeLights', 'candles', 'embers', 'view'.
 Anker: 'spawn', 'exitAnchor', 'fireAnchor', 'mugAnchor', 'kettleAnchor', 'catAnchor', 'windowAnchor', 'sofaAnchor', 'hornAnchor'.
 Aufruf: blender --background --python blockstube.py   (PREVIEW=1 rendert Vorschaubilder)"""
 import sys, os
@@ -23,7 +23,14 @@ RED, RED_D, GREEN, GOLD = '#a8303a', '#7e222b', '#2f6e52', '#e8b84a'
 X, Y, H = 3.5, 3.0, 3.0
 DX, DW, DH = 0.0, 1.0, 2.1
 
-room = B(noise=0.03)
+# Materialart im Alpha der Vertexfarbe: cabin.js malt danach die Oberfläche (0,85 Holz, 0,9 Stein, 0,55 Stoff, 0,1 Metall und 1,0 Helles kommen aus bakekit.grain_k)
+RUG, GLAZE, LEAF, WICKER, FUR_K, STONE_K = 0.62, 0.45, 0.35, 0.27, 0.2, 0.9
+KINDS = {**dict.fromkeys(('#215c3a', '#2a6e48', '#37895a', '#1f5c3c', '#2d7a4a', '#246640', '#143d28'), LEAF), **dict.fromkeys(('#e0353a', '#d8303a', '#b8333a'), GLAZE), **dict.fromkeys(('#8a6a3a', '#9a7842', '#6b4e28'), WICKER),
+         **dict.fromkeys(('#5f5a55', '#1c1210', '#2a1c16'), STONE_K), **dict.fromkeys(('#a8733f', '#e0c090'), FUR_K), '#9a7420': 0.1, '#f6d478': 0.1, '#18161c': GLAZE, '#b9742f': 0.7}
+B.soft = True   # man steht nah davor: Rundungen statt Fasen
+room = B(noise=0.03); room.kinds = KINDS
+YZ = Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # Kissen (liegt in x/y, Dicke z) aufstellen: Oberseite nach +X
+UPR = R(-90, 'X') @ R(180, 'Z')                                        # ebenso, Oberseite nach +Y
 
 # ---------- Dielen ----------
 n = 22
@@ -102,6 +109,7 @@ for yy in (-2.7, -0.9, 0.9, 2.95):   # Kehlbalken
     room.box((0, yy, 4.45), (3.5, 0.12, 0.14), '#8a5a32', ch=0.03)
 # Giebelseiten innen verbrettern (das runde Giebelfenster bleibt frei)
 for sy in (-1, 1):
+    room.box((0, sy * (Y + 0.02), 3.2), (2 * X, 0.16, 0.22), '#8a5a32', ch=0.02)   # Balken über der Fuge zwischen Blockwand und Brettern
     n_g = 26
     for i in range(n_g):
         xa, xb = -X + 2 * X * i / n_g, -X + 2 * X * (i + 1) / n_g
@@ -128,7 +136,7 @@ def stonework(x0, x1, z0, z1, y, depth, rows=None):
         while x < x1 - 0.02:
             w = min(x1 - x, random.uniform(0.18, 0.36))
             if x1 - x - w < 0.12: w = x1 - x
-            room.box((x + w / 2, y + depth / 2 - random.uniform(0, 0.025), z0 + (r + 0.5) * h), (w - 0.022, depth, h - 0.022), random.choice(STONE), ch=0.035)
+            room.box((x + w / 2, y + depth / 2 - random.uniform(0, 0.025), z0 + (r + 0.5) * h), (w - 0.012, depth, h - 0.012), random.choice(STONE), ch=0.05, rough=0.011, keep=lambda p: p[1] < 0.02)
             x += w
 
 
@@ -140,17 +148,17 @@ room.box((0, (FY + 0.06 + Y) / 2, 1.2), (1.3, Y - FY - 0.06, 0.32), '#5f5a55')
 for i in range(7):   # flacher Bogen aus Keilsteinen
     x = -0.57 + i * 0.19
     zz = 1.1 + 0.07 * (1 - (x / 0.6) ** 2)
-    room.box((x, FY + 0.06, (zz + 1.34) / 2), (0.172, 0.14, 1.34 - zz), random.choice(STONE), ch=0.03)
+    room.box((x, FY + 0.06, (zz + 1.34) / 2), (0.182, 0.14, 1.345 - zz), random.choice(STONE), ch=0.045, rough=0.009)
 room.box((0, Y - 0.03, 0.62), (1.32, 0.08, 1.05), '#1c1210')                       # verrußte Rückwand
 for sx in (-1, 1):
     room.box((sx * 0.64, (FY + 0.12 + Y) / 2, 0.62), (0.05, Y - FY - 0.12, 1.0), '#2a1c16')
-room.box((0, FY - 0.08, 0.06), (2.4, 0.66, 0.13), '#8a847c', ch=0.035)              # Herdplatte
+room.box((0, FY - 0.08, 0.06), (2.4, 0.66, 0.13), '#8a847c', ch=0.04, rough=0.012)              # Herdplatte
 room.box((0, (FY + Y) / 2, 0.135), (1.3, Y - FY, 0.03), '#2a1c16')
 # Rost, Scheite
 for x in (-0.38, -0.13, 0.13, 0.38):
     room.box((x, FY + 0.28, 0.19), (0.03, 0.4, 0.025), IRON)
 for (p, q, r) in [((-0.42, FY + 0.2, 0.25), (0.42, FY + 0.34, 0.27), 0.07), ((-0.4, FY + 0.38, 0.26), (0.4, FY + 0.2, 0.34), 0.065), ((-0.3, FY + 0.28, 0.37), (0.34, FY + 0.34, 0.39), 0.055)]:
-    room.tube([p, q], r, '#4a2e1a', seg=9)
+    room.tube([p, q], r, '#4a2e1a', seg=14)
 emb = B()
 for i in range(30):
     emb.ell((random.uniform(-0.45, 0.45), FY + random.uniform(0.14, 0.44), 0.185 + random.uniform(0, 0.03)), (random.uniform(0.03, 0.07), 0.035, 0.02), (1, 1, 1), 'ember', seg=6, rings=4)
@@ -167,10 +175,10 @@ for sx in (-1, 1):
 MY = FY - 0.06
 # Tannengirlande auf dem Sims
 gar = [(-1.18 + 2.36 * i / 40, MY - 0.03, 1.44 - 0.09 * abs(math.sin(i * math.pi / 10))) for i in range(41)]
-room.tube(gar, 0.035, '#215c3a', seg=6)
+room.tube(gar, 0.024, '#215c3a', seg=6)
 for i in range(0, 41):
     x, y, z = gar[i]
-    room.ell((x + random.uniform(-0.03, 0.03), y - 0.015, z + random.uniform(-0.035, 0.015)), (0.055, 0.04, 0.038), random.choice(['#2a6e48', '#37895a', '#1f5c3c']), seg=6, rings=4)
+    for d in ((1, -0.6, 0.5), (-1, -0.6, -0.5), (0.3, -1, -0.6)): room.needles((x, y - 0.01, z), d, 0.075, 16)
     if i % 5 == 2: room.ell((x, y - 0.065, z - 0.02), (0.026, 0.026, 0.026), '#e0353a' if i % 10 == 2 else GOLD, seg=8, rings=5)
 candles = B()
 for i in range(3, 41, 5):
@@ -194,22 +202,28 @@ for a, L in ((0.0, 0.085), (-1.9, 0.06)):
 # Kranz am Rauchfang
 for i in range(34):
     a = i / 34 * 6.283
-    room.ell((math.cos(a) * 0.2 + random.uniform(-0.025, 0.025), Y - 0.45 - random.uniform(0, 0.02), 2.2 + math.sin(a) * 0.2 + random.uniform(-0.025, 0.025)), (0.06, 0.04, 0.06), random.choice(['#2d7a4a', '#37895a', '#246640']), seg=7, rings=4)
+    for o in (1.0, 0.2, -0.7): room.needles((math.cos(a) * 0.2, Y - 0.46, 2.2 + math.sin(a) * 0.2), (o * math.cos(a) - math.sin(a), -0.6, o * math.sin(a) + math.cos(a)), 0.075, 15)
+room.tube([(math.cos(i / 24 * 6.283) * 0.2, Y - 0.46, 2.2 + math.sin(i / 24 * 6.283) * 0.2) for i in range(24)], 0.03, '#215c3a', seg=6, cyclic=True)
 for i in range(9):
     a = i / 9 * 6.283 + 0.2
     room.ell((math.cos(a) * 0.2, Y - 0.52, 2.2 + math.sin(a) * 0.2), (0.026, 0.026, 0.026), '#e0353a' if i % 3 else GOLD, seg=8, rings=5)
 for s in (-1, 1):
     room.tube([(0, Y - 0.54, 2.0), (s * 0.12, Y - 0.53, 2.06), (s * 0.11, Y - 0.53, 1.94), (0, Y - 0.54, 2.0), (s * 0.08, Y - 0.53, 1.82)], 0.026, '#d8303a', seg=5)
-# zwei Strümpfe
+def along(way, M, fn):
+    """Farbe je Ring einer Röhre: fn(Nummer des nächsten Punkts der Mittellinie); so laufen Streifen gerade ringsum."""
+    mid = [M @ Vector(p[:3]) for p in way]
+    return lambda p: fn(min(range(len(mid)), key=lambda i: (mid[i] - p).length_squared), p)
+
+
+# zwei Strümpfe: gestrickter Schlauch mit Ferse und Spitze in Creme, dicker Umschlag
 for x, col, s in ((-0.86, RED, 1), (0.86, GREEN, -1)):
-    y = FY - 0.15
-    room.box((x, y, 1.1), (0.17, 0.07, 0.3), col, ch=0.03)
-    room.box((x - s * 0.07, y, 0.93), (0.28, 0.075, 0.13), col, ch=0.045)
-    room.box((x, y - 0.002, 1.26), (0.2, 0.085, 0.085), SNOW, ch=0.03)
-    room.box((x - s * 0.185, y - 0.001, 0.93), (0.07, 0.08, 0.1), CREAM, ch=0.03)
-    for k in range(3):
-        room.ell((x - 0.04 + k * 0.04, y - 0.04, 1.14 - (k % 2) * 0.07), (0.016, 0.008, 0.016), CREAM, seg=6, rings=4)
-    room.tube([(x + 0.07, y, 1.3), (x + 0.07, FY - 0.1, 1.37)], 0.006, GOLD, seg=4)
+    y = FY - 0.15; M = T(x, y, 0) @ Matrix.Diagonal((1, 0.62, 1, 1)); base, tip = C(col), C(CREAM)
+    way = curve([(0, 0, 1.28, 0.08), (0, 0, 1.15, 0.077), (0, 0, 1.03, 0.078), (-s * 0.022, 0, 0.955, 0.083), (-s * 0.085, 0, 0.915, 0.076), (-s * 0.155, 0, 0.905, 0.066), (-s * 0.205, 0, 0.907, 0.046), (-s * 0.226, 0, 0.91, 0.012)], 10)
+    room.kind = 0.55
+    room.tube([p[:3] for p in way], [p[3] for p in way], along(way, M, lambda i, p: tip if -way[i][0] * s > 0.15 or ((p.x - x) * s > 0.028 and p.z < 0.975) or 1.085 < way[i][2] < 1.112 or 1.14 < way[i][2] < 1.158 else base), seg=14, M=M)
+    room.kind = None
+    room.lathe([(0.07, 1.225), (0.098, 1.23), (0.108, 1.25), (0.108, 1.285), (0.098, 1.305), (0.07, 1.31), (0.05, 1.29)], SNOW, seg=16, M=M)
+    room.tube([(x + 0.07, y, 1.3), (x + 0.075, y + 0.02, 1.345), (x + 0.07, FY - 0.1, 1.37)], 0.006, GOLD, seg=4)
 # Schürhaken und Holzkorb
 room.cyl((1.28, FY + 0.05, 0.16), 0.09, 0.05, IRON, seg=10)
 for k in (-1, 0, 1):
@@ -223,8 +237,10 @@ for dx, dy, tz in ((-0.1, 0, 0.62), (0.08, 0.06, 0.58), (0.0, -0.1, 0.66), (0.1,
     room.ell((-1.45 + dx * 1.52, 2.68 + dy * 1.52, tz + 0.005), (0.055, 0.055, 0.016), '#c99a63', seg=8, rings=4)
 
 # ---------- Teppich ----------
+room.kind = RUG
 for r, z, col in ((1.62, 0.004, '#7e2a30'), (1.45, 0.006, '#d9c39a'), (1.3, 0.008, '#2f5c4a'), (1.05, 0.01, '#a8403a'), (0.82, 0.012, '#e2d2ac'), (0.6, 0.014, '#8e3036'), (0.34, 0.016, '#c9a45e')):
     room.cyl((0, 0.55, z / 2), r, z, col, seg=48, smooth=False)
+room.kind = None
 
 # ---------- Sofa (Blick zum Kamin) ----------
 SY = -0.38
@@ -233,27 +249,35 @@ for sx in (-1, 1):
         room.cyl((sx * 1.12, SY + sy * 0.36, 0.07), 0.045, 0.14, WOOD_D, seg=8)
 room.box((0, SY, 0.25), (2.42, 0.9, 0.22), RED_D, ch=0.07)
 for sx in (-1, 1):
-    room.box((sx * 0.52, SY + 0.05, 0.43), (1.02, 0.76, 0.17), RED, ch=0.075, smooth=True)
-    room.box((sx * 0.52, SY - 0.27, 0.74), (1.0, 0.24, 0.48), RED, ch=0.11, smooth=True, rot=R(8, 'X'))
-    room.box((sx * 1.18, SY, 0.46), (0.26, 0.9, 0.46), RED_D, ch=0.1, smooth=True)
-    room.cyl((sx * 1.19, SY, 0.69), 0.145, 0.9, RED, seg=14, rot=R(90, 'X'))
-room.box((0, SY - 0.38, 0.6), (2.2, 0.16, 0.7), RED_D, ch=0.07)
-heart = [(0.16 * math.sin(t) ** 3, (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) * 0.01) for t in (2 * math.pi * i / 24 for i in range(24))]
-for x, tilt, col, hcol in ((-0.86, 13, CREAM, RED), (0.84, -11, '#3d7a5e', CREAM)):
-    M = T(x, SY - 0.08, 0.68) @ R(tilt, 'Y') @ R(10, 'X')
-    room.box((0, 0, 0), (0.38, 0.13, 0.36), col, ch=0.06, smooth=True, M=M)
-    room.prism([(px * 0.8, pz * 0.8) for px, pz in heart], 0, 0.012, hcol, M=M @ T(0, 0.066, 0.01) @ R(90, 'X'))
-# karierte Wolldecke über der rechten Armlehne
-def plaid(cx, cy, cz, sx, sy, sz, M=None):
-    room.box((cx, cy, cz), (sx, sy, sz), '#2f6e52', ch=0.02, M=M)
-    for k in (-0.3, 0.1, 0.35):
-        room.box((cx + k * sx, cy, cz), (0.035, sy + 0.006, sz + 0.006), CREAM, M=M)
-    for k in (-0.28, 0.22):
-        room.box((cx, cy + k * sy, cz), (sx + 0.007, 0.035, sz + 0.007), RED, M=M)
+    room.box((sx * 0.52, SY + 0.05, 0.43), (1.03, 0.78, 0.18), RED, ch=0.08, puff=0.028)
+    room.box((sx * 0.52, SY - 0.25, 0.75), (1.02, 0.25, 0.5), RED, ch=0.115, puff=0.045, rot=R(8, 'X'))
+    room.box((sx * 1.18, SY, 0.44), (0.27, 0.92, 0.46), RED_D, ch=0.09)
+    room.lathe([(0, -0.47), (0.09, -0.47), (0.125, -0.455), (0.147, -0.425), (0.152, -0.38), (0.148, 0), (0.152, 0.38), (0.147, 0.425), (0.125, 0.455), (0.09, 0.47), (0, 0.47)], RED, seg=20, M=T(sx * 1.19, SY, 0.69) @ R(90, 'X'))
+    for sy in (-1, 1): room.ell((sx * 1.19, SY + sy * 0.472, 0.69), (0.022, 0.01, 0.022), GOLD, seg=10, rings=6)   # Zierknopf auf der Rolle
+room.box((0, SY - 0.38, 0.6), (2.2, 0.17, 0.72), RED_D, ch=0.08)
+heart = [(0.16 * math.sin(t) ** 3, (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) * 0.01) for t in (2 * math.pi * i / 36 for i in range(36))]
+for x, tilt, col, hcol in ((-0.84, 13, CREAM, RED), (0.82, -11, '#3d7a5e', CREAM)):
+    room.kind = 0.55
+    room.pillow((0.44, 0.42, 0.19), col, T(x, SY - 0.03, 0.7) @ R(tilt, 'Y') @ R(14, 'X') @ UPR, [(px * 0.72, pz * 0.72) for px, pz in heart], hcol)
+    room.kind = None
 
 
-plaid(1.19, SY + 0.05, 0.845, 0.36, 0.62, 0.035)
-plaid(1.37, SY + 0.05, 0.6, 0.035, 0.62, 0.46)
+# karierte Wolldecke, über die rechte Armrolle geworfen: eine Stoffbahn von der Sitzfläche über die Rolle, außen mit Falten und Fransen
+def plaid(p):
+    w = math.atan2(p.z - 0.69, p.x - 1.19); w += 6.2832 if w < -1.6 else 0
+    u, v = (0.69 - p.z if p.x > 1.3 and p.z < 0.69 else -w * 0.16) + 9.0, p.y + 9.0
+    return C(CREAM) if u % 0.17 < 0.026 or v % 0.17 < 0.026 else C(RED) if 0.08 < u % 0.17 < 0.105 or 0.08 < v % 0.17 < 0.105 else C('#2f6e52')
+
+
+def throw(r):
+    rows = [[(1.19 + math.cos(a) * r, y, 0.69 + math.sin(a) * r) for y in ys] for a in (math.radians(205 - 205 * i / 26) for i in range(27))]
+    return rows + [[(1.19 + r + 0.05 * t * t + 0.017 * t * math.sin(y * 34 + 1), y + 0.02 * t * math.sin(y * 9), 0.69 - 0.34 * t) for y in ys] for t in ((i + 1) / 22 for i in range(22))]
+
+
+ys = [SY + 0.36 - 0.64 * i / 48 for i in range(49)]; room.kind = 0.55
+room.loft(throw(0.166), plaid, closed=False, noise=0); room.loft([r[::-1] for r in throw(0.158)], plaid, closed=False, noise=0)
+for x, y, z in throw(0.162)[-1][::2]: room.tube([(x, y, z + 0.005), (x + random.uniform(-0.004, 0.006), y + random.uniform(-0.006, 0.006), z - 0.05)], 0.0035, CREAM, seg=4)
+room.kind = None
 empty('sofaAnchor', (0, SY - 0.02, 1.2))
 
 # ---------- Tischchen mit Keksteller; Becher für zwei ----------
@@ -264,13 +288,38 @@ for sx in (-1, 1):
     for sy in (-1, 1):
         room.cyl((sx * 0.43, TY + sy * 0.2, 0.19), 0.035, 0.36, WOOD_D, seg=8, r2=0.045)
 room.box((0, TY, 0.427), (0.34, 0.5, 0.006), CREAM)
-room.cyl((0.31, TY + 0.02, 0.44), 0.14, 0.018, '#e8ecf4', seg=18)
-for i, (dx, dy) in enumerate(((0, 0), (0.07, 0.04), (-0.06, 0.05), (-0.02, -0.065), (0.06, -0.05))):
-    room.cyl((0.31 + dx, TY + 0.02 + dy, 0.458 + (i == 0) * 0.014), 0.045, 0.018, '#c8873c' if i % 2 else '#d9a055', seg=9)
-    room.ell((0.31 + dx, TY + 0.02 + dy, 0.47 + (i == 0) * 0.014), (0.014, 0.014, 0.007), '#c4262e' if i % 2 else SNOW, seg=6, rings=4)
+PX, PY_, PZ = 0.31, TY + 0.02, 0.43   # Keksteller: flacher Teller mit Rand, die Bretle liegen einzeln darauf (cabin.js isst sie von oben weg)
+room.kind = GLAZE
+room.lathe([(0, 0), (0.09, 0), (0.158, 0.018), (0.154, 0.023), (0.092, 0.008), (0, 0.008)], '#3f6f8f', seg=24, M=T(PX, PY_, PZ))
+room.kind = None
+
+
+def bretle(i, poly, at, icing, turn, top=None):
+    b = B()
+    ring = lambda d, z: ([(p[0], p[1]) for p in (inset(ccw(poly), d) if d else ccw(poly))], z)
+    M = T(PX + at[0], PY_ + at[1], PZ + at[2]) @ R(turn, 'Z') @ R(at[3], 'X')
+    b.slabs([ring(0.002, 0), ring(0, 0.004), ring(0, 0.009), ring(0.003, 0.012)], '#c8873c' if i % 2 else '#d9a055', M=M)
+    b.slabs([ring(0.0055, 0.0115), ring(0.0065, 0.0145), ring(0.009, 0.0155)], icing, M=M)
+    for x, y, c in top or ():
+        b.ell((x, y, 0.016), (0.0042, 0.0042, 0.003), c, seg=6, rings=4, M=M)
+    b.obj(f'bretle_{i}', pivot=(PX + at[0], PY_ + at[1], PZ + at[2] + 0.008))
+
+
+ringp = lambda r, n, k=1.0: [(math.cos(a * 6.2832 / n) * r * (1 if a % 2 == 0 else k), math.sin(a * 6.2832 / n) * r * (1 if a % 2 == 0 else k)) for a in range(n)]
+hs = list(heart)
+for _ in range(2):   # Kerbe und Spitze runden, sonst überschneidet sich der Guss beim Einziehen
+    hs = [tuple((hs[i - 1][k] + 2 * hs[i][k] + hs[(i + 1) % len(hs)][k]) / 4 for k in (0, 1)) for i in range(len(hs))]
+hx_ = [p[0] for p in hs]; hy_ = [p[1] for p in hs]; hk = 0.088 / (max(hx_) - min(hx_))
+heartp = [((x - (max(hx_) + min(hx_)) / 2) * hk, (y - (max(hy_) + min(hy_)) / 2) * hk) for x, y in hs]
+treep = [(0.008, -0.05), (0.008, -0.034), (0.042, -0.034), (0.02, -0.004), (0.031, -0.004), (0.0, 0.052), (-0.031, -0.004), (-0.02, -0.004), (-0.042, -0.034), (-0.008, -0.034), (-0.008, -0.05)]
+bretle(0, treep, (0.062, 0.05, 0.009, 0), '#3aa35a', -35, [(0, 0.03, SNOW), (0.012, -0.008, '#ffd24a'), (-0.013, -0.02, '#e0444c')])
+bretle(1, ringp(0.043, 24), (-0.066, 0.044, 0.009, 0), '#5a2e18', 10, [(x * 0.02, y * 0.02, CREAM) for x, y in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))])
+bretle(2, heartp, (0.055, -0.058, 0.009, 0), '#c4262e', 25, [(0, 0.004, SNOW)])
+bretle(3, ringp(0.043, 24), (-0.055, -0.056, 0.009, 0), '#ddd6c8', 0, [(math.cos(a * 1.047) * 0.022, math.sin(a * 1.047) * 0.022, ('#e0444c', '#3aa35a', '#ffd24a')[a % 3]) for a in range(6)])
+bretle(4, ringp(0.054, 10, 0.55), (0.0, 0.0, 0.027, 4), '#ddd6c8', 18)
 candle(-0.34, TY + 0.06, 0.42, 0.14, 0.045, '#c4262e')
 room.cyl((-0.34, TY + 0.06, 0.43), 0.08, 0.018, GOLD, seg=14)
-mg = B()
+mg = B(); mg.kind = GLAZE
 for x, col, ha in ((-0.1, RED, -1), (0.08, '#f3ead8', 1)):
     y = TY - 0.07 - (x > 0) * 0.03
     mg.lathe([(0, 0), (0.05, 0), (0.058, 0.115), (0.049, 0.115), (0.045, 0.1)], col, seg=16, M=T(x, y, 0.425))
@@ -288,40 +337,42 @@ room.cyl((KX, KY, 0.04), 0.36, 0.08, '#8a6a3a', seg=22)
 room.tube([(KX + math.cos(i / 24 * 6.283) * 0.34, KY + math.sin(i / 24 * 6.283) * 0.34, 0.13) for i in range(24)], 0.07, '#9a7842', seg=8, cyclic=True)
 room.tube([(KX + math.cos(i / 24 * 6.283) * 0.36, KY + math.sin(i / 24 * 6.283) * 0.36, 0.2) for i in range(24)], 0.022, '#6b4e28', seg=5, cyclic=True)
 room.ell((KX, KY, 0.1), (0.3, 0.3, 0.06), '#3d6a9c', seg=18, rings=8)
-FUR, FUR_D, FUR_L = '#dd8f3e', '#b86a24', '#f6e6cc'
-cat = B()
+FUR, FUR_L = '#1d1b1f', '#292529'   # schwarze Katze
+cat = B(); cat.kind = FUR_K
 cat.ell((KX + 0.02, KY + 0.03, 0.24), (0.24, 0.18, 0.13), FUR, seg=18, rings=12, noise=0)
 cat.ell((KX + 0.11, KY + 0.02, 0.23), (0.15, 0.17, 0.125), FUR, seg=16, rings=10, noise=0)
-for k in range(4):
-    x = KX - 0.1 + k * 0.075
-    h = 0.13 * math.sqrt(max(0.1, 1 - ((x - KX - 0.02) / 0.25) ** 2))
-    cat.tube([(x, KY + 0.03 + math.cos(t) * 0.175 * (h / 0.13), 0.24 + math.sin(t) * h) for t in (0.35 + i * 0.4 for i in range(7))], [0.004, 0.012, 0.016, 0.016, 0.014, 0.01, 0.004], FUR_D, seg=5)
 tail = [(KX + 0.22, KY + 0.06, 0.2), (KX + 0.24, KY - 0.08, 0.18), (KX + 0.12, KY - 0.19, 0.17), (KX - 0.04, KY - 0.21, 0.17), (KX - 0.15, KY - 0.17, 0.18)]
 cat.tube(tail, [0.055, 0.052, 0.046, 0.04, 0.032], FUR, seg=9)
 cat.ell((tail[-1][0] - 0.02, tail[-1][1] + 0.01, 0.182), (0.042, 0.036, 0.034), FUR_L, seg=10, rings=6)
 for dy in (-0.05, 0.05):
     cat.ell((KX - 0.17, KY - 0.04 + dy, 0.17), (0.075, 0.038, 0.032), FUR_L, seg=10, rings=6)
 cat.obj('cat', pivot=(KX, KY, 0.12))
-hd = B()
+hd = B(); hd.kind = FUR_K
 hx, hy, hz = KX - 0.19, KY - 0.03, 0.27
 hd.ell((hx, hy, hz), (0.112, 0.12, 0.1), FUR, seg=20, rings=14, noise=0)
 hd.ell((hx - 0.082, hy - 0.025, hz - 0.03), (0.042, 0.037, 0.03), FUR_L, seg=10, rings=7)
 hd.ell((hx - 0.082, hy + 0.025, hz - 0.03), (0.042, 0.037, 0.03), FUR_L, seg=10, rings=7)
-hd.ell((hx - 0.122, hy, hz - 0.012), (0.012, 0.017, 0.01), '#d9707a', seg=8, rings=5)
+hd.ell((hx - 0.122, hy, hz - 0.012), (0.012, 0.017, 0.01), '#0c0b0d', seg=8, rings=5)
 for s in (-1, 1):
-    hd.tube([(hx - 0.1 + abs(k - 2) * 0.004, hy + s * (0.028 + k * 0.013), hz + 0.025 - (2 - abs(k - 2)) * 0.007) for k in range(5)], 0.0045, '#3a2416', seg=4)   # geschlossene Augen
+    hd.tube([(hx - 0.1 + abs(k - 2) * 0.004, hy + s * (0.028 + k * 0.013), hz + 0.025 - (2 - abs(k - 2)) * 0.007) for k in range(5)], 0.0035, '#5a4a3c', seg=4)   # geschlossene Augen
     ear = Vector((hx + 0.01, hy + s * 0.07, hz + 0.075))
-    hd.lathe([(0.045, 0), (0.022, 0.05), (0, 0.085)], FUR, seg=9, M=T(*ear) @ R(-s * 20, 'X'))
-    hd.lathe([(0.026, 0), (0, 0.055)], '#e8a0a0', seg=7, M=T(ear.x - 0.022, ear.y, ear.z + 0.008) @ R(-s * 20, 'X'))
+    hd.lathe([(0.05, -0.01), (0.043, 0.02), (0.026, 0.06), (0.01, 0.088), (0, 0.093)], FUR, seg=9, M=T(*ear) @ R(-s * 20, 'X'))
+    hd.lathe([(0.03, 0), (0.018, 0.04), (0, 0.066)], '#4a3733', seg=7, M=T(ear.x - 0.022, ear.y, ear.z + 0.008) @ R(-s * 20, 'X'))
     for k in (-1, 0, 1):
         hd.tube([(hx - 0.105, hy + s * 0.045, hz - 0.028 + k * 0.007), (hx - 0.12, hy + s * 0.125, hz - 0.035 + k * 0.024)], 0.0016, SNOW, seg=3)
-hd.obj('catHead', pivot=(hx + 0.06, hy, hz - 0.05))
+headO = hd.obj('catHead', pivot=(hx + 0.06, hy, hz - 0.05))
+ey = B()   # offene, bernsteingelbe Augen: cabin.js zeigt sie nur beim Kraulen
+for s in (-1, 1):
+    ey.kind = GLAZE; ey.ell((hx - 0.093, hy + s * 0.052, hz + 0.025), (0.014, 0.021, 0.018), '#d8b445', seg=14, rings=9, rot=R(-s * 28, 'Z'), noise=0)
+    ey.ell((hx - 0.104, hy + s * 0.054, hz + 0.025), (0.006, 0.0065, 0.0135), '#0a0a0c', seg=10, rings=7, rot=R(-s * 28, 'Z'), noise=0)
+    ey.kind = 1.0; ey.ell((hx - 0.109, hy + s * 0.05, hz + 0.033), (0.003, 0.004, 0.004), SNOW, noise=0)
+ey.obj('catEyes', pivot=(hx - 0.1, hy, hz + 0.025), parent=headO)
 empty('catAnchor', (KX, KY, 0.45))
 
 # ---------- Christbaum mit Geschenken ----------
 BX, BY = -2.72, 2.22
 TREE0 = len(room.v)
-room_main, room = room, B(noise=0.03)   # Baum samt Geschenken als eigenes Netz 'tree': die Hütte zeigt ihn erst, wenn der Nutzer einen Baum gefällt hat
+B.soft = False; room_main, room = room, B(noise=0.03); room.kinds = KINDS   # Baum samt Geschenken als eigenes Netz 'tree': die Hütte zeigt ihn erst, wenn der Nutzer einen Baum gefällt hat
 room.cyl((BX, BY, 0.17), 0.2, 0.34, RED, seg=14, r2=0.24)
 room.tube([(BX + math.cos(i / 16 * 6.283) * 0.235, BY + math.sin(i / 16 * 6.283) * 0.235, 0.31) for i in range(16)], 0.016, GOLD, seg=5, cyclic=True)
 tiers = [(0.4, 0.68, 0.55), (0.8, 0.57, 0.52), (1.17, 0.46, 0.48), (1.52, 0.34, 0.44), (1.84, 0.23, 0.4)]
@@ -356,7 +407,7 @@ for (x, y, w, d, h, col, band, rz) in [(-2.2, 1.95, 0.34, 0.28, 0.2, '#3a6fd4', 
         room.tube([(0, 0, h + 0.008), (s * 0.075, 0, h + 0.07), (s * 0.085, 0, h + 0.02), (0, 0, h + 0.012)], 0.011, band, seg=5, M=M)
 for p in room.v: tree_to(p)
 room.obj('tree')
-room = room_main
+room = room_main; B.soft = True
 
 # ---------- Bett mit Flickendecke (rechts hinten) ----------
 BED0 = len(room.v)
@@ -376,13 +427,13 @@ PATCH = ['#a8303a', '#2f6e52', '#e8d9b8', '#3a5f9c', '#c9a45e', '#8e3036']
 for i in range(nx):
     for j in range(ny):
         w, d = (qx1 - qx0) / nx, (qy1 - qy0) / ny
-        room.box((qx0 + (i + 0.5) * w, qy0 + (j + 0.5) * d, 0.575 + 0.012 * math.sin(math.pi * (i + 0.5) / nx)), (w + 0.002, d + 0.002, 0.055), PATCH[(i * 3 + j * 5 + (i * j) % 3) % len(PATCH)], ch=0.016)
+        room.box((qx0 + (i + 0.5) * w, qy0 + (j + 0.5) * d, 0.575 + 0.012 * math.sin(math.pi * (i + 0.5) / nx)), (w + 0.002, d + 0.002, 0.055), PATCH[(i * 3 + j * 5 + (i * j) % 3) % len(PATCH)], ch=0.024, puff=0.016, keep=lambda p: p[2] > -0.01)
 for i in range(nx):
     w = (qx1 - qx0) / nx
-    room.box((x0 + 0.015, y0 + 0.2 + i * 0.24, 0.45), (0.035, 0.235, 0.22), PATCH[(i * 2 + 1) % len(PATCH)], ch=0.01)
+    room.box((x0 + 0.015, y0 + 0.2 + i * 0.24, 0.45), (0.035, 0.235, 0.22), PATCH[(i * 2 + 1) % len(PATCH)], ch=0.016, puff=0.01)
 room.box((cx, qy1 + 0.04, 0.605), (qx1 - qx0 + 0.02, 0.13, 0.055), SNOW, ch=0.025)
 for sx in (-1, 1):
-    room.box((cx + sx * 0.3, y1 - 0.25, 0.66), (0.5, 0.34, 0.17), SNOW if sx < 0 else '#f6efe0', ch=0.075, smooth=True, rot=R(-10, 'X'))
+    room.pillow((0.6, 0.42, 0.22), SNOW if sx < 0 else '#f6efe0', T(cx + sx * 0.3, y1 - 0.26, 0.67) @ R(12, 'X'))
 # Teddy auf dem Bett
 tx, ty, tz = x0 + 0.3, y0 + 0.7, 0.74   # am Fußende neben dem Rand, nicht auf dem Kissen (dort liegt man)
 room.ell((tx, ty, tz), (0.1, 0.085, 0.12), '#a8733f', seg=14, rings=10)
@@ -426,19 +477,20 @@ room.box((2.82, sy_ + 0.25, 0.5), (0.03, 0.03, 0.1), GOLD, ch=0.008)
 room.tube([(3.33, sy_ + 0.24, 0.84), (3.33, sy_ + 0.24, 3.45)], 0.075, IRON, seg=12)   # Ofenrohr durch die Galerie bis unters Dach
 for z in (1.35, 2.3):
     room.tube([(3.33, sy_ + 0.24, z - 0.03), (3.33, sy_ + 0.24, z + 0.03)], 0.088, '#45424c', seg=12)
-kt = B()
+kt = B(); kt.kinds = KINDS
 kx_, ky_ = 3.03, sy_ - 0.12
-kt.lathe([(0, 0), (0.11, 0), (0.15, 0.06), (0.14, 0.14), (0.085, 0.19), (0, 0.195)], '#b8333a', seg=20, M=T(kx_, ky_, 0.84))
+kt.lathe([(0, 0)] + curve([(0.11, 0), (0.15, 0.06), (0.14, 0.14), (0.085, 0.19), (0, 0.195)], 3), '#b8333a', seg=20, M=T(kx_, ky_, 0.84))
 kt.ell((kx_, ky_, 1.05), (0.028, 0.028, 0.024), IRON, seg=10, rings=6)
 kt.tube([(kx_ - 0.12, ky_, 0.92), (kx_ - 0.19, ky_, 0.96), (kx_ - 0.23, ky_, 1.04)], [0.032, 0.022, 0.017], '#b8333a', seg=8)
 kt.tube([(kx_, ky_ - 0.11, 0.97), (kx_, ky_ - 0.08, 1.12), (kx_, ky_, 1.15), (kx_, ky_ + 0.08, 1.12), (kx_, ky_ + 0.11, 0.97)], 0.014, IRON, seg=6)
 for k in range(9):
     a = 2.2 + k * 0.5
-    kt.ell((kx_ + math.cos(a) * 0.147, ky_ + math.sin(a) * 0.147, 0.935 + (k % 2) * 0.025), (0.017, 0.017, 0.017), CREAM, seg=6, rings=4)
+    kt.ell((kx_ + math.cos(a) * 0.141, ky_ + math.sin(a) * 0.141, 0.935 + (k % 2) * 0.025), (0.017, 0.017, 0.017), CREAM, seg=6, rings=4)
 for p in kt.v: p.y += KY
 kt.obj('kettle', pivot=(kx_, ky_ + KY, 0.84))
 empty('kettleAnchor', (kx_ - 0.25, ky_ + KY, 1.07))
 # Dinge auf der Arbeitsplatte
+room.kinds = {**KINDS, **dict.fromkeys((RED, RED_D, GREEN, CREAM, '#e8ecf4', '#3a5f9c', '#3d7a5e', '#e8d9b8', '#cfe3ea'), GLAZE)}   # Becher und Dosen sind glasiert
 room.cyl((3.18, -1.72, 1.0), 0.085, 0.2, '#6b3a24', seg=14); room.cyl((3.18, -1.72, 1.11), 0.092, 0.03, GOLD, seg=14)
 room.box((3.09, -1.72, 1.0), (0.012, 0.09, 0.08), CREAM)
 room.cyl((3.2, -2.35, 0.99), 0.075, 0.17, '#cfe3ea', seg=14); room.cyl((3.2, -2.35, 1.09), 0.08, 0.03, RED, seg=14)
@@ -453,13 +505,14 @@ for z in (1.55, 1.95):
         room.box((3.38, sy, z - 0.1), (0.14, 0.035, 0.17), WOOD_D, ch=0.01)
 for i, col in enumerate(['#e8ecf4', RED, GREEN, '#3a5f9c', CREAM]):
     y = -2.42 + i * 0.23
-    room.cyl((3.27, y, 1.63), 0.055, 0.11, col, seg=12)
-    room.tube([(3.215, y, 1.595), (3.19, y, 1.63), (3.215, y, 1.665)], 0.01, col, seg=5)
+    room.lathe([(0, 0), (0.044, 0), (0.052, 0.01), (0.056, 0.055), (0.054, 0.108), (0.051, 0.112), (0.047, 0.108), (0.047, 0.02), (0, 0.016)], col, seg=16, M=T(3.27, y, 1.574))
+    room.tube([(3.218, y + 0.012, 1.595), (3.186, y + 0.014, 1.602), (3.178, y + 0.014, 1.632), (3.19, y + 0.013, 1.66), (3.22, y + 0.012, 1.664)], 0.0085, col, seg=6)
 for i, (col, hh) in enumerate(((GOLD, 0.2), (RED_D, 0.15), ('#3d7a5e', 0.24), ('#e8d9b8', 0.17))):
     y = -2.35 + i * 0.27
     room.cyl((3.3, y, 1.975 + hh / 2), 0.085, hh, col, seg=14); room.cyl((3.3, y, 1.985 + hh), 0.09, 0.025, WOOD_D, seg=14)
 
 for p in room.v[KITCHEN0:]: p.y += KY
+room.kinds = KINDS
 
 # ---------- Fensterplatz links mit Nachtblick ----------
 view = B()
@@ -528,11 +581,12 @@ candle(-X + 0.2, -0.12, 1.0, 0.12, 0.028, RED)
 room.cyl((-X + 0.2, 0.72, 1.06), 0.055, 0.09, '#a8503a', seg=10, r2=0.07)
 for k in range(3):
     room.cyl((-X + 0.2, 0.72, 1.15 + k * 0.065), 0.085 - k * 0.022, 0.1, '#1f5c3c', seg=9, r2=0.004)
+    for a in range(9): room.needles((-X + 0.2 + math.cos(a * 0.698 + k) * (0.055 - k * 0.014), 0.72 + math.sin(a * 0.698 + k) * (0.055 - k * 0.014), 1.13 + k * 0.065), (math.cos(a * 0.698 + k), math.sin(a * 0.698 + k), -0.2), 0.035, 9, w=0.0028, spread=0.5)
 # Sitzbank darunter
 room.box((-X + 0.25, 0.3, 0.21), (0.44, 1.5, 0.4), '#7d5836', ch=0.025)
-room.box((-X + 0.26, 0.3, 0.47), (0.46, 1.48, 0.12), '#2f6e52', ch=0.05, smooth=True)
+room.box((-X + 0.26, 0.3, 0.47), (0.46, 1.48, 0.12), '#2f6e52', ch=0.055, puff=0.015)
 for y, col in ((-0.22, CREAM), (0.82, RED)):
-    room.box((-X + 0.16, y, 0.68), (0.13, 0.33, 0.31), col, ch=0.06, smooth=True, rot=R(-9, 'Y'))
+    room.kind = 0.55; room.pillow((0.38, 0.36, 0.17), col, T(-X + 0.17, y, 0.7) @ R(-11, 'Y') @ YZ); room.kind = None
 
 # ---------- Bücherregal (jetzt links hinten, wo der Baum stand) ----------
 SHELF0 = len(room.v)
@@ -563,7 +617,7 @@ for k in range(3):
     room.tube([(gx, gy, 0.14), (gx + math.cos(a) * 0.24, gy + math.sin(a) * 0.24, 0.02)], 0.028, WOOD_D, seg=7)
 room.box((gx, gy, 0.76), (0.36, 0.38, 0.15), '#6b3a24', ch=0.025)
 room.box((gx, gy, 0.76), (0.375, 0.395, 0.025), GOLD, ch=0.006)
-rec = B()
+rec = B(); rec.kinds = KINDS
 rec.cyl((gx, gy, 0.845), 0.155, 0.012, '#18161c', seg=28)
 rec.cyl((gx, gy, 0.853), 0.055, 0.006, RED, seg=18)
 rec.box((gx + 0.03, gy, 0.857), (0.018, 0.018, 0.004), CREAM)
@@ -571,8 +625,8 @@ rec.obj('record', pivot=(gx, gy, 0.845))
 neck = [(gx - 0.13, gy + 0.12, 0.83), (gx - 0.15, gy + 0.14, 1.04), (gx - 0.06, gy + 0.08, 1.15), (gx + 0.03, gy + 0.01, 1.19)]
 room.tube(neck, [0.022, 0.026, 0.036, 0.048], GOLD, seg=9)
 HM = T(gx + 0.03, gy + 0.01, 1.19) @ R(-38, 'Z') @ R(72, 'Y')
-room.lathe([(0.048, 0), (0.065, 0.09), (0.11, 0.17), (0.19, 0.23), (0.23, 0.245)], GOLD, seg=20, M=HM)
-room.lathe([(0.226, 0.243), (0.18, 0.222), (0.1, 0.16), (0.055, 0.085), (0.03, 0.0)], '#9a7420', seg=20, M=HM)
+room.lathe(curve([(0.048, 0), (0.065, 0.09), (0.11, 0.17), (0.19, 0.23), (0.23, 0.245)], 4), GOLD, seg=26, M=HM)
+room.lathe(curve([(0.226, 0.243), (0.18, 0.222), (0.1, 0.16), (0.055, 0.085), (0.03, 0.0)], 4), '#9a7420', seg=26, M=HM)
 room.tube([tuple(HM @ Vector((math.cos(i / 20 * 6.283) * 0.23, math.sin(i / 20 * 6.283) * 0.23, 0.245))) for i in range(20)], 0.011, '#f6d478', seg=5, cyclic=True)
 empty('hornAnchor', tuple(HM @ Vector((0, 0, 0.3))))
 
@@ -584,18 +638,34 @@ room.box((DX, -Y + 0.07, DH + 0.09), (DW + 0.4, 0.24, 0.17), WOOD_D, ch=0.03)
 for sx in (-1, 1):
     room.box((DX + sx * 0.545, -Y - 0.11, 1.0), (0.06, 0.26, 2.0), WOOD_D, ch=0.008)   # Maße bewusst nicht bündig mit den Schnittflächen der Außenwand (sonst flackert es)
 room.box((DX, -Y - 0.11, 2.02), (1.16, 0.26, 0.13), WOOD_D, ch=0.008)
+room.kind = RUG
 room.box((DX, -Y + 0.5, 0.012), (1.0, 0.55, 0.022), '#7a2e2e', ch=0.008)
 room.box((DX, -Y + 0.5, 0.027), (0.82, 0.38, 0.01), '#b98d55', ch=0.004)
+room.kind = None
 room.box((1.5, -Y + 0.07, 1.72), (1.1, 0.05, 0.13), WOOD_D, ch=0.015)
 for x in (1.08, 1.5, 1.92):
     room.tube([(x, -Y + 0.09, 1.72), (x, -Y + 0.19, 1.72), (x, -Y + 0.2, 1.76)], 0.016, IRON, seg=5)
-for x, col in ((1.08, RED), (1.92, GREEN)):
-    room.lathe([(0.0, 1.76), (0.07, 1.72), (0.15, 1.6), (0.17, 1.3), (0.22, 0.82), (0.0, 0.82)][::-1], col, seg=16, M=T(x, -Y + 0.2, 0), scale=(1, 0.55))
-    room.box((x, -Y + 0.32, 1.28), (0.025, 0.012, 0.72), CREAM)
-    for z in (1.45, 1.25, 1.05):
-        room.ell((x + 0.045, -Y + 0.315, z), (0.016, 0.012, 0.016), GOLD, seg=6, rings=4)
-for i in range(6):
-    room.box((1.5, -Y + 0.17 + 0.002 * (i % 2), 1.62 - i * 0.13), (0.17, 0.045, 0.128), '#d8303a' if i % 2 else CREAM, ch=0.012)
+COAT = curve([(0.82, 0.2, 0.095), (0.85, 0.215, 0.105), (1.05, 0.197, 0.1), (1.3, 0.172, 0.09), (1.5, 0.166, 0.085), (1.63, 0.158, 0.075), (1.69, 0.125, 0.066), (1.73, 0.075, 0.056), (1.755, 0.05, 0.045)], 4)   # Höhe, halbe Breite, halbe Tiefe
+for x, col in ((1.08, RED), (1.92, GREEN)):   # zwei Mäntel mit Ärmeln, Falten zum Saum hin, Pelzkragen und Pelzsaum
+    y = -Y + 0.2; fall = lambda z: 0.075 * min(1, max(0, (1.45 - z) / 0.6))
+    ring = lambda z, w, d, g=0.0: [(x + math.cos(a) * (w + g) * (1 + fall(z) * math.sin(a * 9 + x)), y + math.sin(a) * (d + g) * (1 + 1.8 * fall(z) * math.sin(a * 9 + x)), z) for a in (6.2832 * i / 72 for i in range(72))]
+    room.loft([ring(*q) for q in COAT], col)
+    front = lambda z: y + next(q[2] for q in COAT if q[0] >= z - 1e-6) * (1 + 1.8 * fall(z) * math.sin(math.pi / 2 * 9 + x))
+    room.tube([(x, front(z) + 0.002, z) for z in (0.84 + 0.04 * i for i in range(21))], 0.017, SNOW, seg=8)
+    for z in (1.5, 1.32, 1.14): room.ell((x + 0.05, front(z) + 0.004, z), (0.017, 0.01, 0.017), GOLD, seg=10, rings=6)
+    room.tube(ring(0.835, 0.205, 0.1), 0.026, SNOW, seg=8, cyclic=True)
+    room.tube([(x + math.cos(a) * 0.092, y + math.sin(a) * 0.07, 1.7 - 0.03 * math.sin(a)) for a in (6.2832 * i / 28 for i in range(28))], 0.03, SNOW, seg=8, cyclic=True)
+    for s in (-1, 1):
+        room.tube([(x + s * 0.115, y + 0.005, 1.65), (x + s * 0.17, y + 0.02, 1.55), (x + s * 0.2, y + 0.035, 1.36), (x + s * 0.205, y + 0.045, 1.17)], [0.05, 0.057, 0.052, 0.053], col, seg=12)
+        room.lathe([(0.045, 0), (0.062, 0.006), (0.068, 0.025), (0.062, 0.046), (0.045, 0.052)], SNOW, seg=12, M=T(x + s * 0.205, y + 0.045, 1.13))
+# Strickschal über dem mittleren Haken: zwei Bahnen mit Streifen und Fransen
+room.kind = 0.55
+for dx, z1, w in ((-0.045, 0.95, 0.066), (0.05, 1.12, 0.062)):
+    M = T(1.5 + dx, -Y + 0.19 + (0.02 if dx > 0 else 0), 0) @ Matrix.Diagonal((1, 0.3, 1, 1)); m = int((1.72 - z1) / 0.0125)
+    way = [(0.012 * math.sin(k * 0.13) - dx * 0.75 * max(0, 1 - k / 14) ** 2, 0.05 * math.sin(k * 0.2), 1.74 - 0.0125 * k) for k in range(m + 1)]
+    room.tube(way, [w * (0.72 + 0.28 * min(1, k / 12)) for k in range(m + 1)], along(way, M, lambda i, p: C('#d8303b') if i // 6 % 2 else C(CREAM)), seg=12, M=M, noise=0)
+    for k in range(9): room.tube([(-w + w * k / 4, 0, z1 + 0.03), (-w + w * k / 4 + random.uniform(-0.008, 0.008), 0.01, z1 - 0.045)], 0.005, CREAM, seg=4, M=M)
+room.kind = None
 for x, col, s in ((1.05, '#5a3a28', 1.0), (1.22, '#5a3a28', 1.0), (1.8, '#8c2f38', 0.85), (1.96, '#8c2f38', 0.85)):
     room.cyl((x, -Y + 0.3, 0.12 * s), 0.065 * s, 0.22 * s, col, seg=10)
     room.ell((x, -Y + 0.39, 0.05 * s), (0.068 * s, 0.115 * s, 0.052 * s), col, seg=10, rings=6)
@@ -639,7 +709,7 @@ for k in range(6):
     candle(LX + math.cos(a) * 0.46, LY + math.sin(a) * 0.46, LZ + 0.03, 0.1, 0.026)
 for i in range(30):
     a = i / 30 * 6.283
-    room.ell((LX + math.cos(a) * 0.47, LY + math.sin(a) * 0.47, LZ - 0.035 + random.uniform(-0.01, 0.01)), (0.06, 0.06, 0.035), random.choice(['#2a6e48', '#37895a', '#1f5c3c']), seg=6, rings=4)
+    for o, h in ((0.8, 0.1), (-0.5, -0.2), (0.3, -0.8)): room.needles((LX + math.cos(a) * 0.47, LY + math.sin(a) * 0.47, LZ - 0.025), (o * math.cos(a) - math.sin(a), o * math.sin(a) + math.cos(a), h), 0.08, 15)
 for y in (-1.9, -2.7):   # Lichterketten von Wand zu Wand
     wire = [(-X + 0.15 + (2 * X - 0.3) * i / 56, y - 0.115, H - 0.12 - 0.5 * math.sin(i * math.pi / 56) - 0.05 * abs(math.sin(i * math.pi / 8))) for i in range(57)]
     room.tube(wire, 0.005, '#1f3b26', seg=3, caps=False)
@@ -680,8 +750,10 @@ for sx in (SX0 + 0.025, SX1 - 0.025):
     room.tube([(sx, SYB, RH * 0.5), (sx, GY0, LOFT + RH * 0.5)], 0.016, WOOD, seg=6)
 
 # Galerie: Teppich, Sitzsack, Truhe mit Laterne (das Bett oben steht schon)
+room.kind = RUG
 room.box((-0.45, 1.75, LOFT + 0.008), (2.3, 1.6, 0.016), '#7a2e2e', ch=0.006)
 room.box((-0.45, 1.75, LOFT + 0.012), (2.0, 1.3, 0.012), '#b98d55', ch=0.004)
+room.kind = None
 SIT0 = len(room.v)
 room.ell((-0.8, 1.55, LOFT + 0.26), (0.46, 0.44, 0.27), '#3a5f9c', seg=14, rings=8)
 room.ell((-0.55, 1.2, LOFT + 0.14), (0.2, 0.15, 0.06), '#e8d9b8', seg=10, rings=6)
@@ -705,18 +777,22 @@ room.box((1.18, 2.82, LOFT + 0.565), (0.17, 0.12, 0.03), RED, ch=0.006)
 
 # Lesesessel mit Stehlampe in der linken hinteren Ecke neben dem Regal (unter der Galerie)
 CHAIR0 = len(room.v)
-for sy in (-1, 1): room.box((3.0, 1.9 + sy * 0.42, 0.5), (0.82, 0.12, 0.34), '#7a2e2e', ch=0.04)
-room.box((3.02, 1.9, 0.2), (0.82, 0.8, 0.3), '#7a2e2e', ch=0.04)
-room.box((2.95, 1.9, 0.43), (0.62, 0.66, 0.16), '#a8303a', ch=0.06, smooth=True)
-room.box((3.36, 1.9, 0.68), (0.18, 0.8, 0.72), '#7a2e2e', ch=0.05)
-room.box((3.27, 1.9, 0.62), (0.07, 0.62, 0.5), '#a8303a', ch=0.04, smooth=True)
+for sy in (-1, 1):
+    room.box((3.0, 1.9 + sy * 0.42, 0.42), (0.82, 0.14, 0.44), '#7a2e2e', ch=0.055)
+    room.lathe([(0, -0.42), (0.05, -0.42), (0.082, -0.4), (0.094, -0.36), (0.094, 0.36), (0.082, 0.4), (0.05, 0.42), (0, 0.42)], '#a8303a', seg=14, M=T(2.99, 1.9 + sy * 0.425, 0.66) @ R(90, 'Y'))
+room.box((3.02, 1.9, 0.2), (0.82, 0.82, 0.3), '#7a2e2e', ch=0.06)
+room.box((2.95, 1.9, 0.43), (0.66, 0.7, 0.19), '#a8303a', ch=0.085, puff=0.03)
+room.box((3.36, 1.9, 0.74), (0.2, 0.82, 0.86), '#7a2e2e', ch=0.095)
+room.box((3.25, 1.9, 0.78), (0.17, 0.66, 0.6), '#a8303a', ch=0.08, puff=0.03, rot=R(6, 'Y'))
 for x, y in ((2.7, 1.6), (2.7, 2.2), (3.3, 1.6), (3.3, 2.2)): room.cyl((x, y, 0.025), 0.03, 0.05, WOOD_D, seg=6)
-room.box((2.95, 1.65, 0.62), (0.5, 0.05, 0.3), '#2f6e52', ch=0.01, rot=R(-8, 'Z'))
+room.pillow((0.38, 0.36, 0.16), '#2f6e52', T(3.09, 1.76, 0.7) @ R(14, 'Y') @ R(172, 'Z') @ YZ)
 for p in room.v[CHAIR0:]:   # um 90° drehen (Blick nach vorn, Rücken zur Rückwand) und in die Ecke setzen
     dx, dy = p.x - 3.02, p.y - 1.9; rx, ry = -dy, dx; p.x, p.y = -2.6 + rx * math.cos(0.44) - ry * math.sin(0.44), 2.45 + rx * math.sin(0.44) + ry * math.cos(0.44)   # und etwa 25° zum Raum gedreht
 room.cyl((-2.0, 2.8, 0.03), 0.14, 0.06, IRON, seg=12); room.cyl((-2.0, 2.8, 0.78), 0.016, 1.5, IRON, seg=6)
 room.cyl((-2.0, 2.8, 1.62), 0.17, 0.26, '#ffd98a', 'shine', seg=12, r2=0.1)
+room.kind = RUG
 room.box((-2.5, 2.15, 0.008), (1.3, 1.5, 0.014), '#2f6e52', ch=0.005)
+room.kind = None
 
 candles.obj('candles')
 

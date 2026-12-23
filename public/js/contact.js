@@ -41,16 +41,19 @@ export function createContacts({ scene, ground, tex, skip: covered = () => false
     mesh,
     collect() { cand = []; visit(scene, cand); },
     build() {   // nach dem Wartebild: Dinge, die sich bewegt haben (Figuren, Tiere), fallen heraus
-      const pos = [], uv = [], col = [], idx = []; let n = 0;
+      const pos = [], uv = [], col = [], idx = []; let n = 0, blots = 0;
       for (const c of cand) {
         if (c.o) { c.o.getWorldPosition(_p); if (Math.hypot(_p.x - c.px, _p.y - c.py, _p.z - c.pz) > 0.02 || !c.o.visible) continue; }
         const ex = c.rx * 1.3, ez = c.rz * 1.3;
-        for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = c.x + sx * ex, z = c.z + sz * ez; pos.push(x, ground(x, z) + 0.07, z); uv.push(sx > 0 ? 1 : 0, sz > 0 ? 0 : 1); col.push(0.03, 0.05, 0.15, c.a); }
-        idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); n += 4;
+        const h = (sx, sz) => ground(c.x + sx * ex, c.z + sz * ez), mid = h(0, 0), H = [h(-1, -1), h(1, -1), h(-1, 1), h(1, 1)];
+        const N = Math.max(Math.abs(H[0] + H[3] - 2 * mid), Math.abs(H[1] + H[2] - 2 * mid)) > 0.06 ? 6 : 1;   // auf gewölbtem Boden in Felder teilen, sonst verschwindet der Fleck halb im Schnee und zeigt eine harte Kante
+        for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = i / N, v = j / N, y = N === 1 ? H[j * 2 + i] : h(u * 2 - 1, v * 2 - 1); pos.push(c.x + (u * 2 - 1) * ex, y + 0.07, c.z + (v * 2 - 1) * ez); uv.push(u, 1 - v); col.push(0.03, 0.05, 0.15, c.a); }
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = n + j * (N + 1) + i, b = a + N + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+        n += (N + 1) ** 2; blots++;
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx);
       mesh.geometry.dispose(); mesh.geometry = g; mesh.visible = n > 0; cand = [];
-      return n / 4;
+      return blots;
     },
   };
 }

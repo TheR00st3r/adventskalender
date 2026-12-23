@@ -7,6 +7,7 @@ import { hasModel, instance } from './models.js';
 import { fabric, grain } from './detail.js';
 import { compactFigure } from './figmerge.js';
 
+const recolor = (o, c) => { const ud = o.material.userData; o.material = o.material.clone(); o.material.color.set(c); o.material.userData = ud; };   // vor compactFigure: die Farbe wird dort eingebacken
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 const bas = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
 const hotc = (hex, k = 1.7) => new THREE.Color(hex).multiplyScalar(k);
@@ -101,9 +102,9 @@ export function buildVillager(colors) {
 }
 
 // ---------- Schneemann ----------
-export function buildSnowman() {
+export function buildSnowman(scarf) {   // scarf = eigene Farbe für Schal und Hutband
   if (hasModel('snowman')) {   // in Blender modelliert (assets/blender/snowman.py)
-    const g = new THREE.Group(), m = instance('snowman'); g.add(m);
+    const g = new THREE.Group(), m = instance('snowman'); g.add(m); if (scarf !== undefined) for (const n of ['scarf', 'band']) recolor(m.getObjectByName(n), scarf);
     g.userData.snowman = true; g.userData.parts = { armL: m.getObjectByName('armL'), armR: m.getObjectByName('armR') };
     return compactFigure(g, Object.values(g.userData.parts));
   }
@@ -125,9 +126,9 @@ export function buildSnowman() {
 }
 
 // ---------- Hase ----------
-export function buildRabbit() {
+export function buildRabbit(coat) {   // coat = Fellfarbe (sonst weiß)
   if (hasModel('rabbit')) {   // in Blender modelliert (assets/blender/rabbit.py)
-    const g = new THREE.Group(), m = instance('rabbit'); g.add(m); g.updateMatrixWorld(true);
+    const g = new THREE.Group(), m = instance('rabbit'); g.add(m); g.updateMatrixWorld(true); if (coat !== undefined) for (const n of ['body', 'head']) recolor(m.getObjectByName(n), coat);
     const head = m.getObjectByName('head'); head.attach(m.getObjectByName('eyes')); head.attach(m.getObjectByName('shine'));
     g.userData.parts = { head }; return compactFigure(g, [head]);
   }
@@ -255,6 +256,18 @@ export function buildFox() {
   const tail = new THREE.Group(); tail.position.set(0, 0.33, -0.25); g.add(tail); parts.tail = dyn(tail); const t = put(tail, new THREE.CapsuleGeometry(0.075, 0.2, 6, 12), fur, 0, 0.04, -0.17); t.rotation.x = Math.PI / 2 + 0.22;
   for (const [x, z] of [[0.07, 0.17], [-0.07, 0.17], [0.072, -0.17], [-0.072, -0.17]]) { const leg = new THREE.Group(); leg.position.set(x, 0.26, z); g.add(leg); cap(leg, 0.028, 0.18, fur, 0, -0.13, 0); parts.legs.push(dyn(leg)); }
   g.userData.parts = parts; mergeStatic(g); return g;
+}
+
+// ---------- Graue Katze ----------
+let catFur;
+export function buildCat() {
+  const g = new THREE.Group(); g.rotation.order = 'YXZ';   // Körper neigt sich im Sprung
+  if (!hasModel('cat')) return null;   // in Blender modelliert (assets/blender/cat.py)
+  const m = instance('cat'); g.add(m); g.updateMatrixWorld(true);
+  const head = m.getObjectByName('head'); for (const n of ['nose', 'iris', 'eyes', 'shine', 'hair', 'lid']) head.attach(m.getObjectByName(n));
+  g.traverse((o) => { if (o.isMesh && o.material.name === 'fur') o.material = catFur ||= Object.assign(o.material.clone(), { emissive: new THREE.Color(0x3c3b42) }); });   // etwas Eigenleuchten wie beim Fuchs
+  g.userData.parts = { head, tail: m.getObjectByName('tail'), legs: ['legFL', 'legFR', 'legBL', 'legBR'].map((n) => m.getObjectByName(n)) };
+  return compactFigure(g, [head, g.userData.parts.tail, ...g.userData.parts.legs]);
 }
 
 // ---------- Eichhörnchen ----------

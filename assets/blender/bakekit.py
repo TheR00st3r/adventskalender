@@ -6,6 +6,7 @@ import sys, os, math, random
 sys.path.insert(0, os.path.dirname(__file__))
 from bl import *
 import bmesh
+from mathutils import noise
 
 _mats = {}
 
@@ -87,11 +88,51 @@ def grain_k(h):
     return 0.55                                                       # Stoff, Lack, Farbe
 
 
+def curve(pts, sub=4):
+    """Offene Catmull-Rom-Kurve durch die Punkte (beliebig viele Werte je Punkt, z. B. Ort und Radius)."""
+    P = [tuple(p) for p in pts]; out = []
+    for i in range(len(P) - 1):
+        a, b, c, d = P[max(0, i - 1)], P[i], P[i + 1], P[min(len(P) - 1, i + 2)]
+        for s in range(sub):
+            t = s / sub
+            out.append(tuple(0.5 * (2 * q + (-p + r) * t + (2 * p - 5 * q + 4 * r - u) * t * t + (-p + 3 * q - 3 * r + u) * t ** 3) for p, q, r, u in zip(a, b, c, d)))
+    return out + [P[-1]]
+
+
+def round_box(size, r, k=2, n=1, puff=0.0, rough=0.0):
+    """Quader mit wirklich runden Kanten (Radius r, k Stufen je 45°), n Teile je Fläche. puff: Flächen wölben sich um so viel nach außen (Polster), rough: unregelmäßig (Bruchstein)."""
+    h = [s / 2 for s in size]; r = min(r, *(x * 0.98 for x in h)); inn = [x - r for x in h]
+    arc = [r * math.tan(math.radians(45) * j / k) for j in range(1, k + 1)]
+    ax = [[-i - a for a in reversed(arc)] + [-i + 2 * i * j / n for j in range(n + 1)] + [i + a for a in arc] for i in inn]
+    vs, ix, fs = [], {}, []; sd = Vector((random.uniform(-50, 50), random.uniform(-50, 50), random.uniform(-50, 50))) if rough else None
+    def vert(p):
+        key = tuple(round(x, 5) for x in p)
+        if key not in ix:
+            q = Vector([max(-i, min(i, x)) for x, i in zip(p, inn)]); o = q + (Vector(p) - q).normalized() * r; ix[key] = len(vs)
+            if puff:
+                t = [o[a] / h[a] for a in range(3)]
+                o = Vector([o[a] + puff * t[a] * (1 - t[(a + 1) % 3] ** 2) * (1 - t[(a + 2) % 3] ** 2) for a in range(3)])
+            if rough: o += noise.noise_vector(o * 7 + sd) * rough + noise.noise_vector(o * 19 + sd) * rough * 0.35
+            vs.append(tuple(o))
+        return ix[key]
+    for a in range(3):
+        u, v = (a + 1) % 3, (a + 2) % 3
+        for sg in (-1, 1):
+            def at(i, j): p = [0, 0, 0]; p[a] = sg * h[a]; p[u] = ax[u][i]; p[v] = ax[v][j]; return vert(p)
+            for i in range(len(ax[u]) - 1):
+                for j in range(len(ax[v]) - 1):
+                    q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; fs.append(q if sg > 0 else q[::-1])
+    return vs, fs
+
+
 class B:
+    soft = False                           # weich (B.soft = True für ein ganzes Skript): echte Rundungen statt Fasen, mehr Segmente, geschwungene Röhren
+
     def __init__(self, noise=0.0):
         self.v, self.f, self.c, self.s, self.m = [], [], [], [], []
         self.mats = []
         self.noise = noise
+        self.kind, self.kinds = None, {}   # Materialart im Alpha selbst bestimmen: für alles Folgende bzw. je Farbe (sonst grain_k)
 
     # ---- Grundbaustein ----
     def add(self, verts, faces, col, m='paint', smooth=False, M=None, noise=None):
@@ -103,7 +144,7 @@ class B:
         if M is not None:
             vs = [M @ p for p in vs]
         nz = self.noise if noise is None else noise
-        gk = grain_k(col) if m in ('paint', 'interior') and not callable(col) else 1.0   # Alpha nur bei opaken Sammelmaterialien (Glas/Fenster nutzen Alpha wirklich)
+        gk = (self.kind or (1.0 if callable(col) else self.kinds.get(col) or grain_k(col))) if m in ('paint', 'interior') else 1.0   # Alpha nur bei opaken Sammelmaterialien (Glas/Fenster nutzen Alpha wirklich)
         k = 1.0 + (random.random() - 0.5) * nz if nz else 1.0
         for p in vs:
             r, g, b = col(p) if callable(col) else C(col)
@@ -116,9 +157,14 @@ class B:
         """Ein Viereck, Normale nach der Rechte-Hand-Regel (a→b→c gegen den Uhrzeigersinn von vorne gesehen)."""
         return self.add([a, b, c, d], [(0, 1, 2, 3)], col, m, **kw)
 
-    def box(self, c, size, col, m='paint', ch=0.0, rot=None, noise=None, smooth=False, M=None):
+    def box(self, c, size, col, m='paint', ch=0.0, rot=None, noise=None, smooth=False, M=None, puff=0.0, rough=0.0, keep=None):
+        """keep(p): nur Flächen behalten, die eine solche Ecke haben (was in anderem steckt, sieht niemand); nur für weiche Quader."""
         sx, sy, sz = (s / 2 for s in size)
         M = (M if M is not None else Matrix.Identity(4)) @ T(*c) @ (rot if rot is not None else Matrix.Identity(4))
+        if self.soft and (ch >= 0.03 or puff or rough):
+            vs, fs = round_box(size, ch, 3 if ch >= 0.055 else 2, (5 if max(size) > 0.3 else 2) if puff else 2 if rough else 1, puff, rough)
+            if keep: fs = [f for f in fs if any(keep(vs[i]) for i in f)]
+            return self.add(vs, fs, col, m, True, M, noise)
         if ch > 0:
             ch = min(ch, sx * 0.9, sy * 0.9, sz * 0.9)
             bm = bmesh.new()
@@ -142,7 +188,7 @@ class B:
 
     def lathe(self, prof, col, m='paint', seg=16, M=None, smooth=True, noise=None, scale=(1, 1)):
         """Drehkörper um Z: prof = [(r, z)]; aufwärts = Normalen nach außen, abwärts = zur Achse (Innenwand von Schalen)."""
-        seg = N(seg, 6)
+        seg = N(seg * (1.7 if self.soft else 1), 10 if self.soft else 6)
         vs, rows = [], []
         for r, z in prof:
             if r < 1e-6:
@@ -165,6 +211,10 @@ class B:
         r2 = r if r2 is None else r2
         Mx = T(*c) @ (rot if rot is not None else Matrix.Identity(4))
         if M is not None: Mx = M @ Mx
+        e = min(0.02, h * 0.3, r * 0.3, r2 * 0.3)
+        if self.soft and smooth and caps and r >= 0.02:   # Kante gerundet statt messerscharf
+            q = [(e * (1 - math.cos(a)), e * (1 - math.sin(a))) for a in (math.radians(90 * i / 3) for i in range(4))]   # (nach innen, nach unten) von der Seite zum Deckel
+            return self.lathe([(0, -h / 2), (r - e * 1.6, -h / 2)] + [(r - x, -h / 2 + z) for x, z in reversed(q)] + [(r2 - x, h / 2 - z) for x, z in q] + [(r2 - e * 1.6, h / 2), (0, h / 2)], col, m, seg, Mx, True, noise)
         if smooth:   # Mantel und Deckel getrennt, damit die Kante scharf bleibt
             self.lathe([(r, -h / 2), (r2, h / 2)], col, m, seg, Mx, True, noise)
             if caps:
@@ -177,7 +227,7 @@ class B:
     def ell(self, c, radii, col, m='paint', seg=12, rings=8, M=None, rot=None, noise=None, smooth=True):
         if max(radii) < 0.035:   # Knöpfe, Beeren, Lämpchen: grob genügt
             seg, rings = min(seg, 6), min(rings, 4)
-        rings = N(rings, 4)
+        rings = N(rings * (1.6 if self.soft else 1), 4)
         Mx = T(*c) @ (rot if rot is not None else Matrix.Identity(4)) @ Matrix.Diagonal((*radii, 1))
         if M is not None: Mx = M @ Mx
         prof = [(math.sin(math.pi * i / rings), -math.cos(math.pi * i / rings)) for i in range(rings + 1)]
@@ -210,7 +260,12 @@ class B:
     def tube(self, pts, r, col, m='paint', seg=6, cyclic=False, M=None, noise=None, smooth=True, caps=True):
         """Röhre entlang pts; r = Zahl oder Liste je Punkt."""
         rr0 = max(r) if isinstance(r, (list, tuple)) else r
-        if rr0 < 0.012: seg = min(seg, 4)   # dünne Drähte und Spritzlinien
+        if self.soft and rr0 >= 0.006:
+            seg = max(6, seg * 1.6)
+            if 3 <= len(pts) <= 7 and not cyclic:   # wenige Stützpunkte: geschwungen statt geknickt
+                c = curve([(*p, q) for p, q in zip(pts, r if isinstance(r, (list, tuple)) else [r] * len(pts))]); pts, r = [p[:3] for p in c], [p[3] for p in c]
+            elif cyclic and len(pts) <= 24: pts = smooth_closed(pts, 2)
+        if rr0 < 0.012: seg = min(seg, 6 if self.soft else 4)   # dünne Drähte und Spritzlinien
         seg = N(seg, 3)
         P = [Vector(p) for p in pts]; n = len(P)
         rr = r if isinstance(r, (list, tuple)) else [r] * n
@@ -236,6 +291,41 @@ class B:
         if caps and not cyclic:
             self.add(vs[:seg], [list(range(seg - 1, -1, -1))], col, m, False, M, noise)
             self.add(vs[-seg:], [list(range(seg))], col, m, False, M, noise)
+        return self
+
+    # ---- Weiches und Gewachsenes ----
+    def pillow(self, size, col, M, motif=None, mcol=None, n=14):
+        """Sofakissen in der Ebene x/y (Dicke z): prall in der Mitte, dünne Naht, leicht gezipfelte Ecken. motif: Umriss [(x, y)] als Aufnäher auf der Oberseite."""
+        sx, sy, sz = (s / 2 for s in size)
+        def z(u, v): return sz * max(0.0, (1 - abs(u) ** 2.6) * (1 - abs(v) ** 2.6)) ** 0.5
+        def pt(u, v, s): return (sx * u * (1 - 0.1 * (1 - v * v)), sy * v * (1 - 0.1 * (1 - u * u)), s * z(u, v))
+        g = [math.sin(math.pi / 2 * (-1 + 2 * i / n)) for i in range(n + 1)]   # zum Rand hin dichter
+        for s in (1, -1):
+            vs = [pt(u, v, s) for v in g for u in g]; w = n + 1
+            fs = [(j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i) for j in range(n) for i in range(n)]
+            self.add(vs, fs if s > 0 else [f[::-1] for f in fs], col, smooth=True, M=M)
+        if motif:
+            p = ccw(motif); m = len(p); vs = [(0, 0, z(0, 0) + 0.004)]
+            for k in (0.35, 0.7, 0.93, 1.0): vs += [(x * k, y * k, z(x * k / sx * 1.06, y * k / sy * 1.06) + (0.004 if k < 0.99 else -0.004)) for x, y in p]
+            fs = [(0, 1 + i, 1 + (i + 1) % m) for i in range(m)] + [(1 + k * m + i, 1 + (k + 1) * m + i, 1 + (k + 1) * m + (i + 1) % m, 1 + k * m + (i + 1) % m) for k in range(3) for i in range(m)]
+            self.add(vs, fs, mcol, smooth=True, M=M)
+        return self
+
+    def loft(self, rows, col, M=None, closed=True, caps=True, noise=None):
+        """Glatte Haut über gleich lange Punktreihen; closed: jede Reihe ist ein Ring, sonst eine offene Bahn (Tuch)."""
+        n = len(rows[0]); vs = [p for r in rows for p in r]; e = n if closed else n - 1
+        self.add(vs, [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(len(rows) - 1) for i in range(e)], col, smooth=True, M=M, noise=noise)
+        if closed and caps:
+            self.add(rows[0], [list(range(n - 1, -1, -1))], col, M=M, noise=noise); self.add(rows[-1], [list(range(n))], col, M=M, noise=noise)
+        return self
+
+    def needles(self, p, d, length=0.06, count=30, cols=('#2a6e48', '#37895a', '#1f5c3c'), spread=0.9, w=0.0045):
+        """Büschel Tannennadeln um p, bevorzugt in Richtung d (Länge 1): schlanke dreiseitige Spitzen."""
+        p, d = Vector(p), Vector(d)
+        for _ in range(count):
+            a = (d + Vector((random.gauss(0, 1), random.gauss(0, 1), random.gauss(0, 1))) * spread).normalized(); L = length * random.uniform(0.65, 1.1)
+            u = a.orthogonal().normalized(); v = a.cross(u); q = p + Vector((random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(-1, 1))) * length * 0.35
+            self.add([q + (u * math.cos(t) + v * math.sin(t)) * w for t in (0, 2.094, 4.189)] + [q + a * L], [(0, 1, 3), (1, 2, 3), (2, 0, 3)], random.choice(cols), smooth=True, noise=0.35)
         return self
 
     # ---- Objekt erzeugen ----

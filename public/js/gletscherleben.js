@@ -6,6 +6,8 @@ import { PLAETZE } from './plaetze.js';
 import { kotaWay } from './kota.js';
 import { fur } from './schneetroll.js';
 import { fabric } from './detail.js';
+import { softHeap } from './geom.js';
+import { modelPart } from './models.js';
 
 const S = PLAETZE.gletscher;
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -16,7 +18,7 @@ const at = (d, off) => { const q = d < _A.len ? _A.at(d) : _B.at(d - _A.len); re
 const WSEG = []; for (const pts of [S.way, S.after, S.top]) for (let i = 1; i < pts.length; i++) WSEG.push([...pts[i - 1], ...pts[i]]);
 const wayDist = (x, z) => Math.min(...WSEG.map(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * t - x, az + dz * t - z); }));
 const PLAN = {
-  marmots: [[0.2, 5.5], [0.42, -6], [0.6, 5], [0.86, -5.5]].map(([d, off]) => at(TOTAL * d, off)),
+  marmots: [[0.2, 5.5], [0.42, -6], [0.6, 5], [0.86, 5.5]].map(([d, off]) => at(TOTAL * d, off)),
   ibex: [[0.33, -9, 1], [0.7, 10, 0.92], [0.703, 12.5, 0.7]].map(([d, off, sc]) => {   // Kehren liegen eng beisammen: den Platz suchen, der von jedem Wegstück (auch den anderen Kehren) mindestens 7,5 m entfernt ist
     const sgn = Math.sign(off); let best = null;
     for (let k = 0; k < 14 && !best; k++) for (const sg of k ? [sgn, -sgn] : [sgn]) { const q = at(TOTAL * d, sg * (Math.abs(off) + k * 1.3)); if (wayDist(q.x, q.z) >= 7.5) { best = q; break; } }
@@ -69,13 +71,14 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
       fur(body, sp(0.05), 0x5e482f, s * 0.1, 0.035, 0.11, 1, 0.55, 1.4, 2, 0.02, reg);   // Hinterfüße
     }
     fur(body, new THREE.CapsuleGeometry(0.04, 0.16, 4, 10), 0x5e482f, 0, 0.12, -0.24, 1, 1, 1, 2, 0.03, reg).rotation.x = 1.1;   // buschiger Schwanz
-    ball(0.55, mat(0xe9eefa, 0.12), 1, 0.3, 1, 0, 0, 0, g);   // Schneewulst um den Bau
-    const hole = mesh(new THREE.CircleGeometry(0.2, 14).rotateX(-Math.PI / 2), black, 0.5, 0.1, 0.25, g); hole.scale.set(1, 1, 0.7);
-    return { g, body, head };
+    const den = new THREE.Group(), heap = softHeap(0); heap.scale.set(0.95, 0.2, 0.95); den.add(heap); g.add(den);   // Schneewulst um den Bau, liegt am Hang an
+    const hole = mesh(new THREE.CircleGeometry(0.17, 18).rotateX(-Math.PI / 2), black, 0.44, 0.15, 0.24, den); hole.scale.set(1, 1, 0.8); hole.rotation.set(0.12, 0, -0.24); hole.renderOrder = 6;
+    return { g, body, head, den };
   }
   const marmots = [];
   for (const q of PLAN.marmots) {
     const m = marmot(), y = ground(q.x, q.z); m.g.position.set(q.x, y, q.z); m.g.rotation.y = Math.atan2(-q.ox, -q.oz); root.add(m.g);
+    { const e = 0.5, up = new THREE.Vector3(ground(q.x - e, q.z) - ground(q.x + e, q.z), 2 * e, ground(q.x, q.z - e) - ground(q.x, q.z + e)).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), -m.g.rotation.y); m.den.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up); }
     (marks['murmel' + marmots.length] = { x: q.x, z: q.z, ox: q.ox, oz: q.oz }); clearArea?.(q.x, q.z, 1.4); Object.assign(m, { x: q.x, z: q.z, y, state: 'up', k: 1, wait: 0, seen: false, alert: false, ph: rnd() * 6 }); marmots.push(m);
   }
   function marmotTick(t, dt, m) {
@@ -214,19 +217,14 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
   // ---------- Steinmännchen ----------
   for (const q of PLAN.cairns) {
     const g = new THREE.Group(); g.position.set(q.x, ground(q.x, q.z), q.z); root.add(g);
-    let y = 0; for (let k = 0; k < 4; k++) { const r = 0.2 - k * 0.04, o = ball(r, rockM(0x7d8594 + k * 0x050403), 1.25, 0.55, 1.05, (rnd() - 0.5) * 0.04, y + r * 0.45, (rnd() - 0.5) * 0.04, g); o.rotation.y = rnd() * 3; y += r * 0.85; }
-    ball(0.11, mat(0xf4f8ff, 0.12), 1, 0.35, 1, 0, y + 0.02, 0, g); playerBlockers?.push({ x: q.x, z: q.z, r: 0.22 }); clearArea?.(q.x, q.z, 0.6);
+    g.rotation.y = rnd() * 6; g.add(modelPart('maerchen', 'steinmann' + (PLAN.cairns.indexOf(q) % 3))); playerBlockers?.push({ x: q.x, z: q.z, r: 0.22 }); clearArea?.(q.x, q.z, 0.6);
   }
 
   // ---------- Rastplatz: Bank mit Aussicht und eine Laterne ----------
   const makeBench = (q, name, first) => { const g = new THREE.Group(); marks[name] = { x: q.x, z: q.z, ox: -q.nx, oz: -q.nz }; g.position.set(q.x, ground(q.x, q.z), q.z); g.rotation.y = Math.atan2(-q.nx, -q.nz) + Math.PI; root.add(g);   // schaut ins Tal
-    const grain = (base) => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'); x.fillStyle = base; x.fillRect(0, 0, 128, 64); for (let i = 0; i < 26; i++) { x.strokeStyle = `rgba(30,15,5,${0.1 + (i % 4) * 0.05})`; x.lineWidth = 1 + (i % 3) * 0.6; x.beginPath(); const y = Math.random() * 64; x.moveTo(0, y); x.bezierCurveTo(40, y + (Math.random() - 0.5) * 6, 80, y + (Math.random() - 0.5) * 6, 128, y + (Math.random() - 0.5) * 4); x.stroke(); } x.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 1; i < 4; i++) x.fillRect(0, i * 16 - 1, 128, 2); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t, emissive: new THREE.Color(base).multiplyScalar(0.18) }); };   // Holzmaserung mit Fugen
-    const wood = fabric(grain('#b07a46'), 'wood'), dk = fabric(grain('#6a4426'), 'wood');
-    mesh(new THREE.BoxGeometry(1.7, 0.08, 0.5), wood, 0, 0.5, 0, g); mesh(new THREE.BoxGeometry(1.7, 0.4, 0.06), wood, 0, 0.82, -0.24, g).rotation.x = -0.12;
-    for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.08, 0.5, 0.45), dk, s * 0.7, 0.25, 0, g);
-    ball(0.8, mat(0xf4f8ff, 0.14), 1, 0.07, 0.3, 0, 0.58, 0, g);
-    mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.0, 6), dk, 1.3, 1.0, -0.1, g); mesh(new THREE.BoxGeometry(0.2, 0.28, 0.2), new THREE.MeshBasicMaterial({ color: 0xffd48a }), 1.3, 2.1, -0.1, g); mesh(new THREE.ConeGeometry(0.17, 0.14, 4), dk, 1.3, 2.32, -0.1, g);
-    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex?.(), color: 0xffb25a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.6, 2.6, 1); gl.position.set(1.3, 2.1, -0.1); g.add(gl);
+    for (const n of ['wegbank', 'wegpfahl']) g.add(modelPart('maerchen', n));
+    for (const n of ['laterne', 'laterneGlas']) { const l = modelPart('maerchen', n); l.position.set(1.3, 2.14, 0.33); if (l.isMesh && n === 'laterneGlas') l.material = new THREE.MeshBasicMaterial({ color: 0xffd48a }); g.add(l); }
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex?.(), color: 0xffb25a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.6, 2.6, 1); gl.position.set(1.3, 1.85, 0.33); g.add(gl);
     const blk = { x: q.x, z: q.z, r: 0.9 }; playerBlockers?.push(blk); clearArea?.(q.x, q.z, 2);
     const fx = Math.sin(g.rotation.y), fz = Math.cos(g.rotation.y), MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
     let seated = false;

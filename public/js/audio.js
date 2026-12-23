@@ -611,6 +611,14 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     },
     log() { if (!ctx || muted) return; burst({ freq: 220, q: 2, dur: 0.14, gain: 0.22 }); burst({ freq: 380, q: 2.5, dur: 0.1, gain: 0.14, when: 0.16 }); for (let i = 0; i < 14; i++) burst({ freq: rnd(1400, 4200), q: 2.5, dur: 0.018, gain: rnd(0.03, 0.12), attack: 0.001, when: 0.3 + Math.random() * 1.4 }); },   // Scheit aufs Feuer, dann Prasseln
     kettle() { if (!ctx || muted) return; burst({ freq: 2600, q: 0.7, dur: 2.8, gain: 0.035, attack: 1.8, type: 'highpass' }); tone(1500, { dur: 1.2, gain: 0.012, when: 2.0, glide: 1.35 }); },   // Wasser rauscht, der Kessel pfeift leise
+    meow(v = 1) {   // Miau: Tonhöhe steigt kurz und fällt lang, der Mund geht dabei auf und zu (wanderndes Bandfilter)
+      if (!ctx || muted) return;
+      const t = ctx.currentTime, d = 0.55 + Math.random() * 0.3, f = 560 + Math.random() * 120, o = ctx.createOscillator(), m = biquad(ctx, 'bandpass', 900, 2.2), g = ctx.createGain(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f * 0.85, t); o.frequency.linearRampToValueAtTime(f * 1.25, t + d * 0.3); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + d);
+      m.frequency.setValueAtTime(800, t); m.frequency.linearRampToValueAtTime(2300, t + d * 0.35); m.frequency.exponentialRampToValueAtTime(700, t + d);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * v, t + 0.07); g.gain.setValueAtTime(0.16 * v, t + d * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(m).connect(g).connect(via || master); o.start(t); o.stop(t + d + 0.05);
+    },
     purr() { if (!ctx || muted) return; for (let i = 0; i < 44; i++) burst({ freq: 110 + (i % 2) * 25, q: 1.4, dur: 0.045, gain: 0.16 * Math.sin(Math.PI * ((i % 22) + 0.5) / 22), type: 'lowpass', when: i * 0.055 }); },   // zwei Atemzüge Schnurren
     musicbox(notes, url) { return ctx && url ? this.recPlay(url, () => this.musicboxSynth(notes), { hold: total(notes) + 1 }) : this.musicboxSynth(notes); },   // mit url: Aufnahme aus SoundCraft, sonst Synth
     musicboxSynth(notes) {   // Schallplatte: Spieldose mit zwei Stimmen und leisem Knistern; notes = [[Frequenz, Dauer s, Frequenz zweite Stimme]]; Rückgabe { stop }
@@ -658,11 +666,29 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       const pops = setInterval(() => { if (ctx.state === 'running') burst({ freq: rnd(1500, 4000), q: 2, dur: 0.012, gain: rnd(0.005, 0.015), attack: 0.001 }); }, 1400);
       return { stop: () => { clearInterval(pops); fgStop(); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { ns.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
     },
+    trollDance({ notes, beats, bass, total }) {   // Tanz in der Eishalle (TROLL_DANCE in songs.js): Fagott und Eiszapfen-Glockenspiel, Zupfbass, Stampfen und Klatschen; dabei mehr Höhlenhall; Rückgabe { stop }
+      if (!ctx) return null;
+      const bus = ctx.createGain(); bus.connect(master); fg(total + 2.5);
+      const echo = (k, at) => caveSend?.gain.setTargetAtTime(k, at, 0.3); echo(1.1, ctx.currentTime); echo(0.6, ctx.currentTime + total + 1);
+      const reed = biquad(ctx, 'lowpass', 1100, 1.2); reed.connect(bus);
+      for (const [f, at, d, turn] of notes) {
+        via = reed; tone(f, { dur: d * 0.95 + 0.06, gain: 0.1 + 0.02 * turn, type: 'sawtooth', when: at }); via = bus;
+        if (turn) tone(f * 4, { dur: 1.1, gain: 0.028 + 0.012 * turn, when: at }); if (turn > 1) tone(f * 2, { dur: d + 0.1, gain: 0.05, type: 'triangle', when: at });
+      }
+      for (const [f, at] of bass) tone(f, { dur: 0.4, gain: 0.16, type: 'triangle', when: at });
+      beats.forEach((at, k) => { const end = k === 48; if (k > 48) return;
+        if (!(k % 2)) { tone(end ? 62 : 74, { dur: 0.3, gain: end ? 0.4 : 0.22, glide: 0.5, when: at }); burst({ freq: 170, q: 0.8, dur: 0.12, gain: 0.25, type: 'lowpass', when: at }); }
+        else if (k > 16) burst({ freq: 1700, q: 1.4, dur: 0.07, gain: 0.1, attack: 0.002, when: at }); });
+      for (const n of [123.47, 246.94, 493.88, 987.77]) tone(n, { dur: 1.8, gain: 0.06, type: 'triangle', when: beats[48] });   // Schlusston
+      via = null;
+      return { stop: () => { fgStop(); caveSend?.gain.cancelScheduledValues(ctx.currentTime); echo(0.6, ctx.currentTime); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => bus.disconnect(), 900); } };
+    },
     cup() { if (!ctx || muted) return; tone(rnd(1750, 1950), { dur: 0.18, gain: 0.03, type: 'triangle' }); burst({ freq: 900, q: 2, dur: 0.05, gain: 0.08, attack: 0.002 }); },   // Becher auf Holz abgestellt: kurzes Klonk
     punch() { if (!ctx || muted) return; burst({ freq: 3200, q: 3, dur: 0.03, gain: 0.25, attack: 0.001 }); tone(820, { dur: 0.06, gain: 0.03, type: 'square', when: 0.01 }); },   // Fahrkartenzange: Knips!
     hicks() { if (!ctx || muted) return; tone(330, { dur: 0.07, gain: 0.07, type: 'triangle' }); tone(620, { dur: 0.09, gain: 0.06, type: 'triangle', when: 0.07 }); },   // Schluckauf
     pour() { if (!ctx || muted) return; for (let i = 0; i < 10; i++) burst({ freq: rnd(500, 900), q: 3, dur: 0.12, gain: 0.05, attack: 0.02, when: i * 0.1 }); },   // Kakao gluckert in den Becher
     sip() { if (!ctx || muted) return; burst({ freq: 1200, q: 1.2, dur: 0.35, gain: 0.08, attack: 0.08 }); tone(240, { dur: 0.12, gain: 0.02, when: 0.4, glide: 0.8 }); },   // Schlürfen, dann ein zufriedenes „mmh“
+    crunch() { if (!ctx || muted) return; for (let i = 0; i < 7; i++) burst({ freq: rnd(1100, 3200), q: 1.4, dur: rnd(0.02, 0.05), gain: rnd(0.05, 0.14), attack: 0.002, when: i * 0.028 + rnd(0, 0.015) }); burst({ freq: 420, q: 1.5, dur: 0.09, gain: 0.1, attack: 0.003 }); },   // Biss in ein Bretle
     // Chor der Fahrgäste: notes = [[Frequenz Melodie (0 = Pause), Dauer s, Frequenz zweite Stimme], ...] (songs.js), zwei Stimmen, „Aah“-Formanten; Rückgabe: { stop, vol }
     choir(notes, { delay = 0, vol = 1 } = {}) {
       if (!ctx) return null;

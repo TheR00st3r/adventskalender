@@ -94,11 +94,6 @@ def table():
         p.append(cube('drape', (s * (W / 2 + 0.009), 0, H - 0.07), (0.006, RW, 0.15), cl))
         p.append(cube('trim', (s * (W / 2 + 0.013), 0, H - 0.13), (0.006, RW, 0.024), tr))
         p.append(cube('trimT', (0, s * (RW / 2 - 0.025), H + 0.0065), (W + 0.012, 0.018, 0.002), tr))
-    # Schnee auf den freien Plattenecken und auf den Querriegeln
-    for s in (-1, 1):
-        for t in (-1, 1):
-            p.append(ell('snow', (s * (W / 2 - 0.12), t * (D / 2 - 0.06), H + 0.004), (0.09, 0.045, 0.012), M(SNOW, 0.9), seg=10, rings=5))
-        p.append(ell('snowR', (s * (W / 2 - 0.2), 0, 0.224), (0.026, 0.2, 0.01), M(SNOW, 0.9), seg=8, rings=4))
     return finish('table', p, origin=(0, 0, 0))   # Boden bei z=0 (Beinenden stecken minimal im Schnee), Tischdecke oben bei 0,816 m
 
 

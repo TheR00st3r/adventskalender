@@ -37,11 +37,12 @@ import { createLostGift } from './lostgift.js';
 import { createStarJump } from './starjump.js';
 import { createLantern } from './lantern.js';
 import { createHerd } from './herd.js';
+import { createGraukatze } from './graukatze.js';
 import { STEPS as SNOWMAN_STEPS, stageOf as snowmanStage, labelOf as snowmanLabel, loadStep as loadSnowmanStep, saveStep as saveSnowmanStep } from './snowman.js';
 // igloo.js (zweites Iglu zum Selberbauen) ist vorerst nicht eingebunden, weil es noch nicht fertig ist.
 import { createSauna } from './sauna.js';
 import { createKota, kotaWay } from './kota.js';
-import { createGlacier, glacierShape, resetBridge } from './gletscher.js';
+import { createGlacier, glacierShape, resetBridge, taleGround } from './gletscher.js';
 import { createDeerFly } from './deerfly.js';
 import { createCabin } from './cabin.js';
 import { createBookshop } from './bookshop.js';
@@ -712,12 +713,31 @@ function buildFir(rnd, snow = true) {
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 0.5, 7), lambert(0x6a4326)); trunk.position.y = 0.25; g.add(trunk);
   const T = [[0.74, 0.5, 0.42], [0.66, 0.48, 0.72], [0.56, 0.45, 1.0], [0.46, 0.42, 1.27], [0.35, 0.4, 1.52], [0.23, 0.36, 1.75]];
   T.forEach(([r, hh, y], i) => {
-    const c = new THREE.Mesh(tierGeo(r, hh * 1.1, 9), i % 2 ? dark : green); c.position.set((rnd() - 0.5) * 0.04, y, (rnd() - 0.5) * 0.04); c.rotation.y = rnd() * 6; g.add(c);
+    const c = new THREE.Mesh(tierGeo(r, hh * 1.1, 9), !snow ? lambert(0x114030) : i % 2 ? dark : green); c.position.set((rnd() - 0.5) * 0.04, y, (rnd() - 0.5) * 0.04); c.rotation.y = rnd() * 6; g.add(c);
+    if (!snow) c.scale.set(0.76, 1, 0.76);   // die Zacken verschwinden unter den Zweigen
     rnd();   // hält die Zufallsfolge wie bisher
     if (snow) { const s = new THREE.Mesh(tierSnow(r, hh * 1.1, 9, i % 3), SNOWM); s.position.copy(c.position); s.rotation.y = c.rotation.y; g.add(s); }
   });
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.38, 7), green); tip.position.y = 2.0; g.add(tip);
-  mergeStatic(g); g.userData.tiers = T; return g;
+  mergeStatic(g); if (!snow) g.add(firTwigs(T, green.color)); g.userData.tiers = T; return g;
+}
+/** Zweige für den Christbaum in der Stube (man steht direkt davor): je Etage drei Kränze leicht hängender Zweige aus einzelnen Nadeln, ein Netz. Eigener Zufall, die Folge von buildFir bleibt gleich. */
+function firTwigs(T, color) {
+  const r = mulberry32(4711), pos = [], nor = [], col = [], v = (x, y, z) => new THREE.Vector3(x, y, z), up = v(0, 1, 0), c = new THREE.Color();
+  for (const [R, hh, y] of [...T, [0.1, 0.36, 2.0]]) for (const f of [0.02, 0.3, 0.6]) {
+    const rad = R * (1 - f), n = Math.round(rad * 40) + 5, a0 = r() * 6;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i + r() * 0.5) / n * 6.283, out = v(Math.cos(a), 0, Math.sin(a)), side = v(-out.z, 0, out.x), L = (0.15 + 0.07 * r()) * (R < 0.2 ? 0.6 : 1), p0 = out.clone().multiplyScalar(rad * 0.97 - L * 0.62).setY(y - hh * 0.55 + f * hh * 1.1 + 0.035);
+      for (let k = 0; k < 26; k++) {
+        const t = (k + 1) / 26, s = k % 2 ? 1 : -1, q = p0.clone().addScaledVector(out, L * t).addScaledVector(up, -0.07 * t + 0.045 * t * t), len = 0.062 * (1 - 0.45 * t) * (0.8 + r() * 0.4);
+        const d = out.clone().multiplyScalar(0.55 + t).addScaledVector(side, s * (1.05 - 0.6 * t)).addScaledVector(up, (r() - 0.35) * 0.8).normalize(), w = d.clone().cross(up).normalize().multiplyScalar(0.0048), m = out.clone().addScaledVector(up, 0.7 + r() * 0.5).normalize();
+        c.copy(color).multiplyScalar(0.62 + 0.38 * t * r() + 0.1 * f);
+        for (const e of [q.clone().add(w), q.clone().sub(w), q.clone().addScaledVector(d, len)]) { pos.push(e.x, e.y, e.z); nor.push(m.x, m.y, m.z); col.push(c.r, c.g, c.b); }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', pos], ['normal', nor], ['color', col]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3));
+  const o = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); o.userData.dyn = true; return o;
 }
 
 // Gusseiserne Gaslaterne: Sockel, Zierringe, geschwungener Arm, Glaslaterne mit Käfig, Schneehaube, Lichtkegel
@@ -2040,6 +2060,7 @@ export function createWorld(canvas, opts) {
       if (d.pickle) { const rr = R(50), a = (rr() < 0.5 ? -1 : 1) * (1.0 + rr() * 0.5), [r, hh, y] = T[2] || [0.56, 0.45, 1.0]; g.add(piece('pickle', Math.cos(a) * r * 0.72, y - hh * 0.18, Math.sin(a) * r * 0.72, Math.PI / 2 - a, 1.1)); }   // seitlich, halb im Grün versteckt
       mergeStatic(g); for (const c of [...g.children]) if (!c.isMesh && !c.children.length) g.remove(c);   // leere Hüllen der verschmolzenen Teile
       if (s.glow) s.glow.visible = !!d.lights;
+      grove.lit?.(g);
     };
     // Gespeicherter Stand: je Platz { k, h, d }; alte Stände (ohne Plätze, evtl. n > 5) -> die letzten 5 Bäume, geschmückt wie früher
     const okD = (d) => { const o = {}; if (d && typeof d === 'object') for (const D of DECOR) { const v = Math.max(0, Math.min(D.max, d[D.id] | 0)); if (v) o[D.id] = v; } return o; };
@@ -2531,6 +2552,7 @@ export function createWorld(canvas, opts) {
   let sauna = null;    // Fasssauna hinter dem ersten Iglu (sauna.js)
   let kick = null;      // Norwegische Schiebeschlitten im Umland (schlitten.js), ganz zuletzt bei den Schneewellen
   const ways = [];      // gestaltete Wege (ways.js)
+  let graukatze = null; // die graue Katze vor dem Blockhaus (graukatze.js)
   let herd = null;      // Rentierherde im Umland (herd.js), nach allen festen Dingen
   let griesgram = null; // der Weihnachtsmuffel hinter den Tannen (griesgram.js), ganz zuletzt
   let lost = null;      // verlorene Geschenke (lostgift.js)
@@ -2611,6 +2633,7 @@ export function createWorld(canvas, opts) {
     }
     const q = raceKeep(x, z) || { x: bx, z: bz }; player.x = q.x; player.z = q.z;
   }
+  const solidAt = (x, z) => { const px = player.x, pz = player.z; player.x = x; player.z = z; collidePlayer(true); const hit = Math.hypot(player.x - x, player.z - z) > 0.02; player.x = px; player.z = pz; return hit; };   // steht dort etwas im Weg?
   function collidePlayer(sled = false) {   // sled: das Schneemobil (passt durch die Röhre des Tunnelbergs)
     for (let it = 0; it < 2; it++) {
       for (let n = 1; n <= 24; n++) {
@@ -2933,7 +2956,7 @@ export function createWorld(canvas, opts) {
       if (griesgram.ball(b.position)) { puff(b.position, 12); b.visible = false; audio?.splat?.(); continue; }
       let hit = null;
       for (const f of figures) { const g = f.g.position; if (Math.hypot(b.position.x - g.x, b.position.z - g.z) < 0.55 && b.position.y > g.y && b.position.y < g.y + (f.deer ? 1.9 : 1.8)) { hit = f; break; } }
-      if (!hit && herd?.ball(b.position)) { puff(b.position, 14); b.visible = false; audio?.splat?.(); hits++; opts.onThing?.('snowhit'); if (hits === 7) opts.onThing?.('snowking'); continue; }
+      if (!hit && (herd?.ball(b.position) || graukatze?.ball(b.position))) { puff(b.position, 14); b.visible = false; audio?.splat?.(); hits++; opts.onThing?.('snowhit'); if (hits === 7) opts.onThing?.('snowking'); continue; }
       if (!hit && village.ball(b.position)) { puff(b.position, 14); b.visible = false; audio?.splat?.(); hits++; opts.onThing?.('snowhit'); if (hits === 7) opts.onThing?.('snowking'); continue; }
       const ground = heightAt(b.position.x, b.position.z) + 0.1;
       let blocked = false; for (let n = 1; n <= 24 && !blocked; n++) { const h = houses[n], u = h.userData, dx = b.position.x - h.position.x, dz = b.position.z - h.position.z; if (dx * dx + dz * dz > 12) continue; _v.set(dx, 0, dz).applyQuaternion(u.invQ); if (Math.abs(_v.x) < u.w / 2 && _v.z > -u.d / 2 && _v.z < u.d / 2 && b.position.y < u.h + 1) blocked = true; }
@@ -3600,7 +3623,7 @@ export function createWorld(canvas, opts) {
     if (!sm.env && !sm.air && skiSite.rampH(sm.x, sm.z) - skiSite.rampH(ox, oz) > 0.6) { sm.x = ox; sm.z = oz; sm.v *= -0.2; hit = true; }   // gegen die Stirnseite der Schanze: nicht hinaufspringen
     sm.hitT -= dt;
     if (hit) { if (Math.abs(sm.v) > 3.5 && sm.hitT <= 0) { audio?.splat?.(); if (!sm.env) puff(new THREE.Vector3(sm.x + fx * 1.4, heightAt(sm.x, sm.z) + 0.6, sm.z + fz * 1.4), 12); sm.hitT = 0.6; } sm.v *= Math.exp(-6 * dt); }
-    if (Math.abs(sm.v) > 2 && !sm.env) { village.scare(sm.x + fx * 1.2, sm.z + fz * 1.2); herd?.scare(sm.x + fx * 1.2, sm.z + fz * 1.2); }
+    if (Math.abs(sm.v) > 2 && !sm.env) { village.scare(sm.x + fx * 1.2, sm.z + fz * 1.2); herd?.scare(sm.x + fx * 1.2, sm.z + fz * 1.2); graukatze?.scare(sm.x + fx * 1.2, sm.z + fz * 1.2); }
     if (!sm.env) for (const f of figures) {   // Dorfbewohner springen erschrocken zur Seite
       if (f.orbit) continue; const d = Math.hypot(f.g.position.x - (sm.x + fx * 1.2), f.g.position.z - (sm.z + fz * 1.2));
       if (d < 1.9 && Math.abs(sm.v) > 2) { if (f.hop <= 0) { f.hop = 1; f.wave = 1; if (rng() < 0.6) say(f, pick(['Hey, langsam!', 'Huch!', 'Fahr vorsichtig!', 'Brumm brumm!', 'Darf ich auch mal?'])); } if (d < 1.1) sm.v *= Math.exp(-8 * dt); }
@@ -3823,7 +3846,7 @@ function takeTool(t) {
     mergeStatic(hold);
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc860, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.6, 2.6, 1); gl.position.y = 1.2 * kk + 0.2; hold.add(gl);   // Schein der Lichterkette
     s.g.add(hold); Object.assign(s, { tree: hold, T: tree.userData.tiers || [], h, k, d: { ...d }, glow: gl, deco: null }); s.blk.r = 0.6; s.thing.r = 1.9;
-    grove.dress(s);
+    grove.dress(s); grove.lit?.(hold);
   }
   function collect(sp) {
     const i = grove.slots.findIndex((s) => !s.tree); if (i < 0) return toWood(sp);
@@ -4467,7 +4490,7 @@ function takeTool(t) {
     twinkle.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.3);
     sky.mat.uniforms.t.value = t; sky.mat.uniforms.pr.value = renderer.getPixelRatio();
     { camera.getWorldDirection(_shv); sky.lineK = Math.max(0, Math.min(1, sky.lineK + (_shv.y > 0.3 ? dt * 0.35 : -dt * 0.8))); sky.lineMat.opacity = 0.02 + 0.05 * smooth(0.35, 1, sky.lineK); }   // Sternbild-Linien: kaum sichtbar, erst bei längerem Blick nach oben deutlicher
-    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); carve.tick(t, dt); glacier?.tick(t, dt); chimes?.tick(t, dt); cans?.tick(t, dt); village.update(t, dt); greet?.update(t, dt); fly.tick(dt); herd.update(t, dt); updateDisco(t, dt); sauna?.tick(t, dt); kota?.tick(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
+    updateBalls(dt); updateFireworks(t, dt); updateAnimals(t, dt); updateTags(); updateCarolers(t, dt); updateGifts(dt); updateStars(t); carve.tick(t, dt); glacier?.tick(t, dt); chimes?.tick(t, dt); cans?.tick(t, dt); village.update(t, dt); greet?.update(t, dt); fly.tick(dt); herd.update(t, dt); graukatze?.update(t, dt); updateDisco(t, dt); sauna?.tick(t, dt); kota?.tick(t, dt); if (iglooPeek.group && iglooPeek.group.visible) iglooPeek.update(t);
     for (let pi = 0; pi < 3; pi++) { const m = snowmanBuild.parts[pi]; if (!m) break; const g = m.userData.grow; if (g !== undefined) m.scale.setScalar(m.scale.x + (g - m.scale.x) * Math.min(1, dt * 7) + (g && m.scale.x < 0.99 ? 0.001 : 0)); }
     if (moonWink > 0) { moonWink = Math.max(0, moonWink - dt * 0.9); const k = 1 + Math.sin(moonWink * Math.PI) * 0.18; moon.scale.setScalar(34 * k); moonGlow.material.opacity = 0.22 + Math.sin(moonWink * Math.PI) * 0.4; }
     if (!heartDone && mode === 'walk') { camera.getWorldDirection(_fwd); heartLook = _fwd.dot(d0) > 0.95 ? heartLook + dt : Math.max(0, heartLook - dt); if (heartLook > 2.5) { heartDone = true; shoot.next = t; opts.onThing?.('heart', special); } }
@@ -4730,10 +4753,10 @@ function takeTool(t) {
   {
     const site = structuredClone(PLAETZE.blockhaus);
       cabin = createCabin({
-        scene, camera, canvas, player, things, playerBlockers, figBlockers: blockers, audio, heightAt, glowTex, softTex, touch: touchCapable, site, clearArea,
+        scene, camera, canvas, player, things, playerBlockers, figBlockers: blockers, audio, heightAt, glowTex, softTex, touch: touchCapable, site, clearArea, takeBretle: (n) => bake.take(n), treeLit: () => !!grove.slots[0].tree && !!grove.slots[0].d.lights,
         hearts: (p, n) => spawnHearts(p, n), onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks,
       });
-      features.cabin = cabin.place; colliders = null; grove.toCabin(cabin.place.at, cabin.place.floorY);
+      features.cabin = cabin.place; colliders = null; grove.toCabin(cabin.place.at, cabin.place.floorY); grove.lit = cabin.lit; grove.lit(grove.table.g); if (grove.slots[0].tree) grove.lit(grove.slots[0].tree);   // Tisch und Baum stehen drinnen: Stubenlicht statt Mond
       village.addWay({ name: 'Unser Häuschen', x: cabin.place.x, z: cabin.place.z }); village.setWays((k) => !shut(k));
 
   }
@@ -4870,7 +4893,6 @@ function takeTool(t) {
   { // ---- Laternenumzug (lantern.js): ganz zuletzt, wenn alle Hindernisse feststehen (ohne rng()) ----
     const onFoot = () => mode === 'walk' && !uiBlocked() && !indoor.on && !train.on && !np.active && !np.flying && !fly.on && !vehicleBusy() && !sled.on && !skate.on && !curl.on && !carve?.on && !chimes?.on && !cans?.on && !snow.on && !peek && !ski?.busy;
     // fest? = würde ein Fußgänger dort weggeschoben (Häuser, Läden, Stände, Bäume, Hindernisse)
-    const solidAt = (x, z) => { const px = player.x, pz = player.z; player.x = x; player.z = z; collidePlayer(true); const hit = Math.hypot(player.x - x, player.z - z) > 0.02; player.x = px; player.z = pz; return hit; };
     const c = village.place.crib;
     lantern = createLantern({
       scene, camera, player, things, onPath, solidAt, lamps: lampSpots, trees: treeObs, houses: houseObstacles, heightAt: meshH || heightAt, glowTex, say, hearts: (p, n) => spawnHearts(p, n), puff, audio,
@@ -4897,7 +4919,6 @@ function takeTool(t) {
       return far(train.feature.pts, x, z, m + 6) && far(loop, x, z, m + 3) && lines.every((l) => far(l, x, z, m + 2));
     };
     // fest = würde ein Fußgänger dort weggeschoben (Tunnelberg, Häuser, Bäume …): hinter der Welle soll Platz zum Landen sein
-    const solidAt = (x, z) => { const px = player.x, pz = player.z; player.x = x; player.z = z; collidePlayer(true); const hit = Math.hypot(player.x - x, player.z - z) > 0.02; player.x = px; player.z = pz; return hit; };
     const tun = train.feature.tunnel;
     _waves.push(...PLAETZE.schneewellen.map((w) => ({ ...w })));
     // Boden darunter nachziehen (grobes Gitter); gezeichnet wird er als feines Bodenstück (s. u., wie in den Einschnitten): ein Schneestück obendrauf
@@ -4906,7 +4927,7 @@ function takeTool(t) {
       for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (_waves.some((w) => Math.hypot(w.x - x, w.z - z) < w.R + 3.5)) { P.setY(i, heightAt(x, z)); dirty = true; } }
       if (dirty) { P.needsUpdate = true; gg.computeVertexNormals(); } }
     for (const [x0, x1, z0, z1] of PLAETZE.schneewellenBoden) _fine.push(Object.assign([x0, x1, z0, z1], { i0: gAxis.indexOf(x0), i1: gAxis.indexOf(x1) - 1, j0: gAxis.indexOf(z0), j1: gAxis.indexOf(z1) - 1, ax: gAxis }));
-    for (const [x0, x1, z0, z1] of PLAETZE.gletscherBoden) _fine.push(Object.assign([x0, x1, z0, z1], { i0: gAxis.indexOf(x0), i1: gAxis.indexOf(x1) - 1, j0: gAxis.indexOf(z0), j1: gAxis.indexOf(z1) - 1, ax: gAxis }));   // feiner Boden um Bach, Teich und Höhle: Wasser und Felsen sitzen sonst zwischen den groben Dreiecken in der Luft
+    for (const [x0, x1, z0, z1] of PLAETZE.gletscherBoden.concat(taleGround())) _fine.push(Object.assign([x0, x1, z0, z1], { i0: gAxis.indexOf(x0), i1: gAxis.indexOf(x1) - 1, j0: gAxis.indexOf(z0), j1: gAxis.indexOf(z1) - 1, ax: gAxis }));   // feiner Boden um Bach, Teich, Höhle und Märchenstationen: Wasser und Felsen sitzen sonst zwischen den groben Dreiecken in der Luft
     features.waves = _waves.map((w) => ({ ...w }));
     // Sternschanze: der Stern von der höchsten Tanne (Nr. 1) hängt dort über einer eigenen Tanne hinter einer Rampe
     starJump = createStarJump({ scene, heightAt, site: PLAETZE.sternschanze, blockers: playerBlockers });
@@ -5026,7 +5047,7 @@ function takeTool(t) {
       for (const [di, dj, w] of [[0, 0, (1 - tx) * (1 - tz)], [1, 0, tx * (1 - tz)], [0, 1, (1 - tx) * tz], [1, 1, tx * tz]]) vc.addScaledVector(vt.fromBufferAttribute(GN, (j + dj) * NG + i + di), w);
       va.fromBufferAttribute(FN, k).lerp(vc.normalize(), 1 - smooth(0, SEAM, d)).normalize(); FN.setXYZ(k, va.x, va.y, va.z);
     }
-    const pm = new THREE.Mesh(g, ground.material); pm.name = 'einschnitt-boden'; scene.add(pm);
+    const pm = new THREE.Mesh(g, ground.material); pm.name = 'einschnitt-boden'; pm.userData.noCast = true; scene.add(pm);   // wie das Gelände: kein Schatten auf sich selbst
   }
   if (kota && kick) {   // der Schlitten von der Wiese (jetzt Rentierweide) steht näher an der Hütte, jenseits des Wegs
     kick.move(features.kicksleds.indexOf(meadowSled), { ...PLAETZE.schiebeschlitten.kota }); colliders = null;
@@ -5126,6 +5147,8 @@ function takeTool(t) {
     };
     herd = createHerd({ scene, camera, player, things, site: { ...PLAETZE.herde }, free, ground, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, onThing: (id, val) => opts.onThing?.(id, val), mode: () => (fly?.on ? 'fly' : mode) });   // im Sattel: die Herde sieht keinen Fußgänger
     features.herd = { x: herd.site.x, z: herd.site.z }; pickables.push(...herd.pick);
+    graukatze = cabin && createGraukatze({ scene, camera, player, things, place: cabin.place, solidAt, ground, audio, say, hearts: (p, n) => spawnHearts(p, n), inHouse: () => cabin.here, onFoot: () => mode === 'walk' && !indoor.on && !fly?.on && !sled.on });
+    if (graukatze) pickables.push(graukatze.g);
   }
   // ---- Grüße aus dem Norden: vor Heiligabend meldet sich jeden zweiten Tag jemand vom Nordpol auf dem mittleren Ringweg ----
   greet = createGreetings({
@@ -5167,7 +5190,7 @@ function takeTool(t) {
     griesgramInfo: griesgram.info, griesgramNow: griesgram.trigger, griesgramSkip: griesgram.skip,
     saunaInfo: () => sauna?.info() || null, saunaAufguss: () => sauna?.aufguss() || false,   // Fasssauna (Tests)
     lostInfo: () => lost.info(), lostDrop:(x, z) => lost.drop(x, z), lostChance: (p) => lost.setChance(p),   // für Tests
-    villageInfo: () => village.info(), villageStep: (s) => village.step(s),
+    villageInfo: () => village.info(), villageStep: (s) => village.step(s), graukatze: () => graukatze,
     lanternMark: () => lantern.mark(), lanternInfo: () => lantern.info(), lanternStart: () => lantern.start(), lanternStep: (s) => lantern.step(s), lanternNext: (s) => lantern.setNext(s),   // Laternenumzug (Karte, Tests)
     herd, herdInfo: () => herd.info(), herdStep: (s) => herd.step(s),
     fly, flyInfo: () => ({ ...fly.info(), mug: mug.carry, hand: mug.hand.visible, offer: mug.offer?.label, sleigh: sleigh.visible, rideAway: ride.away || 0, near: nearT ? nearT.label : null,

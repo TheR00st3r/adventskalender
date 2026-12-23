@@ -161,7 +161,7 @@ async function doorPayload(n, opened) {
   };
 }
 
-const GZIP_TYPES = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.glb', '.webmanifest']), gzCache = new Map();
+const GZIP_TYPES = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.glb', '.bin', '.webmanifest']), gzCache = new Map();
 // ---------- Dateien ausliefern (mit Range-Unterstützung für Audio/Video) ----------
 async function sendFile(req, res, file, cache = 'public, max-age=300') {
   let st;

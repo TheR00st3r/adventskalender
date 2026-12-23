@@ -87,25 +87,35 @@ function noisy(geo, amp, seed) {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + amp * (Math.sin(x * 9 + ph[0]) * Math.sin(y * 8 + ph[1]) + Math.sin(z * 9 + ph[2]) * 0.6); p.setXYZ(i, x * k, y * k, z * k); }
   return geo;
 }
-let bushG = null, bushS = null;
-export function bushGeometry() {
-  if (bushG) return bushG;
-  const parts = LUMPS.map(([x, y, z, rad], i) => { const g = noisy(new THREE.IcosahedronGeometry(rad, 2), 0.1, i + 3); g.translate(x, y, z); g.deleteAttribute('uv'); return g; });
+const bushG = new Map(); let bushS = null, bushB = null;
+export function bushGeometry(small = false) {   // small: kleine Büsche am Wegrand, ein Drittel der Dreiecke
+  if (bushG.has(small)) return bushG.get(small);
+  const parts = LUMPS.map(([x, y, z, rad], i) => { const g = noisy(new THREE.IcosahedronGeometry(rad, small ? 1 : 2), 0.1, i + 3); g.translate(x, y, z); g.deleteAttribute('uv'); return g; });
   const m = mergeGeometries(parts, false), core = mergeVertices(m, 1e-3); core.computeVertexNormals();   // verschweißt: weiche Schattierung statt Facetten
   // Spitze Blätter rundherum: sie brechen den runden Umriss auf; Normalen wie die Kugel darunter, damit sie nicht schwarz wirken
   const r = rand(57), pos = [], nrm = [], col = [], n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  for (const [x, y, z, rad] of LUMPS) for (let i = 0; i < 130; i++) {
+  for (const [x, y, z, rad] of LUMPS) for (let i = 0; i < (small ? 60 : 130); i++) {
     n.set(r() * 2 - 1, r() * 1.6 - 0.5, r() * 2 - 1); if (n.lengthSq() > 1 || n.lengthSq() < 0.05) continue; n.normalize();
     c.set(x, y, z).addScaledVector(n, rad * (0.96 + r() * 0.12));
     a.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(n).normalize(); b.crossVectors(n, a); a.addScaledVector(n, 0.45).normalize();   // Blatt steht schräg ab
-    const l = 0.09 + r() * 0.07, w = l * 0.38, p = [c.clone().addScaledVector(a, -l * 0.5), c.clone().addScaledVector(b, w), c.clone().addScaledVector(a, l), c.clone().addScaledVector(b, -w)];
+    const l = (0.09 + r() * 0.07) * (small ? 1.45 : 1), w = l * 0.38, p = [c.clone().addScaledVector(a, -l * 0.5), c.clone().addScaledVector(b, w), c.clone().addScaledVector(a, l), c.clone().addScaledVector(b, -w)];
     const s = 0.65 + r() * r() * 1.5;   // Blätter verschieden hell: so liest sich auch die Fläche als Laub
     for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { pos.push(p[k].x, p[k].y, p[k].z); nrm.push(n.x, n.y + 0.25, n.z); const t = s * (k === 2 ? 1.35 : 1); col.push(t, t, t * 0.9); }
   }
   const leaves = new THREE.BufferGeometry(); leaves.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); leaves.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   leaves.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const inner = core.toNonIndexed(); inner.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(inner.attributes.position.count * 3).fill(0.6), 3));   // Kern dunkler: Tiefe zwischen den Blättern
-  return bushG = mergeGeometries([inner, leaves], false);
+  const out = mergeGeometries([inner, leaves], false); out.userData.shade = true; bushG.set(small, out); return out;   // shade: beim Zusammenfassen (mergeStatic) bleibt die Helligkeit der Blätter erhalten
+}
+/** Rote Beeren in Dreiergruppen auf den Ballen des Strauchs. */
+export function bushBerryGeometry() {
+  if (bushB) return bushB;
+  const r = rand(91), parts = [], n = new THREE.Vector3();
+  for (const [x, y, z, rad] of LUMPS) for (let i = 0; i < 2; i++) {
+    const a = r() * 6.283; n.set(Math.cos(a), 0.1 + r() * 0.6, Math.sin(a)).normalize();
+    for (let k = 0; k < 3; k++) parts.push(new THREE.IcosahedronGeometry(0.045 + r() * 0.012, 1).translate(x + n.x * rad * 1.1 + (r() - 0.5) * 0.12, y + n.y * rad * 1.1 + (r() - 0.5) * 0.12, z + n.z * rad * 1.1 + (r() - 0.5) * 0.12));
+  }
+  return bushB = mergeGeometries(parts, false);
 }
 export function bushSnowGeometry() {
   if (bushS) return bushS;
