@@ -93,17 +93,21 @@ try {
   }
   // Springen: Leertaste hebt ab und man landet wieder
   await at(0, 20, 0, 0, 0); await sleep(400); { const y = (await np()).pos.y; await p.keyboard.press('Space'); await sleep(300); const up = (await np()).pos.y; await sleep(1300); const down = (await np()).pos.y; check('Springen am Nordpol', up > y + 0.4 && Math.abs(down - y) < 0.15, [y, up, down].map((v) => v.toFixed(2)).join(' ')); }
-  // Große Rutsche: von der Treppe hinauf, hinunter und wieder an der Treppe
-  await at(-11.6, -11.2, -13.1, -14.2, 0.05); await sleep(700); check('Rutsche: Knopf an der Treppe', /Rutsche/.test(await label()), await label());
+  // Große Rutsche: mit dem Korblift hinauf, hinunter und durch den Geschenkkasten
+  await at(-9.4, -10.7, -10.2, -12.6, 0.05); await sleep(700); check('Rutsche: Knopf am Korblift', /Korblift/.test(await label()), await label());
   await p.keyboard.press('KeyE'); await sleep(600); check('Rutsche gestartet', (await np()).slide.on);
-  await p.waitForFunction(() => window.__advent.world.npInfo().slide.phase === 'ride', null, { timeout: 60000 }); await sleep(1500);
+  await p.waitForFunction(() => window.__advent.world.npInfo().slide.phase === 'lift', null, { timeout: 60000 }); await sleep(2500);
+  { const i = await np(); check('Korblift: es geht hinauf', i.slide.phase === 'lift' && i.pos.y > 3.5 && i.slide.lift.ridden, JSON.stringify(i.pos)); check('Korblift: beim ersten Mal kein Überspringen', !/nach oben/.test(await label()), await label()); await shot('korblift'); }
+  await act('simulate', { sec: 14.4 }); await p.waitForFunction(() => window.__advent.world.npInfo().slide.phase === 'ride', null, { timeout: 60000 }); await sleep(1500);
   { const s = (await np()).slide; check('Rutsche: es geht bergab', s.s > 4 && s.v > 4, JSON.stringify(s)); }
   await p.keyboard.down('KeyA'); await sleep(900); await p.keyboard.up('KeyA'); check('Rutsche: lenken', (await np()).slide.x < -0.2, String((await np()).slide.x)); await shot('rutsche');
   await act('simulate', { sec: 60 }); await p.waitForFunction(() => !window.__advent.world.npInfo().slide.on, null, { timeout: 60000 }); await sleep(500);
-  { const i = await np(); check('Rutsche: unten wieder an der Treppe', Math.hypot(i.pos.x + 11.6, i.pos.z + 11.6) < 0.5 && i.pos.y < 2.2, JSON.stringify(i.pos)); }
-  // ohne Ladebild: der Zauber trägt einen sichtbar hinauf, und auch das Aussteigen ist ein Flug
+  { const i = await np(); check('Rutsche: unten vor dem Geschenkkasten', Math.hypot(i.pos.x + 13.2, i.pos.z + 12.3) < 0.5 && i.pos.y < 2.2, JSON.stringify(i.pos)); }
+  // ohne Ladebild; der andere Korb steht jetzt unten, und auch das Abbrechen ist ein Flug statt ein Sprung
   check('Rutsche: keine Überblendung', await p.evaluate(() => document.getElementById('np-fade').hidden));
-  await p.keyboard.press('KeyE'); await sleep(300); const y0 = (await np()).pos.y; await sleep(1500); { const i = await np(); check('Rutsche: Zauber trägt hinauf', i.slide.phase === 'go' && i.pos.y > y0 + 4, y0 + ' -> ' + JSON.stringify(i.pos)); await shot('rutsche-hinauf'); }
+  const side = (await np()).slide.lift.side; await at(-9.4, -10.7, -10.2, -12.6, 0.05); await sleep(700); await p.keyboard.press('KeyE'); await sleep(300); await act('simulate', { sec: 7 });
+  { const i = await np(); check('Korblift: der andere Korb fährt wieder hinauf', i.slide.phase === 'lift' && i.slide.lift.side === -side && i.pos.y > 8, JSON.stringify(i.slide.lift)); check('Korblift: ab dem zweiten Mal Knopf zum Überspringen', /nach oben/.test(await label()), await label()); await shot('rutsche-hinauf'); }
+  await p.keyboard.press('KeyE'); await sleep(300); { const i = await np(); check('Korblift: übersprungen', i.slide.phase !== 'lift' && !i.slide.lift.ridden, i.slide.phase); }
   await p.waitForFunction(() => window.__advent.world.npInfo().slide.phase === 'ride', null, { timeout: 60000 }); await sleep(1200); await p.keyboard.press('Escape'); await sleep(250);
   { const i = await np(); check('Esc: man schwebt zurück statt zu springen', i.slide.on && i.slide.phase === 'out' && i.pos.y > 3, i.slide.phase + ' ' + JSON.stringify(i.pos)); }
   await p.waitForFunction(() => !window.__advent.world.npInfo().slide.on, null, { timeout: 60000 }); await sleep(400);

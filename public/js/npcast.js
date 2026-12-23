@@ -12,7 +12,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const LINES = {
   Trixi: ['Ich kümmere mich um die Wunschzettel – deinen habe ich schon gelesen! 📜', 'Ich kann fliegen! Nur bitte nicht niesen, sonst komme ich ins Trudeln.', 'Ich verstehe jede Sprache. Sogar Rentierisch!', 'Pass auf dich auf, draußen ist es glatt.'],
   Jordi: ['Die große Maschine läuft wieder. Fast. Wo ist mein Schraubenschlüssel?', 'Ich kann mich in jedes Tier verwandeln – aber heute habe ich Dienst.', 'Bitte nichts anfassen, was blinkt!', 'Schwimmen? Ohne mich. Rutschen geht!'],
-  Gilfi: ['Ärmel hoch! Es gibt noch viel zu tun.', 'Der Größte von uns Elfen? Das bin dann wohl ich.', 'Probier mal die Rutsche – unten an der Treppe geht es los! 🛝', 'Der Schlitten ist geschmiert und startklar.'],
+  Gilfi: ['Ärmel hoch! Es gibt noch viel zu tun.', 'Der Größte von uns Elfen? Das bin dann wohl ich.', 'Probier mal die Rutsche – der Korblift bringt dich hinauf! 🛝', 'Der Schlitten ist geschmiert und startklar.'],
   Balbo: ['Hallo! Ups … ich wollte nur winken.', 'Ich helfe dem Weihnachtsmann! Meistens geht dabei nur wenig kaputt.', 'Hast du Trixi gesehen? Ich … äh … frage nur so.', 'Knuddeln? Immer! 🤗'],
 };
 // Elfenkräfte: Jordi verwandelt sich in ein Tier, Gilfi lässt Päckchen schweben (Trixis Rundflug steht in nptrixi.js)

@@ -7,11 +7,12 @@ import { tierGeo, tierSnow } from './geom.js';
 import { nearForest } from './waldlod.js';
 import { buildVillager } from './characters.js';
 import { nearTrack } from './icerace.js';
+import { createLift, SLIDEHOUSE, underLift } from './nplift.js';
 
 export const DOME = { x: 0, z: -27, r: 13.5, h: 10, floor: 13.05, y: 0.34, door: 3.4 };
 const HILL = { x: -58, z: -95, top: 20, flat: 14.5, r: 41 };
 const HOUSE = { ry: 0.57, s: 1.15 };
-const SLIDEHOUSE = { x: -15, z: -15.5, ry: 0.5 }, GIFT = { x: 10, z: -13.2, ry: -0.25 };
+const GIFT = { x: 10, z: -13.2, ry: -0.25 };
 const RUN_HALF = [[0, 1.5], [3.5, 1.5], [3.5, 7.2], [13, 2.9], [13, 6.1], [22.5, 2.4], [22.5, 4.8], [34, 0]];   // halber Tannenbaum: [längs, quer]
 const RUN_OUT = [...RUN_HALF, ...RUN_HALF.slice(0, -1).reverse().map(([u, v]) => [u, -v])];
 export const runwayOutline = () => RUN_OUT.map(([u, v]) => [RUNWAY.x0 + u, RUNWAY.z - v]);
@@ -49,6 +50,7 @@ export function createLand(env) {
   const get = (n) => (model ? part(n) : null);
   const blink = [], gears = [], sliders = [];
   let dish = null, tipGlow = null, slide = null;
+  const lift = createLift({ scene, OX, get, put, CIRC, OBOX, hillAt, glow });
 
   // ---------- Kuppel ----------
   function buildDome() {
@@ -103,16 +105,14 @@ export function createLand(env) {
   // ---------- Rutsche vom Haus zur Werkstatt ----------
   let curve = null;
   function buildSlide() {
-    const house = get('np_slidehouse'); let end = new THREE.Vector3(OX - 15.4, 1.95, -15.4);
+    const house = get('np_slidehouse'); const sn = Math.sin(SLIDEHOUSE.ry), cs = Math.cos(SLIDEHOUSE.ry), end = new THREE.Vector3(OX + SLIDEHOUSE.x - sn * 1.36, 0.95, SLIDEHOUSE.z - cs * 1.36);   // Klappe in der Rückwand (slide_end)
     if (house) {
       put(house, SLIDEHOUSE.x, 0, SLIDEHOUSE.z, SLIDEHOUSE.ry); house.updateMatrixWorld(true);
-      house.getObjectByName('slide_end')?.getWorldPosition(end);
       OBOX.push([SLIDEHOUSE.x, SLIDEHOUSE.z, 2.1, 1.65, SLIDEHOUSE.ry]);
-      OBOX.push([SLIDEHOUSE.x + Math.cos(SLIDEHOUSE.ry) * 1.1 + Math.sin(SLIDEHOUSE.ry) * 2.1, SLIDEHOUSE.z - Math.sin(SLIDEHOUSE.ry) * 1.1 + Math.cos(SLIDEHOUSE.ry) * 2.1, 0.6, 0.65, SLIDEHOUSE.ry]);
     }
     const V = (x, y, z) => new THREE.Vector3(OX + x, y, z);
     const pts = [slide || V(-45.5, 22, -100), V(-37, 20.5, -95), V(-30.5, 18.5, -82), V(-27, 16.8, -72), V(-30.5, 15.8, -65), V(-38, 15, -65.5), V(-41, 14.2, -71.5), V(-36.5, 13.4, -77),
-      V(-29, 12.4, -74.5), V(-23.5, 10.8, -64), V(-23, 8.8, -51), V(-26.5, 7, -40), V(-26, 5.2, -30), V(-21, 3.7, -21), V(end.x - OX - 2.2, end.y + 0.75, end.z - 1.9), end];
+      V(-29, 12.4, -74.5), V(-23.5, 10.8, -64), V(-23, 8.8, -51), V(-26.5, 7, -40), V(-25.6, 5.0, -31), V(-20.9, 3.4, -24.4), V(end.x - OX - sn * 2.8, end.y + 0.72, end.z - cs * 2.8), end];   // zuletzt gerade auf die Klappe zu
     curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     const N = 320, prof = [[-0.95, 0.62], [-0.82, 0.14], [-0.4, -0.04], [0.4, -0.04], [0.82, 0.14], [0.95, 0.62]], pos = [], col = [], idx = [];
     const up = new THREE.Vector3(0, 1, 0), T = new THREE.Vector3(), Sd = new THREE.Vector3(), U = new THREE.Vector3(), P = new THREE.Vector3(), rims = [[], []];
@@ -127,6 +127,7 @@ export function createLand(env) {
     const rimM = lam(0xf07a16, { emissive: 0x55240a, fog: false });
     for (const r of rims) scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(r), 240, 0.11, 6), rimM));
     for (let i = 5; i < N; i += 9) { const p = rims[i % 2][i]; const gl = glow(0xffd27a, 0.45, 0.9); gl.position.copy(p); scene.add(gl); blink.push({ g: gl, ph: i * 0.37, base: 0.4 }); }
+    for (let i = 0; i < 40; i++) { curve.getPointAt(1 - i / 400, P); if (P.y > 2.3) break; if (i % 2 === 0) CIRC.push([P.x - OX, P.z, 1.05]); }   // das niedrige Ende: dagegen stößt man
     // Stützen (nicht über dem Gleis, nicht im Weg)
     const wood = lam(0x7a4a2c);
     for (const u of [0.07, 0.17, 0.27, 0.37, 0.47, 0.57, 0.75, 0.84]) {
@@ -210,16 +211,16 @@ export function createLand(env) {
     for (let i = 0; i < 70; i++) { const a = rnd() * 6.283, r = 19 + rnd() * 20, x = HILL.x + Math.cos(a) * r, z = HILL.z + Math.sin(a) * r; if (free(x, z) && !(z > HILL.z + 8 && x > HILL.x - 14 && x < HILL.x + 24)) spots.push([x, z, 0.8 + rnd() * 0.7]); }
     // Korridor vom Bergrücken zur Siedlung: dort fährt man mit dem Schneemobil querfeldein. Dichte Gruppen werden ausgedünnt (es bleiben Lücken zum
     // Durchfahren), jede Tanne, die stehen bleibt, bekommt Kollision (Radius etwa der unteren Zweige)
-    for (const sp of spots) if (nearTrack(sp[0], sp[1])) sp.drop = true;   // Platz für die Pinguin-Eisbahn
+    for (const sp of spots) if (nearTrack(sp[0], sp[1]) || underLift(sp[0], sp[1], hillAt(sp[0], sp[1]) + 5 * sp[2]) || outside(sp[0], sp[1], sp[2])) sp.drop = true;   // Platz für die Pinguin-Eisbahn, den Korblift, Teiche und Iglus
     const lanes = [];
-    for (const sp of spots) { const [x, z, s] = sp; if (!inCorridor(x, z)) continue;
+    for (const sp of spots) { const [x, z, s] = sp; if (sp.drop || !inCorridor(x, z)) continue;
       if (lanes.some(([a, b, t]) => Math.hypot(a - x, b - z) < 2.0 * (s + t))) { sp.drop = true; thinned++; continue; }
       lanes.push(sp); CIRC.push([x, z, 1.1 * s]); }
     corridor = lanes.length;
     // einzelne Tannen in den Ecken der Siedlung (mit Kollision)
     for (const [x, z, s] of [[-41, -2, 1.25], [-39.5, 4.5, 0.85], [-43, 8, 1.05], [-41, 37, 1.2], [-37, 40.5, 0.8], [42.5, 38, 1.15], [43.5, 30, 1.3], [-39, -39, 1.3], [-43.5, -17, 1.0], [44, -34, 1.2], [38, -40, 0.9], [29, -41, 1.1], [-31, -41, 0.95], [19, 39, 0.75], [-20, 38.5, 0.9],
       // Baumgruppen hinter den Häusern (abseits von Wegen, Husky-Runde und Startbahn)
-      [-40.4, -4.7, 1.2], [36.3, -32.2, 1.08], [-31.9, -40.9, 0.9], [-24, 35.6, 0.95], [41.1, -25.7, 1.28], [-28.8, -37.2, 1.12], [-29.9, 24.9, 0.96], [25.2, 8.7, 1.25], [-30.6, 8.1, 1.37], [44, -18.1, 1.18], [-16.9, 23.7, 0.8], [-17.8, 19.9, 1.39], [-30.4, -3.7, 1.13], [-22.8, 22.9, 1.3], [-20.6, 17.5, 1.11], [-25.2, -37.9, 1.09], [34.5, -29.1, 0.93], [-37.6, 19.8, 1.04], [-35.6, -7.6, 1.15], [-34.6, -3.8, 1.44], [-28.1, -5.3, 0.8], [42.1, -20.5, 0.94], [31.2, -31.6, 1.28], [-32.8, 19.1, 0.99], [-37.3, 14.9, 1.04], [-27.1, 32.6, 1.38], [20.4, -31.5, 0.99], [-41.2, 28, 0.89], [-36.7, 11.6, 0.92], [38.9, -18.2, 0.82], [29, 10.4, 0.92], [44.6, 16.7, 1.33], [41.4, -16.1, 1.1], [40.3, -37.6, 1.05], [-42.7, -20.8, 1.25], [35, -17.8, 1.44], [-33.1, -38.1, 1.42], [-25.2, 8.2, 0.78], [-33, 26.5, 0.76]]) { spots.push([x, z, s]); CIRC.push([x, z, 0.9 * s]); }
+      [-40.4, -4.7, 1.2], [36.3, -32.2, 1.08], [-31.9, -40.9, 0.9], [-24, 35.6, 0.95], [41.1, -25.7, 1.28], [-28.8, -37.2, 1.12], [-29.9, 24.9, 0.96], [25.2, 8.7, 1.25], [-30.6, 8.1, 1.37], [-16.9, 23.7, 0.8], [-30.4, -3.7, 1.13], [-25.2, -37.9, 1.09], [34.5, -29.1, 0.93], [-37.6, 19.8, 1.04], [-35.6, -7.6, 1.15], [-34.6, -3.8, 1.44], [-28.1, -5.3, 0.8], [42.1, -20.5, 0.94], [31.2, -31.6, 1.28], [-32.8, 19.1, 0.99], [-37.3, 14.9, 1.04], [-27.1, 32.6, 1.38], [20.4, -31.5, 0.99], [-41.2, 28, 0.89], [-36.7, 11.6, 0.92], [38.9, -18.2, 0.82], [29, 10.4, 0.92], [44.6, 16.7, 1.33], [41.4, -16.1, 1.1], [40.3, -37.6, 1.05], [-42.7, -20.8, 1.25], [35, -17.8, 1.44], [-33.1, -38.1, 1.42], [-25.2, 8.2, 0.78], [-33, 26.5, 0.76]]) { spots.push([x, z, s]); CIRC.push([x, z, 0.9 * s]); }
     const kept = spots.filter((sp) => !sp.drop).length;
     const mesh = new THREE.InstancedMesh(firGeometry(12), lam(0xffffff, { vertexColors: true, emissive: 0x07101c }), kept), o = new THREE.Object3D();
     let k = 0;   // Drehung und Wuchs immer ziehen, auch für ausgedünnte Tannen: der Rest des Waldes sieht aus wie zuvor
@@ -232,6 +233,41 @@ export function createLand(env) {
       const g = new THREE.SphereGeometry(1, 14, 7, 0, 6.283, 0, Math.PI / 2); const P = g.attributes.position; for (let k = 0; k < P.count; k++) { const n = 1 + 0.16 * Math.sin(P.getX(k) * 9 + i) * Math.cos(P.getZ(k) * 7); P.setXYZ(k, P.getX(k) * n, P.getY(k) * n, P.getZ(k) * n); }
       g.computeVertexNormals(); const m = new THREE.Mesh(g, hillM); m.scale.set(38 + rnd() * 35, 14 + rnd() * 20, 38 + rnd() * 35); put(m, x, -1, z, rnd() * 6); }
     return kept;
+  }
+
+  // ---------- Was man vom Schlitten aus sieht: zugefrorene Teiche, Spuren mit Eislichtern und Iglus rund um die Siedlung (nur im flachen Teil) ----------
+  const PONDS = [[57, -31, 9], [84, -34, 9.5], [18, -61, 7], [-88, -27, 12], [-101, 24, 14]], IGLOOS = [[60, -43.5, 2.6], [30, -62, 0.4], [92.5, -25, -2.4]];
+  const TRAILS = [[[47, -20], [51, -18.5], [58, -19.5], [65, -25], [66, -35], [61.5, -40.5]], [[-47, -8], [-62, -13], [-76, -11], [-95, -4], [-110, 3], [-126, 16], [-137, 33]]];
+  const outside = (x, z, s) => PONDS.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + 1.2 * s) || IGLOOS.some(([a, b]) => Math.hypot(a - x, b - z) < 5) || TRAILS.some((t) => t.some(([a, b], i) => i && (() => { const [c, d] = t[i - 1], u = clamp(((x - c) * (a - c) + (z - d) * (b - d)) / ((a - c) ** 2 + (b - d) ** 2), 0, 1); return Math.hypot(c + (a - c) * u - x, d + (b - d) * u - z) < 1.6 + s; })()));
+  function buildOutskirts() {
+    const r = rand(431), decal = (map, k = -4) => lam(0xffffff, { map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: k, polygonOffsetUnits: k });
+    const tex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const ice = tex(512, 512, (g) => {   // Eis mit verwehtem Rand, Rissen und Schlittschuhbögen
+      const edge = (a) => 214 + 16 * Math.sin(a * 3 + 1) + 12 * Math.sin(a * 5) + 6 * Math.sin(a * 11);
+      const blob = (k) => { g.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, R = edge(a) * k; g[i ? 'lineTo' : 'moveTo'](256 + Math.cos(a) * R, 256 + Math.sin(a) * R); } g.closePath(); };
+      g.filter = 'blur(7px)'; g.fillStyle = '#f3f7ff'; blob(1.08); g.fill(); g.filter = 'blur(4px)'; const q = g.createRadialGradient(256, 256, 20, 256, 256, 230); q.addColorStop(0, '#4f86bd'); q.addColorStop(0.7, '#6fa6d3'); q.addColorStop(1, '#b4d6ee'); g.fillStyle = q; blob(0.94); g.fill(); g.filter = 'none';
+      blob(0.9); g.clip(); g.lineCap = 'round';
+      for (let i = 0; i < 26; i++) { let x = r() * 512, y = r() * 512, a = r() * 6.3; g.strokeStyle = `rgba(235,247,255,${0.25 + r() * 0.35})`; g.lineWidth = 0.8 + r() * 1.6; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { a += (r() - 0.5) * 0.9; x += Math.cos(a) * 26; y += Math.sin(a) * 26; g.lineTo(x, y); } g.stroke(); }
+      for (let i = 0; i < 9; i++) { g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.4; g.beginPath(); g.arc(140 + r() * 230, 140 + r() * 230, 24 + r() * 60, r() * 6, r() * 6 + 4); g.stroke(); }
+      for (let i = 0; i < 14; i++) { const x = r() * 512, y = r() * 512, R = 18 + r() * 40, w = g.createRadialGradient(x, y, 0, x, y, R); w.addColorStop(0, 'rgba(244,249,255,.75)'); w.addColorStop(1, 'rgba(244,249,255,0)'); g.fillStyle = w; g.fillRect(x - R, y - R, 2 * R, 2 * R); }
+    });
+    for (const [x, z, R] of PONDS) put(new THREE.Mesh(new THREE.PlaneGeometry(R * 2.4, R * 2.4).rotateX(-Math.PI / 2), decal(ice)), x, dune(x, z) + 0.04, z, r() * 6);
+    const spur = tex(64, 128, (g) => { g.fillStyle = 'rgba(120,146,202,.55)'; for (const x of [12, 40]) { g.fillRect(x, 0, 12, 128); } g.fillStyle = 'rgba(104,130,190,.4)'; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(26 + (i % 2) * 12, 14 + i * 25, 4, 6, 0, 0, 7); g.fill(); } }); spur.wrapT = THREE.RepeatWrapping;
+    const lights = [];
+    for (const t of TRAILS) {
+      const c = new THREE.CatmullRomCurve3(t.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'), len = c.getLength(), n = Math.ceil(len), pos = [], uv = [], idx = [], T = new THREE.Vector3(), P = new THREE.Vector3();
+      for (let i = 0; i <= n; i++) { c.getPointAt(i / n, P); c.getTangentAt(i / n, T); for (const s of [-1, 1]) { pos.push(OX + P.x - T.z * s * 0.8, 0.035, P.z + T.x * s * 0.8); uv.push((s + 1) / 2, i / n * len / 3); } if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); if (i % 9 === 4) lights.push([P.x - T.z * 1.5 * (i % 2 ? 1 : -1), P.z + T.x * 1.5 * (i % 2 ? 1 : -1)]); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, decal(spur, -3)); m.material.side = THREE.DoubleSide; scene.add(m);
+    }
+    const lamp = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.2, 0.34, 8).translate(0, 0.17, 0), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), lights.length), o = new THREE.Object3D();   // Eislichter
+    lights.forEach(([x, z], i) => { o.position.set(OX + x, 0, z); o.updateMatrix(); lamp.setMatrixAt(i, o.matrix); const g = glow(0xffc070, 0.55, 1.7); g.position.set(OX + x, 0.35, z); scene.add(g); }); lamp.frustumCulled = false; scene.add(lamp);
+    const brick = tex(256, 128, (g) => { g.fillStyle = '#eef4ff'; g.fillRect(0, 0, 256, 128); g.strokeStyle = '#9fb4dc'; g.lineWidth = 3; for (let j = 0; j < 6; j++) { g.strokeRect(-4, j * 21.3, 264, 21.3); for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(i * 32 + (j % 2) * 16, j * 21.3); g.lineTo(i * 32 + (j % 2) * 16, (j + 1) * 21.3); g.stroke(); } } });
+    const wall = lam(0xffffff, { map: brick, emissive: 0x141c30 }), warm = new THREE.MeshBasicMaterial({ color: 0xffb45a });
+    for (const [x, z, ry] of IGLOOS) {
+      const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.SphereGeometry(2.3, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.92, 1), wall));
+      const tun = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.5, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, 0, 2.6), wall); tun.material = wall.clone(); tun.material.side = THREE.DoubleSide; g.add(tun);
+      const door = new THREE.Mesh(new THREE.CircleGeometry(0.72, 20, 0, Math.PI), warm); door.position.set(0, 0.02, 3.37); g.add(door); const gl = glow(0xffb45a, 0.8, 3.4); gl.position.set(0, 0.6, 3.6); g.add(gl); put(g, x, dune(x, z), z, ry);
+    }
   }
 
   // ---------- Lichtergirlanden über dem Weg vom Bahnsteig ----------
@@ -314,12 +350,13 @@ export function createLand(env) {
 
   let firs = 0, corridor = 0, thinned = 0, trees = [];
   function build(workshop) {
-    buildDome(); buildHill(); buildSlide(); buildRunway(); buildGift(); firs = buildForest(); buildGarlands(); buildDoor();
+    buildDome(); buildHill(); buildSlide(); lift.build(); buildOutskirts(); buildRunway(); buildGift(); firs = buildForest(); buildGarlands(); buildDoor();
     for (let i = 1; i <= 3; i++) { const g = workshop?.getObjectByName('ws_gear_' + i); if (g) gears.push({ g, v: [0.5, -0.8, 0.65][i - 1] }); }
   }
 
   const _t = new THREE.Vector3();
   function update(t, dt) {
+    lift.update(t, dt);
     for (const b of blink) { const k = 0.5 + 0.5 * Math.sin(t * 2.4 + b.ph); if (b.g) b.g.material.opacity = b.base * (0.45 + 0.8 * k); else b.m.color.copy(b.c).multiplyScalar(0.8 + 0.8 * k); }
     for (const g of gears) g.g.rotation.z += g.v * dt;
     if (dish) dish.rotation.y = Math.sin(t * 0.22) * 0.55;
@@ -333,5 +370,5 @@ export function createLand(env) {
     }
   }
   const showSliders = (v) => { for (const s of sliders) s.o.visible = v; };
-  return { build, update, showSliders, updateDoor, doorCollide, slideCurve: () => curve, info: () => ({ door: { k: door.k, want: door.want, z: DOOR.z }, dome: DOME, firs, corridor, thinned, sliders: sliders.map((s) => s.u), gears: gears.length, house: !!slide, runway: RUNWAY }), trees: () => trees };
+  return { build, update, showSliders, lift, sliders, updateDoor, doorCollide, slideCurve: () => curve, info: () => ({ door: { k: door.k, want: door.want, z: DOOR.z }, dome: DOME, firs, corridor, thinned, sliders: sliders.map((s) => s.u), gears: gears.length, house: !!slide, runway: RUNWAY }), trees: () => trees };
 }

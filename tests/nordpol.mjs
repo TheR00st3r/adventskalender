@@ -147,6 +147,8 @@ try {
         for (const [x, z, s] of w.npAct('trees')) if (o.some((q, i) => seg(x, z, q, o[(i + 1) % o.length]) < 0.9 * s)) out.push([x, z]);
         const lamps = {}; for (const g of ['niedrig', 'hoch']) { w.setGraphics(g); lamps[g] = w.npInfo().lamps; } w.setGraphics('auto'); return { out, lamps }; });
       check('Startbahn: keine Tanne ragt hinein', !r.out.length, JSON.stringify(r.out)); check('Laternen: echtes Licht je Grafikstufe (niedrig keins, höchstens drei)', r.lamps.niedrig === 0 && r.lamps.hoch === 3, JSON.stringify(r.lamps)); }
+    { const r = await W(async () => { const { underLift } = await import('/js/nplift.js'), w = window.__advent.world; return w.npAct('trees').filter(([x, z, s]) => underLift(x, z, 4.5 * s)); });
+      check('Korblift: keine Tanne ragt in die Fahrt', !r.length, JSON.stringify(r)); }
     await npAct('animals', 90);
     { const B2 = (await np()).arctic.animals.filter((a) => a.area); check('Eisbären und Pinguine bleiben in ihrem Gebiet', B2.every((a) => Math.hypot(a.x - a.area.x, a.z - a.area.z) < a.area.r + 0.2), JSON.stringify(B2.map((a) => [a.kind, +a.x.toFixed(1), +a.z.toFixed(1)]))); }
     const h0 = (await np()).arctic.herd; await npAct('at', { x: 0, z: 14 }); await wait(2); const h = (await np()).arctic.herd; check('Fliegende Rentiere kreisen hoch am Himmel', h.y > 15 && Math.hypot(h.x - h0.x, h.z - h0.z) > 5, JSON.stringify(h));

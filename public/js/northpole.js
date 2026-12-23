@@ -525,7 +525,7 @@ export function createNorthPole(opts) {
     book: { label: '📖 Ins Goldene Buch schauen', action: () => { if (santa?.state === 'wait') { santa.wave = 1.2; say(santaFig(), 'Ho ho ho … mal sehen, was da über dich steht!'); } audio?.magic?.(); onThing?.('np-book-open'); } },
     post: { label: '📮 Am Postamt nach deinen Briefen fragen', action: () => { say(elfFig(postElf), 'Post für den Chef! Mal sehen, was von dir dabei ist …'); audio?.pop?.(); onThing?.('np-post-open'); } },
     pack: { label: '🎁 Beim Geschenkepacken helfen', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; onStart?.(); packing.start(); paintHud(true); } } },
-    slide: { label: '🛝 Die große Rutsche hinunter', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; onStart?.(); slide.start(); paintHud(true); } } },
+    slide: { label: '🧺 Mit dem Korblift zur großen Rutsche', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; onStart?.(); slide.start(); paintHud(true); } } },
     trixi: { label: '✨ Mit Trixi um die Kuppel fliegen', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; onStart?.(); trixi.start(); paintHud(true); } } },
     rudy: { label: '🔴 Rudolph kraulen', action: () => petRudy() },
     fly: { label: '🛷 Einsteigen und mitfliegen', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; onStart?.(); flight.start(); paintHud(true); } } },
@@ -761,7 +761,7 @@ export function createNorthPole(opts) {
     if (!active) return;
     for (let i = 0; i < k; i++) step(dt, blocked);
     const t = performance.now() / 1000;
-    sky.position.set(camera.position.x, 0, camera.position.z); aurora.update(t); land.update(t, dt);
+    sky.position.set(camera.position.x, 0, camera.position.z); aurora.update(t); land.update(t, dt); slide.tick(t, dt);
     moveLamps(t);
     if (M.fairy) M.fairy.color.setScalar(1.15 + 0.35 * Math.sin(t * 2.6));
     for (const [i, g] of lamps.entries()) g.material.opacity = 0.58 + Math.sin(t * 6 + i) * 0.05;
