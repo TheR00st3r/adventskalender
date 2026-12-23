@@ -99,6 +99,7 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
     audio?.rustle?.(); audio?.pop?.(); paintBag();
     onThing?.('bake-gift', { name: f.name, grade: c.g, decorated: !!c.d, left: S.bag.length, given: S.given, snowman: !!f.snowman });
   }
+  function take(n) { const out = S.bag.splice(-n).map((c) => c.g); if (out.length) { save(); paintBag(); } return out; }   // fürs Naschen im Häuschen (cabin.js)
   const bagEl = document.getElementById('bk-bag');
   let locked = false;   // Freischaltung: gesperrt = Tür zu, kein Verschenken, Beutel-Zähler ausgeblendet (der Inhalt bleibt gespeichert)
   function paintBag() { if (!bagEl) return; const n = S.bag.length; bagEl.hidden = !n || locked; bagEl.textContent = '🍪 ' + n; bagEl.title = n + (n === 1 ? ' Plätzchen' : ' Plätzchen') + ' im Geschenkbeutel – Dorfbewohnern schenken!'; }
@@ -496,7 +497,7 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
   }
 
   const api = {
-    addGiftTarget,
+    addGiftTarget, take,
     on: false, speed: 1, interior: I, enter, exit, walk, update, collide, tap, place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW }, house,
     setLocked: (on) => { locked = !!on; if (locked && api.on) { exit(true); if (extDoor) extDoor.userData.open = 0; } paintBag(); }, get locked() { return locked; },
     get inside() { return !!S.inside; }, station: () => st, escape: () => leaveStation(),

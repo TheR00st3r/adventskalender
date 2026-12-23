@@ -1,7 +1,7 @@
 """Die Stube im eigenen Blockhaus -> public/models/blockstube.glb. Raum 7 x 6 x 3 m (die Blockwände, Fensteröffnungen und die Tür liefert das Außenmodell blockhaus.py), Dielen, Balkendecke, Steinkamin mit
 Strümpfen, Sofa davor, Tischchen, Flickenteppich, Katze im Korb, Christbaum, Bett mit Flickendecke, Küchenecke mit Herd und Kessel,
 Fensterplatz, Bücherregal, Grammophon, Garderobe. Vorne (Eingang) -Y, Kamin an der Rückwand +Y, Ursprung Bodenmitte.
-Bewegliche/leuchtende Knoten: 'exitDoor', 'cat', 'catHead', 'mugs', 'kettle', 'record', 'treeLights', 'candles', 'embers', 'view'.
+Bewegliche/leuchtende Knoten: 'exitDoor', 'cat', 'catHead', 'mugs', 'bretle_0'…'bretle_4', 'kettle', 'record', 'treeLights', 'candles', 'embers', 'view'.
 Anker: 'spawn', 'exitAnchor', 'fireAnchor', 'mugAnchor', 'kettleAnchor', 'catAnchor', 'windowAnchor', 'sofaAnchor', 'hornAnchor'.
 Aufruf: blender --background --python blockstube.py   (PREVIEW=1 rendert Vorschaubilder)"""
 import sys, os
@@ -264,10 +264,33 @@ for sx in (-1, 1):
     for sy in (-1, 1):
         room.cyl((sx * 0.43, TY + sy * 0.2, 0.19), 0.035, 0.36, WOOD_D, seg=8, r2=0.045)
 room.box((0, TY, 0.427), (0.34, 0.5, 0.006), CREAM)
-room.cyl((0.31, TY + 0.02, 0.44), 0.14, 0.018, '#e8ecf4', seg=18)
-for i, (dx, dy) in enumerate(((0, 0), (0.07, 0.04), (-0.06, 0.05), (-0.02, -0.065), (0.06, -0.05))):
-    room.cyl((0.31 + dx, TY + 0.02 + dy, 0.458 + (i == 0) * 0.014), 0.045, 0.018, '#c8873c' if i % 2 else '#d9a055', seg=9)
-    room.ell((0.31 + dx, TY + 0.02 + dy, 0.47 + (i == 0) * 0.014), (0.014, 0.014, 0.007), '#c4262e' if i % 2 else SNOW, seg=6, rings=4)
+PX, PY_, PZ = 0.31, TY + 0.02, 0.43   # Keksteller: flacher Teller mit Rand, die Bretle liegen einzeln darauf (cabin.js isst sie von oben weg)
+room.lathe([(0, 0), (0.09, 0), (0.158, 0.018), (0.154, 0.023), (0.092, 0.008), (0, 0.008)], '#3f6f8f', seg=24, M=T(PX, PY_, PZ))
+
+
+def bretle(i, poly, at, icing, turn, top=None):
+    b = B()
+    ring = lambda d, z: ([(p[0], p[1]) for p in (inset(ccw(poly), d) if d else ccw(poly))], z)
+    M = T(PX + at[0], PY_ + at[1], PZ + at[2]) @ R(turn, 'Z') @ R(at[3], 'X')
+    b.slabs([ring(0.002, 0), ring(0, 0.004), ring(0, 0.009), ring(0.003, 0.012)], '#c8873c' if i % 2 else '#d9a055', M=M)
+    b.slabs([ring(0.0055, 0.0115), ring(0.0065, 0.0145), ring(0.009, 0.0155)], icing, M=M)
+    for x, y, c in top or ():
+        b.ell((x, y, 0.016), (0.0042, 0.0042, 0.003), c, seg=6, rings=4, M=M)
+    b.obj(f'bretle_{i}', pivot=(PX + at[0], PY_ + at[1], PZ + at[2] + 0.008))
+
+
+ringp = lambda r, n, k=1.0: [(math.cos(a * 6.2832 / n) * r * (1 if a % 2 == 0 else k), math.sin(a * 6.2832 / n) * r * (1 if a % 2 == 0 else k)) for a in range(n)]
+hs = list(heart)
+for _ in range(2):   # Kerbe und Spitze runden, sonst überschneidet sich der Guss beim Einziehen
+    hs = [tuple((hs[i - 1][k] + 2 * hs[i][k] + hs[(i + 1) % len(hs)][k]) / 4 for k in (0, 1)) for i in range(len(hs))]
+hx_ = [p[0] for p in hs]; hy_ = [p[1] for p in hs]; hk = 0.088 / (max(hx_) - min(hx_))
+heartp = [((x - (max(hx_) + min(hx_)) / 2) * hk, (y - (max(hy_) + min(hy_)) / 2) * hk) for x, y in hs]
+treep = [(0.008, -0.05), (0.008, -0.034), (0.042, -0.034), (0.02, -0.004), (0.031, -0.004), (0.0, 0.052), (-0.031, -0.004), (-0.02, -0.004), (-0.042, -0.034), (-0.008, -0.034), (-0.008, -0.05)]
+bretle(0, treep, (0.062, 0.05, 0.009, 0), '#3aa35a', -35, [(0, 0.03, SNOW), (0.012, -0.008, '#ffd24a'), (-0.013, -0.02, '#e0444c')])
+bretle(1, ringp(0.043, 24), (-0.066, 0.044, 0.009, 0), '#5a2e18', 10, [(x * 0.02, y * 0.02, CREAM) for x, y in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))])
+bretle(2, heartp, (0.055, -0.058, 0.009, 0), '#c4262e', 25, [(0, 0.004, SNOW)])
+bretle(3, ringp(0.043, 24), (-0.055, -0.056, 0.009, 0), '#ddd6c8', 0, [(math.cos(a * 1.047) * 0.022, math.sin(a * 1.047) * 0.022, ('#e0444c', '#3aa35a', '#ffd24a')[a % 3]) for a in range(6)])
+bretle(4, ringp(0.054, 10, 0.55), (0.0, 0.0, 0.027, 4), '#ddd6c8', 18)
 candle(-0.34, TY + 0.06, 0.42, 0.14, 0.045, '#c4262e')
 room.cyl((-0.34, TY + 0.06, 0.43), 0.08, 0.018, GOLD, seg=14)
 mg = B()

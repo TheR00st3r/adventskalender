@@ -11,7 +11,7 @@ import { powder } from './detail.js';
 import { GRAMMOPHON_SONGS as SONGS, hz } from './songs.js';
 import { woodMats, logGeometry } from './props.js';
 
-const SIPS = 5, F = 0.2, FR = F + 0.07, W = 3.64, D = 3.14, MG = 0.28, DOOR_OPEN = 1.35;   // F: Fußboden im Hausmodell; W, D: Stammachsen (blockhaus.py)
+const SIPS = 5, PLATE = 5, PLATE_AT = [0.31, -0.84], F = 0.2, FR = F + 0.07, W = 3.64, D = 3.14, MG = 0.28, DOOR_OPEN = 1.35;   // F: Fußboden im Hausmodell; W, D: Stammachsen (blockhaus.py)
 // Hindernisse in der Stube [x0, x1, z0, z1]: Kamin, Katzenkorb, Holzkorb, Baum mit Geschenken, Lesesessel mit Stehlampe, Küche, Fensterbank, Regal, Grammophon, Sofa, Tischchen, Garderobe
 const BOXES = [[-1.2, 1.2, -3, -2.15], [1.2, 1.98, -2.82, -2.08], [-1.75, -1.15, -3, -2.4], [2.0, 3.4, 1.1, 2.5], [-3.1, -2.1, -2.95, -1.95], [-2.15, -1.85, -2.95, -2.65], [2.7, 3.5, -2.55, -0.75],
   [-3.5, -3.0, -1.05, 0.45], [-3.5, -3.1, -2.82, -1.75], [-3.45, -2.75, 0.8, 1.5], [-1.36, 1.36, -0.05, 0.88], [-0.52, 0.52, -1.1, -0.54], [0.85, 2.15, 2.62, 3]];
@@ -35,6 +35,13 @@ const BEDSPOT = { x: 1.2, y: 3.6, z: -2.05, stand: [0.3, -1.9], pitch: 0.9, yaw:
 const BED_LINES = ['Plumps! Das Bett federt kurz nach. Ob man hier die Sterne sieht? ✨', 'Die Flickendecke riecht nach Zimt und Kaminfeuer. 🧵', 'Der Teddy sagt: „Noch fünf Minuten.“ 🧸'], CHEST_LINES = ['Eine Truhe voller Wollsocken, die alle ein Gegenstück suchen. 🧦', 'Ganz unten liegt ein Schlitten-Foto mit Eselsohr. 🛷', 'Ein Stapel Briefe, mit rotem Band verschnürt. ❤️'];
 const WINDOW_LINES = ['Draußen schneit es leise. Wie gut, hier drinnen zu sein. ❄️', 'Im Dorf brennen alle Lichter. 🏘️', 'Der Mond schaut kurz herein und zieht weiter. 🌙', 'Irgendwo da hinten pfeift der PolarXpress. 🚂'];
 const SHELF_LINES = ['📖 Ein Buch mit Eselsohr: „Die schönsten Wintertage sind die, an denen man nirgends hin muss.“', '📖 Ein altes Rezeptheft. Auf der Zimtstern-Seite klebt noch etwas Teig. 🍪', '📖 Ein Fotoalbum mit lauter leeren Seiten – Platz für alles, was noch kommt. 📷', '📖 Ein Atlas. Beim Nordpol hat jemand ein Herz hingemalt. ❤️'];
+// Bretle: je nach Herkunft (Keksdose oder in der Bäckerei selbst gebacken: blass, goldbraun, verbrannt)
+const BRETLE_LINES = {
+  keks: ['🍪 Knusper … nur noch eins. Wirklich.', '🍪 Mmmh, Zimt und Butter. Schmeckt nach früher.', '🍪 Krümel auf dem Sofa? Das war die Katze.', '🍪 Kalorien zählen im Advent nicht. Steht irgendwo.', '🍪 Wer hat hier heimlich genascht? Ach so. Du.'],
+  golden: ['🍪 Selbst gebacken und goldbraun – besser als jede Keksdose! ❤️', '🍪 Außen knusprig, innen zart. Das warst du!'],
+  pale: ['🍪 Selbst gebacken, noch ein bisschen weich – fast wie Teig naschen. Also perfekt.'],
+  burnt: ['🍪 Kräftiges Röstaroma … mit Liebe gebacken zählt trotzdem. ❤️', '🍪 Knirsch. Außen Kohle, innen Herz.'],
+};
 const CAT_LINES = ['Prrrrr … 🐈', 'Die Katze blinzelt dich lange an. Das heißt: Ich mag dich.', 'Mrrau. Weitermachen, bitte.', 'Sie rollt sich noch ein bisschen runder zusammen. 💤'];
 // Lichtquellen der Stube für die Vertexfarben: x, y, z, Farbe, Stärke, Reichweite
 const LIGHTS = [[0, 0.8, -2.0, [1, 0.56, 0.26], 3.2, 3.8], [0, 2.4, 0.9, [1, 0.84, 0.62], 2.0, 5.0], [2.6, 1.5, 1.8, [1, 0.8, 0.5], 1.0, 3.2], [2.4, 1.6, -1.6, [1, 0.72, 0.46], 0.9, 2.6], [-2.0, 1.6, -2.8, [1, 0.85, 0.55], 1.1, 2.6], [-1.55, 3.2, -2.72, [1, 0.8, 0.5], 1.3, 3.4], [0, 3.6, -1.6, [1, 0.8, 0.55], 0.9, 4.2], [-1.0, 4.2, 1.0, [1, 0.8, 0.55], 1.3, 5.0], [1.0, 4.0, -0.5, [1, 0.8, 0.55], 1.0, 4.5], [0, 4.6, 2.0, [1, 0.82, 0.6], 1.0, 4.5]];
@@ -43,8 +50,8 @@ const ease = (k) => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
 const pick = (a) => a[(Math.random() * a.length) | 0];
 
 function readState() {
-  const s = { lights: 0, sips: 0, visited: false };
-  try { const r = JSON.parse(localStorage.getItem('cabin') || 'null'); if (r && typeof r === 'object') { s.lights = clamp(r.lights | 0, 0, 2); s.sips = clamp(r.sips | 0, 0, SIPS); s.visited = !!r.visited; } } catch { /* egal */ }
+  const s = { lights: 0, sips: 0, visited: false, plate: Array(PLATE).fill('keks') };
+  try { const r = JSON.parse(localStorage.getItem('cabin') || 'null'); if (r && typeof r === 'object') { s.lights = clamp(r.lights | 0, 0, 2); s.sips = clamp(r.sips | 0, 0, SIPS); s.visited = !!r.visited; if (Array.isArray(r.plate)) s.plate = r.plate.filter((g) => Object.hasOwn(BRETLE_LINES, g)).slice(0, PLATE); } } catch { /* egal */ }
   return s;
 }
 
@@ -63,7 +70,7 @@ function lightAt(p, n, out) {
   if ((ox || oz) && (od > 0.5 || (n.y > 0.5 && p.y < 0.1) || (Math.abs(p.x) > 3.3 && Math.abs(p.z) > 2.8 && od > -0.3))) { out[0] *= 0.12; out[1] *= 0.12; out[2] *= 0.12; }
 }
 
-export function createCabin({ scene, camera, canvas, player, things, playerBlockers, figBlockers, audio, hearts, onThing, setPrompt, canStart, onStart, heightAt, glowTex, softTex, compile, touch, site, clearArea }) {
+export function createCabin({ scene, camera, canvas, player, things, playerBlockers, figBlockers, audio, hearts, onThing, setPrompt, canStart, onStart, heightAt, glowTex, softTex, compile, touch, site, clearArea, takeBretle }) {
   const S = readState(); const save = () => { try { localStorage.setItem('cabin', JSON.stringify(S)); } catch { /* egal */ } };
   const { x: HX, z: HZ, rot: ROT } = site, cR = Math.cos(ROT), sR = Math.sin(ROT);
   const wx = (lx, lz) => ({ x: HX + lx * cR + lz * sR, z: HZ - lx * sR + lz * cR });   // Hauskoordinaten (+z = Veranda zum Dorf) -> Welt
@@ -243,6 +250,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     K.shine = new THREE.MeshBasicMaterial({ color: hot(0xffd98a, 1.9) }); K.ember = new THREE.MeshBasicMaterial({ color: hot(0xff6a20, 1.5) }); K.treeMat = new THREE.MeshBasicMaterial({ vertexColors: true }); K.sky = new THREE.MeshBasicMaterial({ vertexColors: true }); K.sky.name = 'sky';   // Name bleibt, damit bakeRoom ihn auslässt
     room.traverse((o) => { if (!o.isMesh) return; const nm = o.material.name; if (nm === 'ember') o.material = K.ember; else if (nm === 'sky') o.material = K.sky; else if (nm === 'shine') o.material = K.shine; });
     for (const nm of ['cat', 'catHead', 'mugs', 'kettle', 'record', 'treeLights', 'tree']) K[nm] = room.getObjectByName(nm);
+    K.bretle = [...Array(PLATE)].map((_, i) => room.getObjectByName('bretle_' + i)); K.bretle.forEach((o) => { if (o) o.userData.home = o.position.clone(); }); paintPlate();
     const anchor = (nm, x, y, z) => { const o = room.getObjectByName(nm); return o ? o.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(x, y, z); };
     K.fire = anchor('fireAnchor', 0, 0.27, -2.69); K.mug = anchor('mugAnchor', 0, 0.56, -0.73); K.spout = anchor('kettleAnchor', 2.78, 1.07, 1.17); K.catAt = anchor('catAnchor', 1.62, 0.45, -2.45); K.horn = anchor('hornAnchor', -2.85, 1.28, 1.32);
     if (K.treeLights) { K.treeLights.traverse((o) => { if (!o.isMesh) return; o.geometry = o.geometry.clone(); o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count * 3), 3)); o.material = K.treeMat; treeMeshes.push(o); }); paintTree(); }
@@ -302,6 +310,28 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if (S.sips <= 0) return; S.sips--; save(); audio?.sip?.(); if (K.mugs && !S.sips) K.mugs.visible = false;
     onThing?.('cabin-sip', { left: S.sips });
   }
+  // Bretle vom Teller: das oberste wandert vor die Kamera und verschwindet in drei Bissen (S.plate: Herkunft je Bretle, von unten nach oben)
+  const BITES = 3, LIFT = 0.45, LOOK = 0.35, BITE = 0.65; let eat = null; const _hold = new THREE.Vector3(), _q = new THREE.Quaternion(), _tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.15, 0, 0));
+  function paintPlate() { K.bretle?.forEach((o, i) => { if (!o) return; o.visible = i < S.plate.length; o.position.copy(o.userData.home); o.quaternion.identity(); o.scale.setScalar(1); }); }
+  function nibble() {
+    if (eat) return;
+    if (!S.plate.length) return refill();
+    const grade = S.plate.pop(); save(); eat = { o: K.bretle?.[S.plate.length], grade, t: 0, bites: 0 };
+  }
+  function refill() {   // selbst gebackene aus dem Beutel kommen obenauf, der Rest aus der Keksdose
+    const own = takeBretle?.(PLATE) || []; S.plate = [...Array(PLATE - own.length).fill('keks'), ...own]; save(); paintPlate(); audio?.rustle?.();
+    tell(own.length ? '🍪 Der Teller ist wieder voll – ' + (own.length === 1 ? 'ein selbst gebackenes Bretle liegt' : own.length + ' selbst gebackene Bretle liegen') + ' obenauf!' : '🍪 Aus der Keksdose nachgelegt. Der Teller ist wieder voll.');
+  }
+  function eatTick(dt) {
+    if (!eat) return; eat.t += dt; const { o } = eat, b = (eat.t - LIFT - LOOK) / BITE, n = clamp(Math.floor(b + 0.5), 0, BITES);
+    if (n > eat.bites) { eat.bites = n; audio?.crunch?.(); }
+    if (o) {   // bei jedem Biss kurz nach unten aus dem Bild zum Mund, kleiner wieder herauf
+      const dip = b > 0 ? Math.sin(Math.PI * (b % 1)) : 0; camera.updateMatrixWorld();
+      _hold.set(0.07, -0.03 - dip * 0.32, -0.42 + dip * 0.06).applyMatrix4(camera.matrixWorld); o.parent.worldToLocal(_hold); o.position.lerpVectors(o.userData.home, _hold, ease(clamp(eat.t / LIFT, 0, 1)));
+      o.parent.getWorldQuaternion(_q).invert().multiply(camera.quaternion).multiply(_tilt); o.quaternion.identity().slerp(_q, clamp(eat.t / LIFT, 0, 1)); o.scale.setScalar(1 - n * 0.27);
+    }
+    if (n >= BITES) { tell(pick(BRETLE_LINES[eat.grade])); eat = null; paintPlate(); }
+  }
   function petCat() { catT = 4; audio?.purr?.(); hearts3(K.catAt || new THREE.Vector3(1.62, 0.5, -2.45)); onThing?.('cabin-cat', pick(CAT_LINES)); }
   const loveFx = []; let loveTex = null;
   function hearts3(at) {
@@ -351,11 +381,14 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     sip: { label: '☕ Einen Schluck Kakao', action: () => sip() },
     bed: { label: '🌠 Ins Bett legen und Sterne schauen', action: () => lie() },
     chest: { label: '🧳 In der Truhe stöbern', action: () => tell(CHEST_LINES[chestI++ % CHEST_LINES.length]) },
+    bretle: { label: '🍪 Ein Bretle naschen', action: () => nibble() },
+    plate: { label: '🍪 Teller auffüllen', action: () => nibble() },
     seatFire: { label: '🔥 Holz nachlegen', action: () => addLog() },
   };
   // Knöpfe in der Stube (x, z in Raumkoordinaten · see: Blickziel · w: halbe Breite · r: Reichweite)
   const spot = (a, x, z, w, r, see = [x, z], lvl = 0) => { const p = wx(x, z), s = wx(see[0], see[1]); const t = { x: p.x, z: p.z, see: { x: s.x, z: s.z }, w, up: 0.9, r, lvl, label: a.label, action: a.action }; things.push(t); return t; };
   spot(acts.sofa, 0.8, 0.5, 1.4, 1.9, [0, 0.45]); spot(acts.fire, 0, -1.6, 1.0, 1.4, [0, -2.4]); spot(acts.cat, 1.2, -1.4, 0.5, 1.2, [1.65, -1.95]); 
+  const tBretle = spot(acts.bretle, 0.75, -0.95, 0.4, 0.95, PLATE_AT);
   spot(acts.cocoa, 2.2, -1.5, 0.9, 1.3, [3.15, -1.5]); const tPlay = spot(acts.play, -2.1, 1.15, 0.6, 1.3, [-3.1, 1.15]); const tPick = spot(acts.pick, -2.1, 1.85, 0.5, 1.3, [-3.1, 1.15]); spot(acts.window, -2.6, -0.35, 0.8, 1.4, [-3.5, -0.35]); spot(acts.map, 2.3, 0.4, 0.9, 1.5, [MAP_AT.x, MAP_AT.z]); spot(acts.shelf, -2.4, -2.2, 0.7, 1.3, [-3.3, -2.3]);
   { const p = k2h(5.8, 1.7), s = k2h(5.8, 0.9); spot(acts.loo, p.x, p.z, 0.8, 1.3, [s.x, s.z]); }
   spot(acts.bed, 0.3, -1.9, 1.0, 1.7, [1.5, -2.05], 1); spot(acts.chest, -1.2, -2.2, 0.7, 1.6, [-2.55, -2.37], 1);
@@ -368,9 +401,10 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     camera.position.set(spotW.x, FLOOR_Y + spot0.y + Math.sin(performance.now() / 1400) * 0.004, spotW.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
     if (lying) { setP(null); return; }
     const toFire = lookScore({ x: seatW.x, z: seatW.z, yaw: player.yaw - ROT, pitch: player.pitch }, 0, -2.4, { w: 1.1 }) !== null;   // Blick relativ zum Haus
-    setP(blocked ? null : S.sips > 0 ? acts.sip : toFire ? acts.seatFire : null);
+    const toPlate = player.pitch < -0.32 && Math.abs(Math.atan2(Math.sin(player.yaw - plateYaw), Math.cos(player.yaw - plateYaw))) < (S.sips > 0 ? 0.17 : 0.4);   // links vom Teller stehen die Becher
+    setP(blocked ? null : toPlate ? (S.plate.length ? acts.bretle : acts.plate) : S.sips > 0 ? acts.sip : toFire ? acts.seatFire : null);
   }
-  const fireW = wx(0, -2.5);
+  const fireW = wx(0, -2.5), plateYaw = ROT + Math.atan2(SEAT.x - PLATE_AT[0], SEAT.z - PLATE_AT[1]);
   function update(dt, blocked) {
     if (K.tree) K.tree.visible = false; if (K.treeLights) K.treeLights.visible = false;   // der Baum der Stube ist der selbst gefällte (world.js, grove.toCabin)
     const t = performance.now() / 1000, near = Math.hypot(player.x - HX, player.z - HZ);
@@ -387,6 +421,7 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if (near < 70 && !built) ensureInterior();
     if (!ready || near > 25) return;
     if (blocked) return;
+    eatTick(dt); tBretle.label = (S.plate.length ? acts.bretle : acts.plate).label;
     tPick.label = '🎵 Lied wählen: ' + SONGS[songNo].title;
     tPlay.label = song ? '⏹️ Platte anhalten' : acts.play.label;
     // Feuer: Flammen steigen, nach dem Nachlegen höher und heller
@@ -418,8 +453,8 @@ float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     outsidePose: () => ({ x: DOOR.x, z: DOOR.z, yaw: OUT_YAW, pitch: -0.05 }),
     fireDist: () => (here ? Math.hypot(player.x - fireW.x, player.z - fireW.z) * 2.2 : 99),
     // Hilfen für automatische Tests
-    info: () => ({ here, seated, lying, lvl, onSt, lift: liftV, door: { open: Dr.open, k: Dr.k, label: doorOut.label }, klo: { open: Kd.open, k: Kd.k }, sips: S.sips, lights: S.lights, brew, boost, music: !!song, songNo, songs: SONGS.length, cat: catT, at: local(), loaded: ready, models: { house: hasModel('blockhaus'), room: hasModel('blockstube') }, mugs: K.mugs ? K.mugs.visible : null, floorY: FLOOR_Y, site: { x: HX, z: HZ, y: site.y, rot: ROT, deg: site.deg, r: site.r, clear: site.clear, bumps: site.bumps, pass: site.pass } }),
-    act: (k) => ({ sit, lie, stand: standUp, fire: addLog, cocoa: makeCocoa, sip, cat: petCat, lights, music, pick: pickSong, door: toggleDoor, klo: toggleKlo, loo: sitLoo })[k]?.(),
+    info: () => ({ here, seated, lying, lvl, onSt, lift: liftV, door: { open: Dr.open, k: Dr.k, label: doorOut.label }, klo: { open: Kd.open, k: Kd.k }, sips: S.sips, plate: [...S.plate], bretle: K.bretle?.filter((o) => o?.visible).length, eating: !!eat, lights: S.lights, brew, boost, music: !!song, songNo, songs: SONGS.length, cat: catT, at: local(), loaded: ready, models: { house: hasModel('blockhaus'), room: hasModel('blockstube') }, mugs: K.mugs ? K.mugs.visible : null, floorY: FLOOR_Y, site: { x: HX, z: HZ, y: site.y, rot: ROT, deg: site.deg, r: site.r, clear: site.clear, bumps: site.bumps, pass: site.pass } }),
+    act: (k) => ({ sit, lie, stand: standUp, fire: addLog, cocoa: makeCocoa, sip, bretle: nibble, cat: petCat, lights, music, pick: pickSong, door: toggleDoor, klo: toggleKlo, loo: sitLoo })[k]?.(),
     at: (x, z, yaw = 0, pitch = -0.13, up = 0) => { lvl = up ? 1 : 0; onSt = false; liftV = lvl * LOFT_H; const p = wx(x, z); player.x = p.x; player.z = p.z; player.vx = player.vz = 0; player.yaw = yaw + ROT; player.pitch = pitch; return { x, z }; },
     ensure: ensureInterior, setMapPainter: (fn) => { mapPainter = fn; paintWall(); },
   };

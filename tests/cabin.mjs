@@ -97,6 +97,20 @@ try {
   await p.keyboard.press('KeyE'); await sleep(1400); c = await info(); check('Sitzt auf dem Sofa', c.seated && (await p.locator('#interact').textContent()).includes('Schluck'));
   await shot('sofa');
   await p.keyboard.press('KeyE'); await sleep(500); check('Ein Schluck weniger', (await info()).sips === 4);
+  // Bretle vom Sofa aus: Blick auf den Teller, naschen, leeren, auffüllen
+  { const clamp = (v) => Math.max(-150, Math.min(150, v)), label = async () => (await p.locator('#interact').isVisible()) ? p.locator('#interact').textContent() : '', drag = async (dx, dy) => { await p.mouse.move(550, 380); await p.mouse.down(); await p.mouse.move(550 + dx / 2, 380 + dy / 2); await p.mouse.move(550 + dx, 380 + dy); await p.mouse.up(); await sleep(200); };
+    const goal = async () => { const q = await W(() => { const w = window.__advent.world.getPlayer(); return [w.yaw, w.pitch]; }); return [q[0] - s.rot + 0.24, q[1] + 0.5]; };
+    for (let n = 0; n < 40; n++) { const [dy, dp] = await goal(); if (Math.abs(dy) < 0.06 && Math.abs(dp) < 0.06) break; await drag(clamp(dy * 200), clamp(dp * 200)); }
+    check('Blick auf den Teller: Bretle statt Schluck', (await label()).includes('Bretle'), await label() + ' ' + (await goal()).map((v) => v.toFixed(2)));
+    await shot('teller'); const b0 = await info(); check('Teller ist voll', b0.plate.length === 5 && b0.bretle === 5, JSON.stringify([b0.plate, b0.bretle]));
+    await p.keyboard.press('KeyE'); await sleep(550); await shot('bretle'); await p.waitForFunction(() => !window.__advent.world.cabinInfo().eating, null, { timeout: 20000 });
+    let b1 = await info(); check('Ein Bretle gegessen', b1.plate.length === 4 && b1.bretle === 4, JSON.stringify([b1.plate, b1.bretle]));
+    for (let n = 0; n < 4; n++) { await W(() => window.__advent.world.cabinAct('bretle')); await p.waitForFunction(() => !window.__advent.world.cabinInfo().eating, null, { timeout: 20000 }); }
+    await sleep(300); check('Leerer Teller: auffüllen', (await label()).includes('auffüllen') && (await info()).bretle === 0, await label());
+    await p.keyboard.press('KeyE'); await sleep(300); b1 = await info(); check('Teller wieder voll', b1.plate.length === 5 && b1.bretle === 5);
+    await W(() => window.__advent.world.cabinAct('bretle')); await p.waitForFunction(() => !window.__advent.world.cabinInfo().eating, null, { timeout: 20000 }); }
+  await put(0.95, -0.9, 0.31, -0.84, -0.7); await sleep(300); check('Knopf: Bretle am Tischchen', (await p.locator('#interact').textContent()).includes('Bretle')); await shot('tischchen');
+  await spot('Sofa', 1.8, 0.4, 0, 0.4, -0.3, 'Sofa'); await p.keyboard.press('KeyE'); await sleep(1400);
   await p.keyboard.press('Escape'); await sleep(500); check('Esc steht auf', !(await info()).seated);
   const album = await W(() => Object.keys(JSON.parse(localStorage.getItem('album') || '{}')));
   check('Sammelheft merkt sich Häuschen, Katze und Sofa', ['home', 'cat', 'sofa'].every((k) => album.includes(k)), album.join(', '));
@@ -149,6 +163,11 @@ try {
 
   // ---- Zustand bleibt
   await boot(); c = await info(); check('Kakao bleibt gespeichert', c.sips === 4, `Schlücke ${c.sips}`);
+  check('Teller bleibt gespeichert', c.plate.length === 4, String(c.plate));
+  // Leerer Teller und zwei selbst gebackene im Beutel: die liegen danach obenauf, der Beutel ist leer
+  await W(() => { localStorage.setItem('cabin', JSON.stringify({ ...JSON.parse(localStorage.getItem('cabin')), plate: [] })); localStorage.setItem('bakery', JSON.stringify({ ...JSON.parse(localStorage.getItem('bakery') || '{}'), bag: [{ s: 'star', g: 'golden', d: 0 }, { s: 'heart', g: 'burnt', d: 1 }] })); });
+  await boot(); await W(() => window.__advent.world.cabinAct('bretle')); c = await info(); check('Selbst gebackene kommen auf den Teller', c.plate.join() === 'keks,keks,keks,golden,burnt', c.plate.join());
+  check('Beutel ist danach leer', await W(() => JSON.parse(localStorage.getItem('bakery')).bag.length === 0));
 
   // ---- Handy hochkant
   const m = await open({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });

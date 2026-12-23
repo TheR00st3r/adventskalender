@@ -663,6 +663,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     hicks() { if (!ctx || muted) return; tone(330, { dur: 0.07, gain: 0.07, type: 'triangle' }); tone(620, { dur: 0.09, gain: 0.06, type: 'triangle', when: 0.07 }); },   // Schluckauf
     pour() { if (!ctx || muted) return; for (let i = 0; i < 10; i++) burst({ freq: rnd(500, 900), q: 3, dur: 0.12, gain: 0.05, attack: 0.02, when: i * 0.1 }); },   // Kakao gluckert in den Becher
     sip() { if (!ctx || muted) return; burst({ freq: 1200, q: 1.2, dur: 0.35, gain: 0.08, attack: 0.08 }); tone(240, { dur: 0.12, gain: 0.02, when: 0.4, glide: 0.8 }); },   // Schlürfen, dann ein zufriedenes „mmh“
+    crunch() { if (!ctx || muted) return; for (let i = 0; i < 7; i++) burst({ freq: rnd(1100, 3200), q: 1.4, dur: rnd(0.02, 0.05), gain: rnd(0.05, 0.14), attack: 0.002, when: i * 0.028 + rnd(0, 0.015) }); burst({ freq: 420, q: 1.5, dur: 0.09, gain: 0.1, attack: 0.003 }); },   // Biss in ein Bretle
     // Chor der Fahrgäste: notes = [[Frequenz Melodie (0 = Pause), Dauer s, Frequenz zweite Stimme], ...] (songs.js), zwei Stimmen, „Aah“-Formanten; Rückgabe: { stop, vol }
     choir(notes, { delay = 0, vol = 1 } = {}) {
       if (!ctx) return null;
