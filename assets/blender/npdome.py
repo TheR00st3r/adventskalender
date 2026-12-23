@@ -318,52 +318,58 @@ def santahouse():
 
 
 def slidehouse():
-    s = root('np_slidehouse'); b = B()
-    OR, OR_D, RIB = '#e87a1e', '#c05a12', '#c4262e'
-    span_box(b, -1.9, 1.9, -1.4, 1.4, 0, 1.55, OR, noise=0.05)
-    for x in (-1.25, 0.1, 1.35):
-        span_box(b, x - 0.07, x + 0.07, -1.43, 1.43, 0, 1.55, OR_D)
-    span_box(b, -1.93, 1.93, -1.43, 1.43, 0.6, 0.78, RIB)
-    span_box(b, -2.05, 2.05, -1.55, 1.55, 1.55, 1.76, SNOWB, ch=0.08)
+    """Kasten am Ende der Rutsche: oranges Paket mit goldgesäumtem Band, Schneehaube und Stufen; Ursprung und Rutschenende wie zuvor."""
+    s = root('np_slidehouse'); b = B(); OR, RIB = '#e87a1e', '#c4262e'; rng = random.Random(12)
+    st = [(math.cos(math.radians(90 + i * 36)) * (1 if i % 2 == 0 else 0.45), math.sin(math.radians(90 + i * 36)) * (1 if i % 2 == 0 else 0.45)) for i in range(10)]
+    sbox(b, (0, 0, 0.78), (3.8, 2.8, 1.56), OR, ch=0.1, puff=0.04)
+    for w, col, e in ((0.52, '#e9c46a', 0.0), (0.42, RIB, 0.02)):
+        sbox(b, (0, 0, 0.72), (3.9 + e, 2.9 + e, w * 0.75), col, ch=0.05); sbox(b, (-0.62, 0, 0.78), (w, 2.9 + e, 1.58), col, ch=0.05)
+    for fc, half, y in ((0, 1.9, 1.43), (180, 1.9, 1.43), (90, 1.4, 1.93), (270, 1.4, 1.93)):
+        for r, z in enumerate((0.28, 1.2)):
+            for k in range(7):
+                x = -half + 0.3 + (k + 0.5 * r) * 0.6
+                if x < half - 0.15 and not (fc % 180 == 0 and abs(x + (0.62 if fc == 0 else -0.62)) < 0.4): b.prism([(p * 0.12, q * 0.12) for p, q in st], 0, 0.03, '#ffd25a' if (k + r) % 2 else '#fff3dc', M=R(fc, 'Z') @ T(x, -y, z) @ R(rng.uniform(-20, 20), 'Y') @ XZ)
+    vs, fs = [], []   # weiche Schneehaube
+    for i in range(25):
+        for j in range(19):
+            u, v = -1 + i / 12, -1 + j / 9; e = max(0, 1 - abs(u) ** 8) ** 0.5 * max(0, 1 - abs(v) ** 8) ** 0.5; x, y = u * 2.06, v * 1.56
+            vs.append((x * (1 + 0.03 * math.sin(y * 5)), y * (1 + 0.04 * math.sin(x * 4.4)), 1.5 + e * (0.27 + 0.05 * math.sin(x * 2.3 + y * 1.7)) - 0.1 * (max(abs(u), abs(v)) > 0.99)))
+    for i in range(24):
+        for j in range(18): a = i * 19 + j; fs.append((a, a + 19, a + 20, a + 1))
+    b.add(vs, fs, SNOWB, smooth=True)
     for k in range(3):
-        span_box(b, 0.55, 1.65, -1.55 - 0.42 * (3 - k), -1.55 - 0.42 * (2 - k), 0, 0.42 * (k + 1), '#f0a032', noise=0.04)
-        span_box(b, 0.55, 1.65, -1.55 - 0.42 * (3 - k), -1.55 - 0.42 * (2 - k), 0.42 * (k + 1), 0.42 * (k + 1) + 0.07, SNOWB, ch=0.03)
-    for i in range(14):
-        a = 6.283 * i / 14
-        b.ell((math.cos(a) * 1.95, math.sin(a) * 1.45, 1.72), (0.4, 0.34, 0.14), SNOWB, seg=8, rings=4)
-    for i in range(9):
-        b.ell((-1.75 + i * 0.44, -1.5, 1.45 - 0.07 * (i % 2)), (0.07, 0.07, 0.07), BULBS[i % 5], m='fairy', seg=6, rings=4)
+        y = -1.55 - 0.42 * (2.5 - k); h = 0.42 * (k + 1)
+        sbox(b, (1.1, y, h / 2), (1.16, 0.44, h), '#f0a032', ch=0.05); sbox(b, (1.1, y, h + 0.03), (1.12, 0.4, 0.1), SNOWB, ch=0.045)
+        for s_ in (-1, 1): b.cyl((1.1 + s_ * 0.62, y, h + 0.35), 0.03, 0.74, '#f6f2ea' if k % 2 else '#c4262e', seg=8)
+    for s_ in (-1, 1): b.tube([(1.1 + s_ * 0.62, -1.55 - 0.42 * 2.7, 0.42 + 0.68), (1.1 + s_ * 0.62, -1.55 - 0.42 * 0.3, 1.26 + 0.74)], 0.035, GOLD, seg=7)
+    fir_garland(b, [(-1.95 + i * 0.24, -1.56, 1.42 - 0.12 * abs(math.sin(i * math.pi / 5))) for i in range(11)], 0.075, 0.26, 7)
     empty('slide_end', (-0.5, 0.1, 1.95), s)
     b.obj('np_slidehouse_m', parent=s)
 
 
 def biggift():
-    g = root('np_biggift'); b = B()
-    YEL, ORG, RIB = '#f4b51c', '#e8861c', '#cf2f22'
-    span_box(b, -1.75, 1.75, -1.5, 1.5, 0, 2.25, YEL, noise=0.03)
-    for x in (-1.15, 1.2):
-        span_box(b, x - 0.3, x + 0.3, -1.52, 1.52, 0.004, 2.25, ORG)
-    span_box(b, -0.3, 0.12, -1.55, 1.55, 0.008, 2.25, RIB)
-    span_box(b, -1.78, 1.78, -1.54, 1.54, 0.95, 1.37, RIB)
-    span_box(b, -1.88, 1.88, -1.63, 1.63, 2.25, 2.62, ORG, ch=0.05)
-    span_box(b, -1.95, 1.95, -1.7, 1.7, 2.62, 2.86, SNOWB, ch=0.1)
+    """Riesengeschenk: gelbes Papier mit orangen Sternen, rotes Band mit Goldkante, runder Deckel, große Schleife, Schneehaube."""
+    g = root('np_biggift'); b = B(); YEL, ORG, RIB = '#f4b51c', '#e8861c', '#cf2f22'; rng = random.Random(9)
+    st = [(math.cos(math.radians(90 + i * 36)) * (1 if i % 2 == 0 else 0.45), math.sin(math.radians(90 + i * 36)) * (1 if i % 2 == 0 else 0.45)) for i in range(10)]
+    sbox(b, (0, 0, 1.12), (3.5, 3.0, 2.24), YEL, ch=0.12, puff=0.05)
+    for fc, half, y in ((0, 1.75, 1.53), (180, 1.75, 1.53), (90, 1.5, 1.78), (270, 1.5, 1.78)):   # Papiermuster auf allen vier Seiten
+        for r in range(4):
+            for k in range(7):
+                x = -half + 0.32 + (k + 0.5 * (r % 2)) * 0.56; z = 0.3 + r * 0.54
+                if x > half - 0.2 or abs(x) < 0.42 or abs(z - 1.12) < 0.3: continue
+                s = 0.13 if (k + r) % 2 else 0.085; b.prism([(p * s, q * s) for p, q in st], 0, 0.03, ORG if (k + r) % 2 else '#fff3dc', M=R(fc, 'Z') @ T(x, -y - 0.01, z) @ R(rng.uniform(-20, 20), 'Y') @ XZ)
+    for w, col, e in ((0.62, '#e9c46a', 0.0), (0.5, RIB, 0.02)):   # Band mit Goldkante
+        sbox(b, (0, 0, 1.13), (w, 3.12 + e, 2.26), col, ch=0.06); sbox(b, (0, 0, 1.12), (3.62 + e, 3.12 + e, w * 0.82), col, ch=0.06)
+    sbox(b, (0, 0, 2.42), (3.8, 3.3, 0.4), ORG, ch=0.1); sbox(b, (0, 0, 2.43), (0.62, 3.36, 0.42), '#e9c46a', ch=0.05); sbox(b, (0, 0, 2.43), (0.5, 3.39, 0.43), RIB, ch=0.05)
     vs, fs, NG = [], [], 72                   # Schneekante: hängt rundum in weichen Bögen über den Deckel
     for i in range(NG):
-        a = 2 * math.pi * i / NG
-        c, s = math.cos(a), math.sin(a)
-        x, y = math.copysign(abs(c) ** 0.3, c), math.copysign(abs(s) ** 0.3, s)
-        d = 0.2 + 0.09 * math.sin(a * 6 + 1) + 0.05 * math.sin(a * 13)
-        for o, z in ((-0.25, 2.92), (-0.02, 2.88), (0.1, 2.76), (0.13, 2.62), (0.09, 2.62 - d), (-0.08, 2.6 - d)):
-            vs.append((x * (1.9 + o), y * (1.65 + o), z))
+        a = 2 * math.pi * i / NG; c, s = math.cos(a), math.sin(a); x, y = math.copysign(abs(c) ** 0.3, c), math.copysign(abs(s) ** 0.3, s); d = 0.13 + 0.09 * math.sin(a * 6 + 1) + 0.05 * math.sin(a * 13)
+        for o, z in ((-1.2, 2.9), (-0.7, 2.93), (-0.25, 2.9), (-0.02, 2.84), (0.1, 2.74), (0.13, 2.62), (0.09, 2.62 - d), (-0.08, 2.6 - d)): vs.append((x * (1.88 + o), y * (1.63 + o), z + 0.05 * math.sin(x * 5 + o * 3) * math.cos(y * 4)))
     for i in range(NG):
-        for j in range(5):
-            k, n = i * 6 + j, ((i + 1) % NG) * 6 + j
-            fs.append((k, k + 1, n + 1, n))
-    b.add(vs, fs, SNOWB, smooth=True)
-    b.ell((0, 0, 2.85), (1.4, 1.15, 0.32), SNOWB, seg=14, rings=7)
-    for s in (-1, 1):                         # Schleife
-        b.tube([(0, 0, 3.05), (s * 0.35, 0, 3.6), (s * 0.85, 0, 3.62), (s * 0.9, 0, 3.22), (0, 0, 3.07)], 0.13, RIB, seg=7)
-    b.ell((0, 0, 3.1), (0.24, 0.24, 0.2), RIB, seg=8, rings=5)
+        for j in range(7): k, n = i * 8 + j, ((i + 1) % NG) * 8 + j; fs.append((k, k + 1, n + 1, n))
+    b.add(vs, fs, SNOWB, smooth=True); b.ell((0, 0, 2.86), (0.95, 0.75, 0.14), SNOWB, seg=14, rings=6)
+    bow(b, (0, 0, 2.92), 1.15, RIB, 0, 2); bow(b, (0, 0, 2.97), 0.75, '#e9c46a', 45, 1, False)
+    for x, y, r in ((-0.55, 0.5, 0.3), (0.75, -0.35, 0.26)): b.ell((x, y, 3.0), (r, r * 0.8, r * 0.3), SNOWB, seg=10, rings=6)
     b.obj('np_biggift_m', parent=g)
 
 

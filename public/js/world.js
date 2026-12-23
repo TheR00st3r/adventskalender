@@ -4369,7 +4369,7 @@ function takeTool(t) {
     const lowUrl = /[?&]low\b/.test(location.search), test = navigator.webdriver && gfx === 'auto' && !/[?&]shadows\b/.test(location.search);   // Testbrowser: ohne Schatten und Laternenlicht
     if (test) lv = { ...lv, moon: null, lamps: 0, room: false };
     setDetail(lv.detail && !lowUrl); setMsaa(Math.min(lv.msaa, msaa0)); bloom.enabled = lv.bloom > 0; bloom.strength = lv.bloom; snowGeo.setDrawRange(0, lv.flakes);
-    setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); mist.setLayers(lv.mist); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; });
+    setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); mist.setLayers(lv.mist); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; }); np.lampCount(Math.min(3, lv.lamps));
     if (!lv.moon) { const m = npMoon(); if (m) m.castShadow = false; }
     perf.cap = Math.min(dpr0, lv.cap); perf.dpr = Math.min(Math.max(perf.dpr, Math.min(1, perf.cap)), perf.cap); applyDpr();
     warmAt = 1;   // im nächsten Bild

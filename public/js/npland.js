@@ -12,6 +12,9 @@ export const DOME = { x: 0, z: -27, r: 13.5, h: 10, floor: 13.05, y: 0.34, door:
 const HILL = { x: -58, z: -95, top: 20, flat: 14.5, r: 41 };
 const HOUSE = { ry: 0.57, s: 1.15 };
 const SLIDEHOUSE = { x: -15, z: -15.5, ry: 0.5 }, GIFT = { x: 10, z: -13.2, ry: -0.25 };
+const RUN_HALF = [[0, 1.5], [3.5, 1.5], [3.5, 7.2], [13, 2.9], [13, 6.1], [22.5, 2.4], [22.5, 4.8], [34, 0]];   // halber Tannenbaum: [längs, quer]
+const RUN_OUT = [...RUN_HALF, ...RUN_HALF.slice(0, -1).reverse().map(([u, v]) => [u, -v])];
+export const runwayOutline = () => RUN_OUT.map(([u, v]) => [RUNWAY.x0 + u, RUNWAY.z - v]);
 export const RUNWAY = { x0: 12.5, z: -6, len: 34 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ss = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -142,11 +145,22 @@ export function createLand(env) {
   }
 
   // ---------- Startbahn in Tannenbaumform ----------
+  // Teppich der Startbahn: Tannenzweige, die zur Spitze zeigen, heller Rand, Schneeverwehungen und Kufenspuren (24 Bildpunkte je Meter; ShapeGeometry legt die Bildlage in Metern ab)
+  function runwayTexture() {
+    const K = 32, W = 34 * K, H = 15 * K, c = document.createElement('canvas'), g = c.getContext('2d'), r = rand(77); c.width = W; c.height = H;
+    const X = (u) => u * K, Y = (v) => H / 2 - v * K, path = () => { g.beginPath(); RUN_OUT.forEach(([u, v], i) => g[i ? 'lineTo' : 'moveTo'](X(u), Y(v))); g.closePath(); };
+    g.fillStyle = '#1f7a48'; g.fillRect(0, 0, W, H); g.lineCap = 'round';
+    for (let i = 0; i < 5200; i++) { const u = r() * 34, v = (r() - 0.5) * 15, s = v < 0 ? -1 : 1, l = 0.25 + r() * 0.35; g.strokeStyle = ['rgba(22,92,56,.75)', 'rgba(52,150,92,.6)', 'rgba(34,122,74,.8)', 'rgba(98,184,128,.35)'][(r() * 4) | 0]; g.lineWidth = 2 + r() * 2.5; g.beginPath(); g.moveTo(X(u), Y(v)); g.lineTo(X(u - l * 0.8), Y(v + s * l)); g.stroke(); }
+    path(); g.strokeStyle = 'rgba(12,58,34,.8)'; g.lineWidth = 26; g.stroke(); g.strokeStyle = '#f2ead2'; g.lineWidth = 11; g.setLineDash([26, 20]); g.stroke(); g.setLineDash([]);
+    for (const off of [-0.55, 0.55]) { g.strokeStyle = 'rgba(214,226,246,.4)'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, Y(off)); g.lineTo(X(26), Y(off * 0.8)); g.stroke(); }
+    const dab = (u, v, R, a) => { const q = g.createRadialGradient(X(u), Y(v), 0, X(u), Y(v), R * K); q.addColorStop(0, `rgba(232,240,255,${a})`); q.addColorStop(0.6, `rgba(232,240,255,${a * 0.55})`); q.addColorStop(1, 'rgba(232,240,255,0)'); g.fillStyle = q; g.fillRect(X(u) - R * K, Y(v) - R * K, 2 * R * K, 2 * R * K); };
+    RUN_OUT.forEach(([u0, v0], i) => { const [u1, v1] = RUN_OUT[(i + 1) % RUN_OUT.length], n = Math.ceil(Math.hypot(u1 - u0, v1 - v0) * 1.6); for (let k = 0; k < n; k++) { const t = (k + r()) / n; dab(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t, 0.35 + r() * 0.75, 0.5 + r() * 0.4); } });   // Schnee vom Rand
+    for (let i = 0; i < 90; i++) dab(r() * 34, (r() - 0.5) * 13, 0.15 + r() * 0.7, 0.2 + r() * 0.35);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.repeat.set(1 / 34, 1 / 15); t.offset.set(0, 0.5); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+  }
   function buildRunway() {
-    const half = [[0, 1.5], [3.5, 1.5], [3.5, 7.2], [13, 2.9], [13, 6.1], [22.5, 2.4], [22.5, 4.8], [34, 0]];
-    const outline = [...half, ...half.slice(0, -1).reverse().map(([u, v]) => [u, -v])];
-    const shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u, v)));
-    const base = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), lam(0x2c9456, { emissive: 0x0d3420, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    const outline = RUN_OUT, shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u, v)));
+    const base = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), lam(0xffffff, { map: runwayTexture(), emissive: 0x04140c, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     put(base, RUNWAY.x0, 0.03, RUNWAY.z);
     const dash = new THREE.MeshBasicMaterial({ color: 0xffd23a, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
     for (let u = 1; u < 30; u += 2.7) put(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.34).rotateX(-Math.PI / 2), dash), RUNWAY.x0 + u, 0.045, RUNWAY.z);
@@ -203,7 +217,9 @@ export function createLand(env) {
       lanes.push(sp); CIRC.push([x, z, 1.1 * s]); }
     corridor = lanes.length;
     // einzelne Tannen in den Ecken der Siedlung (mit Kollision)
-    for (const [x, z, s] of [[-41, -2, 1.25], [-39.5, 4.5, 0.85], [-43, 8, 1.05], [-41, 37, 1.2], [-37, 40.5, 0.8], [42.5, 38, 1.15], [43.5, 30, 1.3], [-39, -39, 1.3], [-43.5, -17, 1.0], [44, -34, 1.2], [38, -40, 0.9], [29, -41, 1.1], [-31, -41, 0.95], [19, 39, 0.75], [-20, 38.5, 0.9]]) { spots.push([x, z, s]); CIRC.push([x, z, 0.9 * s]); }
+    for (const [x, z, s] of [[-41, -2, 1.25], [-39.5, 4.5, 0.85], [-43, 8, 1.05], [-41, 37, 1.2], [-37, 40.5, 0.8], [42.5, 38, 1.15], [43.5, 30, 1.3], [-39, -39, 1.3], [-43.5, -17, 1.0], [44, -34, 1.2], [38, -40, 0.9], [29, -41, 1.1], [-31, -41, 0.95], [19, 39, 0.75], [-20, 38.5, 0.9],
+      // Baumgruppen hinter den Häusern (abseits von Wegen, Husky-Runde und Startbahn)
+      [-40.4, -4.7, 1.2], [36.3, -32.2, 1.08], [-31.9, -40.9, 0.9], [-24, 35.6, 0.95], [41.1, -25.7, 1.28], [-28.8, -37.2, 1.12], [-29.9, 24.9, 0.96], [25.2, 8.7, 1.25], [-30.6, 8.1, 1.37], [44, -18.1, 1.18], [-16.9, 23.7, 0.8], [-17.8, 19.9, 1.39], [-30.4, -3.7, 1.13], [-22.8, 22.9, 1.3], [-20.6, 17.5, 1.11], [-25.2, -37.9, 1.09], [34.5, -29.1, 0.93], [-37.6, 19.8, 1.04], [-35.6, -7.6, 1.15], [-34.6, -3.8, 1.44], [-28.1, -5.3, 0.8], [42.1, -20.5, 0.94], [31.2, -31.6, 1.28], [-32.8, 19.1, 0.99], [-37.3, 14.9, 1.04], [-27.1, 32.6, 1.38], [20.4, -31.5, 0.99], [-41.2, 28, 0.89], [-36.7, 11.6, 0.92], [38.9, -18.2, 0.82], [29, 10.4, 0.92], [44.6, 16.7, 1.33], [41.4, -16.1, 1.1], [40.3, -37.6, 1.05], [-42.7, -20.8, 1.25], [35, -17.8, 1.44], [-33.1, -38.1, 1.42], [-25.2, 8.2, 0.78], [-33, 26.5, 0.76]]) { spots.push([x, z, s]); CIRC.push([x, z, 0.9 * s]); }
     const kept = spots.filter((sp) => !sp.drop).length;
     const mesh = new THREE.InstancedMesh(firGeometry(12), lam(0xffffff, { vertexColors: true, emissive: 0x07101c }), kept), o = new THREE.Object3D();
     let k = 0;   // Drehung und Wuchs immer ziehen, auch für ausgedünnte Tannen: der Rest des Waldes sieht aus wie zuvor

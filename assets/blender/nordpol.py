@@ -9,7 +9,8 @@ Maße in three.js: Y oben, +Z vorne, +X bleibt +X (Blender: vorne -Y, oben Z). W
                 Knoten ws_smoke (Schornstein), ws_light_1..3 (Lampen innen), ws_belt (Förderband-Oberkante, Anfang/Ende in x ±8).
   np_pole     – Ursprung Boden; Knoten pole_top (Goldkugel).
   np_tree     – Ursprung Boden, 11 m hoch; Material 'fairy' = Lichter, Knoten tree_star.
-  np_cottage  – Wichtelhaus, Tür vorn (+Z).   np_lamp – Laternenmast 3,2 m, Knoten lamp_glow.
+  np_cottage, np_cottage_2, np_cottage_3 – Wichtelhäuser (Blockhaus, rot mit Gaube, Fachwerk), Tür vorn (+Z), Knoten ct_smoke…
+  np_throne   – Thron in der Werkstatt, Sitz nach vorn (+Z).   np_lamp – Laternenmast 3,2 m, Knoten lamp_glow.
   np_sleigh   – Schlitten, Fahrtrichtung +Z, Knoten sl_seat (Sitzfläche Mitte), sl_reins (Deichselspitze).
   np_trough   – Futterkrippe mit Heu.   toy_teddy, toy_train, toy_drum, toy_box, toy_horse – Spielzeug (Ursprung unten Mitte).
   np_bell     – silbernes Glöckchen (Ursprung Öse oben), Material 'silver'.
@@ -216,7 +217,18 @@ def station_house(b, st, D, H):
         b.cyl((x + f * 0.025, ym, E + 0.75), 0.33, 0.02, '#ffcf7a', m='window', seg=16, rot=R(90, 'Y'))
         span_box(b, x + f * 0.03, x + f * 0.05, ym - 0.025, ym + 0.025, E + 0.42, E + 1.08, CREAM_W)
         span_box(b, x + f * 0.03, x + f * 0.05, ym - 0.33, ym + 0.33, E + 0.725, E + 0.775, CREAM_W)
-    roof(b, hx0, hx1, half, E, F, over=0.45, icicles=18, yc=ym)
+    roof(b, hx0, hx1, half, E, F, over=0.4, snow=0.03, icicles=18, yc=ym); snow_roof(b, hx0, hx1, half, E, F, th=0.42, yc=ym, nx=34, seed=5)
+    # Giebelwand zur Dorfseite: zwei Fenster mit Läden und Schneebrett, dazwischen ein großer Kranz, darunter eine Schütte mit Schlitten
+    gx = hx1 + 0.13   # vor der Außenhaut des begehbaren Warteraums (waitingroom.js)
+    for cy in (ym - 1.25, ym + 1.25):
+        zc = H + 1.75
+        b.box((gx + 0.03, cy, zc), (0.05, 1.18, 1.38), CREAM_W); b.box((gx + 0.06, cy, zc), (0.03, 1.0, 1.2), '#ffcf7a', m='window'); b.box((gx + 0.08, cy, zc), (0.03, 0.05, 1.2), CREAM_W)
+        for z in (zc - 0.17, zc + 0.23): b.box((gx + 0.08, cy, z), (0.03, 1.0, 0.045), CREAM_W)
+        for s_ in (-1, 1): b.box((gx + 0.05, cy + s_ * 0.78, zc), (0.06, 0.36, 1.32), SHUT, ch=0.015)
+        b.box((gx + 0.16, cy, zc - 0.78), (0.3, 1.24, 0.12), '#5a3420', ch=0.03); b.ell((gx + 0.16, cy, zc - 0.7), (0.15, 0.58, 0.07), SNOWB, seg=12, rings=5)
+    kr = B(); wreath(kr, (0, 0, 0), 0.4, 8); b.add(kr.v, kr.f, '#2a7048', M=T(gx + 0.12, ym, H + 1.95) @ R(90, 'Z'))
+    for s_ in (-1, 1): strip(b, [(gx + 0.2, ym + s_ * u, H + 1.55 + z) for u, z in curve([(0, 0), (0.14, 0.13), (0.27, 0.05), (0.12, -0.05), (0, 0)], 3)], 0.09, '#c4262e', (1, 0, 0), 0.01)
+    b.ell((gx + 0.22, ym, H + 1.55), (0.05, 0.05, 0.05), '#a01c24', seg=8, rings=5)
     # Quergiebel über der Tür mit Bahnhofsuhr (eigenes Objekt: längs Y gedreht)
     gb = B()
     gable(gb, 0.0, 0.14, 1.45, E, E + 1.35, REDW)
@@ -286,7 +298,14 @@ def station():
         b.cyl((x, D - 0.5, H + 1.65), 0.09, 3.3, '#5a3420', seg=8)
         b.box((x, D - 0.9, H + 3.0), (0.12, 0.8, 0.12), '#5a3420', rot=R(-35, 'X'))
     span_box(b, -11, 9, 0.3, D + 0.1, H + 3.25, H + 3.4, '#6b3b22', noise=0.04)
-    span_box(b, -11.1, 9.1, 0.25, D + 0.15, H + 3.4, H + 3.62, SNOWB, ch=0.08)
+    vs, fs = [], []   # Schnee auf dem Bahnsteigdach: weiche Decke mit ungleicher Kante
+    for i in range(61):
+        for j in range(13):
+            u, v = -1 + i / 30, -1 + j / 6; e = max(0, 1 - abs(u) ** 30) ** 0.5 * max(0, 1 - abs(v) ** 8) ** 0.5; x = -1 + u * 10.2; k = 1 + 0.04 * math.sin(x * 1.9) + 0.03 * math.sin(x * 4.3)
+            vs.append((x, 2.2 + v * 2.12 * k, H + 3.36 + e * (0.34 + 0.09 * noise.noise(Vector((x * 0.5, v * 1.5, 2)))) - 0.12 * (abs(v) > 0.99)))
+    for i in range(60):
+        for j in range(12): a = i * 13 + j; fs.append((a, a + 13, a + 14, a + 1))
+    b.add(vs, fs, SNOWB, smooth=True)
     span_box(b, -11, 9, 0.28, 0.36, H + 2.95, H + 3.25, REDW)   # Stirnbrett
     for x in range(-10, 9, 2):
         b.box((x + 0.5, 0.3, H + 3.17), (0.6, 0.06, 0.06), GOLD)
@@ -306,8 +325,7 @@ def station():
         for dx in (-0.8, 0.8):
             span_box(b, x + dx - 0.04, x + dx + 0.04, D - 1.05, D - 0.7, H, H + 0.42, IRON)
     for i, (x, y, s, c) in enumerate(((10.2, 2.6, 0.5, RED), (10.8, 3.2, 0.38, '#2f6fb3'), (10.4, 3.3, 0.3, GOLD), (-13.6, 1.3, 0.45, '#2d8a5a'))):
-        b.box((x, y, H + s / 2), (s, s, s), c, ch=0.02, rot=R(random.uniform(-20, 20), 'Z'))
-        b.box((x, y, H + s / 2), (s + 0.01, s * 0.18, s + 0.01), CREAM_W, rot=R(0, 'Z'))
+        gift(b, (x, y, H), (s, s * 0.9, s * 0.85), i, random.uniform(-20, 20))
     b.ell((11.2, 1.6, H + 0.32), (0.32, 0.3, 0.36), '#b08a5a', seg=10, rings=6)   # Postsack
     b.ell((11.2, 1.6, H + 0.7), (0.08, 0.08, 0.06), '#8a6a3a', seg=6, rings=4)
     o = b.obj('np_station_body', parent=st)
@@ -340,8 +358,13 @@ def workshop():
     for i in range(72):                      # Sockelrand
         a0, a1 = 2 * math.pi * i / 72, 2 * math.pi * (i + 1) / 72
         ib.tube([(FR * math.cos(a0), FY + FR * math.sin(a0), 0.2), (FR * math.cos(a1), FY + FR * math.sin(a1), 0.2)], 0.17, '#6d7280', seg=5, caps=False)
-    for k, r in enumerate((3.4, 3.0)):       # runder Teppich vorn in der Mitte
-        ib.cyl((0, -2.2, 0.342 + k * 0.004), r, 0.004, ('#8e1d26', '#a8282e')[k], seg=36)
+    for k, (r, c) in enumerate(((3.4, '#f0e2c2'), (3.28, '#8e1d26'), (2.92, '#e8b13a'), (2.84, '#1f5a3e'), (2.4, '#e8b13a'), (2.32, '#a8282e'))):   # runder Teppich vorn in der Mitte
+        ib.cyl((0, -2.2, 0.342 + k * 0.003), r, 0.003, c, seg=40)
+    for i in range(72): ib.box((math.cos(i * math.pi / 36) * 3.47, -2.2 + math.sin(i * math.pi / 36) * 3.47, 0.343), (0.16, 0.035, 0.006), '#f0e2c2', rot=R(i * 5, 'Z'))   # Fransen
+    ib.prism(star(1.75, 0.8, 8), 0.360, 0.362, '#e8b13a', M=T(0, -2.2, 0)); ib.prism(star(1.45, 0.62, 8), 0.362, 0.365, '#f0e2c2', M=T(0, -2.2, 0)); ib.cyl((0, -2.2, 0.366), 0.42, 0.003, '#a8282e', seg=20)
+    for i in range(12):
+        a = 2 * math.pi * (i + 0.5) / 12
+        for q in range(3): ib.box((math.cos(a) * 2.62, -2.2 + math.sin(a) * 2.62, 0.3565), (0.3, 0.035, 0.003), '#f0e2c2', rot=R(q * 60 + math.degrees(a), 'Z'))
     # freie Rückwand mit Galerie
     LIN = ['#c89a64', '#bf9058', '#d0a46e']
     BW = 9.6
@@ -356,8 +379,7 @@ def workshop():
     x = -9.0
     while x < 9.0:                           # Päckchen auf der Galerie
         w = random.uniform(0.35, 0.7)
-        ib.box((x + w / 2, Y - TH - 0.15, 4.66 + w * 0.45), (w, 0.5, w * 0.9), random.choice([RED, '#2f6fb3', GOLD, '#2d8a5a', '#c2587a']), ch=0.03)
-        span_box(ib, x + w / 2 - 0.04, x + w / 2 + 0.04, Y - TH - 0.41, Y - TH + 0.11, 4.66, 4.66 + w * 0.92, '#fff3dc')
+        gift(ib, (x + w / 2, Y - TH - 0.15, 4.66), (w, 0.5, w * 0.9), turn=random.uniform(-9, 9))
         x += w + random.uniform(0.15, 0.9)
     # Förderband an der Rückwand (Blender y = +3.5 -> three z = -3.5), Oberkante 0.95
     BY, BZ = 3.4, 0.95
@@ -389,20 +411,34 @@ def workshop():
     span_box(ib, 8.5, 10.2, BY - 0.9, BY + 0.9, 1.0, 1.02, '#3a2414')
     for k in range(9):
         s = random.uniform(0.25, 0.45)
-        ib.box((random.uniform(8.8, 9.9), random.uniform(BY - 0.6, BY + 0.6), 1.0 + s / 2 - 0.1), (s, s, s), random.choice([RED, '#2f6fb3', GOLD, '#2d8a5a', '#c2587a']), ch=0.02, rot=R(random.uniform(0, 90), 'Z'))
-    # Werkbänke (je Seite zwei), mit Werkzeug und Spielzeugteilen
-    for (cx, cy) in ((-8.2, 0.2), (-8.2, -2.8), (8.2, 0.2), (8.2, -2.8)):
-        span_box(ib, cx - 1.2, cx + 1.2, cy - 0.5, cy + 0.5, 0.86, 0.96, '#b08452', noise=0.05)
-        for dx in (-1.1, 1.1):
-            for dy in (-0.42, 0.42):
-                span_box(ib, cx + dx - 0.05, cx + dx + 0.05, cy + dy - 0.05, cy + dy + 0.05, 0.3, 0.86, '#6a4326')
-        span_box(ib, cx - 1.15, cx + 1.15, cy - 0.45, cy + 0.45, 0.45, 0.5, '#7a5230')
-        ib.box((cx - 0.6, cy + 0.1, 1.0), (0.3, 0.05, 0.04), '#5a3420', rot=R(20, 'Z'))       # Hammerstiel
-        ib.box((cx - 0.48, cy + 0.15, 1.0), (0.05, 0.12, 0.06), STEEL, rot=R(20, 'Z'))
-        for k in range(3):
-            ib.cyl((cx + 0.3 + k * 0.18, cy - 0.2, 1.01), 0.06, 0.1, random.choice(['#ff5a4a', '#5ad2ff', '#ffd25a']), seg=8)   # Farbtöpfe
-        ib.box((cx + 0.7, cy + 0.2, 1.02), (0.3, 0.2, 0.12), '#c0703e', ch=0.02)
-        ib.ell((cx - 0.1, cy + 0.25, 1.02), (0.12, 0.12, 0.06), RED, seg=8, rings=4)
+        gift(ib, (random.uniform(8.8, 9.9), random.uniform(BY - 0.6, BY + 0.6), 0.9), (s, s, s), turn=random.uniform(0, 90))
+    # Werkbänke (je Seite zwei): dicke Platte, gedrechselte Beine, Schraubstock, Farbtöpfe, Hobelspäne, halbfertiges Spielzeug, Lampe
+    for q, (cx, cy) in enumerate(((-8.2, 0.2), (-8.2, -2.8), (8.2, 0.2), (8.2, -2.8))):
+        sd = -1 if cx < 0 else 1
+        sbox(ib, (cx, cy, 0.9), (2.5, 1.06, 0.12), '#b08452', ch=0.04, rough=0.006); ib.box((cx, cy, 0.8), (2.2, 0.84, 0.12), '#8a5a32', ch=0.02)
+        for dx in (-1.0, 1.0):
+            for dy in (-0.36, 0.36): ib.lathe([(0, 0.34), (0.07, 0.34), (0.085, 0.4), (0.05, 0.47), (0.075, 0.6), (0.05, 0.72), (0.075, 0.76), (0.075, 0.8)], '#6a4326', seg=9, M=T(cx + dx, cy + dy, 0))
+        ib.box((cx, cy, 0.5), (2.1, 0.8, 0.05), '#7a5230', ch=0.015)
+        gift(ib, (cx - 0.6, cy, 0.525), (0.34, 0.3, 0.2), q); gift(ib, (cx + 0.55, cy + 0.05, 0.525), (0.42, 0.34, 0.18), q + 2, 12)
+        ib.cyl((cx - 0.55, cy + 0.12, 0.985), 0.022, 0.34, '#8a5a32', seg=8, rot=R(90, 'Y') @ R(20, 'X')); ib.box((cx - 0.4, cy + 0.16, 0.995), (0.07, 0.17, 0.07), STEEL, ch=0.015, rot=R(20, 'Z'))       # Hammer
+        for k in range(4):   # Farbtöpfe mit Pinsel
+            c = ('#ff5a4a', '#5ad2ff', '#ffd25a', '#7dd88a')[k]; px, py = cx + 0.22 + k * 0.17, cy + 0.3 - 0.05 * (k % 2)
+            ib.cyl((px, py, 1.02), 0.065, 0.12, '#dfe3ea', seg=10); ib.cyl((px, py, 1.081), 0.056, 0.006, c, seg=10); ib.box((px, py, 1.03), (0.12, 0.134, 0.04), c, ch=0.01)
+        ib.cyl((cx + 0.41, cy + 0.27, 1.16), 0.01, 0.26, '#c89a64', seg=5, rot=R(18, 'Y')); ib.ell((cx + 0.36, cy + 0.27, 1.05), (0.016, 0.016, 0.04), '#5a3a22', seg=5, rings=4)
+        ib.box((cx + sd * 1.12, cy - 0.32, 1.02), (0.2, 0.26, 0.13), '#55606e', ch=0.03); ib.cyl((cx + sd * 1.12, cy - 0.5, 1.02), 0.018, 0.22, STEEL, seg=6, rot=R(90, 'X')); ib.cyl((cx + sd * 1.12, cy - 0.6, 1.02), 0.012, 0.2, STEEL, seg=5)   # Schraubstock
+        for k in range(9): ib.tube([(cx - 0.05 + random.uniform(-0.4, 0.4) + math.cos(a) * 0.03, cy - 0.22 + (k % 5) * 0.045 + a * 0.006, 0.985 + math.sin(a) * 0.026) for a in [i * 1.05 for i in range(6)]], 0.006, '#e0b880', seg=4, caps=False)   # Hobelspäne
+        if q % 2 == 0:      # Holzlokomotive im Bau
+            ib.box((cx + 0.1, cy - 0.14, 1.04), (0.42, 0.18, 0.06), '#c4262e', ch=0.02); ib.cyl((cx + 0.04, cy - 0.14, 1.13), 0.075, 0.26, '#2f6fb3', seg=12, rot=R(90, 'Y')); ib.box((cx + 0.24, cy - 0.14, 1.16), (0.13, 0.17, 0.2), '#e8b13a', ch=0.02); ib.cyl((cx - 0.04, cy - 0.14, 1.23), 0.028, 0.09, '#2a2a33', seg=8)
+            for wx in (-0.04, 0.12, 0.26):
+                for wy in (-0.24, -0.04): ib.cyl((cx + wx, cy + wy, 1.005), 0.05, 0.03, '#2a2a33', seg=10, rot=R(90, 'X'))
+        else:               # Nussknacker trocknet
+            ib.cyl((cx + 0.02, cy - 0.12, 1.06), 0.07, 0.16, '#1b1b22', seg=10); ib.cyl((cx + 0.02, cy - 0.12, 1.22), 0.085, 0.18, '#c4262e', seg=10); ib.cyl((cx + 0.02, cy - 0.12, 1.36), 0.062, 0.11, '#f0c8a0', seg=10); ib.cyl((cx + 0.02, cy - 0.12, 1.49), 0.07, 0.15, '#1b1b22', seg=10); ib.cyl((cx + 0.02, cy - 0.12, 1.425), 0.074, 0.02, GOLD, seg=10); ib.box((cx + 0.02, cy - 0.185, 1.325), (0.07, 0.03, 0.05), '#fbf8f0', ch=0.01)
+        ib.tube(curve([(cx - 1.08, cy + 0.38, 0.96), (cx - 1.08, cy + 0.38, 1.5), (cx - 0.98, cy + 0.3, 1.72), (cx - 0.78, cy + 0.14, 1.66)], 4), 0.018, IRON, seg=6)   # Arbeitslampe
+        ib.lathe([(0.03, 1.68), (0.09, 1.63), (0.17, 1.5), (0.18, 1.49), (0.1, 1.6)], '#2d6e4a', seg=14, M=T(cx - 0.76, cy + 0.12, 0)); ib.ell((cx - 0.76, cy + 0.12, 1.54), (0.07, 0.07, 0.06), '#fff3c4', m='shine', seg=8, rings=5)
+        for dx in (-0.5, 0.55):   # Hocker mit Kissen
+            hx, hy = cx + dx, cy - 0.86
+            for a in (0.8, 2.4, 3.9, 5.5): ib.cyl((hx + math.cos(a) * 0.14, hy + math.sin(a) * 0.14, 0.5), 0.022, 0.34, '#6a4326', seg=6)
+            ib.cyl((hx, hy, 0.68), 0.2, 0.05, '#8a5a32', seg=14); ib.ell((hx, hy, 0.72), (0.185, 0.185, 0.05), ('#c4262e', '#2d8a5a')[q % 2], seg=12, rings=5)
     # Regale an der Rückwand über dem Band, voller Spielzeug; Wunschzettel an der Wand
     shelf_rng, n_toy = random.Random(41), 0
     for z in (2.1, 3.1):
@@ -422,8 +458,15 @@ def workshop():
     for k in range(18):
         x = random.uniform(-3.5, 3.5); z = random.uniform(2.4, 3.75)
         ib.box((x, Y - TH - 0.04 - k * 0.0006, z), (0.32, 0.01, 0.42), random.choice(['#fffdf4', '#f6efdc', '#eef4ff']), rot=R(random.uniform(-12, 12), 'Y'))
-    ib.box((0, Y - TH - 0.045, 4.15), (2.6, 0.02, 0.36), '#1d4f36')   # Band „Wunschzettel“
-    text(ib, 'Wunschzettel', 0.24, (0, Y - TH - 0.056, 4.15), col='#ffd25a', face='-y', maxw=2.4)
+    ib.box((0, Y - TH - 0.27, 4.0), (3.0, 0.07, 0.56), GOLD, ch=0.03); ib.box((0, Y - TH - 0.3, 4.0), (2.86, 0.05, 0.44), '#1d4f36', ch=0.015)   # Schild „Wunschzettel“ vor dem Pfosten
+    text(ib, 'Wunschzettel', 0.3, (0, Y - TH - 0.327, 4.0), col='#ffd25a', face='-y', maxw=2.5)
+    for x in (-1.2, 1.2): ib.cyl((x, Y - TH - 0.27, 4.4), 0.014, 0.3, IRON, seg=5)
+    # Tannengirlande am Geländer, rote Schleifen an den Pfosten
+    for k in range(4):
+        x0 = -BW + k * BW / 2; fir_garland(ib, [(x0 + BW / 2 * i / 8, Y - TH - 0.78, 5.42 - 0.42 * math.sin(math.pi * i / 8)) for i in range(9)], 0.11, 0.42, 20 + k)
+    for x in (-BW, -BW / 2, 0, BW / 2, BW):
+        for s in (-1, 1): strip(ib, [(x + s * u * 0.36, Y - TH - 0.84, 5.42 + z * 0.36) for u, z in curve([(0, 0.02), (0.5, 0.45), (0.95, 0.4), (0.85, 0.05), (0, 0)], 2)], 0.12, '#c4262e', (0, 1, 0), 0.015); strip(ib, [(x + s * u, Y - TH - 0.85, 5.42 - z) for u, z in ((0, 0), (0.1, 0.22), (0.13, 0.5))], 0.1, '#c4262e', (1, 0, 0), 0.015)
+        ib.ell((x, Y - TH - 0.88, 5.44), (0.07, 0.06, 0.07), '#a01c24', seg=8, rings=5)
     # Hängelampen
     for i, x in enumerate((-5.5, 0, 5.5)):
         ib.cyl((x, 0, EAV + 1.2), 0.015, 4.8, IRON, seg=4)
@@ -431,14 +474,18 @@ def workshop():
         ib.ell((x, 0, EAV - 1.42), (0.16, 0.16, 0.1), '#fff3c4', m='shine', seg=8, rings=4)
         empty('ws_light_%d' % (i + 1), (x, 0, EAV - 1.5), ws)
     # großer Geschenkesack neben dem Tor (innen)
-    ib.ell((2.6 - 9.0, -4.6, 0.9), (0.8, 0.7, 0.75), '#b08a5a', seg=12, rings=8)
-    for k in range(4):
-        ib.box((2.6 - 9.0 + random.uniform(-0.3, 0.3), -4.6 + random.uniform(-0.2, 0.2), 1.6 + k * 0.05), (0.3, 0.3, 0.3), random.choice([RED, GOLD, '#2f6fb3']), ch=0.02, rot=R(random.uniform(0, 90), 'Z'))
+    vs, fs, n = [], [], 30
+    for r, z in ((0.55, 0.34), (0.8, 0.55), (0.86, 0.95), (0.74, 1.35), (0.56, 1.6), (0.52, 1.68), (0.66, 1.88), (0.6, 1.9), (0.44, 1.66)):
+        for j in range(n): a = 2 * math.pi * j / n; f = 1 + 0.045 * math.sin(a * 8) * z; vs.append((-6.4 + math.cos(a) * r * f, -4.6 + math.sin(a) * r * f * 0.9, z))
+    for i in range(8):
+        for j in range(n): fs.append((i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j))
+    ib.add(vs, fs, '#b08a5a', smooth=True); ib.tube([(-6.4 + math.cos(a) * 0.56, -4.6 + math.sin(a) * 0.5, 1.68) for a in [2 * math.pi * i / 20 for i in range(20)]], 0.03, '#c4262e', seg=6, cyclic=True)
+    for k, (dx, dy, dz) in enumerate(((-0.22, -0.1, 0), (0.24, -0.12, 0.02), (0.02, 0.2, 0.06), (0, -0.05, 0.28))): gift(ib, (-6.4 + dx, -4.6 + dy, 1.62 + dz), (0.36, 0.34, 0.3), k, k * 27)
     for cx, cy in ((-10.6, 3.4), (10.8, 2.2), (-8.6, 8.4), (8.9, 8.0), (11.3, -1.6), (-11.4, -1.0)):   # Geschenkestapel
         z = 0.34
         for k in range(3):
             w = 1.1 - k * 0.27
-            ib.box((cx + random.uniform(-0.15, 0.15), cy + random.uniform(-0.15, 0.15), z + w * 0.4), (w, w, w * 0.8), random.choice([RED, '#2f6fb3', GOLD, '#2d8a5a', '#c2587a']), ch=0.04, rot=R(random.uniform(0, 45), 'Z'))
+            gift(ib, (cx + random.uniform(-0.15, 0.15), cy + random.uniform(-0.15, 0.15), z), (w, w * 0.9, w * 0.8), turn=random.uniform(0, 45), schleife=k == 2)
             z += w * 0.8
     # große Spielzeugmaschine hinter der Rückwand: Kessel, Rohre, Trichter
     MY = 8.6
@@ -519,86 +566,164 @@ def pole():
 
 
 # =====================================================================================================================
-#  Großer Weihnachtsbaum mit Lichtern, Kugeln, Stern
+#  Großer Weihnachtsbaum: buschige, hängende Zweige mit Schnee, Kugeln, Goldgirlande, Lichterkette und Päckchen am Fuß
 # =====================================================================================================================
 def tree():
-    tr = root('np_tree')
-    b = B()
-    b.cyl((0, 0, 0.6), 0.35, 1.2, '#5a3a22', seg=8)
-    b.ell((0, 0, 0), (2.2, 2.2, 0.35), SNOWB, seg=16, rings=5)
-    tiers = [(3.6, 2.4, 1.0), (3.2, 2.3, 2.5), (2.75, 2.2, 3.9), (2.3, 2.1, 5.25), (1.85, 2.0, 6.5), (1.4, 1.9, 7.7), (0.95, 1.8, 8.8)]
-    fl = B()
-    for k, (r, h, z) in enumerate(tiers):
-        seg = 24; ring = []; snow = []
-        for j in range(seg):
-            a = 2 * math.pi * j / seg + k * 0.4; tip = j % 2 == 0
-            rr = r * (1.0 if tip else 0.8) * (1.0 + 0.05 * math.sin(a * 5 + k)); f = (0.8 if tip else 0.52) + 0.1 * math.sin(a * 3 + k * 2)   # f = wie weit der Schnee herabreicht
-            zz = z - (0.28 if tip else 0.02)
-            ring.append((math.cos(a) * rr, math.sin(a) * rr, zz)); snow.append((math.cos(a) * rr * f, math.sin(a) * rr * f, z + h + (zz - z - h) * f + 0.07))
-        inner = [(x * 0.5, y * 0.5, z + 0.25) for x, y, _ in ring]
-        fs = [(0, 1 + j, 1 + (j + 1) % seg) for j in range(seg)]
-        b.add([(0, 0, z + h)] + ring, fs, lambda p, z=z, h=h: C('#2a7350') if p.z > z + h * 0.5 else C('#1d5a3c'), smooth=False)
-        b.add(ring + inner, [(seg + j, seg + (j + 1) % seg, (j + 1) % seg, j) for j in range(seg)], '#123f2a', smooth=False)
-        b.add([(0, 0, z + h + 0.08)] + snow, fs, SNOWB, smooth=False)
-        # Schnee auf den Zweigspitzen
-        for j in range(0, seg, 2):
-            x, y, zz = ring[j]
-            b.ell((x * 0.93, y * 0.93, zz + 0.12), (0.32, 0.32, 0.1), SNOWB, seg=6, rings=3)
-        # Kugeln und Lichter
-        for j in range(seg):
-            a = 2 * math.pi * (j + 0.5) / seg; rr = r * 0.88
-            if j % 3 == 0:
-                b.ell((math.cos(a) * rr, math.sin(a) * rr, z - 0.05), (0.17, 0.17, 0.17), random.choice([RED, GOLD, '#2f6fb3', '#c0c8d8', '#c2587a']), seg=7, rings=5)
-        n = 10 + k * 0  # Lichterkette in Girlande
-        pts = []
-        for j in range(17):
-            a = 2 * math.pi * j / 16 + k * 0.7; rr = r * (0.62 + 0.25 * (j % 2 == 0)) * 0.98
-            pts.append((math.cos(a) * rr * 0.92, math.sin(a) * rr * 0.92, z + h * 0.25 - 0.18 * math.sin(math.pi * (j % 4) / 4)))
-        cols = ['#ffd25a', '#ff5a4a', '#5ad2ff', '#fff3c4', '#7dff8a']
-        for j, p in enumerate(pts[:-1]):
-            fl.ell(p, (0.07, 0.07, 0.09), cols[(j + k) % len(cols)], m='fairy', seg=5, rings=3)
-    b.obj('np_tree_body', parent=tr)
-    fl.obj('np_tree_lights', parent=tr)
-    sb = B()
-    sb.prism(star(0.75, 0.32), -0.09, 0.09, '#ffd25a', m='shine', M=T(0, 0, 11.05) @ XZ)
-    sb.cyl((0, 0, 10.4), 0.06, 0.5, GOLD, seg=6)
-    sb.obj('np_tree_star', parent=tr)
+    tr = root('np_tree'); b, fl = B(), B(); rng = random.Random(77)
+    b.cyl((0, 0, 0.6), 0.36, 1.3, '#5a3a22', seg=12, r2=0.3)
+    b.lathe([(3.3, -0.05), (3.0, 0.08), (2.2, 0.2), (1.2, 0.3), (0, 0.34)][::1], SNOWB, seg=30)
+    N_T, RB, Z0, Z1 = 15, 3.55, 1.35, 10.5
+    rad = lambda z: RB * (1 - (z - Z0) / (Z1 - Z0 + 0.25)) ** 0.92 + 0.12
+    b.lathe([(0.3, Z0 - 0.3), (rad(Z0) * 0.62, Z0 - 0.1), (rad(4) * 0.6, 4), (rad(7) * 0.6, 7), (0.05, Z1 + 0.1)], '#0f3a26', seg=16)   # dunkler Kern
+    G = ['#1d5a3c', '#236847', '#2a7350', '#1a5236']
+    for k in range(N_T):
+        z = Z0 + (Z1 - Z0) * (k / (N_T - 1)) ** 0.93; r = rad(z); n = max(6, int(round(5 + r * 4.4))); L0 = r * 0.25
+        for j in range(n):
+            a = 2 * math.pi * (j + 0.5 * (k % 2)) / n + rng.uniform(-0.07, 0.07); rr = r * rng.uniform(0.9, 1.08); ca, sa = math.cos(a), math.sin(a); g = rng.choice(G)
+            wid = min(0.52, math.pi * r / n * 1.25); drop = 0.26 * rr ** 0.8 + 0.1
+            def at(t, s, up=0.0):   # t längs des Zweigs, s quer (-1..1)
+                q = L0 + (rr - L0) * t; zz = z + 0.3 * r ** 0.5 * (1 - t) - drop * t ** 1.6 + 0.1 * t ** 5 + up - abs(s) * wid * 0.42
+                w = s * wid * (0.5 + 1.1 * t - 1.35 * t * t * t); return (ca * q - sa * w, sa * q + ca * w, zz)
+            S = 9; top, fs, low = [], [], []
+            for i in range(S + 1):
+                t = i / S; ser = 1.12 if i % 2 else 0.52
+                top += [at(t, -ser), at(t, 0, 0.05), at(t, ser)]
+            for i in range(S):
+                o = i * 3; fs += [(o, o + 3, o + 4, o + 1), (o + 1, o + 4, o + 5, o + 2)]
+            hi = lambda p, z=z, g=g: tuple(c * (0.72 + 0.5 * min(1, max(0, (p.z - z + 0.75) / 0.95))) for c in C(g))
+            b.add(top, fs, hi, smooth=True); b.add([(x, y, zz - 0.02) for x, y, zz in top], [f[::-1] for f in fs], '#123f2a', smooth=True)
+            # Schnee liegt auf der Zweigmitte und der Spitze
+            if rng.random() < 0.86:
+                s0, s1 = rng.uniform(0.12, 0.4), rng.uniform(0.86, 0.97); sn, sf = [], []
+                for i in range(6):
+                    t = s0 + (s1 - s0) * i / 5; ww = 0.5 * math.sin(math.pi * min(1, 0.12 + i / 5 * 0.8)) ** 0.6 * rng.uniform(0.8, 1.15); hh = 0.13 if 0 < i < 5 else 0.05
+                    sn += [at(t, -ww, 0.05), at(t, -ww * 0.45, hh), at(t, ww * 0.45, hh), at(t, ww, 0.05)]
+                for i in range(5):
+                    o = i * 4; sf += [(o + q, o + 4 + q, o + 5 + q, o + 1 + q) for q in range(3)]
+                b.add(sn, sf, SNOWB, smooth=True)
+            if (j + k) % 3 == 0 and k < N_T - 1:   # Kugeln hängen an den Zweigspitzen
+                p = at(0.93, 0); s = 0.15 if k < 9 else 0.11; c = rng.choice(['#c4262e', '#e8b13a', '#c4262e', '#2f6fb3', '#dfe5f0', '#c2587a'])
+                b.ell((p[0], p[1], p[2] - s * 1.25), (s, s, s), c, seg=9, rings=6); b.cyl((p[0], p[1], p[2] - s * 0.22), s * 0.3, s * 0.3, GOLD, seg=6)
+    cols = ['#ffd25a', '#ff5a4a', '#fff3c4', '#5ad2ff', '#fff3c4', '#7dff8a']; NL, turns = 170, 9
+    for i in range(NL):   # Lichterkette in Spiralen
+        t = (i + 0.5) / NL; z = Z0 + 0.1 + (Z1 - Z0) * (1 - (1 - t) ** 1.35) * 0.98; a = t * turns * 2 * math.pi; r = rad(z) * 0.9 + 0.05
+        fl.ell((math.cos(a) * r, math.sin(a) * r, z - 0.02 - 0.1 * r ** 0.5 + 0.05 * math.sin(i * 2.4)), (0.055, 0.055, 0.075), cols[i % 6], m='fairy', seg=5, rings=4)
+    for q in range(5):    # Goldgirlande, in Bögen gelegt
+        z = 1.9 + q * 1.75; pts = []
+        for i in range(49):
+            a = 2 * math.pi * i / 48 + q; zz = z - 0.2 * abs(math.sin(a * 4)); pts.append((math.cos(a) * rad(zz + 0.45) * 0.93, math.sin(a) * rad(zz + 0.45) * 0.93, zz))
+        b.tube(pts, 0.035, GOLD, seg=5)
+    for i, (a, r, w, d, h) in enumerate([(-1.9, 2.95, 0.75, 0.6, 0.55), (-1.45, 3.05, 0.5, 0.5, 0.42), (-1.05, 2.9, 0.62, 0.62, 0.72), (-0.6, 3.05, 0.55, 0.42, 0.36), (-2.4, 3.05, 0.5, 0.7, 0.4), (-0.15, 2.95, 0.7, 0.55, 0.5), (0.4, 3.0, 0.5, 0.5, 0.5), (3.6, 3.0, 0.6, 0.5, 0.45)]):
+        gift(b, (math.cos(a) * r, math.sin(a) * r, 0.03), (w, d, h), i, math.degrees(a) + 90 + rng.uniform(-25, 25))
+    b.obj('np_tree_body', parent=tr); fl.obj('np_tree_lights', parent=tr)
+    sb = B(); st = star(0.78, 0.33)   # Stern mit erhabener Mitte
+    for s in (-1, 1): sb.add([(0, s * 0.2, 11.05)] + [(x, 0, 11.05 + y) for x, y in st], [((0, 1 + i, 1 + (i + 1) % 10) if s < 0 else (0, 1 + (i + 1) % 10, 1 + i)) for i in range(10)], '#ffd25a', m='shine')
+    sb.cyl((0, 0, 10.45), 0.06, 0.6, GOLD, seg=8); sb.obj('np_tree_star', parent=tr)
     empty('tree_star', (0, 0, 11.05), tr)
 
 
 # =====================================================================================================================
-#  Wichtelhaus
+#  Wichtelhäuser: drei Sorten (Blockhaus mit Holzstapel, rotes Haus mit Gaube, Fachwerk mit Zuckerstangen-Vordach)
+#  Fenster immer bei x = ±1,45, z = 0,95..1,75 (das Fenstermuster in northpole.js rechnet damit)
 # =====================================================================================================================
-def cottage():
-    ct = root('np_cottage')
-    b = B()
-    W, D, H = 2.3, 2.0, 2.4
-    span_box(b, -W - 0.1, W + 0.1, -D - 0.1, D + 0.1, 0, 0.25, '#7d828f')
-    logs = ['#8a5a32', '#7c4f2b', '#94643a']
-    for i in range(9):
-        z = 0.25 + i * (H - 0.25) / 9 + (H - 0.25) / 18
-        for s in (-1, 1):
-            b.cyl((0, s * D, z), 0.13, 2 * W + 0.4, random.choice(logs), seg=7, rot=R(90, 'Y'))
-            b.cyl((s * W, 0, z + 0.06), 0.13, 2 * D + 0.4, random.choice(logs), seg=7, rot=R(90, 'X'))
-    span_box(b, -W + 0.05, W - 0.05, -D + 0.05, D - 0.05, 0.25, H, '#6a4326')
-    gable(b, -W - 0.05, -W + 0.1, D, H, H + 1.9, '#7c4f2b'); gable(b, W - 0.1, W + 0.05, D, H, H + 1.9, '#7c4f2b')
-    roof(b, -W, W, D + 0.1, H, H + 1.9, over=0.45, th=0.2, snow=0.42, under='#7a2a24', icicles=10)
-    # Tür (rund oben) und Fenster
-    door = [(-0.45, 0.25)] + [(-0.45 * math.cos(math.pi * i / 10), 1.45 + 0.45 * math.sin(math.pi * i / 10)) for i in range(11)] + [(0.45, 0.25)]
-    b.prism(door, D + 0.1, D + 0.18, '#2d6e4a', M=XZ)
-    b.ell((0.3, -D - 0.2, 0.95), (0.05, 0.04, 0.05), GOLD, seg=6, rings=4)
+COTTAGES = ('np_cottage', 'np_cottage_2', 'np_cottage_3')
+
+
+def cottage(name='np_cottage', sort=0):
+    ct = root(name); b = B(); W, D, H = 2.3, 2.0, 2.4; F = -D - 0.12; RG = H + (1.9, 2.25, 2.05)[sort]; rng = random.Random(40 + sort)
+    for i in range(26):   # Sockel aus runden Feldsteinen
+        a = 2 * math.pi * i / 26; c, s = math.cos(a), math.sin(a); k = 1 / max(abs(c) / (W + 0.1), abs(s) / (D + 0.1))
+        b.ell((c * k, s * k, 0.1), (0.34, 0.3, 0.2), rng.choice(['#7d828f', '#6d7280', '#8b909c']), seg=8, rings=6)
+    span_box(b, -W + 0.05, W - 0.05, -D + 0.05, D - 0.05, 0.05, H, '#6a4326')
+    if sort == 0:
+        logs = ['#8a5a32', '#7c4f2b', '#94643a']
+        for i in range(9):
+            z = 0.25 + i * (H - 0.25) / 9 + (H - 0.25) / 18
+            for s in (-1, 1):
+                b.cyl((0, s * D, z), 0.135, 2 * W + 0.4, rng.choice(logs), seg=8, rot=R(90, 'Y')); b.cyl((s * W, 0, z + 0.06), 0.135, 2 * D + 0.4, rng.choice(logs), seg=9, rot=R(90, 'X'))
+        gcol = '#7c4f2b'
+    else:
+        paint = ['#a5302c', '#b03a34', '#9a2a28'] if sort == 1 else ['#efe0c0', '#f4e8cc', '#e9d8b4']; trim = '#f3e6c8' if sort == 1 else '#5a3420'; gcol = paint[0]
+        boards_x(b, -W, W, 0.2, H, -D - 0.06, 0.12, paint, w=0.3, seam='#5e1a18' if sort == 1 else '#b9a47c')
+        boards_x(b, -W, W, 0.2, H, D - 0.06, 0.12, paint, w=0.3, seam='#5e1a18' if sort == 1 else '#b9a47c')
+        for s in (-1, 1): boards_y(b, -D, D, 0.2, H, s * (W + 0.06), 0.12, paint, w=0.3, seam='#5e1a18' if sort == 1 else '#b9a47c')
+        for x in (-W, W):
+            for y in (-D, D): b.box((x, y, (H + 0.2) / 2), (0.22, 0.22, H - 0.1), trim, ch=0.03)
+        for y in (-D - 0.07, D + 0.07): b.box((0, y, H - 0.06), (2 * W + 0.3, 0.08, 0.16), trim, ch=0.03)
+        if sort == 2:   # Fachwerkstreben
+            for x, r in ((-2.08, 0), (2.08, 0), (-0.75, 18), (0.75, -18)): b.box((x, F + 0.03, 1.3), (0.12, 0.06, 2.1), trim, ch=0.025, rot=R(r, 'Y'))
+            b.box((0, F + 0.03, 1.95), (2 * W, 0.06, 0.12), trim, ch=0.025)
+    for x0, x1 in ((-W - 0.05, -W + 0.1), (W - 0.1, W + 0.05)): gable(b, x0, x1, D, H, RG, gcol)
+    for s in (-1, 1):   # rundes Giebelfenster und Giebelbretter mit Schnitzkante
+        b.cyl((s * (W + 0.07), 0, H + 0.75), 0.36, 0.08, CREAM_W, seg=16, rot=R(90, 'Y')); b.cyl((s * (W + 0.1), 0, H + 0.75), 0.27, 0.08, '#ffc870', m='shine', seg=16, rot=R(90, 'Y'))
+        for r in (0, 90): b.box((s * (W + 0.15), 0, H + 0.75), (0.03, 0.05, 0.56), CREAM_W, rot=R(r, 'X'))
+    dz = RG - H; ang = math.degrees(math.atan2(dz, D + 0.1)); L = math.hypot(D + 0.1, dz) + 0.32
+    for s in (-1, 1):
+        k = L / 2 / math.hypot(D + 0.1, dz); b.box((0, s * (D + 0.1) * k, RG - dz * k), (2 * W + 0.9, L, 0.16), ('#7a2a24', '#4a3226', '#3f5a4a')[sort], ch=0.04, rot=R(-s * ang, 'X'))
+        for x in (-W - 0.47, W + 0.47):   # Ortgang
+            b.box((x, s * (D + 0.1) * k, RG - dz * k), (0.07, L, 0.26), CREAM_W if sort else '#8a5a32', ch=0.025, rot=R(-s * ang, 'X'))
+    snow_roof(b, -W, W, D + 0.1, H + 0.02, RG + 0.06, th=0.42, seed=sort + 1)
+    ey, ez = -(D + 0.1) - 0.36, H - dz / (D + 0.1) * 0.36
+    for i in range(15):
+        x = -W - 0.35 + (2 * W + 0.7) * (i + rng.uniform(0.2, 0.8)) / 15; ln = rng.uniform(0.12, 0.42); b.cyl((x, ey, ez - ln / 2 + 0.02), 0.004, ln, '#cfe6ff', seg=5, r2=0.04, caps=False)
+    # Tür: rund, mit Bohlen, Bändern, Kranz, Stufe und Laterne
+    dcol = ('#2d6e4a', '#e8b13a', '#a8222a')[sort]
+    arch = lambda r, y0, z0=0.2, zc=1.42: [(-r, z0)] + [(-r * math.cos(math.pi * i / 14), zc + r * math.sin(math.pi * i / 14)) for i in range(15)] + [(r, z0)]
+    b.prism(arch(0.62, 0), D + 0.1, D + 0.2, '#8d929e' if sort == 0 else CREAM_W, M=XZ); b.prism(arch(0.5, 0), D + 0.2, D + 0.25, dcol, M=XZ)
+    for x in (-0.3, -0.1, 0.1, 0.3): b.box((x, F - 0.14, 0.95), (0.018, 0.012, 1.4), '#1c2a22')
+    for z in (0.55, 1.25): b.box((-0.18, F - 0.14, z), (0.56, 0.02, 0.06), IRON, ch=0.01)
+    b.ell((0.36, F - 0.18, 0.92), (0.05, 0.05, 0.05), GOLD, seg=8, rings=6); wreath(b, (0, F - 0.17, 1.5), 0.24, 5 + sort)
+    sbox(b, (0, F - 0.42, 0.08), (1.5, 0.62, 0.17), '#7d828f', ch=0.05, rough=0.02); b.ell((-0.5, F - 0.45, 0.17), (0.32, 0.25, 0.06), SNOWB, seg=10, rings=5)
+    b.box((0.78, F - 0.1, 1.72), (0.05, 0.24, 0.05), IRON); lantern(b, 0.78, F - 0.2, 1.36, 0.8)
     for x in (-1.45, 1.45):
-        span_box(b, x - 0.45, x + 0.45, -D - 0.16, -D - 0.12, 0.95, 1.75, '#ffcf7a', m='window')
-        span_box(b, x - 0.04, x + 0.04, -D - 0.2, -D - 0.16, 0.95, 1.75, CREAM_W)
-        span_box(b, x - 0.45, x + 0.45, -D - 0.2, -D - 0.16, 1.32, 1.38, CREAM_W)
-        span_box(b, x - 0.55, x + 0.55, -D - 0.4, -D - 0.12, 0.85, 0.95, '#5a3420')
-        for k in range(3):
-            b.ell((x - 0.3 + k * 0.3, -D - 0.3, 1.0), (0.1, 0.1, 0.1), random.choice([RED, '#ffd25a', '#c2587a']), seg=6, rings=4)
-    b.box((1.2, 0.6, H + 1.6), (0.5, 0.5, 1.6), '#8c3a2c', noise=0.05)
-    b.box((1.2, 0.6, H + 2.45), (0.62, 0.62, 0.12), SNOW, ch=0.04)
-    fairy_line(b, [(-W - 0.4, -D - 0.6, H - 0.05), (-1, -D - 0.6, H - 0.3), (0, -D - 0.6, H - 0.08), (1, -D - 0.6, H - 0.3), (W + 0.4, -D - 0.6, H - 0.05)], 14, 0.04)
-    b.obj('np_cottage_body', parent=ct)
-    empty('ct_smoke', (1.2, 0.6, H + 2.6), ct)
+        sh = ('#a8222a', '#2f6e4c', '#2f5f8f')[sort]
+        span_box(b, x - 0.45, x + 0.45, -D - 0.2, -D - 0.13, 0.95, 1.75, '#ffcf7a', m='window')
+        for (cx, cz, sx, sz) in ((x, 1.79, 1.06, 0.09), (x - 0.49, 1.35, 0.08, 0.9), (x + 0.49, 1.35, 0.08, 0.9), (x, 1.35, 0.045, 0.8), (x, 1.4, 0.9, 0.045)): b.box((cx, -D - 0.2, cz), (sx, 0.09, sz), CREAM_W, ch=0.015)
+        for s in (-1, 1):
+            cx = x + s * 0.68; b.box((cx, -D - 0.19, 1.35), (0.27, 0.05, 0.86), sh, ch=0.02)
+            for z in (1.12, 1.58): b.box((cx, -D - 0.225, z), (0.19, 0.02, 0.3), tuple(c * 0.72 for c in C(sh)), ch=0.0)
+        b.box((x, -D - 0.33, 0.86), (1.12, 0.3, 0.16), '#6a4326', ch=0.04); b.ell((x, -D - 0.33, 0.96), (0.52, 0.15, 0.06), SNOWB, seg=12, rings=5)
+        for k in range(5): b.ell((x - 0.4 + k * 0.2, -D - 0.4, 0.99), (0.055, 0.055, 0.055), rng.choice([RED, '#c4262e', '#e8b13a']), seg=7, rings=5)
+        fir_garland(b, [(x - 0.5, -D - 0.44, 0.93), (x, -D - 0.47, 0.88), (x + 0.5, -D - 0.44, 0.93)], 0.07, 9, sort + 9)
+    # Schornstein aus Bruchsteinen
+    cx, cy = 1.2, 0.6
+    for r in range(7):
+        for (dx, dy) in ((-0.14, -0.14), (0.14, -0.14), (-0.14, 0.14), (0.14, 0.14)):
+            b.box((cx + dx, cy + dy, H + 0.95 + r * 0.22), (0.31, 0.31, 0.24), rng.choice(['#8c4a3c', '#7d4034', '#95564a', '#84828a']), ch=0.05, rot=R(rng.uniform(-6, 6), 'Z'))
+    b.box((cx, cy, H + 2.46), (0.74, 0.74, 0.1), '#6d7280', ch=0.03); b.lathe([(0.42, H + 2.48), (0.44, H + 2.55), (0.33, H + 2.68), (0.2, H + 2.66)], SNOWB, seg=16, M=T(cx, cy, 0))
+    if sort == 0:     # Holzstapel an der Wand, Hackklotz mit Axt
+        for r in range(6):
+            for k in range(8 - r % 2):
+                y = -1.45 + k * 0.3 + 0.15 * (r % 2); b.cyl((W + 0.42, y, 0.17 + r * 0.25), 0.145, 0.62, '#7c4f2b', seg=9, rot=R(90, 'Y')); b.cyl((W + 0.735, y, 0.17 + r * 0.25), 0.115, 0.01, '#d2a468', seg=9, rot=R(90, 'Y'))
+        b.ell((W + 0.42, -0.35, 1.62), (0.42, 1.35, 0.17), SNOWB, seg=14, rings=6)
+    elif sort == 1:   # Gaube mit Fenster und Schneehaube
+        y0 = -1.72; b.box((0, -0.95, H + 1.0), (1.3, 1.5, 1.6), '#b03a34', ch=0.03); b.box((0, y0 + 0.0, H + 1.25), (0.86, 0.1, 0.78), CREAM_W, ch=0.03); b.box((0, y0 - 0.04, H + 1.25), (0.68, 0.08, 0.6), '#ffc870', m='shine')
+        b.box((0, y0 - 0.09, H + 1.25), (0.05, 0.03, 0.6), CREAM_W); b.box((0, y0 - 0.09, H + 1.25), (0.68, 0.03, 0.05), CREAM_W)
+        gable_y = [(-0.68, H + 1.78), (0.68, H + 1.78), (0, H + 2.3)]; b.prism(gable_y, 0.2, 1.7, '#b03a34', M=XZ)
+        vs, fs = [], []   # Schneehaube quer zum Hauptdach
+        for i in range(13):
+            for j in range(9):
+                u, v = -1 + i / 6, j / 8; e = max(0, 1 - abs(u) ** 8) ** 0.5 * min(1, v * 5) ** 0.5; vs.append((u * 0.95, y0 - 0.22 + v * 1.9, H + 2.33 - 0.66 * abs(u) ** 1.15 + 0.24 * e))
+        for i in range(12):
+            for j in range(8): a = i * 9 + j; fs.append((a, a + 9, a + 10, a + 1))
+        b.add(vs, fs, SNOWB, smooth=True)
+        for i in range(3): b.cyl((W + 0.5, -0.9 + i * 0.62, 0.42), 0.27, 0.78, '#8a5a32', seg=12); [b.cyl((W + 0.5, -0.9 + i * 0.62, z), 0.285, 0.05, IRON, seg=12) for z in (0.2, 0.62)]; b.ell((W + 0.5, -0.9 + i * 0.62, 0.82), (0.27, 0.27, 0.1), SNOWB, seg=10, rings=5)
+    else:             # Vordach auf Zuckerstangen-Pfosten
+        for s in (-1, 1):
+            for k in range(12): b.cyl((s * 0.82, F - 0.72, 0.1 + k * 0.17), 0.075, 0.172, '#c4262e' if k % 2 else '#f6f2ea', seg=10, caps=False)
+            b.ell((s * 0.82, F - 0.72, 0.03), (0.24, 0.24, 0.1), SNOWB, seg=10, rings=5)
+        vs, fs = [], []
+        for i in range(15):
+            for j in range(8):
+                u, v = -1 + i / 7, j / 7; e = max(0, 1 - abs(u) ** 8) ** 0.5 * max(0, 1 - (2 * v - 1) ** 8) ** 0.5; vs.append((u * 1.12, F - 0.98 + v * 1.0, 2.62 - 0.5 * abs(u) ** 1.2 + 0.2 * e))
+        for i in range(14):
+            for j in range(7): a = i * 8 + j; fs.append((a, a + 8, a + 9, a + 1))
+        b.add(vs, fs, SNOWB, smooth=True)
+        for s in (-1, 1): b.box((s * 0.5, F - 0.48, 2.33), (1.24, 0.92, 0.07), '#3f5a4a', ch=0.02, rot=R(s * 25, 'Y'))
+        b.ell((0, F - 0.92, 2.28), (0.13, 0.06, 0.13), GOLD, seg=10, rings=6)
+        fir_garland(b, [(-0.82, F - 0.8, 2.08), (0, F - 0.84, 1.98), (0.82, F - 0.8, 2.08)], 0.08, 0.3, 4)
+    fairy_line(b, [(-W - 0.4, ey - 0.06, ez), (-1.3, ey - 0.06, ez - 0.2), (0, ey - 0.06, ez - 0.02), (1.3, ey - 0.06, ez - 0.2), (W + 0.4, ey - 0.06, ez)], 16, 0.045)
+    b.obj(name + '_body', parent=ct); empty('ct_smoke' if not sort else 'ct_smoke_%d' % sort, (cx, cy, H + 2.7), ct)
 
 
 def lamp():
@@ -614,44 +739,99 @@ def lamp():
 
 
 # =====================================================================================================================
-#  Schlitten des Weihnachtsmanns (leerer Sitz, Geschenkesack), Fahrtrichtung -Y (three +Z)
+#  Schlitten des Weihnachtsmanns: geschwungener Korb mit Goldrand und Schnecken, roter Samt, Geschenkesack; Fahrtrichtung -Y (three +Z)
 # =====================================================================================================================
 SGREEN, SGREEN_D = '#1f7d46', '#145230'   # Schlitten wie in der Serie: grün mit Gold
 
 
 def sleigh():
-    sl = root('np_sleigh')
-    b = B()
-    # Kufen mit Schnecke vorn, Stützen
+    sl = root('np_sleigh'); b = B(); ip = lambda kn, y: spline([(k, v) for k, v in kn], y)
+    TOP = [(-1.85, 1.62), (-1.6, 1.28), (-1.25, 1.02), (-0.7, 0.92), (-0.1, 0.98), (0.4, 1.22), (0.9, 1.66), (1.35, 1.98), (1.7, 2.05)]
+    BOT = [(-1.85, 1.2), (-1.6, 0.78), (-1.25, 0.56), (-0.7, 0.47), (-0.1, 0.45), (0.4, 0.45), (0.9, 0.46), (1.35, 0.54), (1.7, 0.78)]
+    HW = [(-1.85, 0.42), (-1.6, 0.56), (-1.25, 0.67), (-0.7, 0.75), (-0.1, 0.78), (0.4, 0.8), (0.9, 0.8), (1.35, 0.76), (1.7, 0.68)]
+    NY, NZ = 28, 8; Y = [-1.85 + 3.55 * i / NY for i in range(NY + 1)]
+    pt = lambda y, t, off=0.0: ((ip(HW, y) - off) * (0.7 + 0.42 * math.sin(math.pi * (0.12 + 0.6 * t))), y, ip(BOT, y) + (ip(TOP, y) - ip(BOT, y)) * t)
     for s in (-1, 1):
-        x = s * 0.72
-        pts = [(x, 1.7, 0.18), (x, 1.2, 0.1), (x, 0, 0.08), (x, -1.2, 0.08), (x, -1.75, 0.16), (x, -2.05, 0.42), (x, -2.05, 0.7), (x, -1.85, 0.82), (x, -1.68, 0.68)]
-        b.tube(resample([tuple(p) for p in pts], 26), 0.055, GOLD, seg=6)
-        for y in (-1.0, 0.0, 1.0):
-            b.cyl((x * 0.92, y, 0.32), 0.04, 0.42, GOLD, seg=6)
-    # Korb: Seitenwände als Umriss (y, z), Boden, Lehne
-    side = [(1.6, 0.5), (-1.3, 0.5), (-1.6, 0.68), (-1.75, 1.05), (-1.55, 1.15), (-1.2, 0.95), (-0.3, 0.98), (0.4, 1.3), (1.0, 1.75), (1.55, 1.85), (1.75, 1.6), (1.7, 1.0)]
-    for s in (-1, 1):
-        b.prism(side, s * 0.72 - 0.07, s * 0.72 + 0.07, SGREEN, M=PX)
-        b.tube([(s * 0.8, y, z + 0.02) for y, z in side[:-1]], 0.04, GOLD, seg=5, caps=False)
-        b.ell((s * 0.8, -1.6, 1.1), (0.08, 0.16, 0.16), GOLD, seg=8, rings=5)
-    span_box(b, -0.7, 0.7, -1.5, 1.65, 0.48, 0.58, SGREEN_D)
-    span_box(b, -0.7, 0.7, -1.62, -1.5, 0.5, 1.0, SGREEN)
-    span_box(b, -0.7, 0.7, 1.55, 1.68, 0.55, 1.75, SGREEN)
-    span_box(b, -0.66, 0.66, 0.15, 0.95, 0.58, 0.95, '#a8222a')            # Sitzbank (roter Samt)
-    span_box(b, -0.66, 0.66, 0.85, 1.05, 0.95, 1.55, '#a8222a')            # Lehne
-    span_box(b, -0.7, 0.7, -1.55, -1.25, 0.58, 0.8, '#3a1610')             # Fußraum vorn
+        for off, col in ((0, SGREEN), (0.07, '#8e1d26')):
+            vs = [(s * pt(y, j / NZ, off)[0], y, pt(y, j / NZ, off)[2]) for y in Y for j in range(NZ + 1)]; out = (s > 0) == (off == 0)
+            fs = [(a, a + NZ + 1, a + NZ + 2, a + 1) if out else (a, a + 1, a + NZ + 2, a + NZ + 1) for i in range(NY) for j in range(NZ) for a in (i * (NZ + 1) + j,)]
+            b.add(vs, fs, col, smooth=True)
+        b.tube([(s * (pt(y, 1)[0] - 0.035), y, pt(y, 1)[2]) for y in Y], 0.055, GOLD, seg=8)
+        b.tube([(s * (pt(y, 0.02)[0]), y, pt(y, 0.02)[2]) for y in Y], 0.04, GOLD, seg=8)
+        b.tube([(s * (pt(y, 0.72)[0] + 0.012), y, pt(y, 0.72)[2]) for y in [-1.2 + 2.65 * i / 18 for i in range(19)]], 0.016, GOLD, seg=5)
+        # Schnecke vorn, Schnörkel auf der Seite
+        x = s * (pt(-1.85, 1)[0] - 0.035); swirl(b, (x, -1.85 - 0.02, 1.62 - 0.2), 0.2, 1.4, 0.05, GOLD, start=math.pi / 2, flip=1)
+        for (cy, cz, r, st, fl_) in ((0.75, 1.02, 0.2, 0.3, 1), (0.28, 0.86, 0.13, 2.6, -1), (1.25, 1.3, 0.17, 2.4, 1)):
+            swirl(b, (s * (pt(cy, 0.55)[0] + 0.02), cy, cz), r, 1.3, 0.022, GOLD, start=st, flip=fl_)
+        for i in range(5): b.ell((s * (pt(-1.0 + i * 0.3, 0.42)[0] + 0.012), -1.0 + i * 0.3, pt(-1.0 + i * 0.3, 0.42)[2]), (0.02, 0.035, 0.035), GOLD, seg=8, rings=5)
+        # Kufe: weite Schnecke vorn, geschwungene Stützen
+        rx = s * 0.66; pts = curve([(rx, 1.95, 0.3), (rx, 1.7, 0.13), (rx, 1.1, 0.07), (rx, 0, 0.06), (rx, -1.2, 0.07), (rx, -1.85, 0.16), (rx, -2.25, 0.46), (rx, -2.3, 0.86), (rx, -2.05, 1.08), (rx, -1.82, 0.95), (rx, -1.84, 0.74), (rx, -2.0, 0.7)], 5)
+        b.tube(pts, 0.055, GOLD, seg=8); b.ell((rx, -2.0, 0.7), (0.08, 0.09, 0.09), GOLD, seg=10, rings=6); b.ell((rx, 1.95, 0.3), (0.075,) * 3, GOLD, seg=10, rings=6)
+        for y in (-1.15, -0.1, 1.0): b.tube(curve([(rx, y - 0.16, 0.07), (rx, y - 0.02, 0.24), (rx * 1.0, y + 0.02, 0.36), (rx * 0.9, y - 0.08, 0.5)], 4), 0.035, GOLD, seg=6); b.tube(curve([(rx, y + 0.18, 0.07), (rx, y + 0.04, 0.24), (rx * 0.9, y + 0.08, 0.48)], 4), 0.028, GOLD, seg=6)
+        lantern(b, s * (pt(-1.5, 1)[0] - 0.035), -1.5, pt(-1.5, 1)[2] + 0.03, 0.8)
+    for y in (-0.1, 1.0): b.cyl((0, y, 0.38), 0.04, 1.3, GOLD, seg=8, rot=R(90, 'Y'))
+    # Bug, Boden, Rückwand: mitgewölbt
+    def panel(y, col, face, inset_=0.0):
+        n = 8; vs = [(u * pt(y, j / n)[0] * (1 - inset_), y - face * -0.12 * (1 - u * u), pt(y, j / n)[2] + (0.14 * (1 - u * u) if j == n else 0)) for j in range(n + 1) for u in [-1 + i / 4 for i in range(9)]]
+        fs = [(a, a + 1, a + 10, a + 9) if face < 0 else (a, a + 9, a + 10, a + 1) for j in range(n) for i in range(8) for a in (j * 9 + i,)]; b.add(vs, fs, col, smooth=True)
+    panel(-1.85, SGREEN, -1); panel(-1.8, '#8e1d26', 1, 0.05); panel(1.7, SGREEN, 1); panel(1.64, '#8e1d26', -1, 0.05)
+    b.tube([(u * pt(1.7, 1)[0], 1.7 + 0.12 * (1 - u * u), pt(1.7, 1)[2] + 0.14 * (1 - u * u)) for u in [-1 + i / 8 for i in range(17)]], 0.055, GOLD, seg=8)
+    b.tube([(u * pt(-1.85, 1)[0], -1.85 - 0.12 * (1 - u * u), pt(-1.85, 1)[2] + 0.14 * (1 - u * u)) for u in [-1 + i / 8 for i in range(17)]], 0.05, GOLD, seg=8)
+    b.prism(star(0.24, 0.1), 0, 0.04, GOLD, M=T(0, 1.88, 1.5) @ R(180, 'Z') @ XZ); b.prism(star(0.17, 0.07), 0, 0.03, GOLD, M=T(0, -1.97, 1.45) @ XZ)
+    vs = [(s * pt(y, 0)[0], y, pt(y, 0)[2]) for y in Y for s in (-1, 1)]; b.add(vs, [f for i in range(NY) for f in ((i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2), (i * 2, i * 2 + 2, i * 2 + 3, i * 2 + 1))], SGREEN_D)
+    span_box(b, -0.6, 0.6, -1.4, 0.2, 0.5, 0.56, '#6a4326')
+    # Sitzbank aus gepolstertem Samt, Lehne mit Knöpfen, weißer Pelz an der Kante
+    b.box((0, 0.52, 0.72), (1.36, 0.82, 0.3), '#7a1820', ch=0.05); sbox(b, (0, 0.5, 0.88), (1.34, 0.84, 0.2), '#b3242e', ch=0.08, puff=0.05)
+    for x in (-0.34, 0.34): sbox(b, (x, 0.96, 1.36), (0.68, 0.2, 0.86), '#b3242e', ch=0.08, puff=0.06, rot=R(-10, 'X'))
+    for x in (-0.5, -0.17, 0.17, 0.5):
+        for z in (1.2, 1.5): b.ell((x, 0.84 + (z - 1.36) * 0.17, z), (0.026, 0.02, 0.026), GOLD, seg=6, rings=4)
+    for i in range(12): b.ell((-0.62 + i * 0.113, 1.03, 1.81 + 0.02 * (i % 2)), (0.09, 0.11, 0.08), '#fbf8f0', seg=8, rings=5)
     empty('sl_seat', (0, 0.5, 0.95), sl)
-    # Geschenkesack hinten auf der Ladefläche
-    b.ell((0, 1.3, 1.3), (0.6, 0.45, 0.55), '#b08a5a', seg=12, rings=8)
-    b.ell((0, 1.3, 1.85), (0.22, 0.2, 0.12), '#9a7448', seg=8, rings=4)
-    for (x, y, z, s, c) in ((-0.25, 1.15, 1.95, 0.3, '#c4262e'), (0.22, 1.35, 2.0, 0.26, '#2f6fb3'), (0.0, 1.45, 2.1, 0.22, GOLD)):
-        b.box((x, y, z), (s, s, s), c, ch=0.02, rot=R(random.uniform(-30, 30), 'Z') @ R(15, 'X'))
-        b.box((x, y, z), (s + 0.01, s * 0.2, s + 0.01), '#f4f1e8', rot=R(random.uniform(-30, 30), 'Z') @ R(15, 'X'))
-    # Deichsel nach vorn zu den Rentieren
-    b.cyl((0, -2.6, 0.55), 0.05, 2.0, '#5a3420', seg=6, rot=R(90, 'X'))
+    # Geschenkesack mit Falten, oben offen; Päckchen schauen heraus
+    vs, fs, n = [], [], 28; prof = [(0.3, 0.5), (0.46, 0.7), (0.5, 1.1), (0.46, 1.5), (0.36, 1.82), (0.31, 1.95), (0.4, 2.12), (0.36, 2.14), (0.26, 1.98)]
+    for r, z in prof:
+        for j in range(n): a = 2 * math.pi * j / n; f = 1 + 0.05 * math.sin(a * 7) * (0.5 + z * 0.4); vs.append((math.cos(a) * r * f * 1.25, 1.36 + math.sin(a) * r * f * 0.62, z))
+    for i in range(len(prof) - 1):
+        for j in range(n): fs.append((i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j))
+    b.add(vs, fs, '#a87c4c', smooth=True); b.tube([(math.cos(a) * 0.4, 1.36 + math.sin(a) * 0.2, 1.95) for a in [2 * math.pi * i / 20 for i in range(20)]], 0.024, GOLD, seg=6, cyclic=True)
+    for i, (x, y, z, w, k, r) in enumerate(((-0.24, 1.34, 1.98, 0.3, 0, 20), (0.2, 1.4, 1.98, 0.34, 1, -25), (0.0, 1.32, 2.18, 0.26, 2, 50))): gift(b, (x, y, z), (w, w * 0.8, w * 0.9), k, r)
+    b.cyl((0, -2.75, 0.55), 0.045, 1.7, '#5a3420', seg=8, rot=R(90, 'X')); b.ell((0, -3.6, 0.55), (0.07,) * 3, GOLD, seg=8, rings=6)
     empty('sl_reins', (0, -3.6, 0.55), sl)
     b.obj('np_sleigh_body', parent=sl)
+
+
+# =====================================================================================================================
+#  Thron des Weihnachtsmanns: geschnitzter Lehnstuhl mit Samtpolstern, Pelz, Goldschnecken und Fußbank; Sitzfläche bei 0,62
+# =====================================================================================================================
+def throne():
+    th = root('np_throne'); b = B(); WD, WL, V, VD = '#7a2418', '#93301e', '#b3202a', '#8e1620'
+    b.box((0, 0.02, 0.07), (1.86, 1.5, 0.14), WD, ch=0.05); b.box((0, 0.02, 0.145), (1.7, 1.34, 0.03), GOLD, ch=0.012); b.box((0, 0.02, 0.165), (1.62, 1.26, 0.03), VD, ch=0.012)
+    for s in (-1, 1):
+        for y in (-0.44, 0.44): b.lathe([(0.0, 0.17), (0.1, 0.17), (0.12, 0.21), (0.07, 0.27), (0.1, 0.35), (0.075, 0.43), (0.1, 0.46), (0.0, 0.46)], WL, seg=12, M=T(s * 0.58, y, 0))
+        # Pfosten der Lehne, gedrechselt, mit Kugel
+        b.lathe([(0, 0.4), (0.1, 0.4), (0.105, 0.95), (0.08, 1.0), (0.12, 1.06), (0.085, 1.14), (0.1, 1.6), (0.085, 2.1), (0.12, 2.16), (0.08, 2.22), (0.06, 2.28), (0.13, 2.4), (0.09, 2.53), (0.03, 2.6), (0, 2.62)], WD, seg=14, M=T(s * 0.68, 0.5, 0))
+        b.ell((s * 0.68, 0.5, 2.42), (0.125,) * 3, GOLD, seg=14, rings=9)
+        for z in (1.03, 2.14): b.tube([(s * 0.68 + math.cos(a) * 0.115, 0.5 + math.sin(a) * 0.115, z) for a in [2 * math.pi * i / 14 for i in range(14)]], 0.018, GOLD, seg=5, cyclic=True)
+        # Armlehne: geschwungen, vorn eingerollt, mit Polster
+        b.tube(curve([(s * 0.68, 0.44, 1.08), (s * 0.7, 0.1, 1.02), (s * 0.72, -0.3, 1.04), (s * 0.72, -0.56, 1.0), (s * 0.72, -0.62, 0.88), (s * 0.72, -0.52, 0.82)], 5), 0.085, WL, seg=10)
+        sbox(b, (s * 0.7, 0.02, 1.1), (0.2, 0.62, 0.1), V, ch=0.045, puff=0.02); b.cyl((s * 0.72, -0.54, 0.92), 0.05, 0.22, GOLD, seg=12, rot=R(90, 'Y'))
+        b.tube(curve([(s * 0.7, -0.46, 0.5), (s * 0.74, -0.4, 0.64), (s * 0.69, -0.42, 0.78), (s * 0.72, -0.5, 0.88)], 5), 0.06, WD, seg=8)
+    b.box((0, 0, 0.5), (1.34, 1.1, 0.14), WL, ch=0.05); b.tube([(-0.66, -0.56, 0.5), (0.66, -0.56, 0.5)], 0.022, GOLD, seg=6)
+    sbox(b, (0, -0.04, 0.6), (1.12, 0.96, 0.16), V, ch=0.07, puff=0.05)
+    # Lehne: gewölbter Umriss, innen gepolstert mit Knöpfen
+    out = [(-0.62, 0.55), (0.62, 0.55), (0.62, 2.1), (0.56, 2.22), (0.4, 2.3), (0.26, 2.5), (0, 2.62), (-0.26, 2.5), (-0.4, 2.3), (-0.56, 2.22), (-0.62, 2.1)]
+    b.prism(out, -0.58, -0.44, WD, M=XZ); b.tube([(x, 0.43, z) for x, z in out[2:]], 0.035, GOLD, seg=7)
+    sbox(b, (0, 0.4, 1.45), (1.0, 0.16, 1.42), V, ch=0.07, puff=0.07)
+    for r in range(4):
+        for k in range(3 if r % 2 else 4): b.ell(((k - (1 if r % 2 else 1.5)) * 0.25, 0.262 + 0.02 * abs(r - 1.5), 0.98 + r * 0.31), (0.03, 0.02, 0.03), GOLD, seg=8, rings=5)
+    for s in (-1, 1): swirl(b, (s * 0.24, 0.41, 2.32), 0.12, 1.3, 0.022, GOLD, start=math.pi / 2, flip=s, plane='y')
+    b.prism(star(0.15, 0.065), 0, 0.05, GOLD, M=T(0, 0.43, 2.44) @ XZ); b.ell((0, 0.5, 2.72), (0.1, 0.1, 0.12), GOLD, seg=12, rings=8)
+    for i in range(13):   # weißer Pelz über der Lehne
+        a = math.pi * i / 12; b.ell((math.cos(a) * 0.5, 0.36, 2.02 + math.sin(a) * 0.18), (0.1, 0.1, 0.085), '#fbf8f0', seg=8, rings=6)
+    b.box((0, -1.02, 0.17), (0.86, 0.42, 0.14), WL, ch=0.05); sbox(b, (0, -1.02, 0.28), (0.8, 0.38, 0.14), V, ch=0.06, puff=0.03)   # Fußbank
+    for sx in (-0.34, 0.34):
+        for sy in (-1.16, -0.88): b.ell((sx, sy, 0.06), (0.06,) * 3, GOLD, seg=8, rings=6)
+    b.obj('np_throne_body', parent=th)
 
 
 def trough():
@@ -745,7 +925,8 @@ def bell():
     b.obj('np_bell_m', parent=bl)
 
 
-station(); workshop(); pole(); tree(); cottage(); lamp(); sleigh(); trough(); toys(); bell()
+station(); workshop(); pole(); tree(); lamp(); sleigh(); throne(); trough(); toys(); bell()
+for i, n in enumerate(COTTAGES): cottage(n, i)
 report('nordpol')
 export_q('nordpol')
 if os.environ.get('PREVIEW'):   # nur Vorschau: Teile nebeneinander stellen (nach dem Export)

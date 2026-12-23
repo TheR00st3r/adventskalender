@@ -128,7 +128,7 @@ function plazaInlay(scene, OX) {
   add(ring(2.5, 0.16), gold, 4);
 }
 
-export function buildNpGround({ scene, OX, CIRC }) {
+export function buildNpGround({ scene, OX, CIRC, houses, runway }) {
   const rnd = seeded(612), lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
   const { c, lines } = paintGround();
   const w = AREA.x1 - AREA.x0, d = AREA.z1 - AREA.z0;
@@ -152,6 +152,15 @@ export function buildNpGround({ scene, OX, CIRC }) {
     if (z < 39.4 && !near(x, z, -0.02) && rnd() < 0.7) bank(x, z, 0.17 + rnd() * 0.11);
   }
   for (let a = 0; a < Math.PI * 2; a += 0.037) { const r = PLAZA + 0.25 + rnd() * 0.3, x = Math.cos(a) * r, z = Math.sin(a) * r; if (!lines.some((l) => l.pts.some((p) => Math.hypot(p.x - x, p.z - z) < l.w / 2 + 0.35))) bank(x, z, 0.19 + rnd() * 0.14); }
+  // Schneewehen an den Hauswänden (die Haustür bleibt frei) und flache Wälle um die Startbahn
+  const wall = (x, z, s, flat = 1) => { if (!near(x, z, -0.1)) banks.push([x, -0.015, z, 2.1 * s * (1 + rnd() * 0.5), 1.5 * s * (0.34 + rnd() * 0.2) * flat, 1.8 * s * (0.8 + rnd() * 0.4), rnd() * 6]); };
+  for (const [hx, hz, ry] of houses) for (let k = 0; k < 46; k++) {
+    const u = k / 46 * 4, e = u | 0, t = (u - e) * 2 - 1, [lx, lz] = [[t * 2.6, 2.35], [2.6, t * 2.3], [t * 2.6, -2.35], [-2.6, t * 2.3]][e]; if (e === 0 && Math.abs(lx) < 1.05) continue;
+    wall(hx + Math.cos(ry) * lx + Math.sin(ry) * lz, hz - Math.sin(ry) * lx + Math.cos(ry) * lz, 0.24 + rnd() * 0.2);
+  }
+  runway.forEach(([x0, z0], i) => { const [x1, z1] = runway[(i + 1) % runway.length], n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.42); if (i === runway.length - 1) return;   // hinten offen: hier geht man zum Schlitten
+    const side = z0 + z1 < 2 * runway[7][1] ? 1 : -1, L = Math.hypot(x1 - x0, z1 - z0), nx = (z1 - z0) / L * side, nz = -(x1 - x0) / L * side;
+    for (let k = 0; k < n; k++) { const t = (k + rnd()) / n, o = 0.34 + rnd() * 0.25; wall(x0 + (x1 - x0) * t + nx * o, z0 + (z1 - z0) * t + nz * o, 0.17 + rnd() * 0.12, 0.8); } });
   inst(null, null, banks, heapField(1, banks.length)).material.color.set(0xe2eafc);
 
   // Zuckerstangen entlang des Wegs vom Bahnsteig und um den Platz

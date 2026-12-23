@@ -142,6 +142,11 @@ try {
     // Bahn im Weg? Tannen, Husky-Strecke und Rampe
     { const r = await W(async () => { const { nearTrack } = await import('/js/icerace.js'), w = window.__advent.world; return { trees: w.npAct('trees').filter(([x, z]) => nearTrack(x, z, 0)).length, ramp: w.npAct('collideAt', { x: 32, z: 23.5 }), under: w.npAct('collideAt', { x: 38, z: 22.6 }) }; });
       check('Eisbahn: keine Tannen darin, Rampe fest, Durchfahrt darunter frei', !r.trees && Math.hypot(r.ramp.x - 32, r.ramp.z - 23.5) > 1 && Math.hypot(r.under.x - 38, r.under.z - 22.6) < 0.05, JSON.stringify(r)); }
+    { const r = await W(async () => { const { runwayOutline } = await import('/js/npland.js'), w = window.__advent.world, o = runwayOutline(), out = [];
+        const seg = (x, z, [a, b], [c, d]) => { const l = (c - a) ** 2 + (d - b) ** 2, t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / l)); return Math.hypot(a + (c - a) * t - x, b + (d - b) * t - z); };
+        for (const [x, z, s] of w.npAct('trees')) if (o.some((q, i) => seg(x, z, q, o[(i + 1) % o.length]) < 0.9 * s)) out.push([x, z]);
+        const lamps = {}; for (const g of ['niedrig', 'hoch']) { w.setGraphics(g); lamps[g] = w.npInfo().lamps; } w.setGraphics('auto'); return { out, lamps }; });
+      check('Startbahn: keine Tanne ragt hinein', !r.out.length, JSON.stringify(r.out)); check('Laternen: echtes Licht je Grafikstufe (niedrig keins, höchstens drei)', r.lamps.niedrig === 0 && r.lamps.hoch === 3, JSON.stringify(r.lamps)); }
     await npAct('animals', 90);
     { const B2 = (await np()).arctic.animals.filter((a) => a.area); check('Eisbären und Pinguine bleiben in ihrem Gebiet', B2.every((a) => Math.hypot(a.x - a.area.x, a.z - a.area.z) < a.area.r + 0.2), JSON.stringify(B2.map((a) => [a.kind, +a.x.toFixed(1), +a.z.toFixed(1)]))); }
     const h0 = (await np()).arctic.herd; await npAct('at', { x: 0, z: 14 }); await wait(2); const h = (await np()).arctic.herd; check('Fliegende Rentiere kreisen hoch am Himmel', h.y > 15 && Math.hypot(h.x - h0.x, h.z - h0.z) > 5, JSON.stringify(h));

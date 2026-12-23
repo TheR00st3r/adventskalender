@@ -127,7 +127,7 @@ export function buildThrone() {   // roter Lehnstuhl mit geschnitzter, goldverzi
 
 // geschwungener weißer Schnurrbart wie in der Serie (an den Kopf eines Dorfbewohners)
 export function addMoustache(head) {
-  const white = lam(0xfbfaf6, 0.42);
+  const white = lam(0xfbfaf6, 0.42), at = joint(head, 0, 0.098, 0.066); at.scale.setScalar(0.75); head = at;   // direkt unter der Nase
   for (const s of [-1, 1]) {
     ball(head, 0.055, white, s * 0.05, -0.056, 0.212, 1.35, 0.8, 0.75);
     tube(head, [[s * 0.08, -0.062, 0.212], [s * 0.18, -0.085, 0.19], [s * 0.27, -0.055, 0.15], [s * 0.31, 0.015, 0.12]], 0.022, white);

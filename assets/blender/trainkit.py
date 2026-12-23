@@ -93,6 +93,104 @@ def linked(src, name, parent):
     return o
 
 
+# ---------- runde, weiche Bausteine (Schleifen, Geschenke, Schneedächer, Tannengirlanden) ----------
+SNOWB = '#e9f1ff'
+def strip(b, pts, w, col, across=(0, 1, 0), th=0.012, m='paint'):
+    """Stoffband (z. B. Schleifen): Mittellinie pts, Breite w längs across, von beiden Seiten sichtbar."""
+    P = [Vector(p) for p in pts]; A = Vector(across).normalized(); vs, fs = [], []
+    for i, p in enumerate(P):
+        t = (P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized(); n = t.cross(A).normalized() * th / 2
+        vs += [tuple(p - A * w / 2 + n), tuple(p + A * w / 2 + n), tuple(p + A * w / 2 - n), tuple(p - A * w / 2 - n)]
+    for i in range(len(P) - 1):
+        a, c = i * 4, i * 4 + 4
+        fs += [(a, a + 1, c + 1, c), (a + 1, a + 2, c + 2, c + 1), (a + 2, a + 3, c + 3, c + 2), (a + 3, a, c, c + 3)]
+    return b.add(vs, fs, col, m, True)
+
+
+def bow(b, c, s, col, turn=0, loops=1, tails=True):
+    """Geschenkschleife: Schlaufen aus Stoffband, Knoten, zwei Enden; s = halbe Breite."""
+    for k in range(loops):
+        a = math.radians(turn + k * 180 / loops); ca, sa = math.cos(a), math.sin(a)
+        for sg in (-1, 1):
+            loop = curve([(0, 0.02), (0.45, 0.42), (0.92, 0.5), (1.0, 0.24), (0.6, 0.06), (0, 0.0)], 2)
+            strip(b, [(c[0] + sg * u * s * ca, c[1] + sg * u * s * sa, c[2] + z * s) for u, z in loop], s * 0.42, col, (-sa, ca, 0), s * 0.05)
+            if tails and k == 0:
+                strip(b, [(c[0] + sg * u * s * ca + v * s * sa, c[1] + sg * u * s * sa - v * s * ca, c[2] + z * s) for u, v, z in curve([(0, 0, 0.05), (0.4, 0.25, 0.1), (0.75, 0.45, 0.02)], 2)], s * 0.32, col, (-sa, ca, 0), s * 0.05)
+    b.ell((c[0], c[1], c[2] + s * 0.12), (s * 0.18, s * 0.18, s * 0.16), col, seg=8, rings=5)
+
+
+PAPER = [('#c4262e', '#f6e2a0'), ('#2f6fb3', '#f4f1e8'), ('#e8b13a', '#a8222a'), ('#2d8a5a', '#f0c850'), ('#c2587a', '#fbf6ee'), ('#f4f1e8', '#c4262e'), ('#6a4fa8', '#f0c850')]
+
+
+def gift(b, c, size, k=None, turn=0.0, schleife=True):
+    """Geschenk mit runden Kanten, Kreuzband und Schleife. c = Mitte unten, k = Papier (PAPER)."""
+    col, rib = PAPER[(random.randrange(len(PAPER)) if k is None else k) % len(PAPER)]; w, d, h = size; soft, B.soft = B.soft, True
+    M = T(*c) @ R(turn, 'Z')
+    b.box((0, 0, h / 2), (w, d, h), col, ch=min(0.05, h * 0.16), M=M); B.soft = soft
+    q, e = min(w, d) * 0.17, 0.01
+    b.box((0, 0, h / 2), (q, d + 2 * e, h + 2 * e), rib, M=M); b.box((0, 0, h / 2), (w + 2 * e, q, h + 2 * e), rib, M=M)
+    if schleife: bow(b, (c[0], c[1], c[2] + h), min(w, d) * 0.36, rib, turn + 45)
+    return b
+
+
+def sbox(b, *a, **k):
+    """Quader mit echten Rundungen bzw. Polsterwölbung (nur wo man es sieht, sonst wird das Modell zu schwer)."""
+    soft, B.soft = B.soft, True; b.box(*a, **k); B.soft = soft
+
+
+def snow_roof(b, x0, x1, half, z0, z1, over=0.45, th=0.4, yc=0.0, nx=22, ny=26, seed=0):
+    """Dicke, weiche Schneedecke auf einem Satteldach: hängt in ungleichen Wülsten über Traufe und Giebel."""
+    dz = z1 - z0; hy = half + over * 0.86 + 0.1; hx = (x1 - x0) / 2 + over + 0.08; xc = (x0 + x1) / 2; vs, fs = [], []
+    n = lambda x, y: noise.noise(Vector((x * 0.9 + seed * 7.3, y * 0.9, seed * 3.1)))
+    for i in range(nx + 1):
+        for j in range(ny + 1):
+            u, v = -1 + 2 * i / nx, -1 + 2 * j / ny
+            u = math.copysign(abs(u) ** 0.75, u); v = math.copysign(abs(v) ** 0.8, v) if abs(v) > 0.5 else v * 0.5 ** 0.8 / 0.5
+            x, y = u * hx, v * hy
+            edge = max(abs(u), abs(v)); wav = 1 + (0.05 * math.sin(x * 2.6 + seed) + 0.04 * math.sin(x * 5.1 + seed * 2)) * abs(v) ** 6 + 0.05 * math.sin(y * 3.3 + seed) * abs(u) ** 6
+            t = th * (max(0.0, 1 - abs(u) ** 9) ** 0.5) * (max(0.0, 1 - abs(v) ** 9) ** 0.5) * (1 + 0.25 * n(x, y))
+            z = z1 - dz / half * (math.sqrt(y * y + 0.06) - 0.12) + 0.17 + t - 0.2 * (edge >= 0.999) + 0.03 * n(x * 3, y * 3)
+            vs.append((xc + x * (wav if abs(u) > 0.9 else 1), yc + y * wav, z))
+    for i in range(nx):
+        for j in range(ny):
+            a = i * (ny + 1) + j; fs.append((a, a + ny + 1, a + ny + 2, a + 1))
+    return b.add(vs, fs, SNOWB, smooth=True)
+
+
+def fir_garland(b, pts, r=0.09, bulbs=0.35, seed=1):
+    """Tannengirlande: buschiger Strang aus kurzen Zweigen, dazwischen Lämpchen."""
+    rng = random.Random(seed); P = [Vector(p) for p in resample([tuple(p) for p in pts], max(6, int(sum((Vector(a) - Vector(c)).length for a, c in zip(pts, pts[1:])) / (r * 1.1))))]
+    cols = ['#ff5a4a', '#ffd25a', '#5ad2ff', '#fff3c4']
+    for i in range(len(P) - 1):
+        t = (P[i + 1] - P[i]).normalized(); n = t.orthogonal().normalized()
+        for k in range(5):
+            d = Matrix.Rotation(k * 1.257 + i * 0.7, 3, t) @ n; e = P[i] + d * r * rng.uniform(1.1, 1.7) + t * r * 1.3; s = t.cross(d) * r * 0.55
+            b.add([tuple(P[i] - s - t * r * 0.4), tuple(P[i] + s - t * r * 0.4), tuple(e)], [(0, 1, 2), (2, 1, 0)], rng.choice(['#1f5a3a', '#2a7048', '#174a30']))
+    acc = 0
+    for i in range(1, len(P)):
+        acc += (P[i] - P[i - 1]).length
+        if acc > bulbs: acc = 0; q = P[i]; b.ell((q.x, q.y - r * 0.9, q.z - r * 0.5), (0.034, 0.034, 0.045), rng.choice(cols), m='fairy', seg=6, rings=4)
+    return b
+
+
+def wreath(b, c, r, seed=3):
+    """Türkranz (Ebene x/z, schaut nach -Y) mit Beeren und roter Schleife."""
+    fir_garland(b, [(c[0] + math.cos(a) * r, c[1], c[2] + math.sin(a) * r) for a in [2 * math.pi * i / 16 for i in range(17)]], r * 0.27, 9, seed)
+    for i in range(7):
+        a = 0.5 + i * 0.9; b.ell((c[0] + math.cos(a) * r, c[1] - r * 0.3, c[2] + math.sin(a) * r), (r * 0.1,) * 3, RED, seg=6, rings=4)
+    for s in (-1, 1): strip(b, [(c[0] + s * u * r, c[1] - r * 0.36, c[2] - r + z * r) for u, z in curve([(0, 0), (0.35, 0.3), (0.62, 0.12), (0.3, -0.1), (0, 0)], 3)], r * 0.2, '#c4262e', (0, 1, 0), 0.01)
+
+
+def swirl(b, c, r, turns, r0, col, start=0.0, flip=1, plane='x', n=26):
+    """Goldene Schnecke (Spirale) als Röhre, die nach innen dünner wird; plane 'x' = Ebene y/z, 'y' = Ebene x/z."""
+    pts = []
+    for i in range(n + 1):
+        t = i / n; a = start + flip * t * turns * 2 * math.pi; q = r * (1 - 0.86 * t); u, w = math.cos(a) * q, math.sin(a) * q
+        pts.append((c[0], c[1] + u, c[2] + w) if plane == 'x' else (c[0] + u, c[1], c[2] + w))
+    b.tube(pts, r0, col, seg=6); b.ell(pts[-1], (r0 * 1.7,) * 3, col, seg=8, rings=5)
+    return pts[0]
+
+
 def quantize_normals(path):
     """Normalen von 3x float auf 3x int8 (KHR_mesh_quantization, kann der GLTFLoader von Haus aus) und Vertexfarben auf 8 Bit:
     spart rund ein Drittel der Datei."""

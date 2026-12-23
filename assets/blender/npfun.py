@@ -80,8 +80,8 @@ def post():
         yc, zc = s * run / 2, RID - math.tan(a) * run / 2
         rot = R(math.degrees(-s * a), 'X')
         b.box((0, yc, zc + 0.06), (2 * X + 0.55, L, 0.1), '#5a3a2a', rot=rot)
-        b.box((0, yc, zc + 0.19), (2 * X + 0.45, L - 0.06, 0.17), SNOWB, ch=0.07, rot=rot, noise=0.02)
-    b.cyl((0, 0, RID + 0.22), 0.13, 2 * X + 0.42, SNOW, seg=10, rot=R(90, 'Y'))
+    snow_roof(b, -X, X, Y, EAV + 0.03, RID + 0.03, over=0.36, th=0.34, seed=4, ny=20)
+    fir_garland(b, [(-1.62, -Y - 0.32, 0.8), (-0.8, -Y - 0.34, 0.62), (0, -Y - 0.32, 0.8), (0.8, -Y - 0.34, 0.62), (1.62, -Y - 0.32, 0.8)], 0.075, 0.3, 6)
     for k in range(22):   # Eiszapfen vorn
         x = -X - 0.2 + k * (2 * X + 0.4) / 21
         h = random.uniform(0.07, 0.2)

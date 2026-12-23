@@ -30,7 +30,7 @@ import { createIceRace } from './icerace.js';
 import { createAurora } from './aurora.js';
 import { createPacking, PACK_SPOT } from './nppack.js';
 import { createFlight } from './npflight.js';
-import { createLand, domeFloor, domeWall, DOME, CORRIDOR, dune } from './npland.js';
+import { createLand, runwayOutline, domeFloor, domeWall, DOME, CORRIDOR, dune } from './npland.js';
 import { createSlide, SLIDE_SPOT } from './npslide.js';
 import { createCast } from './npcast.js';
 import { createTrixiFlight, TRIXI_SPOT } from './nptrixi.js';
@@ -54,6 +54,8 @@ const PLAT = { x0: -26, x1: 12, z0: 40.2, z1: 44.2, y: 0.35 };   // Bahnsteig (l
 const SANTA_SPOT = { x: 1.9, z: -1.7 }, SLEIGH = { x: 19, z: -6 }, THRONE = { x: -3.7, z: -19.3, yaw: 0.5, floor: 0.34 };
 const RUDY_LINES = ['*leuchtet extra hell* Heute Nacht fliege ich ganz vorn! 🔴', 'Meine Nase? Die ersetzt jede Taschenlampe.', 'Die anderen haben früher gelacht. Jetzt wollen alle hinter mir fliegen.', 'Ein Möhrchen vor dem Start wäre nicht schlecht …'];
 const BOOK = { x: -2.9, z: -2.6 }, POST = { x: 10.5, z: 17.5, ry: -Math.PI / 2 };   // Goldenes Buch neben dem Pfahl; Postamt am Weg vom Bahnsteig, Schalter nach Westen
+// Wichtelhäuser: [x, z, Drehung, Sorte (0 Blockhaus, 1 rot mit Gaube, 2 Fachwerk mit Zuckerstangen)]
+const HOUSES = [[-31, -12, Math.PI / 2, 0], [-29, 15, Math.PI / 2 - 0.35, 1], [33, 15, -Math.PI / 2 + 0.35, 2], [35, -24, -Math.PI / 2 + 0.1, 1], [-8, 19, Math.PI / 2, 2], [7.8, 23.5, -Math.PI / 2, 0]];
 const ELF_NAMES = ['Pepe', 'Lotti', 'Fanni', 'Knut', 'Mila', 'Bo', 'Wilma', 'Jakob', 'Ida', 'Emil'];
 const ELF_LINES = ['Pssst … das wird eine Überraschung!', 'Noch 3.271 Teddys bis heute Abend!', 'Ich bin hier für die Schleifen zuständig. Sehr wichtige Aufgabe!', 'Hast du den Weihnachtsmann schon getroffen? Er steht am rot-weißen Pfahl.',
   'Die Rentiere sind heute ganz zappelig.', 'Kling, klong, tock! Hörst du die Hämmer?', 'Wir Wichtel frieren nie – wir haben warme Socken.', 'Die Lieblingsfarbe vom Weihnachtsmann? Rot. Natürlich.'];
@@ -69,7 +71,11 @@ const RING_DEER = ['*spitzt die Ohren* Das kenne ich! 🦌', 'Schnaub! Das kling
 export const ICE_GRIP = { move: 1.3, idle: 0.35 };
 
 export function createNorthPole(opts) {
-  const { camera, player, train, audio, say, glowTex, softTex, onThing, setPrompt, canStart, onStart, compile, figures, hearts, callSleigh, touch } = opts;
+  const { camera, player, train, audio, say, softTex, onThing, setPrompt, canStart, onStart, compile, figures, hearts, callSleigh, touch } = opts;
+  // Lichthof mit weichem Auslauf: der gemeinsame Verlauf endet am Rand zu steil, vor dem dunklen Himmel hier sähe man eine Scheibe
+  let halo = null; const glowTex = () => halo ||= (() => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 128; const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (let i = 0; i <= 20; i++) gr.addColorStop(i / 20, `rgba(255,255,255,${((1 - i / 20) ** 3 * 0.92 + 0.08 * Math.max(0, 1 - i / 3)).toFixed(4)})`);
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const SM = opts.snowmobile || null;   // Schneemobil der Welt (geheimer Weg durch den Tunnel)
   const scene = new THREE.Scene();
   const $ = (id) => document.getElementById(id);
@@ -197,6 +203,7 @@ export function createNorthPole(opts) {
   const CIRC = [], BOXES = [], OBOX = [];
   const lamps = [], smokes = [], fairyGlows = [], elves = [], belt = [], deer = [], sparks = [];
   let land = null, slide = null, trixi = null, quest = null, cast = null, rudy = null, santa = null, sleighG = null, bellObj = null, sky = null, snow = null, aurora = null, hallLight = null, arctic = null, husky = null, race = null, packing = null, flight = null;
+  const lampAt = [], lampL = []; let lampN = 0;
   let slideElf = null, postElf = null, packElf = null, stampObj = null; const letters = [];
   const SL = { state: 'parked', t: 0, curve: null, len: 1, box: [SLEIGH.x - 1.9, SLEIGH.x + 8.8, SLEIGH.z - 1.1, SLEIGH.z + 1.1] };
 
@@ -247,16 +254,20 @@ export function createNorthPole(opts) {
     for (const n of ['ws_light_1', 'ws_light_2', 'ws_light_3']) { const e = ws.getObjectByName(n); if (e) { const gl = glow(0xffd9a0, 0.55, 2.2); gl.position.copy(e.position); ws.add(gl); } }
     { const p = part('np_pole') || fbPole(); put(p, 0, 0, 0); const top = glow(0xffd25a, 0.7, 2.2); top.position.set(OX, 5.62, 0); scene.add(top); lamps.push(top); }
     { const t = part('np_tree') || fbTree(); put(t, -17, 0, -2); const sg = glow(0xffe08a, 0.85, 4.2); sg.position.set(OX - 17, 11.05, -2); scene.add(sg); fairyGlows.push(sg); }
-    for (const [x, z, ry] of [[-31, -12, Math.PI / 2], [-29, 15, Math.PI / 2 - 0.35], [33, 15, -Math.PI / 2 + 0.35], [35, -24, -Math.PI / 2 + 0.1], [-8, 19, Math.PI / 2], [7.8, 23.5, -Math.PI / 2]]) {
-      let c = part('np_cottage'); if (c) cottageLook(c); else c = fbCottage(); put(c, x, 0, z, ry); OBOX.push([x, z, 2.75, 2.45, ry]);
-      const e = c.getObjectByName('ct_smoke'); c.updateMatrixWorld(true); if (e) smokeAt(e.getWorldPosition(new THREE.Vector3()), 4);
-      const wgl = glow(0xffc070, 0.32, 3.2); wgl.position.set(OX + x + Math.sin(ry) * 2.6, 1.3, z + Math.cos(ry) * 2.6); scene.add(wgl);
+    for (const [x, z, ry, sort] of HOUSES) {
+      let c = part(['np_cottage', 'np_cottage_2', 'np_cottage_3'][sort]); if (c) cottageLook(c); else c = fbCottage(); put(c, x, 0, z, ry); OBOX.push([x, z, 2.95, 2.6, ry]);
+      const e = c.getObjectByName(sort ? 'ct_smoke_' + sort : 'ct_smoke'); c.updateMatrixWorld(true); if (e) smokeAt(e.getWorldPosition(new THREE.Vector3()), 4);
+      const front = (o, dx, y, dz) => { o.position.set(OX + x + Math.cos(ry) * dx + Math.sin(ry) * dz, y, z - Math.sin(ry) * dx + Math.cos(ry) * dz); scene.add(o); };
+      front(glow(0xffc070, 0.6, 1.1), 0.78, 1.5, 2.4);   // Laterne neben der Tür
+      for (const dx of [-1.45, 1.45]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffb060, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); p.rotation.y = ry; front(p, dx, 0.05, 3.3); }   // Fensterlicht auf dem Schnee
     }
     for (const [x, z] of [[-3.4, 34], [3.4, 34], [-3.4, 25], [3.4, 25], [-3.4, 16], [3.4, 16], [10, -10], [-10.5, -9.5], [9.5, 9], [-9.5, 9], [-4.9, -12], [4.9, -12], [13.4, 0.8], [-24, 25], [-26.5, -18], [16, 21.5], [29.5, 19.5]]) {   // die letzten vier: Husky-Runde, Eisbären, Eisfläche
       const l = part('np_lamp') || fbLamp(); put(l, x, 0, z); const gl = glow(0xffd090, 0.62, 2.2); gl.position.set(OX + x, 3.42, z); scene.add(gl); lamps.push(gl);
       const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffb860, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(OX + x, 0.04, z); scene.add(pool);
-      CIRC.push([x, z, 0.3]);
+      CIRC.push([x, z, 0.3]); lampAt.push([OX + x, z]);
     }
+    for (let i = 0; i < 3; i++) { const l = new THREE.SpotLight(0xffb55a, 0, 10, 1.3, 0.85, 1.1); l.visible = false; l.name = 'np-laterne'; scene.add(l, l.target); lampL.push(l); }
+    lampCount(lampN);
     { const t = part('np_trough') || box(2, 0.7, 0.7, lam(0x8a5a32), 0, 0.35, 0); if (t.parent !== scene) put(t, 25, 0, -16, 0.2); else t.position.set(OX + 25, 0.35, -16); OBOX.push([25, -16, 1.15, 0.55, 0.2]); }
     // Rentiere an der Krippe
     for (const [x, z, ry] of [[24.2, -14.6, Math.PI + 0.1], [26.6, -17.6, 0.3]]) { const d = buildReindeer(false); put(d, x, 0, z, ry); deer.push({ g: d, x, z, ph: Math.random() * 6, eat: true, P: d.userData.parts }); CIRC.push([x, z, 0.75]); }
@@ -281,7 +292,7 @@ export function createNorthPole(opts) {
     arctic.build();
     husky = createHuskyRun({ scene, OX, player, camera, audio, say, onThing, glow, rig: arctic.rig, collide: (q) => collide(q), touch });
     race = createIceRace({ scene, OX, player, camera, audio, say, onThing, glow, racers: arctic.racers, touch, glowTex, CIRC, OBOX, ground: dune, railDist: (x, z) => path.nearest(x + OX, z).d, elf: () => elfFig(slideElf) });
-    buildNpGround({ scene, OX, CIRC });   // Platz, Wege und Randschmuck: erst jetzt, die Hindernisse stehen alle fest
+    buildNpGround({ scene, OX, CIRC, houses: HOUSES, runway: runwayOutline() });   // Platz, Wege und Randschmuck: erst jetzt, die Hindernisse stehen alle fest
     // Schneefall
     { const n = touch ? 500 : 900, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = OX + (Math.random() - 0.5) * 70; p[i * 3 + 1] = Math.random() * 24; p[i * 3 + 2] = (Math.random() - 0.5) * 70; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
@@ -292,7 +303,7 @@ export function createNorthPole(opts) {
     BOXES.push([-10, 10, -38.6, -31.95], [-12.2, -9.9, -34.6, -31.95], [9.9, 12.2, -34.6, -31.95],
       [-8.4, 8.4, -29.95, -28.85], [-10.4, -8.4, -30.2, -28.2], [8.3, 10.4, -30.5, -28.3], [-9.5, -6.9, -26.75, -25.65], [-9.5, -6.9, -23.75, -22.65], [6.9, 9.5, -26.75, -25.65], [6.9, 9.5, -23.75, -22.65],
       [-19.6, -11.1, 34.6, 40.0], [-20.95, -19.05, 40.8, 41.35], [-7.95, -6.05, 40.8, 41.35], [3.55, 5.45, 40.8, 41.35], [9.8, 11.2, 40.7, 41.9]);
-    CIRC.push([0, 0, 0.75], [-17, -2, 3.0], [-6.4, -21.4, 0.95], [11.2, 42.6, 0.45], [-18, 41.2, 0.3], [-23, 40.6, 0.22], [-10.6, -29.4, 0.75], [10.8, -28.2, 0.75], [11.3, -24.4, 0.75], [-11.4, -25, 0.75]);
+    CIRC.push([0, 0, 0.75], [-17, -2, 3.45], [-6.4, -21.4, 0.95], [11.2, 42.6, 0.45], [-18, 41.2, 0.3], [-23, 40.6, 0.22], [-10.6, -29.4, 0.75], [10.8, -28.2, 0.75], [11.3, -24.4, 0.75], [-11.4, -25, 0.75]);
     for (const x of [-10, -4, 2, 8]) CIRC.push([x, 40.7, 0.22]);
     for (const x of [-13, -1, 10]) CIRC.push([x, 40.6, 0.22]);
   }
@@ -369,16 +380,22 @@ export function createNorthPole(opts) {
   const fig = (name, g) => ({ name, g, snowman: false, hop: 0, wave: 0 });
   function mkElf(i, x, z, yaw, role, extra = {}) {
     const C = [[0x2f9e66, 0xc4262e, 0xffffff], [0xc4262e, 0x2f9e66, 0xffd25a], [0x2f6fb3, 0xc4262e, 0xffffff], [0x2d8a5a, 0xffd25a, 0xc4262e], [0x8e1d26, 0x2f9e66, 0xf4f1e8]][i % 5];
-    const g = buildVillager({ coat: C[0], hat: C[1], scarf: C[2], hair: [0x6a4a30, 0xc9a45a, 0x3a2a20][i % 3] }); g.scale.setScalar(0.62); put(g, x, floorAt(x, z), z, yaw);
+    const g = buildVillager({ coat: C[0], hat: C[1], scarf: C[2], hair: [0x6a4a30, 0xc9a45a, 0x3a2a20][i % 3] }); g.scale.setScalar(0.62); selfLit(g); put(g, x, floorAt(x, z), z, yaw);
     const e = { ...fig(ELF_NAMES[i % ELF_NAMES.length], g), role, x, z, yaw, ph: i * 1.37, P: g.userData.parts, ...extra }; elves.push(e); return e;
   }
+  // Unter der Mütze schluckt die Polarnacht die Gesichter: Weihnachtsmann und Wichtel leuchten ganz leicht von selbst (eigene Materialien, die Dorfbewohner bleiben, wie sie sind)
+  const warm = new Map();
+  const selfLit = (g) => g.traverse((o) => { const m = o.material; if (!m?.emissive || m.isMeshBasicMaterial) return; let k = warm.get(m.uuid);
+    if (!k) { k = m.clone(); warm.set(m.uuid, k); k.customProgramCacheKey = () => m.customProgramCacheKey() + '|eigen';
+      k.onBeforeCompile = (sh, r) => { m.onBeforeCompile(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.22;'); }; }   // über die Farbe des Bildpunkts: die Figuren tragen Vertexfarben
+    o.material = k; });
   let boxTpl = null;
   function buildCharacters() {
     santa = fig('Weihnachtsmann', buildVillager({ coat: 0xc4262e, hat: 0xc4262e, scarf: 0xf6f4ee, hair: 0xf6f4ee, beard: true }));
     santa.g.scale.setScalar(1.3); put(santa.g, SANTA_SPOT.x, 0, SANTA_SPOT.z, 0.25); santa.P = santa.g.userData.parts; santa.state = 'wait'; santa.x = SANTA_SPOT.x; santa.z = SANTA_SPOT.z;
     { const belt = new THREE.Mesh(new THREE.TorusGeometry(0.285, 0.035, 6, 20), lam(0x1b1b22)); belt.rotation.x = Math.PI / 2; belt.position.y = 0.55; santa.g.add(belt);
       const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.03), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd25a).multiplyScalar(1.2) })); buckle.position.set(0, 0.55, 0.3); santa.g.add(buckle); }
-    if (santa.P.head) addMoustache(santa.P.head);
+    selfLit(santa.g); if (santa.P.head) addMoustache(santa.P.head);
     bellObj = part('np_bell') || new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.12, 12).translate(0, -0.06, 0), new THREE.MeshPhongMaterial({ color: 0xdfe6f0, shininess: 80 }));
     bellObj.scale.setScalar(1.6); bellObj.visible = false; scene.add(bellObj);
     { const gl = glow(0xffffff, 0.3, 0.3); gl.position.y = -0.06; bellObj.add(gl); }
@@ -409,7 +426,7 @@ export function createNorthPole(opts) {
     const funPart = (n, fb) => { const o = FUN?.getObjectByName(n); if (!o) return fbGroup(fb); const c = o.clone(true); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); return fixMats(c); };
     const pool = (x, z, s, o) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffb860, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); p.rotation.x = -Math.PI / 2; p.position.set(OX + x, 0.045, z); scene.add(p); };
     // Thron in der Werkstatt
-    put(buildThrone(), THRONE.x - Math.sin(THRONE.yaw) * 0.12, THRONE.floor, THRONE.z - Math.cos(THRONE.yaw) * 0.12, THRONE.yaw); CIRC.push([THRONE.x, THRONE.z, 0.85]);
+    put(part('np_throne') || buildThrone(), THRONE.x - Math.sin(THRONE.yaw) * 0.12, THRONE.floor, THRONE.z - Math.cos(THRONE.yaw) * 0.12, THRONE.yaw); CIRC.push([THRONE.x, THRONE.z, 0.85]);
     // Goldenes Buch
     put(funPart('np_book', [[0.16, 0.9, 0.16, 0x6a4326, 0, 0.45, 0], [1, 0.08, 0.66, 0xe8b13a, 0, 0.98, 0]]), BOOK.x, 0, BOOK.z);
     { const g = glow(0xffe08a, 0.3, 1.5); g.position.set(OX + BOOK.x, 1.3, BOOK.z); scene.add(g); fairyGlows.push(g); }
@@ -422,7 +439,6 @@ export function createNorthPole(opts) {
       for (let i = 0; i < 8; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.014, 0.2), m); l.position.set(at.x - (i > 3 ? 0.36 : 0), at.y + 0.008 + (i % 4) * 0.015, at.z); l.rotation.y = Math.sin(i * 2.7) * 0.35; const s = new THREE.Mesh(new THREE.CircleGeometry(0.025, 10).rotateX(-Math.PI / 2), seal); s.position.y = 0.0085; l.add(s); l.visible = false; post.add(l); letters.push(l); }
       const g = glow(0xffd9a0, 0.5, 2.4); g.position.copy(post.getObjectByName('post_lamp')?.position || new THREE.Vector3(0, 2, 1.5)); post.add(g); lamps.push(g); }
     pool(POST.x - 2, POST.z, 4.6, 0.3);
-    { const path = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 2.4).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xc9d4ec, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); put(path, 5.2, 0.012, POST.z); }
     postElf = mkElf(2, POST.x + 0.15, POST.z - 0.2, POST.ry, 'post', { lift: 0.35 }); postElf.name = 'Ole';
     // Packtisch in der Werkstatt
     const table = funPart('np_pack', [[2.6, 0.08, 1.2, 0xb07a46, 0, 0.84, 0], [2.4, 0.8, 1, 0x6a4326, 0, 0.4, 0]]);
@@ -439,7 +455,7 @@ export function createNorthPole(opts) {
   }
   // Ausgangslage: Weihnachtsmann am Pfahl (nach der Bescherung auf seinem Thron in der Werkstatt), Schlitten geparkt
   function parkAll() {
-    const th = hasBell() && !!V.cer, at = th ? THRONE : SANTA_SPOT; santa.throne = th; santa.base = th ? THRONE.floor + 0.2 : 0;
+    const th = hasBell() && !!V.cer, at = th ? THRONE : SANTA_SPOT; santa.throne = th; santa.base = th ? THRONE.floor + 0.27 : 0;
     santa.state = 'wait'; santa.x = at.x; santa.z = at.z; santa.g.position.set(OX + at.x, santa.base, at.z); santa.g.rotation.set(0, th ? THRONE.yaw : 0.25, 0); santa.g.scale.setScalar(1.3); scene.add(santa.g); santa.g.visible = true;
     for (const k of ['legL', 'legR', 'armL', 'armR']) if (santa.P[k]) santa.P[k].rotation.set(0, 0, 0);
     if (th && santa.P.legL) { santa.P.legL.rotation.x = santa.P.legR.rotation.x = -1.45; }
@@ -727,6 +743,14 @@ export function createNorthPole(opts) {
     if (t !== hudText || force) { hudText = t; hudEl.textContent = t; } hudEl.hidden = false;
   }
 
+  // ---------- Laternenlicht: wenige echte Lichter wandern zu den nächsten Laternen (wie im Dorf, world.js); zur nächstferneren hin laufen sie auf null aus ----------
+  function lampCount(n) { lampN = n; lampL.forEach((l, i) => { l.visible = i < n; }); }
+  function moveLamps(t) {
+    if (!lampN || !lampL.length) return; const c = camera.position; for (const a of lampAt) a.d = Math.hypot(a[0] - c.x, a[1] - c.z);
+    lampAt.sort((a, b) => a.d - b.d); const n = Math.min(lampN, lampL.length), edge = lampAt[n]?.d ?? 1e9;
+    for (let i = 0; i < n; i++) { const l = lampL[i], a = lampAt[i]; l.position.set(a[0], 3.3, a[1]); l.target.position.set(a[0], 0, a[1]); l.target.updateMatrixWorld(); l.intensity = 5 * Math.min(1, (edge - a.d) / 6) * (1 + Math.sin(t * 6 + a[1]) * 0.04); }
+  }
+
   // ---------- jedes Bild ----------
   const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
   let lastBlocked = null;
@@ -738,6 +762,7 @@ export function createNorthPole(opts) {
     for (let i = 0; i < k; i++) step(dt, blocked);
     const t = performance.now() / 1000;
     sky.position.set(camera.position.x, 0, camera.position.z); aurora.update(t); land.update(t, dt);
+    moveLamps(t);
     if (M.fairy) M.fairy.color.setScalar(1.15 + 0.35 * Math.sin(t * 2.6));
     for (const [i, g] of lamps.entries()) g.material.opacity = 0.58 + Math.sin(t * 6 + i) * 0.05;
     for (const g of fairyGlows) g.material.opacity = 0.75 + Math.sin(t * 2.2) * 0.15;
@@ -863,14 +888,14 @@ export function createNorthPole(opts) {
   paintBell();
 
   const api = {
-    scene, speed: 1, update, walk, jump, exit, setOpen, ring, trainEvent, ensure, tap,
+    scene, speed: 1, lampCount, update, walk, jump, exit, setOpen, ring, trainEvent, ensure, tap,
     get active() { return active; }, get sledVisit() { return active && bySled; },
     get sledFade() { return fade?.kind.startsWith('sled') && fade.phase === 'out' ? (fade.k >= 1 ? 'black' : 'out') : null; }, get here() { return active && !train.on; }, get flying() { return active && !!flight?.on; }, get over() { return active && !!flight?.over; }, get aiming() { return active && !!packing?.on; }, get open() { return open; },
     gameKey: (code, repeat) => { const A = active && !train.on ? activity() : null; if (!A?.key) return false; if (repeat) return /^(Key[EF]|Space|Enter|Digit|Numpad)/.test(code); const used = A.key(code === 'Enter' ? 'KeyE' : code); if (used) paintHud(); return used; },
     key: (code) => { if (code === 'KeyG') return ring(); if (code === 'Escape' && active && activity()) { activity().stop(); paintHud(true); return true; } if (code === 'Escape' && cardOpen) { closeCard(); return true; } if (code === 'Escape' && cer) { while (cer && cer.gift === 0) { cer.next = 0; cer.i = Math.max(cer.i, GIFT_LINE); tickCeremony(0); } return true; } return false; },
     escape: () => { if (cardOpen) { closeCard(); return true; } return false; },
     sleighDist: () => (active && sleighG?.visible && SL.state === 'fly' ? camera.position.distanceTo(sleighG.position) : null),
-    info: () => ({ open, active, bySled, sledDir, sledFade: api.sledFade, land: land?.info(), cast: cast?.info() || null, slide: slide?.info() || null, trixi: trixi?.info() || null, quest: quest?.info() || null, throne: !!santa?.throne, here: active && !train.on, ready, models: hasModel('nordpol'), fade: fade ? fade.phase + ':' + fade.kind : null, cer: cer ? { i: cer.i, gift: cer.gift } : null, card: cardOpen, bell: hasBell(), rings: B.rings | 0, visits: V.visits | 0,
+    info: () => ({ open, active, lamps: lampL.filter((l) => l.visible).length, bySled, sledDir, sledFade: api.sledFade, land: land?.info(), cast: cast?.info() || null, slide: slide?.info() || null, trixi: trixi?.info() || null, quest: quest?.info() || null, throne: !!santa?.throne, here: active && !train.on, ready, models: hasModel('nordpol'), fade: fade ? fade.phase + ':' + fade.kind : null, cer: cer ? { i: cer.i, gift: cer.gift } : null, card: cardOpen, bell: hasBell(), rings: B.rings | 0, visits: V.visits | 0,
       santa: santa?.state || null, sleigh: SL.state, sleighAt: sleighG ? { x: sleighG.position.x - OX, y: sleighG.position.y, z: sleighG.position.z } : null, elves: elves.length, prompt: prompt?.label || null, pos: { x: player.x - OX, z: player.z, y: player.y }, hud: hudEl && !hudEl.hidden ? hudEl.textContent : null,
       pack: packing?.info() || null, flight: flight?.info() || null, letters: letters.filter((l) => l.visible).length, arctic: arctic?.info() || null, aurora: aurora?.info() || null, husky: husky?.info() || null, race: race?.info() || null, onIce,
       s: { stop: NP_STOP, start: NP_START, exit: S_EXIT, entry: S_ENTRY, st: S_ST, len: NL }, bellBtn: bellBtn ? !bellBtn.hidden : false }),
