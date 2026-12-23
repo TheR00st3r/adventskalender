@@ -42,7 +42,7 @@ import { STEPS as SNOWMAN_STEPS, stageOf as snowmanStage, labelOf as snowmanLabe
 // igloo.js (zweites Iglu zum Selberbauen) ist vorerst nicht eingebunden, weil es noch nicht fertig ist.
 import { createSauna } from './sauna.js';
 import { createKota, kotaWay } from './kota.js';
-import { createGlacier, glacierShape, resetBridge } from './gletscher.js';
+import { createGlacier, glacierShape, resetBridge, taleGround } from './gletscher.js';
 import { createDeerFly } from './deerfly.js';
 import { createCabin } from './cabin.js';
 import { createBookshop } from './bookshop.js';
@@ -4927,7 +4927,7 @@ function takeTool(t) {
       for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (_waves.some((w) => Math.hypot(w.x - x, w.z - z) < w.R + 3.5)) { P.setY(i, heightAt(x, z)); dirty = true; } }
       if (dirty) { P.needsUpdate = true; gg.computeVertexNormals(); } }
     for (const [x0, x1, z0, z1] of PLAETZE.schneewellenBoden) _fine.push(Object.assign([x0, x1, z0, z1], { i0: gAxis.indexOf(x0), i1: gAxis.indexOf(x1) - 1, j0: gAxis.indexOf(z0), j1: gAxis.indexOf(z1) - 1, ax: gAxis }));
-    for (const [x0, x1, z0, z1] of PLAETZE.gletscherBoden) _fine.push(Object.assign([x0, x1, z0, z1], { i0: gAxis.indexOf(x0), i1: gAxis.indexOf(x1) - 1, j0: gAxis.indexOf(z0), j1: gAxis.indexOf(z1) - 1, ax: gAxis }));   // feiner Boden um Bach, Teich und Höhle: Wasser und Felsen sitzen sonst zwischen den groben Dreiecken in der Luft
+    for (const [x0, x1, z0, z1] of PLAETZE.gletscherBoden.concat(taleGround())) _fine.push(Object.assign([x0, x1, z0, z1], { i0: gAxis.indexOf(x0), i1: gAxis.indexOf(x1) - 1, j0: gAxis.indexOf(z0), j1: gAxis.indexOf(z1) - 1, ax: gAxis }));   // feiner Boden um Bach, Teich, Höhle und Märchenstationen: Wasser und Felsen sitzen sonst zwischen den groben Dreiecken in der Luft
     features.waves = _waves.map((w) => ({ ...w }));
     // Sternschanze: der Stern von der höchsten Tanne (Nr. 1) hängt dort über einer eigenen Tanne hinter einer Rampe
     starJump = createStarJump({ scene, heightAt, site: PLAETZE.sternschanze, blockers: playerBlockers });
@@ -5047,7 +5047,7 @@ function takeTool(t) {
       for (const [di, dj, w] of [[0, 0, (1 - tx) * (1 - tz)], [1, 0, tx * (1 - tz)], [0, 1, (1 - tx) * tz], [1, 1, tx * tz]]) vc.addScaledVector(vt.fromBufferAttribute(GN, (j + dj) * NG + i + di), w);
       va.fromBufferAttribute(FN, k).lerp(vc.normalize(), 1 - smooth(0, SEAM, d)).normalize(); FN.setXYZ(k, va.x, va.y, va.z);
     }
-    const pm = new THREE.Mesh(g, ground.material); pm.name = 'einschnitt-boden'; scene.add(pm);
+    const pm = new THREE.Mesh(g, ground.material); pm.name = 'einschnitt-boden'; pm.userData.noCast = true; scene.add(pm);   // wie das Gelände: kein Schatten auf sich selbst
   }
   if (kota && kick) {   // der Schlitten von der Wiese (jetzt Rentierweide) steht näher an der Hütte, jenseits des Wegs
     kick.move(features.kicksleds.indexOf(meadowSled), { ...PLAETZE.schiebeschlitten.kota }); colliders = null;

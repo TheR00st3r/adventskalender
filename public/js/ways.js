@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeStatic, mergeCells, tierGeo, tierSnow, snowHeap } from './geom.js';
 import { powder } from './detail.js';
+import { bushGeometry, bushSnowGeometry, bushBerryGeometry } from './props.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -92,6 +93,8 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
     const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; root.add(band);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
   }
+  const UP = new THREE.Vector3(0, 1, 0);
+  const lean = (o, x, z, e = 0.2) => o.quaternion.setFromUnitVectors(UP, new THREE.Vector3(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize());   // schräg am Hang wie der Boden darunter
   if (!station) {   // Trittscheiben aus Baumstämmen, leicht versetzt wie Schritte
     const steps = new THREE.Group(); root.add(steps);   // eigene Gruppe: das Wegband zieht per polygonOffset nach vorn und würde die Scheiben aus der Ferne überdecken (sie "poppten" erst nah auf); deshalb bekommen sie einen stärkeren Offset
     const po = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
@@ -107,8 +110,10 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     for (let d = 1.1, k = 0; d < len - 0.5; d += 0.66, k++) {
       const q = side(d, (k % 2 ? 0.17 : -0.17) + (rnd() - 0.5) * 0.1), r = 0.2 + rnd() * 0.075, turn = rnd() * 6;
       const sparse = (style !== 'cabin' && (k * 7919) % 100 > 6) || onPath(q, d, 0.1);   // Baumstämme als Trittscheiben nur vor der eigenen Hütte, sonst vereinzelt
-      if (!sparse) { put(disc, bark, q.x, q.y + 0.045, q.z, r, 0.06, r, steps).rotation.y = turn; put(top, face, q.x, q.y + 0.077, q.z, r, 1, r, steps).rotation.y = turn; }
-      if (!sparse && rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snowS, q.x + Math.cos(a) * r * 0.72, q.y + 0.07, q.z + Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34, steps).rotation.y = -a + Math.PI / 2; }
+      if (sparse) continue;
+      const step = new THREE.Group(); step.position.set(q.x, q.y, q.z); steps.add(step); lean(step, q.x, q.z);
+      put(disc, bark, 0, 0.045, 0, r, 0.06, r, step).rotation.y = turn; put(top, face, 0, 0.077, 0, r, 1, r, step).rotation.y = turn;
+      if (rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snowS, Math.cos(a) * r * 0.72, 0.07, Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34, step).rotation.y = -a + Math.PI / 2; }
     }
     mergeStatic(steps);
   } else {   // Bordsteine
@@ -294,15 +299,16 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   const leaf = lam(0x24553a);
   for (let d = 2.6, k = 0; d < len - 3.4; d += 1.5 + rnd() * 0.9, k++) {
     const q = side(d, (k % 2 ? -1 : 1) * (width(d) / 2 + 0.95 + rnd() * 0.7)); if (!room(q, 0.45)) continue;
+    q.y = Math.min(q.y, ...[[0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]].map(([x, z]) => heightAt(q.x + x, q.z + z) + 0.05));   // am Hang bis zur Talseite eingesunken
     if (rnd() < 0.55) {
       const s = 0.75 + rnd() * 0.55;
       put(new THREE.CylinderGeometry(0.06, 0.08, 0.22, 7), wood, q.x, q.y + 0.1, q.z);
       [[0.4, 0.5, 0.38], [0.31, 0.45, 0.64], [0.21, 0.4, 0.89]].forEach(([r, h, y], i) => { put(tierGeo(r, h, 8), green, q.x, q.y + y * s, q.z, s, s, s).rotation.y = k + i * 2.1; put(tierSnow(r, h, 8, (k + i) % 3), snow, q.x, q.y + y * s, q.z, s, s, s).rotation.y = k + i * 2.1; });
     } else {
-      for (const [dx, dy, dz, r] of [[0, 0.17, 0, 0.27], [0.2, 0.12, 0.08, 0.18], [-0.18, 0.12, -0.06, 0.2]]) put(ball, leaf, q.x + dx, q.y + dy, q.z + dz, r, r * 0.85, r);
-      for (let i = 0; i < 9; i++) { const a = rnd() * 6.283, h = rnd(); put(ball, red, q.x + Math.cos(a) * 0.27 * (1 - h * 0.5), q.y + 0.14 + h * 0.22, q.z + Math.sin(a) * 0.27 * (1 - h * 0.5), 0.036, 0.036, 0.036); }
-      put(ball, snow, q.x, q.y + 0.38, q.z, 0.18, 0.07, 0.18);
+      const s = 0.55 + rnd() * 0.16, turn = rnd() * 6.283;
+      for (const [geo, mat, y] of [[bushGeometry(true), leaf, 0.3], [bushBerryGeometry(), red, 0.3], [bushSnowGeometry(), snow, 0.33]]) put(geo, mat, q.x, q.y + y * s, q.z, s, s * 0.85, s).rotation.y = turn;
     }
+    lean(put(heap, snow, q.x, heightAt(q.x, q.z) - 0.01, q.z, 0.62, 0.07, 0.62), q.x, q.z, 0.4);   // angewehter Schnee am Fuß
     claim(q, 0.45, 0.3);
   }
 

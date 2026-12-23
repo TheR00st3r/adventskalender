@@ -391,6 +391,10 @@ export function heapField(v, n) {
   const m = new THREE.InstancedMesh(g, powder(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false })), n); m.renderOrder = 5; return m;
 }
 
+const softs = [];
+/** Ein einzelner weich auslaufender Schneehaufen (Radius 1, Höhe 1) als eigenes Mesh. */
+export function softHeap(v = 0) { v = ((v % 3) + 3) % 3; const h = softs[v] ||= heapField(v, 1), m = new THREE.Mesh(h.geometry, h.material); m.renderOrder = 5; return m; }
+
 /** Schneeschicht über einer gekrümmten Fläche: at(u, v, h) liefert den Punkt in Höhe h über der Fläche (u, v von 0 bis 1), h läuft an den Rändern rund auf null. Rand edges: [u-Rand, v0-Rand, v1-Rand]. */
 export function snowSheet(NU, NV, thick, at, { closed = false } = {}) {
   const pos = [], idx = [], fall = (d) => Math.sqrt(1 - (1 - Math.max(0, Math.min(1, d))) ** 2);

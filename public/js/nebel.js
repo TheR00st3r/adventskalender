@@ -31,7 +31,7 @@ float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   vec2 p = vW.xz + vW.y * 1.7; float a = n(p * 0.07 + vec2(t * 0.02, t * 0.008)) * 0.65 + n(p * 0.21 - vec2(t * 0.03, 0.0)) * 0.35;
-  a = smoothstep(0.32, 0.75, a) * vD * amt * smoothstep(3.0, 14.0, vZ) * (1.0 - smoothstep(90.0, 170.0, vZ));   // direkt vor den Augen keine Kante, weit draußen übernimmt der Dunst
+  a = smoothstep(0.32, 0.75, a) * vD * amt * smoothstep(7.0, 28.0, vZ) * (1.0 - smoothstep(90.0, 170.0, vZ));   // in der Nähe keine Kante quer durch Büsche und Zäune, weit draußen übernimmt der Dunst
   if (a < 0.004) discard;
   gl_FragColor = vec4(col, a);
   #include <colorspace_fragment>

@@ -35,7 +35,7 @@ function toFloat(g) {
 }
 
 // Gebäude: Holz und Schnee im Sammelmaterial 'paint' erhalten dieselbe Oberfläche wie die gebauten Häuser. Die Art verrät das Alpha der Vertexfarbe (bakekit.grain_k: Holz 0,85, Schnee 1).
-const BUILD = new Set(['bakery', 'blockhaus', 'station', 'nordpol', 'trackside']), FASER = new Set([...BUILD, 'blockstube']);   // FASER: nur die Faserrichtung (Stube: stubenlicht.js malt selbst)
+const BUILD = new Set(['bakery', 'blockhaus', 'station', 'nordpol', 'trackside', 'maerchen']), FASER = new Set([...BUILD, 'blockstube']);   // FASER: nur die Faserrichtung (Stube: stubenlicht.js malt selbst)
 function surfaces(g) {
   const P = g.attributes.position, C = g.attributes.color, n = P.count, I = g.index, up = new Int32Array(n).map((_, i) => i), out = new Int16Array(n * 4);
   const find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
@@ -78,3 +78,5 @@ export async function loadModels(names, onProgress) {
 }
 export const hasModel = (n) => !!cache[n];
 export const instance = (n) => cache[n].clone(true);
+/** Ein benanntes Teil eines Modells (Kopie, Geometrie geteilt); fehlt es, eine leere Gruppe. */
+export const modelPart = (n, name) => cache[n]?.getObjectByName(name)?.clone() || new THREE.Group();

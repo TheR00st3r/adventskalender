@@ -2,6 +2,7 @@
 // Teestube in der Mitte, Bett, Regal, Truhe und Holz an der Wand. Er geht zwischen seinen Plätzen umher, kommt neuem Besuch entgegen und schenkt am Tisch Tee ein. Ablauf: begrüßen → Tee trinken → (fünf Lichtwesen am Weg berührt) Geschenk → kraulen.
 // Ereignisse (Album): troll, trolltea, trollgift. Fortschritt in localStorage 'troll'.
 import * as THREE from 'three';
+import { TROLL_DANCE } from './songs.js';
 
 const SHELLS = 7;
 let _noise; const noiseTex = () => _noise ||= (() => {   // Fellhärchen: viele helle Punkte auf dunklem Grund, die Schalen stanzen sie aus
@@ -192,7 +193,7 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
   // ---- Gespräch ----
   const rec = (() => { try { return JSON.parse(localStorage.getItem('troll') || '{}'); } catch { return {}; } })();
   const save = () => { try { localStorage.setItem('troll', JSON.stringify(rec)); } catch { /* privat */ } };
-  let wave = 0, happy = 0, tea = 0, pour = 0, dance = 0, noticed = false, wasIn = false, fun = 0, chat = 0;
+  let wave = 0, happy = 0, tea = 0, pour = 0, dance = 0, tune = null, beat = 0, noticed = false, wasIn = false, fun = 0, chat = 0;
   const step = () => (rec.pet ? 3 : rec.tea ? 2 : rec.met ? 1 : 0);
   const thing = { x: 0, z: 0, see: { x: 0, z: 0 }, r: 3.2, w: 1.2, label: '', action };
   const CHAT = [
@@ -216,7 +217,7 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
     } else {
       const k = fun++ % 3;
       if (k === 0) { audio?.troll?.(); heart(5); happy = 2.5; toast('🧌 „Brrr… genau da, hinter dem Ohr.“ Brummel brummt so tief, dass die Eiszapfen klingeln.', 4000); }
-      else if (k === 1) { dance = 5; audio?.glimmer?.(3); heart(4); toast('💃 Brummel stampft im Takt – die ganze Halle wackelt ein bisschen. „Brumm-di-brumm, links herum!“', 5000); }
+      else if (k === 1) { tune?.stop(); dance = TROLL_DANCE.total; beat = 0; path = []; tune = audio?.trollDance?.(TROLL_DANCE); heart(4); toast('💃 Brummel stampft im Takt, und die Eiszapfen klingen mit. „Brumm-di-brumm, links herum!“', 5000); }
       else { wave = 1; toast(CHAT[chat++ % CHAT.length], 7000); }
     }
     label();
@@ -228,6 +229,7 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
   let blink = 2, furOn = true, show = true;
   function tick(t, dt) {
     const pw = toL(player.x, player.z), dh = Math.hypot(pw.x, pw.z), far = Math.hypot(player.x - hall.x, player.z - hall.z);
+    if (dance > 0 && far > hall.r + 6) { dance = 0; tune?.stop(); }   // wer hinausgeht, beendet den Tanz
     show = far < 32; den.visible = show; if (!show) return;
     const dP = Math.hypot(pw.x - pos.x, pw.z - pos.z), near = dP < 8; if (near !== furOn) { furOn = near; for (const m of shells) m.visible = near; }
     const inHall = dh < hall.r + 0.5;
@@ -252,9 +254,14 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
     sit += ((at ? 1 : 0) - sit) * Math.min(1, dt * 3);
     // Blickrichtung: unterwegs nach vorn, sonst zum Besucher (nah) oder zu dem, was er gerade tut
     if (!moving) { const sp = SPOTS[task], lk = dP < 6 && !(pour > 0) ? pw : sp && !path.length && Math.hypot(pos.x - sp.x, pos.z - sp.z) < 0.3 ? sp.look : pw; turn(at ? 0 : Math.atan2(lk.x - pos.x, lk.z - pos.z), dt, at ? 3 : 2.5); }
-    if (dance > 0) { dance -= dt; yaw += dt * 1.8; }
-    root.position.set(pos.x, sit * -0.22 + (moving ? Math.abs(Math.sin(walkPh)) * 0.06 : 0) + (dance > 0 ? Math.abs(Math.sin(t * 7)) * 0.18 : 0), pos.z);
-    T.rotation.y = yaw; T.rotation.z = moving ? Math.sin(walkPh) * 0.06 : dance > 0 ? Math.sin(t * 3.5) * 0.12 : 0;
+    let hop = 0, sway = 0;
+    if (dance > 0) {   // im Takt der Musik: je Viertel ein Hüpfer, nach acht Schlägen andersherum
+      const at = TROLL_DANCE.total - dance, B = TROLL_DANCE.beats; while (beat < 48 && B[beat + 1] <= at) { beat++; if (beat % 16 === 8) heart(3); }
+      hop = beat < 48 ? Math.sin(Math.min(1, (at - B[beat]) / (B[beat + 1] - B[beat])) * Math.PI) : 0; sway = beat % 2 ? hop : -hop; yaw += dt * (beat % 16 < 8 ? 2.2 : -2.2);
+      dance -= dt; if (dance <= 0) { tune = null; happy = 2.5; }
+    }
+    root.position.set(pos.x, sit * -0.22 + (moving ? Math.abs(Math.sin(walkPh)) * 0.06 : 0) + hop * 0.2, pos.z);
+    T.rotation.y = yaw; T.rotation.z = moving ? Math.sin(walkPh) * 0.06 : sway * 0.13;
     { const p = toW(pos.x, pos.z), f = toW(pos.x + Math.sin(yaw) * 1.2, pos.z + Math.cos(yaw) * 1.2); me.x = p.x; me.z = p.z; thing.see.x = p.x; thing.see.z = p.z; thing.x = f.x; thing.z = f.z; }
     label();
     // Gliedmaßen
@@ -265,7 +272,7 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
     head.rotation.z = Math.sin(t * 0.7) * 0.05 + (happy > 0 ? Math.sin(t * 6) * 0.08 : 0);
     blink -= dt; const closed = blink < 0.12 && blink > 0; for (const e of eyes) e.visible = !(closed || happy > 0); for (const l of lids) l.visible = closed || happy > 0; if (blink < 0) blink = 2.5 + Math.random() * 3;
     const busyArm = !moving && !path.length && dance <= 0 && SPOTS[task] && Math.hypot(pos.x - SPOTS[task].x, pos.z - SPOTS[task].z) < 0.3 ? task : '';   // was er am Platz tut: Bücher sortieren, Holz stapeln, in der Truhe kramen, Kissen klopfen
-    const swing = (a, i) => { const wantX = moving ? -0.3 + (i ? sw : -sw) * 0.45 : dance > 0 ? -0.3 - 1.2 - Math.sin(t * 7 + i * 3) * 0.5
+    const swing = (a, i) => { const wantX = moving ? -0.3 + (i ? sw : -sw) * 0.45 : dance > 0 ? -1.5 - sway * (i ? 0.6 : -0.6)
       : busyArm === 'shelf' && i ? -1.9 + Math.sin(t * 2) * 0.25 : busyArm === 'wood' || busyArm === 'chest' ? -0.9 + Math.sin(t * 3 + i * 2) * 0.35 : busyArm === 'bed' ? -0.8 + Math.abs(Math.sin(t * 5 + i)) * -0.5 : -0.3;
       a.rotation.x += (wantX - a.rotation.x) * Math.min(1, dt * 6); };
     arms.forEach(swing);
@@ -276,6 +283,6 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
     if (happy > 0) happy -= dt; if (tea > 0) tea -= dt;
     steam.forEach((sp, i) => { const u = ((t * 0.35 + i / steam.length) % 1); sp.position.set(0.25 + Math.sin(u * 6 + i) * 0.03, 0.62 + u * 0.9 + (pour > 0 ? 0.1 : 0), -0.1); sp.scale.setScalar(0.12 + u * 0.35); sp.material.opacity = (pour > 0 ? 0.5 : 0.32) * Math.sin(u * Math.PI); });
   }
-  const info = () => { const p = toW(pos.x, pos.z); return { step: step(), met: !!rec.met, tea: !!rec.tea, gift: !!rec.pet, x: p.x, z: p.z, task, walking: path.length > 0, busy }; };
+  const info = () => { const p = toW(pos.x, pos.z); return { step: step(), met: !!rec.met, tea: !!rec.tea, gift: !!rec.pet, x: p.x, z: p.z, task, walking: path.length > 0, busy, dance }; };
   return { tick, info, action, thing };
 }

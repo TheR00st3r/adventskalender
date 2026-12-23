@@ -7,6 +7,7 @@ import { hasModel, instance } from './models.js';
 import { fabric, grain } from './detail.js';
 import { compactFigure } from './figmerge.js';
 
+const recolor = (o, c) => { const ud = o.material.userData; o.material = o.material.clone(); o.material.color.set(c); o.material.userData = ud; };   // vor compactFigure: die Farbe wird dort eingebacken
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 const bas = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
 const hotc = (hex, k = 1.7) => new THREE.Color(hex).multiplyScalar(k);
@@ -101,9 +102,9 @@ export function buildVillager(colors) {
 }
 
 // ---------- Schneemann ----------
-export function buildSnowman() {
+export function buildSnowman(scarf) {   // scarf = eigene Farbe für Schal und Hutband
   if (hasModel('snowman')) {   // in Blender modelliert (assets/blender/snowman.py)
-    const g = new THREE.Group(), m = instance('snowman'); g.add(m);
+    const g = new THREE.Group(), m = instance('snowman'); g.add(m); if (scarf !== undefined) for (const n of ['scarf', 'band']) recolor(m.getObjectByName(n), scarf);
     g.userData.snowman = true; g.userData.parts = { armL: m.getObjectByName('armL'), armR: m.getObjectByName('armR') };
     return compactFigure(g, Object.values(g.userData.parts));
   }
@@ -125,9 +126,9 @@ export function buildSnowman() {
 }
 
 // ---------- Hase ----------
-export function buildRabbit() {
+export function buildRabbit(coat) {   // coat = Fellfarbe (sonst weiß)
   if (hasModel('rabbit')) {   // in Blender modelliert (assets/blender/rabbit.py)
-    const g = new THREE.Group(), m = instance('rabbit'); g.add(m); g.updateMatrixWorld(true);
+    const g = new THREE.Group(), m = instance('rabbit'); g.add(m); g.updateMatrixWorld(true); if (coat !== undefined) for (const n of ['body', 'head']) recolor(m.getObjectByName(n), coat);
     const head = m.getObjectByName('head'); head.attach(m.getObjectByName('eyes')); head.attach(m.getObjectByName('shine'));
     g.userData.parts = { head }; return compactFigure(g, [head]);
   }

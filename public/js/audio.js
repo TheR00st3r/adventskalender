@@ -666,6 +666,23 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       const pops = setInterval(() => { if (ctx.state === 'running') burst({ freq: rnd(1500, 4000), q: 2, dur: 0.012, gain: rnd(0.005, 0.015), attack: 0.001 }); }, 1400);
       return { stop: () => { clearInterval(pops); fgStop(); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { try { ns.stop(); bus.disconnect(); } catch { /* schon aus */ } }, 500); } };
     },
+    trollDance({ notes, beats, bass, total }) {   // Tanz in der Eishalle (TROLL_DANCE in songs.js): Fagott und Eiszapfen-Glockenspiel, Zupfbass, Stampfen und Klatschen; dabei mehr Höhlenhall; Rückgabe { stop }
+      if (!ctx) return null;
+      const bus = ctx.createGain(); bus.connect(master); fg(total + 2.5);
+      const echo = (k, at) => caveSend?.gain.setTargetAtTime(k, at, 0.3); echo(1.1, ctx.currentTime); echo(0.6, ctx.currentTime + total + 1);
+      const reed = biquad(ctx, 'lowpass', 1100, 1.2); reed.connect(bus);
+      for (const [f, at, d, turn] of notes) {
+        via = reed; tone(f, { dur: d * 0.95 + 0.06, gain: 0.1 + 0.02 * turn, type: 'sawtooth', when: at }); via = bus;
+        if (turn) tone(f * 4, { dur: 1.1, gain: 0.028 + 0.012 * turn, when: at }); if (turn > 1) tone(f * 2, { dur: d + 0.1, gain: 0.05, type: 'triangle', when: at });
+      }
+      for (const [f, at] of bass) tone(f, { dur: 0.4, gain: 0.16, type: 'triangle', when: at });
+      beats.forEach((at, k) => { const end = k === 48; if (k > 48) return;
+        if (!(k % 2)) { tone(end ? 62 : 74, { dur: 0.3, gain: end ? 0.4 : 0.22, glide: 0.5, when: at }); burst({ freq: 170, q: 0.8, dur: 0.12, gain: 0.25, type: 'lowpass', when: at }); }
+        else if (k > 16) burst({ freq: 1700, q: 1.4, dur: 0.07, gain: 0.1, attack: 0.002, when: at }); });
+      for (const n of [123.47, 246.94, 493.88, 987.77]) tone(n, { dur: 1.8, gain: 0.06, type: 'triangle', when: beats[48] });   // Schlusston
+      via = null;
+      return { stop: () => { fgStop(); caveSend?.gain.cancelScheduledValues(ctx.currentTime); echo(0.6, ctx.currentTime); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => bus.disconnect(), 900); } };
+    },
     cup() { if (!ctx || muted) return; tone(rnd(1750, 1950), { dur: 0.18, gain: 0.03, type: 'triangle' }); burst({ freq: 900, q: 2, dur: 0.05, gain: 0.08, attack: 0.002 }); },   // Becher auf Holz abgestellt: kurzes Klonk
     punch() { if (!ctx || muted) return; burst({ freq: 3200, q: 3, dur: 0.03, gain: 0.25, attack: 0.001 }); tone(820, { dur: 0.06, gain: 0.03, type: 'square', when: 0.01 }); },   // Fahrkartenzange: Knips!
     hicks() { if (!ctx || muted) return; tone(330, { dur: 0.07, gain: 0.07, type: 'triangle' }); tone(620, { dur: 0.09, gain: 0.06, type: 'triangle', when: 0.07 }); },   // Schluckauf

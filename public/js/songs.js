@@ -69,6 +69,16 @@ export const hz = (n) => 440 * Math.pow(2, (midi(n) - 69) / 12);
 
 const BREATH = 0.25;   // Atempause am Zeilenende (Schläge), vom letzten Ton abgezogen: die Zeile bleibt gleich lang
 
+// Brummels Tanz in der Gletscherhöhle: Thema aus „In der Halle des Bergkönigs“ (Edvard Grieg 1875, gemeinfrei), wird wie im Original immer schneller.
+// Töne in Achteln („/2“ = doppelt so lang); beats = Zeitpunkte der Viertel (danach stampft Brummel), notes = [[Frequenz, Beginn, Dauer, Durchgang], …], alles in Sekunden.
+export const TROLL_DANCE = (() => {
+  const A = 'B2 C#3 D3 E3 F#3 D3 F#3/2 F3 C#3 F3/2 E3 C3 E3/2 B2 C#3 D3 E3 F#3 D3 F#3 B3 A3 F#3 D3 F#3 A3/4', B = 'F#3 G#3 A#3 B3 C#4 A#3 C#4/2 D4 A#3 D4/2 C#4 A#3 C#4/2 F#3 G#3 A#3 B3 C#4 A#3 C#4/2 D4 A#3 D4/2 C#4/4';
+  const beats = [0]; for (let k = 0; k < 49; k++) beats.push(beats[k] + 0.47 * Math.pow(0.6, k / 48));
+  const at = (e) => { const i = Math.min(beats.length - 2, e >> 1); return beats[i] + (beats[i + 1] - beats[i]) * (e / 2 - i); }, notes = []; let e = 0;
+  [A, B, A].forEach((part, turn) => part.split(' ').forEach((w) => { const [n, l = 1] = w.split('/'), t = at(e); e += +l; notes.push([hz(n), t, at(e) - t, turn]); }));
+  return { beats, notes, bass: beats.slice(0, 48).map((t, k) => [hz(k >= 16 && k < 32 ? (k % 2 ? 'C#3' : 'F#2') : k % 2 ? 'F#2' : 'B1'), t]), total: beats[49] };
+})();
+
 // Zeilen eines Liedes in Sekunden: { text, at, dur, notes: [[Frequenz Melodie (0 = Pause), Dauer, Frequenz zweite Stimme], …] }; total = Liedlänge
 export function songLines(song) {
   let at = 0;
