@@ -10,6 +10,7 @@ import { createAudio } from './audio.js';
 import { loadModels } from './models.js';
 import { UNLOCK, signToast, longDate } from './unlocks.js';
 import { createAlbum } from './album.js';
+import { noteRecords, recordsHtml } from './rekorde.js';
 import { fmtTime } from './huskyrun.js';
 const audio = createAudio();
 
@@ -56,7 +57,7 @@ function track(id, v) {
 function applyReset(id) {
   try {
     if (!id || localStorage.getItem('progressReset') === id) return;
-    for (const k of ['stars', 'snowman', 'album', 'huskyrun', 'icerace', 'cribNews', 'ski', 'skisprung', 'lostgift', 'icecarve', 'glockenspiel', 'dosenwerfen', 'race', 'curling', 'snowfight', 'bakery', 'bakery-visit', 'bookshop', 'cafe', 'cabin', 'train', 'grove', 'nordpol', 'bell', 'packing', 'npstamps', 'wishdraft', 'pos', 'npgruss', 'npstreich', 'npslide', 'sonnwendLit']) localStorage.removeItem(k); localStorage.setItem('progressReset', id);
+    for (const k of ['stars', 'snowman', 'album', 'huskyrun', 'icerace', 'cribNews', 'ski', 'skisprung', 'rekorde', 'lostgift', 'icecarve', 'glockenspiel', 'dosenwerfen', 'race', 'curling', 'snowfight', 'bakery', 'bakery-visit', 'bookshop', 'cafe', 'cabin', 'train', 'grove', 'nordpol', 'bell', 'packing', 'npstamps', 'wishdraft', 'pos', 'npgruss', 'npstreich', 'npslide', 'sonnwendLit']) localStorage.removeItem(k); localStorage.setItem('progressReset', id);
   } catch { /* egal */ }
 }
 
@@ -112,16 +113,9 @@ function paintStars(v) { starsInfo = v; const el = document.getElementById('star
 let album = null, stickerTimer = 0;
 const stickerQueue = [];
 function paintAlbum() { const el = $('album-chip'); if (!stickerTimer) $('btn-menu')?.classList.remove('neu'); el.hidden = !album; if (!album || stickerTimer) return; el.classList.remove('neu'); el.title = 'Sammelheft (J)'; el.querySelector('i').textContent = '📔'; el.querySelector('span').textContent = album.count() + '/' + album.total; el.style.setProperty('--p', (album.count() / album.total * 100).toFixed(0) + '%'); }
-// Bestzeiten der Pisten (vom Skihang in localStorage 'ski' abgelegt)
-function skiTimes() {
-  let r; try { r = JSON.parse(localStorage.getItem('ski') || 'null'); } catch { /* egal */ }
-  const f = (t) => { const m = Math.floor(t / 60), x = t - m * 60; return m + ':' + (x < 10 ? '0' : '') + x.toFixed(2); };
-  const rows = r && [['🎿 Torlauf (Ski)', r.best], ['🏂 Torlauf (Brett)', r.bestBoard], ['⛰️ Um den Berg', r.bestRoute], ['🏔️ Über den Kamm', r.bestRidge]].filter(([, t]) => +t > 0);
-  return rows?.length ? '<h3 style="margin:1em 0 .3em">⏱️ Bestzeiten</h3>' + rows.map(([n, t]) => '<div>' + n + ': <b>' + f(+t) + '</b></div>').join('') : '';
-}
 function showAlbum() {
   $('modal-icon').textContent = '📔'; $('modal-day').textContent = 'Sammelheft'; $('modal-title').textContent = 'Winter-Erinnerungen';
-  $('modal-body').innerHTML = album.html() + skiTimes(); $('modal-body').scrollTop = 0; $('modal').hidden = false;
+  $('modal-body').innerHTML = album.html(recordsHtml()); $('modal-body').scrollTop = 0; $('modal').hidden = false;
   stickerQueue.length = 0; clearTimeout(stickerTimer); stickerTimer = 0; paintAlbum();
 }
 // Ein neuer Sticker lässt den Knopf selbst aufleuchten (er braucht keinen eigenen Platz auf dem Bildschirm)
@@ -475,7 +469,8 @@ async function boot() {
   // Position merken (damit ein Neuladen nicht zurück zum Start wirft)
   let posReady = false; window.__posReady = () => { posReady = true; };   // erst nach der Wiederherstellung speichern, sonst überschreibt der Startwert die gemerkte Position
   const savePos = () => { try { if (posReady && world.getMode() === 'walk' && $('intro').hidden) localStorage.setItem('pos', JSON.stringify(world.getPlayer())); } catch { /* egal */ } };
-  setInterval(savePos, 2000); addEventListener('pagehide', savePos); document.addEventListener('visibilitychange', () => { if (document.hidden) savePos(); });
+  const save = () => { savePos(); noteRecords(); }; noteRecords();
+  setInterval(save, 2000); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   // Kopfzeile blendet sich in Ruhe dezent aus (mehr Dorf, weniger Knöpfe)
   { let last = performance.now(); const act = () => { last = performance.now(); document.body.classList.remove('idle'); };
     for (const ev of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEventListener(ev, act, { passive: true });
@@ -561,7 +556,7 @@ async function boot() {
       + '<h3 style="margin-top:14px">Unser Häuschen 🏡</h3>Etwas außerhalb, hinter dem großen Baum, steht ein Blockhaus nur für euch (auf der Karte ein Häuschen, auch der Dorfwegweiser zeigt hin). An der Tür ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ' = hinein. Drinnen: 🔥 Holz nachlegen · ☕ Kakao für zwei kochen und auf dem 🛋️ Sofa trinken (loslaufen' + (TOUCH ? '' : ' oder <kbd>Esc</kbd>') + ' = aufstehen) · 🍪 Bretle vom Teller naschen (auch vom Sofa aus: auf den Teller schauen; ist er leer, kommen zuerst deine selbst gebackenen aus dem Beutel darauf) · 🐈 Katze kraulen · 🎄 Baumlichter umschalten · 🎶 Schallplatte auflegen · 🪟 aus dem Fenster schauen · 📖 im Regal stöbern.'
       + when('krippe', '<h3 style="margin-top:14px">Lebende Krippe ⭐</h3>Am Stall (auf der Karte ★) kommt alle paar Tage etwas dazu – bis an Heiligabend das Kind in der Krippe liegt. Tiere lassen sich streicheln, an der Krippe hörst du die Weihnachtsgeschichte.')
       + '<h3 style="margin-top:14px">Laternenumzug 🏮</h3>Alle paar Minuten ziehen Dorfbewohner mit Laternen singend durchs Dorf' + (on('krippe') ? ' zur Krippe' : ' zum Weihnachtsmarkt') + ' und wieder heim. Am Laternenständer beim Dorfplatz (auf der Karte 🏮) kannst du ihn jederzeit starten. Nimm dir eine Laterne (dort oder unterwegs), lauf mit und sing mit (' + (TOUCH ? '🎵' : '<kbd>L</kbd> oder 🎵') + ').'
-      + '<h3 style="margin-top:14px">Sammelheft 📔</h3>Für vieles, was du erlebst, gibt es einen Sticker. ' + (TOUCH ? 'Du findest es im Menü ☰.' : '<kbd>J</kbd> oder im Menü ☰ öffnet das Heft.')
+      + '<h3 style="margin-top:14px">Sammelheft 📔</h3>Für vieles, was du erlebst, gibt es einen Sticker. ' + (TOUCH ? 'Du findest es im Menü ☰.' : '<kbd>J</kbd> oder im Menü ☰ öffnet das Heft.') + ' Ganz oben im Heft stehen deine Rekorde aus allen Spielen.'
       + '<h3 style="margin-top:14px">Türchen</h3>Nur das heutige und die vergangenen Türchen lassen sich öffnen. Auf der Karte leuchten sie gelb.'
       + '<h3 style="margin-top:14px">Geheimnisse</h3><ul style="margin:6px 0 0 18px;padding:0">'
       + '<li>Manches im Dorf glitzert – und manches nur am Himmel.</li><li>Nicht alle Bewohner tragen Mützen.</li><li>Der Weihnachtsmann fliegt öfter vorbei. Vielleicht hat er etwas dabei?</li>'

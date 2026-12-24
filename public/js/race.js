@@ -149,7 +149,7 @@ const segHit = (ax, az, bx, bz, cx, cz, dx, dz) => {   // schneiden sich die Str
   const t = ((cx - ax) * d2z - (cz - az) * d2x) / den, u = ((cx - ax) * d1z - (cz - az) * d1x) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1;
 };
 const TRACK = 2;   // Streckenfassung: Bestzeiten einer früheren Strecke sind nicht vergleichbar und verfallen (Rennen und Siege bleiben gezählt)
-function readRecord() { try { const r = JSON.parse(localStorage.getItem('race') || 'null'); if (r) { const same = r.track === TRACK; return { games: r.games | 0, wins: r.wins | 0, best: same ? +r.best || 0 : 0, bestLap: same ? +r.bestLap || 0 : 0, track: TRACK }; } } catch { /* egal */ } return { games: 0, wins: 0, best: 0, bestLap: 0, track: TRACK }; }
+export function readRecord() { try { const r = JSON.parse(localStorage.getItem('race') || 'null'); if (r) { const same = r.track === TRACK; return { games: r.games | 0, wins: r.wins | 0, best: same ? +r.best || 0 : 0, bestLap: same ? +r.bestLap || 0 : 0, track: TRACK }; } } catch { /* egal */ } return { games: 0, wins: 0, best: 0, bestLap: 0, track: TRACK }; }
 
 export function createRace({ scene, camera, player, sm: first, plan, things, blockers, audio, puff, say, onThing, onLeave, setPrompt, canStart, heightAt, meshH, pose, clearTrack, glowTex, pondSd }) {
   let sm = first;   // das Mobil, auf dem der Spieler sitzt bzw. zuletzt saß (api.ride)

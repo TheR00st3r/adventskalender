@@ -117,7 +117,8 @@ function bake(parts) {
 const boxAt = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 // top: die weitesten Sprünge für die Rekordtafel, d = Meter, t = Zeitpunkt (0: Bestweite aus der Zeit vor der Tafel, ohne Datum)
 const readBest = () => { try { const r = JSON.parse(localStorage.getItem('skisprung') || 'null'); if (r) { const b = +r.best || 0; return { best: b, jumps: r.jumps | 0, top: Array.isArray(r.top) ? r.top : b ? [{ d: b, t: 0 }] : [] }; } } catch { /* egal */ } return { best: 0, jumps: 0, top: [] }; };
-const fmtM = (m) => m.toFixed(1).replace('.', ',') + ' m';
+export const fmtM = (m) => m.toFixed(1).replace('.', ',') + ' m';
+export const wann = (t) => (t ? new Date(t).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' : 'ohne Datum');
 
 // Stellen der Bahn in Weltkoordinaten (Mitte w = JUMP.w, Fahrtrichtung talwärts = +z)
 export const planJump = () => ({ JUMP, TUNE, foot: { s: JUMP.sTop + 7, w: JUMP.w + 4.4 } });
@@ -161,7 +162,7 @@ export function createJump(env) {
   { const lit = [];   // Lichtband außen an beiden Wangen, vorn grün
     for (let s = sBot; s < sEnd; s += 1) { const y0 = inrun.yAt(s), y1 = inrun.yAt(s + 1), p = posW(s + 0.5); for (const ox of [-1.39, 1.39]) { const g = new THREE.BoxGeometry(0.05, 0.07, Math.hypot(1, y1 - y0) + 0.02); g.rotateX(Math.atan2(y1 - y0, 1)); lit.push([g.translate(p.x + ox, (y0 + y1) / 2 + 0.52, p.z), s < sBot + TUNE.takeWin ? 0x6dffa0 : 0x9fd4ff]); } }
     jgrp.add(new THREE.Mesh(bake(lit), bas(0xffffff, { vertexColors: true, fog: false }))); }
-  const anlage = createAnlage({ grp: jgrp, WJ, W, heightAt, JUMP, platY, bake, cvs, playerBlockers, buildVillager, say, audio, glowTex, fmtM });
+  const anlage = createAnlage({ grp: jgrp, WJ, W, heightAt, JUMP, platY, bake, cvs, playerBlockers, buildVillager, say, audio, glowTex, fmtM, wann });
 
   // ---------------- Aufsprunghang: Weitenlinien (K-Punkt rot), Zahlen, Fähnchen ----------------
   const distS = (d) => { let s = JUMP.sLip; while (s > 26 && jumpDist(s, JP.yAt(s), yLip) < d) s -= 0.25; return s; };

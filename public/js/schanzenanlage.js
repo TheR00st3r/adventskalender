@@ -13,7 +13,7 @@ export const AUSLAUF = { half: 13, s0: 5, s1: 46, gap: [20.5, 26] };
 export const TOP = 5;   // Zeilen der Rekordtafel
 export const outHalf = (s, half) => half + 1.2 + (AUSLAUF.half - half - 1.2) * (1 - ss(30, 48, s));   // Bande: am Hang eng, im Auslauf weit
 
-export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, playerBlockers, buildVillager, say, audio, glowTex, fmtM }) {
+export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, playerBlockers, buildVillager, say, audio, glowTex, fmtM, wann }) {
   const at = (s, q) => W(s, WJ + q), gy = (s, q) => { const p = at(s, q); return heightAt(p.x, p.z); };
   const parts = [], lit = [], glass = [], halo = [];   // zusammengebacken: beleuchtet, selbstleuchtend, Glas; Lichthöfe als Punkte
   const box = (w, h, d, s, y, q, c, to = parts, ry = 0, rx = 0) => { const p = at(s, q), g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); to.push([g.translate(p.x, y, p.z), c]); };   // w quer, h hoch, d längs der Bahn; rx = mit dem Hang geneigt
@@ -129,7 +129,7 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
     for (const f of [1, -1]) sheet(4.4, 2.75, rtex, s - f * c * 0.12, y, q + f * n * 0.12, f > 0 ? ry : ry + Math.PI); }
   let rows = [];
   function records(top) {   // top: [{ d: Meter, t: Zeitpunkt }], weitester zuerst
-    rows = Array.from({ length: TOP }, (_, i) => { const r = top[i]; return r ? [fmtM(r.d), r.t ? new Date(r.t).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' : 'ohne Datum'] : ['–', '']; });
+    rows = Array.from({ length: TOP }, (_, i) => { const r = top[i]; return r ? [fmtM(r.d), wann(r.t)] : ['–', '']; });
     const c = rcv.getContext('2d'); c.fillStyle = '#0a1024'; c.fillRect(0, 0, 1024, 640); c.fillStyle = '#c4262e'; c.fillRect(0, 0, 1024, 110); c.textBaseline = 'middle';
     c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = 'bold 66px system-ui, sans-serif'; c.fillText('🏆 REKORDTAFEL', 512, 58);
     rows.forEach(([d, when], i) => { const y = 168 + i * 104; if (i % 2 === 0) { c.fillStyle = '#141d3c'; c.fillRect(0, y - 52, 1024, 104); }

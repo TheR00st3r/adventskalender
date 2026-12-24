@@ -322,6 +322,12 @@ body.idle #chips:has(#album-chip.neu) { opacity: 1; }
 .al-st.got small { color: #8a6a30; }
 .al-st.locked span { filter: none; opacity: .6; font-size: 24px; }
 .al-closed { margin: 0; color: #aab6d8; font-size: 14px; }
+.al-rek { margin: 14px 0 4px; padding: 0 12px; border-radius: 14px; background: #ffffff0d; border: 1px solid #ffffff26; }
+.al-rek summary { padding: 10px 0; font-size: 17px; font-weight: 600; cursor: pointer; }
+.al-rek summary small { color: #ffd77a; font-weight: normal; font-size: 13px; margin-left: 6px; }
+.al-rek div { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; padding: 7px 0; border-top: 1px solid #ffffff1c; font-size: 15px; }
+.al-rek b { color: #ffd77a; }
+.al-rek div small { grid-column: 1 / -1; font-size: 12px; color: #aab6d8; }
 
 /* Barrierefreiheit: sichtbarer Tastaturfokus, weniger Bewegung auf Wunsch */
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
