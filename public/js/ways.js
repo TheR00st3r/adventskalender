@@ -70,7 +70,8 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   const lumps = [0, 1].map((v) => { const g = new THREE.SphereGeometry(1, 11, 5, 0, Math.PI * 2, 0, Math.PI * 0.62), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.2 * Math.sin(3.1 * x + v * 2) * Math.sin(2.7 * z + 1 + v) + 0.12 * Math.sin(5.3 * z + 4.1 * y + v * 3) + 0.08 * Math.sin(7 * x - 3 * z); P.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g; });
   const taken = [], trail = []; for (let d = 0; d <= len; d += 0.5) trail.push({ d, ...at(d) });
   // Spitzkehre: Wall und Tritte an der Innenseite würden sonst auf dem anderen Wegstück liegen
-  const onPath = (q, d, m) => trail.some((t) => Math.abs(t.d - d) > 2.5 && Math.hypot(t.x - q.x, t.z - q.z) < width(t.d) / 2 + m);
+  // (2,1 = mehr als die größte halbe Wegbreite: spart die Wurzel und width() für fast alle Punkte)
+  const onPath = (q, d, m) => trail.some((t) => Math.abs(t.d - d) > 2.5 && Math.abs(t.x - q.x) < 2.1 + m && Math.hypot(t.x - q.x, t.z - q.z) < width(t.d) / 2 + m);
   const room = (q, r) => free(q.x, q.z, r) && taken.every((t) => Math.hypot(t.x - q.x, t.z - q.z) > t.r + r);
   const claim = (q, r, block = 0) => { taken.push({ x: q.x, z: q.z, r }); clearArea(q.x, q.z, r + 0.3); if (block) playerBlockers.push({ x: q.x, z: q.z, r: block }); };
   const glows = [];

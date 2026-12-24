@@ -26,6 +26,14 @@ THREE.Material.prototype.copy = function (src) {
   return this;
 };
 
+// Maßstab des Objekts; gebündelt (buendel.js) steckt er in batchingMatrix statt in modelMatrix. Als Funktion, weil #ifdef nicht mitten in einer Zeile stehen kann.
+const SIZE = 'objSize(OBJ_MATRIX)', SIZE_FN = /* glsl */`
+#ifdef USE_BATCHING
+#define OBJ_MATRIX batchingMatrix
+#else
+#define OBJ_MATRIX modelMatrix
+#endif
+vec3 objSize(mat4 m) { return vec3(length(m[0].xyz), length(m[1].xyz), length(m[2].xyz)); }`;
 const NOISE = /* glsl */`
 varying vec3 vGp;
 uniform float uGrain; uniform float uGrainAmt; uniform float uGrainScale; uniform float uFur;
@@ -62,7 +70,7 @@ export function grain(mat, { scale = 30, amount = 0.6, fur = false } = {}) {
   mat.userData.grain = { scale, amount, fur };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uGrain = U; sh.uniforms.uGrainAmt = { value: amount }; sh.uniforms.uGrainScale = { value: scale }; sh.uniforms.uFur = { value: fur ? 1 : 0 };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGp = transformed * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));   // Objektraum mal Objektmaßstab: gleichmäßig in Metern, auch bei verzerrt skalierten Modellen, und ohne Wandern bei Bewegung');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp;' + SIZE_FN).replace('#include <begin_vertex>', `#include <begin_vertex>\nvGp = transformed * ${SIZE};   // Objektraum mal Objektmaßstab: gleichmäßig in Metern, auch bei verzerrt skalierten Modellen, und ohne Wandern bei Bewegung`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE).replace('#include <normal_fragment_maps>', APPLY);
   };
   mat.customProgramCacheKey = () => 'grain';
@@ -113,8 +121,8 @@ export function figureShader(mat) {
   mat.userData.figure = true;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uGrain = U; sh.uniforms.uFab = U;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aP, aEm; attribute vec2 aSty; varying vec3 vGp, vFp, vEm; varying vec2 vSty;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = aP; vEm = aEm; vSty = aSty; vGp = aP * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aP, aEm; attribute vec2 aSty; varying vec3 vGp, vFp, vEm; varying vec2 vSty;' + SIZE_FN)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFp = aP; vEm = aEm; vSty = aSty; vGp = aP * ${SIZE};`);
     const noise = NOISE.replace('uniform float uGrain; uniform float uGrainAmt; uniform float uGrainScale; uniform float uFur;', 'uniform float uGrain; varying vec2 vSty;');
     const apply = APPLY.replace('if (uGrain > 0.5) {', 'if (uGrain > 0.5 && vSty.x < -0.5) {').replace('uFur > 0.5', 'vSty.y < 0.0').replaceAll('uGrainScale', '-vSty.x').replace('uGrainAmt * gKind', 'abs(vSty.y) * gKind');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp, vEm; uniform float uFab;\n' + noise)
@@ -186,6 +194,9 @@ export function bau(mat, kind = 'mix') {
     sh.uniforms.uFab = U;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vBw; varying vec4 vSf;${all ? '' : ' attribute vec4 aSf;'}`).replace('#include <project_vertex>', `#include <project_vertex>
 { vec4 w = vec4(transformed, 1.0);
+#ifdef USE_BATCHING
+  w = batchingMatrix * w;
+#endif
 #ifdef USE_INSTANCING
   w = instanceMatrix * w;
 #endif

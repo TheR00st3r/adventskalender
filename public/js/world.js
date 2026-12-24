@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { startCull, endCull } from './sicht.js';
+import { createBundles } from './buendel.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -79,9 +81,10 @@ function fadeCone(geo) { const p = geo.attributes.position, col = new Float32Arr
 // weiche Flanken: wo man den Kegelmantel streifend sieht (am Umriss), läuft er auf null aus
 function softCone(mat) {
   mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'varying float vSoft;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vec3 sn = normalMatrix * normal;\n  vSoft = abs(dot(sn, mvPosition.xyz)) / max(length(sn) * length(mvPosition.xyz), 1e-6);');
+    sh.vertexShader = 'varying float vSoft;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vec3 sn = normal;\n#ifdef USE_BATCHING\n  sn = mat3(batchingMatrix) * sn;\n#endif\n  sn = normalMatrix * sn;\n  vSoft = abs(dot(sn, mvPosition.xyz)) / max(length(sn) * length(mvPosition.xyz), 1e-6);');
     sh.fragmentShader = 'varying float vSoft;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= pow(clamp(vSoft, 0.001, 1.0), 2.5);');
   };
+  mat.customProgramCacheKey = () => 'soft-cone';
   return mat;
 }
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
@@ -966,7 +969,7 @@ export function createWorld(canvas, opts) {
   // Nordlicht
   // Gruppe folgt der Kamera (= unendlich weit weg); „Norden“ des Nordlichts liegt in Weltnorden (siehe sky.north)
   const auroraSky = new THREE.Group(); scene.add(auroraSky);
-  const aurora = createAurora(auroraSky, { north: 0.349 + 0.85 });   // Weltnorden + 0,85 rad (≈ 50°): nach Westnordwest, wo der Horizont niedrig und frei ist (genau im Norden verdeckt der hohe Kamm die Bänder)
+  const aurora = createAurora(auroraSky, { north: 0.349 + 1.9 });   // Weltnorden + 1,9 rad: 90° links vom Mond, damit nicht beide an derselben Stelle stehen; dort ist der Horizont niedrig und der Himmel frei (rechts hängt „Für dich“)
 
   // Licht
   scene.add(new THREE.HemisphereLight(0x8aa4f0, 0x3b3f66, 0.95));
@@ -2656,8 +2659,9 @@ export function createWorld(canvas, opts) {
       train?.collide(sled, (glacier?.lift || 0) > 3);  // Bahnhof (Bahnsteig nur über die Treppen), Tunnelberg, Viadukt-Pfeiler, stehender Zug
       rinkBoard();           // Bande der Eisstockbahn: nur vorne durch den Durchgang aufs Eis
       if (!_bore) for (const c of (colliders ||= treeObs.concat(playerBlockers))) {   // in der Röhre gelten nur die Tunnelwände, nicht die Tannen oben auf dem Berg
+        const ox = player.x - c.x, oz = player.z - c.z; if (ox > c.r || ox < -c.r || oz > c.r || oz < -c.r) continue;   // das Billigste zuerst: hier geht es durch über tausend Hindernisse
         if (thingOff(c)) continue;   // Freischaltung: gesperrte Dinge sind weg, Hinweisschilder nur solange gesperrt
-        const ox = player.x - c.x, oz = player.z - c.z, d = Math.hypot(ox, oz);
+        const d = Math.hypot(ox, oz);
         if (d < c.r && d > 0.001) { player.x = c.x + (ox / d) * c.r; player.z = c.z + (oz / d) * c.r; }
       }
       if (!sled) glacier?.collide();   // Gletscherhöhle: glatte Wände
@@ -4173,9 +4177,12 @@ function takeTool(t) {
   // Muss zu den späteren Bildern passen: gleiche Lichter und Schatten (also nach setLevel) und Ausgabe in den Puffer der Nachbearbeitung.
   let warmAt = 0;
   function warmShaders() {
-    const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.readBuffer);
-    try { renderer.compileAsync(scene, camera).catch(() => {}); } catch { /* ältere Treiber: dann eben beim ersten Bild */ } finally { renderer.setRenderTarget(rt); }
+    const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.readBuffer); bundleOf(scene).sweep(); singlePass(scene);   // beides bestimmt mit, welche Shader gebraucht werden
+    const single = { traverse: (f) => scene.traverse((o) => { if (!o.inBundle) f(o); }), traverseVisible() {} };   // Gebündeltes zeichnet nur sein Bündel: dessen Einzel-Shader braucht niemand
+    try { return renderer.compileAsync(single, camera, scene).catch(() => {}); } catch { return Promise.resolve(); /* ältere Treiber: dann eben beim ersten Bild */ } finally { renderer.setRenderTarget(rt); }
   }
+  // Vor dem ersten Bild auf die Shader warten (main.js zeigt so lange den Ladebildschirm): gezeichnet wird erst danach, sonst übersetzt der Treiber einen nach dem anderen
+  let primed = false, prime; const ready = new Promise((r) => { prime = () => { scene.updateMatrixWorld(); Promise.race([warmShaders(), new Promise((ok) => setTimeout(ok, 15000))]).then(() => { primed = true; r(); }); }; });
 
   const PIXEL_BUDGET = 3.2e6;
   function resize() {
@@ -4262,13 +4269,14 @@ function takeTool(t) {
   const dpr0 = renderer.getPixelRatio(), perf = { frames: 0, t0: 0, level: -1, bad: 0, good: 0, trial: 0, warm: 0, auto: !navigator.webdriver, cap: dpr0, dpr: dpr0 };
   const applyDpr = () => { renderer.setPixelRatio(perf.dpr); resize(); };
   // ---- Grafikstufen: 0 Notbetrieb, 1 niedrig, 2 mittel (gutes Handy), 3 gut (Rechner), 4 hoch (starker Rechner). 'auto' beginnt nach Gerät, misst die Bildrate und wechselt von selbst ----
+  // tiny: was kleiner erscheint (Radius als Anteil der halben Bildhöhe), wird nicht gezeichnet (sicht.js)
   // moon: Mondschatten [halbe Fensterbreite in m, Kartengröße, jedes n-te Bild] · lamps: echte Laternenlichter · point: Schatten von Feuer und Laterne · room: Lampenschatten in Innenräumen · aurora: Güte der Nordlichter
   const LEVELS = [
-    { detail: false, msaa: 0, bloom: 0, cap: 1, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 0, aurora: 0 },
-    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 20, aurora: 0 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false, mist: 1, fir: 40, aurora: 1 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false, mist: 3, fir: 65, aurora: 2 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true, mist: 3, fir: 110, aurora: 2 },
+    { detail: false, msaa: 0, bloom: 0, cap: 1, tiny: 0.008, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 0, aurora: 0 },
+    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, tiny: 0.006, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 20, aurora: 0 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.004, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false, mist: 1, fir: 40, aurora: 1 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.003, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false, mist: 3, fir: 65, aurora: 2 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.002, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true, mist: 3, fir: 110, aurora: 2 },
   ];
   let lv = LEVELS[2];
   // Kontaktschatten (contact.js): weiche Flecken unter allem, was fest steht; sammelt 3,5 s nach dem Start und nach dem Freischalten neu
@@ -4412,13 +4420,15 @@ function takeTool(t) {
     const now = performance.now(); if (now - (swept.get(sc) ?? -1e9) < 3000) return; swept.set(sc, now);   // Nachzügler (Modelle, Zielbanner ...)
     sc.traverse((o) => { const m = o.material; if (m && m.transparent && m.side === THREE.DoubleSide && (!m.isShaderMaterial || m.blending === THREE.AdditiveBlending)) m.forceSinglePass = true; });
   }
-  const draw = () => !noDraw && drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; if (sc === scene) aurora.render(renderer); else if (sc === np.scene) np.auroraRender(renderer); singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  const bundles = new Map(), bundleOf = (sc) => { if (sc !== scene && sc !== np.scene) return null; let b = bundles.get(sc); if (!b) bundles.set(sc, (b = createBundles(sc))); return b; };   // Dorf und Nordpol; Innenräume sind klein genug
+  const draw = () => !noDraw && drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; if (sc === scene) aurora.render(renderer); else if (sc === np.scene) np.auroraRender(renderer); singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; const B = bundleOf(sc); startCull(sc, camera, lv.tiny); B?.show(true); try { composer.render(); } finally { B?.show(false); endCull(); } } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
   // Nur für Tests (window.__warp = n): je Bild n Zeitschritte rechnen und nur den letzten zeichnen. Der Test stellt dazu performance.now() auf eine Uhr mit Vorlauf (window.__skew).
   let noDraw = false;
   function frame() {
-    if (warmAt && performance.now() > warmAt) { const first = warmAt === 1; warmAt = first ? performance.now() + 3000 : 0; if (!indoor.inside && !np.active) warmShaders(); }   // nach 3 s noch einmal für nachgeladene Modelle
+    if (prime) { prime(); prime = null; warmAt = performance.now() + 3000; }
+    else if (primed && warmAt && performance.now() > warmAt) { const first = warmAt === 1; warmAt = first ? performance.now() + 3000 : 0; if (!indoor.inside && !np.active) warmShaders(); }   // nach 3 s noch einmal für nachgeladene Modelle
     for (let i = Math.min(window.__warp | 0, 40) - 1; i > 0; i--) { window.__skew += 50; noDraw = true; try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); } }
-    noDraw = false;
+    noDraw = !primed;
     try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); }
     requestAnimationFrame(frame);
   }
@@ -5172,7 +5182,7 @@ function takeTool(t) {
       }
     }
     prints.count = n; prints.userData.noCast = true; prints.renderOrder = 1; scene.add(prints); }
-  return { surfaceInfo: () => { const k = [0, 0, 0, 0]; houses[1].traverse((o) => { const a = o.geometry?.attributes.aSf; if (a) for (let i = 0; i < a.count; i++) k[Math.floor(a.getW(i) / 1000)]++; }); return k; },   // Ecken je Oberfläche (glatt, Schnee, Holz, gestrichen), für Tests
+  return { ready, surfaceInfo: () => { const k = [0, 0, 0, 0]; houses[1].traverse((o) => { const a = o.geometry?.attributes.aSf; if (a) for (let i = 0; i < a.count; i++) k[Math.floor(a.getW(i) / 1000)]++; }); return k; },   // Ecken je Oberfläche (glatt, Schnee, Holz, gestrichen), für Tests
     fireInfo: () => ({ boost: fire.boost, toss: fire.toss, light: fire.light.intensity }), setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, gfxMeasure: (fps) => { measured(fps, performance.now()); return perf.level; }, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), forestInfo, shadowInfo: () => { const pm = npMoon(), point = fire.light.castShadow, lampLit = lampLights.filter((l) => l.visible && l.intensity > 0).length; let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { mist: lv.mist, mistOn: mist.mesh.visible && mist.mesh.geometry.drawRange.count > 0, mistPlaza: mist.density(0, 0), level: perf.level, lamps: lv.lamps, ao: gtao.enabled, pole: !!pm?.castShadow, room: !!roomLamp?.castShadow, half: moonLight.shadow.camera.right, point, lampLit, on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
     setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })
