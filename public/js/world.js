@@ -4262,13 +4262,13 @@ function takeTool(t) {
   const dpr0 = renderer.getPixelRatio(), perf = { frames: 0, t0: 0, level: -1, bad: 0, good: 0, trial: 0, warm: 0, auto: !navigator.webdriver, cap: dpr0, dpr: dpr0 };
   const applyDpr = () => { renderer.setPixelRatio(perf.dpr); resize(); };
   // ---- Grafikstufen: 0 Notbetrieb, 1 niedrig, 2 mittel (gutes Handy), 3 gut (Rechner), 4 hoch (starker Rechner). 'auto' beginnt nach Gerät, misst die Bildrate und wechselt von selbst ----
-  // moon: Mondschatten [halbe Fensterbreite in m, Kartengröße, jedes n-te Bild] · lamps: echte Laternenlichter · point: Schatten von Feuer und Laterne · room: Lampenschatten in Innenräumen
+  // moon: Mondschatten [halbe Fensterbreite in m, Kartengröße, jedes n-te Bild] · lamps: echte Laternenlichter · point: Schatten von Feuer und Laterne · room: Lampenschatten in Innenräumen · aurora: Güte der Nordlichter
   const LEVELS = [
-    { detail: false, msaa: 0, bloom: 0, cap: 1, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 0 },
-    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 20 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false, mist: 1, fir: 40 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false, mist: 3, fir: 65 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true, mist: 3, fir: 110 },
+    { detail: false, msaa: 0, bloom: 0, cap: 1, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 0, aurora: 0 },
+    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 20, aurora: 0 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false, mist: 1, fir: 40, aurora: 1 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false, mist: 3, fir: 65, aurora: 2 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true, mist: 3, fir: 110, aurora: 2 },
   ];
   let lv = LEVELS[2];
   // Kontaktschatten (contact.js): weiche Flecken unter allem, was fest steht; sammelt 3,5 s nach dem Start und nach dem Freischalten neu
@@ -4367,9 +4367,9 @@ function takeTool(t) {
   function setLevel(n) {
     if (n === perf.level) return; perf.level = n; lv = LEVELS[n];
     const lowUrl = /[?&]low\b/.test(location.search), test = navigator.webdriver && gfx === 'auto' && !/[?&]shadows\b/.test(location.search);   // Testbrowser: ohne Schatten und Laternenlicht
-    if (test) lv = { ...lv, moon: null, lamps: 0, room: false };
+    if (test) lv = { ...lv, moon: null, lamps: 0, room: false, aurora: 0 };
     setDetail(lv.detail && !lowUrl); setMsaa(Math.min(lv.msaa, msaa0)); bloom.enabled = lv.bloom > 0; bloom.strength = lv.bloom; snowGeo.setDrawRange(0, lv.flakes);
-    setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); mist.setLayers(lv.mist); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; }); np.lampCount(Math.min(3, lv.lamps));
+    setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); mist.setLayers(lv.mist); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; }); np.lampCount(Math.min(3, lv.lamps)); aurora.setQuality(lv.aurora); np.auroraQuality(lv.aurora);
     if (!lv.moon) { const m = npMoon(); if (m) m.castShadow = false; }
     perf.cap = Math.min(dpr0, lv.cap); perf.dpr = Math.min(Math.max(perf.dpr, Math.min(1, perf.cap)), perf.cap); applyDpr();
     warmAt = 1;   // im nächsten Bild
@@ -4412,7 +4412,7 @@ function takeTool(t) {
     const now = performance.now(); if (now - (swept.get(sc) ?? -1e9) < 3000) return; swept.set(sc, now);   // Nachzügler (Modelle, Zielbanner ...)
     sc.traverse((o) => { const m = o.material; if (m && m.transparent && m.side === THREE.DoubleSide && (!m.isShaderMaterial || m.blending === THREE.AdditiveBlending)) m.forceSinglePass = true; });
   }
-  const draw = () => !noDraw && drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  const draw = () => !noDraw && drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; if (sc === scene) aurora.render(renderer); else if (sc === np.scene) np.auroraRender(renderer); singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
   // Nur für Tests (window.__warp = n): je Bild n Zeitschritte rechnen und nur den letzten zeichnen. Der Test stellt dazu performance.now() auf eine Uhr mit Vorlauf (window.__skew).
   let noDraw = false;
   function frame() {

@@ -203,7 +203,7 @@ export function createNorthPole(opts) {
   const CIRC = [], BOXES = [], OBOX = [];
   const lamps = [], smokes = [], fairyGlows = [], elves = [], belt = [], deer = [], sparks = [];
   let land = null, slide = null, trixi = null, quest = null, cast = null, rudy = null, santa = null, sleighG = null, bellObj = null, sky = null, snow = null, aurora = null, hallLight = null, arctic = null, husky = null, race = null, packing = null, flight = null;
-  const lampAt = [], lampL = []; let lampN = 0;
+  const lampAt = [], lampL = []; let lampN = 0, auroraN = 2;
   let slideElf = null, postElf = null, packElf = null, stampObj = null; const letters = [];
   const SL = { state: 'parked', t: 0, curve: null, len: 1, box: [SLEIGH.x - 1.9, SLEIGH.x + 8.8, SLEIGH.z - 1.1, SLEIGH.z + 1.1] };
 
@@ -226,7 +226,7 @@ export function createNorthPole(opts) {
     { const n = 1400, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, e = 0.06 + Math.asin(rnd()) * 0.98, R = 480; p[i * 3] = Math.cos(a) * Math.cos(e) * R; p[i * 3 + 1] = Math.sin(e) * R; p[i * 3 + 2] = Math.sin(a) * Math.cos(e) * R; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
       sky.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd6e0ff, size: 1.7, sizeAttenuation: false, fog: false, map: glowTex(), transparent: true, opacity: 0.85, depthWrite: false }))); }
-    aurora = createAurora(sky);
+    aurora = createAurora(sky, { quality: auroraN });
     // Licht
     scene.add(new THREE.HemisphereLight(0x9ab6ff, 0x3b4670, 0.75));
     const moon = new THREE.DirectionalLight(0xc8dcff, 1.75); moon.name = 'mond'; moon.position.set(-30, 45, 25); scene.add(moon, moon.target);
@@ -744,6 +744,7 @@ export function createNorthPole(opts) {
   }
 
   // ---------- Laternenlicht: wenige echte Lichter wandern zu den nächsten Laternen (wie im Dorf, world.js); zur nächstferneren hin laufen sie auf null aus ----------
+  function auroraQuality(n) { auroraN = n; aurora?.setQuality(n); }
   function lampCount(n) { lampN = n; lampL.forEach((l, i) => { l.visible = i < n; }); }
   function moveLamps(t) {
     if (!lampN || !lampL.length) return; const c = camera.position; for (const a of lampAt) a.d = Math.hypot(a[0] - c.x, a[1] - c.z);
@@ -888,7 +889,7 @@ export function createNorthPole(opts) {
   paintBell();
 
   const api = {
-    scene, speed: 1, lampCount, update, walk, jump, exit, setOpen, ring, trainEvent, ensure, tap,
+    scene, speed: 1, lampCount, auroraQuality, auroraRender: (r) => aurora?.render(r), update, walk, jump, exit, setOpen, ring, trainEvent, ensure, tap,
     get active() { return active; }, get sledVisit() { return active && bySled; },
     get sledFade() { return fade?.kind.startsWith('sled') && fade.phase === 'out' ? (fade.k >= 1 ? 'black' : 'out') : null; }, get here() { return active && !train.on; }, get flying() { return active && !!flight?.on; }, get over() { return active && !!flight?.over; }, get aiming() { return active && !!packing?.on; }, get open() { return open; },
     gameKey: (code, repeat) => { const A = active && !train.on ? activity() : null; if (!A?.key) return false; if (repeat) return /^(Key[EF]|Space|Enter|Digit|Numpad)/.test(code); const used = A.key(code === 'Enter' ? 'KeyE' : code); if (used) paintHud(); return used; },
