@@ -16,7 +16,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
 import { glacierKeep } from './gletscher.js';
 
-import { XC, ZB, HB, JUMP, makeJumpProfile, jumpShape, JUMP_REACH, createJump } from './skisprung.js';
+import { XC, ZB, HB, JUMP, JUMP_WAY, makeJumpProfile, jumpShape, JUMP_REACH, createJump } from './skisprung.js';
+import { outHalf } from './schanzenanlage.js';
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -31,7 +32,7 @@ const P0 = -30, PS = 0.5, PROF = [], PMAX = 316;
 { const grade = (s) => { if (s <= 0) return 0; for (let i = 1; i < GRADE.length; i++) if (s <= GRADE[i][0]) { const [a, ga] = GRADE[i - 1], [b, gb] = GRADE[i], t = (s - a) / (b - a); return ga + (gb - ga) * t * t * (3 - 2 * t); } return GRADE.at(-1)[1]; };
   let h = 0; for (let s = P0; s <= PMAX + 1; s += PS) { PROF.push(h); h += grade(s + PS / 2) * PS; } }
 const prof = (s) => { const f = (Math.max(P0, Math.min(PMAX, s)) - P0) / PS, i = Math.floor(f), t = f - i; return PROF[i] + (PROF[i + 1] - PROF[i]) * t; };
-const JP = makeJumpProfile(HB + prof(40), (s) => HB + prof(s));   // Skisprung (skisprung.js): Höhenprofil der Schanzenbahn, hier nur fürs Gelände
+const JP = makeJumpProfile(HB + 6);   // Skisprung (skisprung.js): Höhenprofil der Schanzenbahn, hier nur fürs Gelände
 // Zwei lange Abfahrten ab der Bergstation östlich vorbei, unter dem Lift hindurch zurück in den Zielauslauf: die Umfahrung außen um den ganzen
 // Ostkamm (in weiten Kehren, dadurch flacher) und die Kammabfahrt oben auf dem Grat. Stützpunkte [s, w], s aufsteigend; dazwischen weich
 const spline = (pts) => {
@@ -286,6 +287,7 @@ export function createSki(env) {
     };
     strip(-9, START.s + 6, wc, (s) => HALF + 0.8 + (s < 0 ? -s * 0.6 : 0));
     strip(-6, PARK.s1, pw, () => PARK.half);
+    strip(JUMP.s0 + 1, JUMP.sLip - 1, () => JUMP.w, (s) => outHalf(s, JUMP.half) - 0.4);   // Aufsprunghang und Auslauf der Sprungschanze
     for (const [f, from] of [[wr, ROUTE[0][0]], [wk, RIDGE[0][0]]]) strip(along(f, from, ROUTE.at(-1)[0] + 4).reverse(), 5);   // quer zum Hang gleich breit
   }
 
@@ -542,6 +544,7 @@ export function createSki(env) {
       const k = f(s + 0.5) - f(s - 0.5), len = Math.hypot(1, k), ms = s - side * k / len * 9, mw = f(s) + side / len * 9;
       if (!free(ms, mw, -0.5)) masts.push([ms, mw, side]);
     }
+    for (const s of [12, 46, 80, 114]) for (const side of [-1, 1]) masts.push([s, JUMP.w + side * (s < 40 ? 14.2 : 12.4), side]);   // Sprungschanze
     const pools = [], beams = [];
     const steel = lam(0x6a738f, { emissive: 0x141824 }), house = lam(0x8a93a8, { emissive: 0x20242f }), snow = powder(lam(0xf4f8ff)), glas = bas(0xfff6d8), up = new THREE.Vector3(0, 1, 0);
     const add = (geo, mat, x, y, z, q) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); if (q) o.quaternion.copy(q); mg.add(o); return o; };
@@ -666,20 +669,21 @@ export function createSki(env) {
   let prompt = null; const setP = (t) => { if (t !== prompt) { prompt = t; setPrompt(t); } };
 
   // ---- Skisprung (skisprung.js): Schanze westlich vom Funpark; der Sprung ist ein eigener Zustand ('jump') mit eigener Kamera und Anzeige ----
-  const jump = createJump({ scene, camera, player, grp, audio, puff, heightAt, W, LOC, JP, things, playerBlockers, onThing, buildVillager, gearGeo, hooks: { status, leave: () => leaveJump() } });
-  const tJump = { x: jump.foot.x, z: jump.foot.z, r: 6.5, w: 4.5, label: '🎿 Skispringen', action: () => startJump() }, aJump = { label: '🎿 Skispringen', action: () => startJump() };
-  things.push(tJump);
-  function startJump() {
+  const jump = createJump({ scene, camera, player, grp, audio, puff, say, heightAt, meshH, W, LOC, JP, glowTex, things, playerBlockers, onThing, buildVillager, gearGeo, hooks: { status, leave: (arrived) => { if (arrived || !jump.skip()) leaveJump(); } } });
+  const stop3 = (k, label, see, w) => ({ x: jump.anlage.stops[k].x, z: jump.anlage.stops[k].z, see, r: 4.2, w, label, action: () => startJump({ turm: 'turm', tal: 'berg', berg: 'tal' }[k]) });   // see: angeschaut wird die Kabine
+  const jStops = [stop3('turm', '🎿 Skispringen: hinauf zum Start', W(172.4, JUMP.w), 2.5), stop3('tal', '🚠 Mit dem Schrägaufzug zur Schanze', W(25, JUMP.w + 18.2), 2.8), stop3('berg', '🚠 Mit dem Schrägaufzug ins Tal', W(156, JUMP.w + 18.2), 2.8)];
+  things.push(...jStops);
+  function startJump(how) {   // how: 'turm' | 'berg' | 'tal' (Aufzüge), sonst gleich am Startbalken
     if (R.state === 'off' && !canStart()) return;
     if (R.state === 'queue' || R.state === 'lift' || R.state === 'jump') return;
     if (R.state === 'off') { onStart?.(); R.x = player.x; R.z = player.z; R.y = gH(R.x, R.z); R.vx = R.vz = R.vy = 0; R.air = false; R.hd = player.yaw; R.steer = 0; R.gear = null; }
     R.keep = R.gear; R.state = 'jump'; R.run = null; R.grind = null; for (const m of Object.values(gearMesh)) m.visible = false;
-    prompt = undefined; setP(null); jump.start(); paint();
+    prompt = undefined; setP(null); if (how) jump.ride(how); else jump.start(); paint();
   }
-  function leaveJump() {   // nach dem Springen: dort weitergehen, wo man ausgelaufen ist, Blick zum Dorf; vor dem Sprung: an den Fuß des Turms. Ausrüstung von vorher (oder zu Fuß)
+  function leaveJump() {   // dort weitergehen, wo man ausgelaufen oder ausgestiegen ist; vor dem Sprung: am Fuß des Turms. Ausrüstung von vorher (oder zu Fuß)
     if (R.state !== 'jump') return;
-    const e = jump.exitAt(); jump.stop(); const p = e.landed ? e : jump.foot; R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.vx = R.vz = R.vy = 0; R.air = false;
-    R.hd = e.landed ? Math.atan2(p.x, p.z) : Math.PI; R.steer = 0; player.x = p.x; player.z = p.z; player.yaw = R.hd; player.pitch = -0.12; R.lastYaw = R.hd;
+    const p = jump.exitAt(); jump.stop(); R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.vx = R.vz = R.vy = 0; R.air = false;
+    R.hd = p.yaw; R.steer = 0; player.x = p.x; player.z = p.z; player.yaw = R.hd; player.pitch = -0.12; R.lastYaw = R.hd;
     R.gear = R.keep; R.keep = null; R.state = 'gear'; if (R.gear) { gearMesh[R.gear].visible = true; poseGear(0, 0); paint(); } else stop(true);
   }
 
@@ -701,7 +705,7 @@ export function createSki(env) {
   }
   function stop(quiet = false) {
     if (R.state === 'off') return;
-    if (R.state === 'jump') { jump.stop(); R.gear = R.keep || null; R.keep = null; R.state = 'gear'; const p = jump.foot; R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); }
+    if (R.state === 'jump') { const p = jump.exitAt(); jump.stop(); R.gear = R.keep || null; R.keep = null; R.state = 'gear'; R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); }
     if (R.state === 'lift') { if (!quiet) return; const p = W(-4, L.wU - 3); R.x = p.x; R.z = p.z; }   // vom Sessel springt man nicht ab (nur Abbruch von außen: Übersicht, Türchen)
     if (R.chair) leaveSeat();
     const had = R.gear; R.state = 'off'; R.gear = null; R.run = null; R.grind = null; for (const m of Object.values(gearMesh)) m.visible = false;
@@ -745,7 +749,7 @@ export function createSki(env) {
   }
   function drive(dt) {
     const inp = readInput();
-    if (R.state === 'jump') return jump.drive(dt, inp);
+    if (R.state === 'jump') { if (jump.riding) look(dt, inp); return jump.drive(dt, inp); }
     if (R.state === 'lift') return rideChair(dt, inp);
     if (R.state === 'queue') {
       look(dt, inp); R.waitT += dt;
@@ -787,7 +791,7 @@ export function createSki(env) {
     // Knopf: Lift, Rückgabe am Verleih, Abschnallen im Stand
     const d = (q) => Math.hypot(q.x - R.x, q.z - R.z);
     const rk = sp < 3 && !R.run && racks.find((q) => d(q) < 3);
-    setP(R.grind ? null : rk ? rk[R.gear] : sp < 5 && d(tJump) < 6.5 ? aJump : sp < 5 && d(tLift) < 3.2 ? aLift : sp < 5 && d(tDown) < 3.2 ? aDown : sp < 3 && d(rack.c) < 3.6 ? aBack : sp < 1.6 && !R.run ? aOff : null);
+    setP(R.grind ? null : rk ? rk[R.gear] : sp < 5 && jStops.some((t) => d(t) < 4) ? jStops.find((t) => d(t) < 4) : sp < 5 && d(tLift) < 3.2 ? aLift : sp < 5 && d(tDown) < 3.2 ? aDown : sp < 3 && d(rack.c) < 3.6 ? aBack : sp < 1.6 && !R.run ? aOff : null);
   }
   // Tricks: in der Luft lenken = drehen, „zurück“ = Salto, ⤴️ bzw. Leertaste = Griff. Was beim Absprung schon gedrückt war, zählt erst nach dem Loslassen.
   const SPIN = 6.5, FLIP = 0.8, TAU = Math.PI * 2;
@@ -1070,7 +1074,8 @@ export function createSki(env) {
     // weit weg (im Dorf hinter dem Nebel): nichts zeichnen, nur der Lift läuft weiter
     const cx = camera.position.x, cz = camera.position.z, dc = Math.hypot(Math.max(0, Math.abs(cx - (XC + 18)) - 90), Math.max(0, Math.abs(cz - (ZB - 116)) - 138));   // Kasten um Hang, Lift und Gipfel (s -22 … 254)
     const vis = showOverride ?? (R.state !== 'off' || dc < (scene.fog ? scene.fog.far : 115) + 5); if (vis !== near) { near = vis; grp.visible = vis; }
-    jump.group.visible = R.state === 'jump' || Math.hypot(cx - jump.foot.x, cz - jump.foot.z) < 170;   // Schanze liegt abseits: weit weg nichts zeichnen
+    jump.group.visible = R.state === 'jump' || Math.hypot(cx - jump.foot.x, Math.max(0, Math.abs(cz - W(80, 0).z) - 95)) < 125;   // Schanze liegt abseits: weit weg nichts zeichnen (Abstand zur ganzen Bahn, s -15 … 175)
+    if (jump.group.visible) jump.anlage.update(dt, camera.position);
     // Figuren sind je ~25 Teile: nur in Sichtweite zeichnen
     if (near) for (const n of npcs) n.g.visible = showOverride || Math.hypot(n.x - cx, n.z - cz) < 75;
     for (const b of elBlk) b.x = R.state === 'off' ? b.hx : 1e5;
@@ -1098,12 +1103,12 @@ export function createSki(env) {
   const sTop = START.s + 6;
   const lane = (f, s0, h) => along(f, s0, ROUTE.at(-1)[0], 3).reverse().map((q) => [-h, h].map((o) => { const p = W(q.s + o * q.ns, q.w + o * q.nw); return [+p.x.toFixed(1), +p.z.toFixed(1)]; }));
   const band = (s0, s1, c, h) => Array.from({ length: 25 }, (_, i) => { const s = s1 - i * (s1 - s0) / 24; return [W(s, c(s) - h), W(s, c(s) + h)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); });
-  const place = { shop: W(shop.s, shop.w), jump: { x: jump.foot.x, z: jump.foot.z, k: [W(JUMP.sLip - 70, JUMP.w - JUMP.half), W(JUMP.sLip - 70, JUMP.w + JUMP.half)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), tower: [W(JUMP.sLip, JUMP.w), W(JUMP.sTop, JUMP.w)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), way: [[92, 14], [104, -12], [128, -40], [152, -62], [180, -72], [203, -80]] }, extra: [band(-6, PARK.s1, pw, PARK.half), band(-6, JUMP.sTop - 4, () => JUMP.w, JUMP.half + 3), lane(wr, ROUTE[0][0], 6), lane(wk, RIDGE[0][0], 4.5)], x: XC, z: ZB - 70, base: W(-6, 0), lift: [W(L.sB, L.wC), W(L.sT, L.wC)], shop: W(shop.s, shop.w), hut: W(HUT.s, HUT.w), outline: [W(-9, wc(-9) - HALF), W(sTop, wc(sTop) - HALF), W(sTop, wc(sTop) + HALF), W(-9, wc(-9) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), piste: Array.from({ length: 31 }, (_, i) => { const s = sTop - i * (sTop + 8) / 30; return [W(s, wc(s) - HALF), W(s, wc(s) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); }) };
+  const place = { shop: W(shop.s, shop.w), jump: { x: jump.foot.x, z: jump.foot.z, k: [W(JUMP.sLip - 70, JUMP.w - JUMP.half), W(JUMP.sLip - 70, JUMP.w + JUMP.half)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), tower: [W(JUMP.sLip, JUMP.w), W(JUMP.sTop, JUMP.w)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), way: JUMP_WAY, lift: [jump.anlage.stops.tal, jump.anlage.stops.berg].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]) }, extra: [band(-6, PARK.s1, pw, PARK.half), band(-6, JUMP.sTop - 4, () => JUMP.w, JUMP.half + 3), lane(wr, ROUTE[0][0], 6), lane(wk, RIDGE[0][0], 4.5)], x: XC, z: ZB - 70, base: W(-6, 0), lift: [W(L.sB, L.wC), W(L.sT, L.wC)], shop: W(shop.s, shop.w), hut: W(HUT.s, HUT.w), outline: [W(-9, wc(-9) - HALF), W(sTop, wc(sTop) - HALF), W(sTop, wc(sTop) + HALF), W(-9, wc(-9) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), piste: Array.from({ length: 31 }, (_, i) => { const s = sTop - i * (sTop + 8) / 30; return [W(s, wc(s) - HALF), W(s, wc(s) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); }) };
   return {
     place, plan, update, drive, hop, stop, equip, queueUp, addRack, jump, startJump, leaveJump,
     get busy() { return R.state !== 'off'; }, get riding() { return R.state === 'lift'; },
-    escape: () => { if (R.state === 'jump') leaveJump(); else if (R.state === 'queue' && R.gear) { R.state = 'gear'; paint(); } else if (R.state === 'gear' || R.state === 'queue') stop(); else if (R.state === 'lift') { if (R.lifts >= 2) unboard(); else status('Vom Sessel springt man nicht ab – oben steigst du aus. 🙂', 2.5); } },   // ab der 2. Fahrt überspringt Esc die Fahrt
-    pick: npcs.map((n) => n.g), figs: npcs.map((n) => n.fig),
+    escape: () => { if (R.state === 'jump') { if (!jump.skip()) leaveJump(); } else if (R.state === 'queue' && R.gear) { R.state = 'gear'; paint(); } else if (R.state === 'gear' || R.state === 'queue') stop(); else if (R.state === 'lift') { if (R.lifts >= 2) unboard(); else status('Vom Sessel springt man nicht ab – oben steigst du aus. 🙂', 2.5); } },   // ab der 2. Fahrt überspringt Esc die Fahrt
+    pick: [...npcs, ...jump.anlage.fans].map((n) => n.g), figs: npcs.map((n) => n.fig),
     info: () => { const { s, w } = LOC(R.x, R.z); return { state: R.state, gear: R.gear, x: R.x, z: R.z, y: R.y, s, w, v: Math.hypot(R.vx, R.vz), vx: R.vx, vz: R.vz, hd: R.hd, look: player.yaw, air: R.air, hops: R.hops, boost: R.boost, boostIn: !!R.boostIn, pad: padBoost, vTop: R.vTop, airs: R.airs.slice(), tricks: R.tricks, lastTrick: R.lastTrick, grind: R.grind && { kind: R.grind.e.kind, a: R.grind.a, bal: R.grind.bal }, lastRoute: R.lastRoute, spin: T.spin, flip: T.flip, grab: T.grab, downs: R.downs, lifts: R.lifts, dir: R.dir, run: R.run && { ...R.run, gates: [...R.run.gates] }, last: R.lastRun || null, record: readRec(), seat: R.chair ? R.chair.i : -1, prompt: prompt?.label || null,
       npcs: npcs.map((n) => ({ name: n.name, kind: n.kind, state: n.state, x: n.x, z: n.z, y: n.y, s: LOC(n.x, n.z).s, w: LOC(n.x, n.z).w, air: n.air })), chairs: chairs.map((c) => ({ s: c.pos.s, w: c.pos.w, y: c.pos.y, seat: c.seat.map((q) => q === 'me' ? 'me' : q ? q.name : null) })), visible: grp.visible }; },
     // für Tests: an Stelle (s, w) setzen, Blick/Kurs hd, Tempo v talwärts entlang hd

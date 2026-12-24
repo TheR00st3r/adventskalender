@@ -993,6 +993,12 @@ body:has(#modal:not([hidden])) #msgs { top: auto; bottom: calc(10px + env(safe-a
 #sj-crouch .sj-zone, #sj-ground .sj-zone { position: absolute; left: 3px; right: 3px; background: #3fbf7f88; border: 1px solid #7dffb2; border-radius: 6px; }
 #sj-crouch i { position: absolute; left: -8px; right: -8px; height: 6px; margin-bottom: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 6px #000a; }
 #sj-crouch span { left: 50%; bottom: -20px; transform: translateX(-50%); }
+@media (max-height: 520px), (max-width: 640px) { body:has(#sj:not([hidden])) #hud h1 { visibility: hidden; } }   /* Handy: die Leiste oben liegt sonst auf dem Titel */
+@media (max-height: 520px) { #sj-msg { top: 45%; } #sj-msg.big { font-size: 32px; } #sj-land { top: 52%; } #sj-crouch { top: 22%; height: 40%; } }   /* unter der Balance-Anzeige */
+@media (max-width: 640px) { #sj-msg.big { font-size: 25px; } #sj-crouch { top: 22%; height: 36%; } }   /* Hochformat: Text passt in die Breite, Hocke endet über dem Sprungknopf */
+body:has(#sj:not([hidden])) #msgs { top: auto; bottom: calc(40px + env(safe-area-inset-bottom)); }   /* Meldungen unten: oben stehen Balance und Landekreis */
+@media (pointer: coarse) { body:has(#sj:not([hidden])) #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } }
+@media (max-height: 520px) and (orientation: landscape) { body:has(#sj:not([hidden])) #msgs { bottom: calc(12px + env(safe-area-inset-bottom)); max-width: calc(100vw - 500px); } }
 
 
 @media (max-width: 640px) { .mv-frame { padding: 6px; border-radius: 10px; } #bigmap { width: 96vw; } #mapview { padding: 6px; } }

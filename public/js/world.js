@@ -56,6 +56,7 @@ import { createWaitingRoom } from './waitingroom.js';
 import { createChurch } from './church.js';
 import { createKicksleds } from './schlitten.js';
 import { umfGrade, createSki, planSki, skiShape, skiMask, spurShape } from './skihang.js';
+import { nearJump } from './skisprung.js';
 import { createPistenbully } from './pistenbully.js';
 import { WELT } from './plaetze.js';
 import { createApreSki } from './apreski.js';
@@ -1009,7 +1010,8 @@ export function createWorld(canvas, opts) {
     for (let i = 0; i < cnt; i++) {
       const a = off + (i / cnt) * Math.PI * 2 + (rng() - 0.5) * 0.15, hgt = 30 + rng() * 40, rad = 28 + rng() * 26;
       const seed = rng(), rot = rng() * 6;
-      let rr = R; while (rr < 375 && [0, 0.5, 1].some((f) => [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([u, v]) => skiMask(Math.cos(a) * rr + u * rad * 1.3 * f, Math.sin(a) * rr + v * rad * 1.3 * f) > 0))) rr += 12;   // nicht in den Skihang hinein: weiter hinaus
+      let rr = R; while (rr < 375 && (nearJump(Math.cos(a) * rr, Math.sin(a) * rr, rad) || [0, 0.5, 1].some((f) => [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([u, v]) => skiMask(Math.cos(a) * rr + u * rad * 1.3 * f, Math.sin(a) * rr + v * rad * 1.3 * f) > 0)))) rr += 12;   // nicht in den Skihang hinein: weiter hinaus
+      if (nearJump(Math.cos(a) * rr, Math.sin(a) * rr, rad)) continue;   // passt nirgends hinter den Schanzenberg
       const x = Math.cos(a) * rr, z = Math.sin(a) * rr;   // das Licht kommt vom Mond: in das gedrehte Netz zurückrechnen
       mtn.push(mountainGeometry(rad, hgt, seed, { rock: col, snow: cap, haze: HORIZON, light: MOON_DIR.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -rot) }).rotateY(rot).translate(x, -4, z));
     }
@@ -1017,7 +1019,7 @@ export function createWorld(canvas, opts) {
   { let s = 977; const r2 = () => ((s = (s * 16807) % 2147483647) / 2147483647);   // Vorberge: eigener Zufall, die Zufallsfolge der Welt bleibt gleich
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2 + (r2() - 0.5) * 0.2, hgt = 11 + r2() * 13, rad = 22 + r2() * 16, x = Math.cos(a) * 180, z = Math.sin(a) * 180;
-      if ([0, 0.5, 1].some((f) => [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([u, v]) => skiMask(x + u * rad * 1.3 * f, z + v * rad * 1.3 * f) > 0))) continue;
+      if (nearJump(x, z, rad) || [0, 0.5, 1].some((f) => [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([u, v]) => skiMask(x + u * rad * 1.3 * f, z + v * rad * 1.3 * f) > 0))) continue;
       mtn.push(mountainGeometry(rad, hgt, r2(), { rock: 0x1b2450, snow: 0x3d4a80, haze: HORIZON, light: MOON_DIR }).translate(x, -4, z));
     } }
   { const m = new THREE.Mesh(mergeGeometries(mtn), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); m.userData.noAO = true; scene.add(m); }   // alle Berge in einem Zeichenaufruf

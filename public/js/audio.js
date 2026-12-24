@@ -719,6 +719,15 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       }
       return { stop: () => { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.05); setTimeout(() => bus.disconnect(), 400); } };
     },
+    crowd(kind = 'jubel') {   // Publikum an der Sprungschanze: „Zieeeh!“ im Flug, Klatschen mit Kuhglocken, ein „Oh“ beim Sturz
+      if (!ctx || muted) return;
+      const voices = (f, to, dur, gain) => { for (let i = 0; i < 7; i++) { const k = rnd(0.8, 1.35); tone(f * k, { dur: dur * rnd(0.8, 1.1), gain: gain * rnd(0.6, 1), type: 'triangle', when: rnd(0, 0.18), glide: to }); } };
+      if (kind === 'spannung') { voices(240, 1.7, 2.6, 0.028); burst({ freq: 2100, q: 0.9, dur: 2.8, gain: 0.035, attack: 0.9 }); return; }
+      if (kind === 'oh') { voices(330, 0.55, 1.1, 0.035); return; }
+      voices(420, 1.5, 0.7, 0.03);
+      for (let i = 0; i < 70; i++) burst({ freq: rnd(900, 2500), q: 1.4, dur: 0.05, gain: rnd(0.04, 0.09), when: Math.pow(Math.random(), 1.4) * 3.6 });
+      for (let i = 0; i < 9; i++) { const f = [610, 740, 880][i % 3], when = 0.2 + i * 0.27 + rnd(0, 0.06); tone(f, { dur: 0.28, gain: 0.03, type: 'square', when }); tone(f * 1.51, { dur: 0.2, gain: 0.018, type: 'square', when }); }
+    },
     ornament(kind = 'add') {   // Christbaumschmuck: helles Glas-Klingeln beim Anhängen, Lichterkette mit kleinem Funkeln, Abnehmen abwärts, Gurke mit Augenzwinkern
       if (!ctx || muted) return;
       if (kind === 'remove') { tone(1320, { dur: 0.3, gain: 0.03, glide: 0.6 }); tone(990, { dur: 0.3, gain: 0.02, when: 0.08, glide: 0.6 }); return; }
