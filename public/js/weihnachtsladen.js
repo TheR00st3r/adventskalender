@@ -31,6 +31,11 @@ const AREAS = [
 const E = 1e-6;
 const areaAt = (x, z) => AREAS.find((a) => x >= a.r[0] - E && x <= a.r[1] + E && z >= a.r[2] - E && z <= a.r[3] + E) || null;
 const heightIn = (a, x, z) => (a.axis ? a.y0 + clamp(((a.axis === 'x' ? x : z) - a.from) / (a.to - a.from), 0, 1) * (a.y1 - a.y0) : a.y);
+export function inRoom(x, y, z) { const a = areaAt(x, z), m = 0.14; if (!a || y > heightIn(a, x, z) + a.h - 0.12) return false; return !!(areaAt(x + m, z) && areaAt(x - m, z) && areaAt(x, z + m) && areaAt(x, z - m)); }   // für die Kamera von hinten
+export function camBox(p) {   // Kamera von hinten: ganzer Laden als Kasten, auflösen darf sich nur etwas im Bereich, in dem die Figur steht (Trennwände bleiben)
+  const a = areaAt(p.x, p.z), box = { id: 'laden', min: [-6.9, -0.15, -6.9], max: [7.5, 5.6, 5.9] }; if (!a) return { box }; const [x0, x1, z0, z1] = a.r, lo = (a.axis ? Math.max(a.y0, a.y1) : a.y) + 0.1, hi = a.axis ? Math.min(a.y0, a.y1) + a.h - 0.15 : a.y + (a.slope ? 1.7 : a.h - 0.15);
+  return { box, cut: { x: (x0 + x1) / 2, y: (lo + hi) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2 - 0.12, hy: (hi - lo) / 2, hz: (z1 - z0) / 2 - 0.12 } };
+}
 export function floorAt(x, z) { const a = areaAt(x, z); return a ? heightIn(a, x, z) : 0; }
 // Möbel [x0, x1, z0, z1] (Wandregale sind so flach, dass sie nicht zählen)
 const BOXES = [
@@ -503,7 +508,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
   }
 
   const api = {
-    on: false, get inside() { return inside; }, interior: I, enter, exit, walk, update, escape: () => false, tap: () => false,
+    on: false, get inside() { return inside; }, inRoom, get camBox() { return camBox(P); }, interior: I, enter, exit, walk, update, escape: () => false, tap: () => false,
     place: { x: site.x, z: site.z, door: { x: door.x, z: door.z } },
     outsidePose: () => ({ x: OUT.x, z: OUT.z, yaw: OUT.yaw, pitch: -0.05 }), fireDist: () => 99,
     // Hilfen für automatische Tests

@@ -311,6 +311,8 @@ export function createJump(env) {
   }
 
   const info = () => ({ ttc: S.ttc, grace: S.grace, wob: S.wob, cam: S.cam.toArray(), look: S.camL.toArray(), jp: jumper.position.toArray(), phase: S.phase, t: S.t, h: S.c?.h, opt: S.c ? crouchOpt(S.c.t) : 0, q: S.c?.q, v: S.r?.v, xr: S.r ? S.r.s - JUMP.sLip : 0, fl: S.fl && { ...S.fl }, bal: S.bal && { ...S.bal }, take: S.take, dist: S.dist, result: S.result, best: best.best, ground: S.fl ? S.fl.y - JP.yAt(S.fl.s) : null });
-  const api = { exitAt: () => ({ x: jumper.position.x, z: jumper.position.z, landed: ['outrun', 'result', 'crash', 'crashed'].includes(S.phase) }), start, stop, press, drive, info, get on() { return S.phase !== 'off'; }, get phase() { return S.phase; }, foot: fp, group: jgrp, yLip, setAuto: (f) => { S.auto = f; }, hold: (c, l) => { S.hold = c && [c, l]; }, tune: TUNE, jp: JP, inrun };
+  const api = { exitAt: () => ({ x: jumper.position.x, z: jumper.position.z, landed: ['outrun', 'result', 'crash', 'crashed'].includes(S.phase) }), start, stop, press, drive, info, get on() { return S.phase !== 'off'; }, get phase() { return S.phase; },
+    get tp() { return { phase: S.phase, x: jumper.position.x, y: jumper.position.y, z: jumper.position.z, pitch: jumper.rotation.x, roll: jumper.rotation.z, look: -S.cp, h: S.c ? S.c.h : 1, wob: S.wob || 0, t: S.t, v: S.r ? S.r.v : 0, fell: !S.result?.dist }; },   // für die Ansicht von hinten (thirdperson.js)
+    foot: fp, group: jgrp, yLip, setAuto: (f) => { S.auto = f; }, hold: (c, l) => { S.hold = c && [c, l]; }, tune: TUNE, jp: JP, inrun };
   return api;
 }

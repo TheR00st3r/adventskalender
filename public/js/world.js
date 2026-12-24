@@ -64,6 +64,7 @@ import { lookScore } from './look.js';
 import { unlockDays, openMap, upToFromIso, makeSign, shortDate } from './unlocks.js';
 import { hasModel, instance, setModelEnv } from './models.js';
 import { buildVillager, buildSnowman, buildRabbit, buildBird, buildOwl, buildReindeer } from './characters.js';
+import { createThirdPerson, GEAR } from './thirdperson.js';
 const _bc = new THREE.Color();
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;   // Wippen beim Gehen aus, wenn das System weniger Bewegung wünscht
 
@@ -1844,8 +1845,11 @@ export function createWorld(canvas, opts) {
     snowmanBuild.thing.label = snowmanLabel(n);
     if (!instant) saveSnowmanStep(n);
   }
+  const tpFocus = (o, kind, q) => tp.focus(o, kind, q);   // Figur von hinten: Kamera schwenkt zur Seite, Hand ans Tier (thirdperson.js)
+  const snowSpot = { x: 0, y: 0, z: 0 };
   function buildSnowmanStep() {
-    if (snowmanBuild.step >= SNOWMAN_STEPS) { opts.onThing?.('snowman-done', snowmanBuild.name); puff(new THREE.Vector3(snowmanBuild.at.x, 2.0, snowmanBuild.at.z), 6); return; }
+    const fertig = snowmanBuild.step >= SNOWMAN_STEPS, hoch = fertig ? 1.2 : Math.min(1.35, 0.5 + snowmanBuild.step * 0.3); Object.assign(snowSpot, snowmanBuild.at, { y: hoch }); tpFocus(snowSpot, 'pet', { body: fertig || snowmanBuild.step ? [0.5, 0.5, 0, 0] : [0.35, 0.35, 0, 0], dur: fertig ? 2.6 : 1.3, ...(snowmanBuild.step >= 2 ? { up: 0.3, d: 3.7 } : {}) });
+    if (fertig) { opts.onThing?.('snowman-done', snowmanBuild.name); puff(new THREE.Vector3(snowmanBuild.at.x, 2.0, snowmanBuild.at.z), 6); return; }
     setSnowmanStage(snowmanBuild.step + 1); puff(new THREE.Vector3(snowmanBuild.at.x, 0.6 + Math.min(snowmanBuild.step, 4) * 0.45, snowmanBuild.at.z), 10); audio?.step?.(0.6);
     const fin = snowmanBuild.step >= SNOWMAN_STEPS;
     if (fin) snowmanBuild.name = pick(['Olaf', 'Frosti', 'Schneeflöckchen', 'Herr Eisbein', 'Karotte']);
@@ -2453,7 +2457,7 @@ export function createWorld(canvas, opts) {
       const b = bubbles[i];
       if (cabin?.here) { b.el.style.opacity = 0; continue; }
       if (now > b.until) { b.el.classList.remove('show'); const el = b.el; setTimeout(() => el.remove(), 300); bubbles.splice(i, 1); continue; }
-      v.set(b.f.g.position.x, b.f.g.position.y + (b.f.snowman ? 2.05 : 1.95), b.f.g.position.z).project(camera);
+      v.set(b.f.g.position.x, b.f.g.position.y + (b.f.snowman ? 2.05 : 1.95), b.f.g.position.z).project(tp.cam);
       const far = camera.position.distanceTo(b.f.g.position) > (mode === 'walk' || ride.on || fly?.on ? 35 : 120);   // Rufe von weit weg (z. B. vom Hang) nicht quer über die Landschaft zeigen
       if (v.z > 1 || far) { b.el.style.opacity = 0; continue; }
       let x = (v.x * 0.5 + 0.5) * innerWidth, tail = 0;
@@ -2804,7 +2808,8 @@ export function createWorld(canvas, opts) {
     if (player.jy > 0 || player.vy > 0) { player.vy -= 15 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; player.vy = 0; audio?.step(0.8); } }
     if (player.lay > 0) player.lay = Math.max(0, player.lay - dt);
     const layDip = player.lay > 0 ? Math.sin(Math.PI * Math.min(1, (1.6 - player.lay) / 1.6)) * 0.95 : 0;
-    player.y = ground + EYE + (cabin?.lift || 0) + (church?.lift || 0) + (glacier?.lift || 0) + player.jy - layDip - grove.dip - (sauna?.dip || 0) + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
+    player.floor = ground + (cabin?.lift || 0) + (church?.lift || 0) + (glacier?.lift || 0);   // worauf die Füße stehen (für die Ansicht von hinten)
+    player.y = player.floor + EYE + player.jy - layDip - grove.dip - (sauna?.dip || 0) + (moving && player.jy === 0 && !REDUCED ? Math.sin(player.bob * 2) * 0.035 : 0);
     if (wtween) walkIce.roll = 0;
     const near = (cabin?.lift || 0) > 0.3 || (church?.lift || 0) > 0.3 ? 0.06 : 0.25; if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }   // auf der Galerie dicht unter der Dachschräge: sonst sieht man durch sie hindurch
     camera.position.set(player.x, player.y, player.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, walkIce.roll);
@@ -2816,6 +2821,7 @@ export function createWorld(canvas, opts) {
 
   addEventListener('keydown', (e) => {
     if (mode !== 'walk' || uiBlocked() || e.target.closest?.('input, textarea')) return;
+    if (e.code === 'KeyV' && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat) toggleView(); return; }   // Ansicht: aus den eigenen Augen oder von hinten, auch mitten in Fahrt und Spiel
     if (fly?.on) { if (fly.key(e.code, e.repeat) === 'hold') keys.add(e.code); e.preventDefault(); return; }   // Rentierflug: Tempo, Lenken, Höhe, Geschenk, Landen
     if (np.here && np.gameKey(e.code, e.repeat)) { e.preventDefault(); return; }   // Mitmach-Spiele am Nordpol (Packen, Rundflug) haben eigene Tasten
     if (carve?.on && carve.key(e.code, e.repeat)) { e.preventDefault(); return; }   // Eisschnitzerei: E/Leertaste = Schlag, 1-6 = Motiv, Esc/B = beenden
@@ -2942,9 +2948,9 @@ export function createWorld(canvas, opts) {
   function throwBall(dir) {   // dir: Wurfrichtung (Antippen bei der Schneeballschlacht), sonst Blickrichtung
     if (mode !== 'walk' || uiBlocked() || curl.on || indoor.on || train.on || np.active || village?.sitting) return;
     const b = balls.find((x) => !x.visible); if (!b || !snow.ready()) return; thrown++;
-    if (dir?.isVector3) _fwd.copy(dir); else camera.getWorldDirection(_fwd); b.position.copy(camera.position).addScaledVector(_fwd, 0.7); b.position.y -= 0.18;
+    if (dir?.isVector3) _fwd.copy(dir); else tp.eyeDir(_fwd); tp.throwBall(); b.position.copy(tp.eye()).addScaledVector(_fwd, 0.7); b.position.y -= 0.18;
     scene.updateMatrixWorld(); solids.length = 0;   // alles Feste, außer dem großen Boden (der hat die Höhenprüfung) und den Bällen
-    scene.traverseVisible((o) => { if (!o.isMesh || o.material.transparent || balls.includes(o)) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (o.isInstancedMesh || g.boundingSphere.radius < 60) solids.push(o); });
+    scene.traverseVisible((o) => { if (!o.isMesh || o.material.transparent || o.userData.tpFigure || balls.includes(o)) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (o.isInstancedMesh || g.boundingSphere.radius < 60) solids.push(o); });
     b.userData.v.copy(_fwd).multiplyScalar(15); b.userData.v.y += 2.6; b.userData.life = 4; b.visible = true; audio?.whoosh?.(); snow.aim(b);
   }
   const solids = [], ballRay = new THREE.Raycaster(), _from = new THREE.Vector3(), _step = new THREE.Vector3();
@@ -3081,7 +3087,7 @@ export function createWorld(canvas, opts) {
     for (const t of tags) {
       const g = t.fg.g.position, d = Math.hypot(g.x - camera.position.x, g.z - camera.position.z);
       if (mode !== 'walk' || np.active || d > 7.5) { if (t.shown) { t.el.style.opacity = 0; t.shown = false; } continue; }
-      _tv.set(g.x, g.y + (t.fg.deer ? 2.1 : t.fg.snowman ? 2.05 : 1.95), g.z).project(camera);
+      _tv.set(g.x, g.y + (t.fg.deer ? 2.1 : t.fg.snowman ? 2.05 : 1.95), g.z).project(tp.cam);
       if (_tv.z > 1) { if (t.shown) { t.el.style.opacity = 0; t.shown = false; } continue; }
       t.shown = true;
       t.el.style.left = ((_tv.x * 0.5 + 0.5) * W) + 'px'; t.el.style.top = ((-_tv.y * 0.5 + 0.5) * H) + 'px'; t.el.style.opacity = Math.max(0, Math.min(0.9, (7.5 - d) / 2.5));
@@ -3163,6 +3169,41 @@ export function createWorld(canvas, opts) {
     camera.rotation.z = 0; if (!quiet) opts.onThing?.('skate-end');
   }
   function pirouette() { if (skate.spin > 0 || player.jy > 0) return; skate.spin = 1.1; audio?.skate?.(0.8); skate.spins++; opts.onThing?.('pirouette', skate.spins); }
+  function skateEdge() {
+    // Ufer und Bande zur Eisstockbahn: sanft abprallen (die Schlittschuhbahn ist genau der vordere Teil des Teichs)
+    const pn = stadiumNormal(skateArea, player.x, player.z), lim = skateArea.r - 0.45;
+    if (pn.d > lim) {
+      const { nx, nz, cx, cz } = pn, vn = player.vx * nx + player.vz * nz; player.x = cx + nx * lim; player.z = cz + nz * lim;
+      if (vn > 0) { player.vx -= 1.5 * vn * nx; player.vz -= 1.5 * vn * nz; player.vx *= 0.8; player.vz *= 0.8; if (vn > 2.2) { audio?.step(0.9); puff(new THREE.Vector3(cx + nx * (skateArea.r + 0.2), 0.3, cz + nz * (skateArea.r + 0.2)), 8); } }
+    }
+    // Zusammenstoß mit Zimt und Flocke: beide hüpfen erschrocken
+    for (const f of figures) {
+      if (!f.orbit) continue; const gx = player.x - f.g.position.x, gz = player.z - f.g.position.z, gd = Math.hypot(gx, gz);
+      if (gd < 0.75 && gd > 0.001) { player.x = f.g.position.x + gx / gd * 0.75; player.z = f.g.position.z + gz / gd * 0.75; const vn = player.vx * gx / gd + player.vz * gz / gd; if (vn < 0) { player.vx -= 1.6 * vn * gx / gd; player.vz -= 1.6 * vn * gz / gd; } if (f.hop <= 0) { f.hop = 1; audio?.pop?.(); } }
+    }
+  }
+  // Ansicht von hinten: gelenkt wird wie bei allen Fahrzeugen. A/D (oder Joystick quer, Maus) = Kurve, W = abstoßen, S = bremsen und dann langsam rückwärts; die Kufen halten die Spur
+  function skateBehind(dt, f, st, run) {
+    f = Math.max(-1, Math.min(1, f)); st = Math.max(-1, Math.min(1, st)); if (Math.abs(f) < 0.08) f = 0; if (Math.abs(st) < 0.08) st = 0;
+    skate.gas = f > 0; skate.brk = f < 0 && player.vx * -Math.sin(player.yaw) - player.vz * Math.cos(player.yaw) > 0.4;
+    skate.st = (skate.st || 0) + (st - (skate.st || 0)) * Math.min(1, dt * 8);
+    let v = player.vx * -Math.sin(player.yaw) + player.vz * -Math.cos(player.yaw), sp = Math.hypot(player.vx, player.vz);
+    if (skate.spin > 0) { const s0 = skate.spin; skate.spin = Math.max(0, skate.spin - dt); player.yaw += (s0 - skate.spin) / 1.1 * Math.PI * 2; const k = Math.exp(-1.5 * dt); player.vx *= k; player.vz *= k; } else {
+      player.yaw -= skate.st * (sp < 0.4 ? 1.7 : 2.1 - Math.min(0.7, sp * 0.08)) * dt;
+      const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), vmax = run ? 10 : 7.2; v = player.vx * fx + player.vz * fz;
+      let a = v + (f > 0 ? (v < 0 ? 9 : run ? 6.5 : 4.2) * f : f < 0 ? (v > 0.1 ? 8 : v > -1.3 ? 2 : 0) * f : 0) * dt; if (f < 0 && v > 0.1 && a < 0) a = 0;
+      a = Math.min(vmax, a * Math.exp(-(f ? 0.12 : 0.3) * dt)); const side = Math.exp(-7 * dt), sx = (player.vx - fx * v) * side, sz = (player.vz - fz * v) * side;   // seitliches Rutschen klingt schnell ab, der Schwung bleibt
+      const keep = v > 0.5 && f >= 0 ? Math.sqrt(Math.max(0, sp * sp - sx * sx - sz * sz)) - v : 0; a = Math.min(vmax, a + Math.max(0, keep) * 0.9);
+      player.vx = fx * a + sx; player.vz = fz * a + sz;
+      skate.snd -= dt; if (skate.snd < 0 && f > 0) { skate.snd = run ? 0.42 : 0.6; audio?.skate?.(Math.min(1, sp / 8)); }
+    }
+    player.x += player.vx * dt; player.z += player.vz * dt; const wx = player.vx, wz = player.vz; skateEdge();
+    if ((wx !== player.vx || wz !== player.vz) && skate.spin <= 0) {   // am Rand: schräg angefahren dreht er mit der Bande weiter, frontal bleibt er stehen
+      const pn = stadiumNormal(skateArea, player.x, player.z), tx = -pn.nz, tz = pn.nx, al = wx * tx + wz * tz, w = Math.hypot(wx, wz) || 1;
+      if (Math.abs(al) > w * 0.35) { const sg = Math.sign(al); player.vx = tx * al * 0.97 - pn.nx * 0.15; player.vz = tz * al * 0.97 - pn.nz * 0.15; player.yaw += angDiff(player.yaw, Math.atan2(-tx * sg, -tz * sg)) * Math.min(1, dt * 9); }
+    }
+    sp = Math.hypot(player.vx, player.vz); skate.prevYaw = player.yaw; const leanT = skate.spin > 0 ? 0 : -skate.st * Math.min(1, sp / 6) * 0.17; skate.lean += (leanT - skate.lean) * Math.min(1, dt * 6); player.bob += sp * dt * 0.8;
+  }
   function rideSkate(dt, kf, ks, run) {
     skate.gt += dt;   // Spielzeit auf dem Eis (für Tests)
     if (keys.has('Escape')) { keys.delete('Escape'); stopSkate(); return; }
@@ -3172,6 +3213,7 @@ export function createWorld(canvas, opts) {
       if (k >= 1) { skate.enter = null; player.vx = -Math.sin(player.yaw) * 1.2; player.vz = -Math.cos(player.yaw) * 1.2; }
       skate.prevYaw = player.yaw;
     } else {
+      if (tp.on) { skateBehind(dt, kf || joy.y, ks || joy.x, run); skateEnd(dt); return; }
       const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), fx = -sy, fz = -cy;
       const useKb = !!(kf || ks), len = useKb ? Math.hypot(kf, ks) : Math.hypot(joy.x, joy.y), act = len > 0.08;
       const ff = act ? (useKb ? kf : joy.y) / len : 0, ss = act ? (useKb ? ks : joy.x) / len : 0;
@@ -3191,23 +3233,16 @@ export function createWorld(canvas, opts) {
       }
       if (skate.spin > 0) { const s0 = skate.spin; skate.spin = Math.max(0, skate.spin - dt); player.yaw += (s0 - skate.spin) / 1.1 * Math.PI * 2; player.vx *= Math.exp(-1.5 * dt); player.vz *= Math.exp(-1.5 * dt); }
       player.x += player.vx * dt; player.z += player.vz * dt;
-      // Ufer und Bande zur Eisstockbahn: sanft abprallen (die Schlittschuhbahn ist genau der vordere Teil des Teichs)
-      const pn = stadiumNormal(skateArea, player.x, player.z), lim = skateArea.r - 0.45;
-      if (pn.d > lim) {
-        const { nx, nz, cx, cz } = pn, vn = player.vx * nx + player.vz * nz; player.x = cx + nx * lim; player.z = cz + nz * lim;
-        if (vn > 0) { player.vx -= 1.5 * vn * nx; player.vz -= 1.5 * vn * nz; player.vx *= 0.8; player.vz *= 0.8; if (vn > 2.2) { audio?.step(0.9); puff(new THREE.Vector3(cx + nx * (skateArea.r + 0.2), 0.3, cz + nz * (skateArea.r + 0.2)), 8); } }
-      }
-      // Zusammenstoß mit Zimt und Flocke: beide hüpfen erschrocken
-      for (const f of figures) {
-        if (!f.orbit) continue; const gx = player.x - f.g.position.x, gz = player.z - f.g.position.z, gd = Math.hypot(gx, gz);
-        if (gd < 0.75 && gd > 0.001) { player.x = f.g.position.x + gx / gd * 0.75; player.z = f.g.position.z + gz / gd * 0.75; const vn = player.vx * gx / gd + player.vz * gz / gd; if (vn < 0) { player.vx -= 1.6 * vn * gx / gd; player.vz -= 1.6 * vn * gz / gd; } if (f.hop <= 0) { f.hop = 1; audio?.pop?.(); } }
-      }
+      skateEdge();
       sp = Math.hypot(player.vx, player.vz);
       const yawRate = angDiff(skate.prevYaw, player.yaw) / Math.max(dt, 1e-3); skate.prevYaw = player.yaw;
       const leanT = skate.spin > 0 ? 0 : Math.max(-0.16, Math.min(0.16, yawRate * sp * 0.02 - ss * 0.05));   // in die Kurve legen
       skate.lean += (leanT - skate.lean) * Math.min(1, dt * 5);
       player.bob += sp * dt * 0.8;
     }
+    skateEnd(dt);
+  }
+  function skateEnd(dt) {
     if (player.jy > 0 || player.vy > 0) { player.vy -= 15 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; player.vy = 0; audio?.skate?.(0.9); if (skate.flip > 0) { skate.flip = 0; skate.flips++; puff(new THREE.Vector3(player.x, 0.25, player.z), 10); opts.onThing?.('backflip', skate.flips); } } }
     if (skate.flip > 0) skate.flip += dt;
     player.y = 0.08 + EYE - 0.05 + player.jy + (REDUCED ? 0 : Math.sin(player.bob) * 0.025);
@@ -3379,7 +3414,7 @@ export function createWorld(canvas, opts) {
     ride.blk = [{ x: 0, z: 0, r: 1.35, lock: 'sleigh' }, { x: 0, z: 0, r: 1.1, lock: 'sleigh' }]; playerBlockers.push(...ride.blk);
     things.push(ride.thing = { x: 0, z: 0, see: { x: 0, z: 0 }, w: 2.0, r: 3.2, lock: 'sleigh', label: '🦌 Rundfahrt mit dem Rentierschlitten', action: () => startRide() });
     ride.petN = 0; ride.pet = [];   // Rentiere streicheln: je ein Ding außen neben dem Kopf (lx/lz = Lage im Schlitten-System)
-    for (const [i, name] of [[0, 'Komet'], [1, 'Tänzer']]) { const sx = i === 0 ? -1 : 1, p = { name, head: ride.deer[i].userData.parts.head, nod: false, t: 0, lx: sx * (DX + 0.9), lz: DZ + 0.9, thing: null }; p.thing = { x: 0, z: 0, see: { x: 0, z: 0 }, w: 0.5, r: 1.2, lock: 'sleigh', label: '🦌 ' + name + ' streicheln', action: () => petDeer(p) }; things.push(p.thing); ride.pet.push(p); }
+    for (const [i, name] of [[0, 'Komet'], [1, 'Tänzer']]) { const sx = i === 0 ? -1 : 1, p = { name, g: ride.deer[i], head: ride.deer[i].userData.parts.head, nod: false, t: 0, lx: sx * (DX + 0.9), lz: DZ + 0.9, thing: null }; p.thing = { x: 0, z: 0, see: { x: 0, z: 0 }, w: 0.5, r: 1.2, lock: 'sleigh', label: '🦌 ' + name + ' streicheln', action: () => petDeer(p) }; things.push(p.thing); ride.pet.push(p); }
     placeRide(0);
   }
   function placeRide(s) {   // Schlitten an Wegstrecke s (m) setzen
@@ -3429,7 +3464,7 @@ export function createWorld(canvas, opts) {
   let heartI = 0;
   function petDeer(p) {   // Streicheln: Kopf nickt (updatePet), Grunzen, Herzchen; während des Nickens ignorieren
     if (mode !== 'walk' || uiBlocked() || ride.active || sm.on || p.nod || shut('sleigh')) return;
-    p.nod = true; p.t = 0; ride.petN++; audio?.grunt(1);
+    p.nod = true; p.t = 0; ride.petN++; tpFocus(p.g, 'pet', { body: 'deer' }); audio?.grunt(1);
     spawnHearts(p.head.getWorldPosition(new THREE.Vector3()), 3);
     opts.onThing?.('pet', { name: p.name, total: ride.petN });
   }
@@ -3727,7 +3762,7 @@ export function createWorld(canvas, opts) {
   // ---- Nordpol: Ziel des PolarXpress ab Heiligabend, eigene Szene; Glöckchen (eigenes Modul) ----
   np = createNorthPole({
     hall: { get on() { return !!npHall?.on; }, enter: () => npHall?.enter() },
-    camera, player, train, audio, say, glowTex, softTex, touch: touchCapable, figures, hearts: (p, n) => spawnHearts(p, n), callSleigh: () => { nextSleigh = clock.elapsedTime; }, villageRing: (x, z) => village.ring(x, z) + (herd?.ring(x, z) || 0),
+    camera, player, train, audio, say, glowTex, softTex, touch: touchCapable, figures, hearts: (p, n) => spawnHearts(p, n), focus: tpFocus, callSleigh: () => { nextSleigh = clock.elapsedTime; }, villageRing: (x, z) => village.ring(x, z) + (herd?.ring(x, z) || 0),
     compile: (sc) => renderer.compileAsync(sc, camera), onThing: (id, v) => opts.onThing?.(id, v),
     village: { scene, ground: (x, z) => heightAt(x, z), cabin: () => cabin?.place?.door || null },   // für den Rundflug übers Dorf
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
@@ -4091,9 +4126,9 @@ function takeTool(t) {
   const pickables = [...Object.values(houses), ...figures.map((f) => f.g), moon, ...rabbits.map((r) => r.g), owlFig.g];
   function pick3d(cx, cy) {
     const r = canvas.getBoundingClientRect();
-    ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+    ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); tp.release();
     const hit = ray.intersectObjects(pickables, true).find((h) => h.object.userData.fig || h.object.userData.doorN || h.object.userData.moon);
-    return hit ? (hit.object.userData.doorN || hit.object.userData.fig?.tap ? { ...hit.object.userData, dist: hit.distance } : hit.object.userData) : null;
+    return hit ? (hit.object.userData.doorN || hit.object.userData.fig?.tap ? { ...hit.object.userData, dist: hit.point.distanceTo(camera.position) } : hit.object.userData) : null;
   }
   let down = null;
   canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
@@ -4106,12 +4141,12 @@ function takeTool(t) {
       return;
     }
     if (snow.playing() && mode === 'walk' && !uiBlocked()) {   // Schneeballschlacht: Klick/Antippen wirft dorthin (mit gefangener Maus: geradeaus)
-      if (locked()) throwBall(); else { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); throwBall(ray.ray.direction.clone()); }
+      if (locked()) throwBall(); else { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); tp.release(); const e0 = tp.eye(); throwBall(ray.ray.at(9 + ray.ray.origin.distanceTo(e0), new THREE.Vector3()).sub(e0).normalize()); }   // von hinten gezielt: auf den Punkt gut 9 m vor der Figur (aus den Augen: dieselbe Richtung)
       return;
     }
     if (np.here && mode === 'walk' && !uiBlocked()) {   // Nordpol (eigene Szene): Tiere, Wichtel und Weihnachtsmann antippen
-      const r = canvas.getBoundingClientRect(); if (locked()) ndc.set(0, 0); else ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
-      if (!np.tap(ray) && e.pointerType === 'mouse') grabMouse();
+      const r = canvas.getBoundingClientRect(); if (locked()) ndc.set(0, 0); else ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); tp.release();
+      if (!np.tap(ray, camera.position) && e.pointerType === 'mouse') grabMouse();
       return;
     }
     const u = locked() ? pick3d(innerWidth / 2, innerHeight / 2) : pick3d(e.clientX, e.clientY);
@@ -4190,7 +4225,7 @@ function takeTool(t) {
   addEventListener('resize', resizeSoon); lastW = innerWidth; lastH = innerHeight; resize();
 
   function screenPos(n) {
-    const p = houses[n].position.clone(); p.y = 1.2; p.project(camera);
+    const p = houses[n].position.clone(); p.y = 1.2; p.project(tp.cam);
     return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, visible: p.z < 1 };
   }
 
@@ -4253,7 +4288,7 @@ function takeTool(t) {
     }
     shGeo.attributes.position.needsUpdate = shGeo.attributes.color.needsUpdate = true;
     shootAt(sh, shootHead.position); shootHead.scale.setScalar(3 + 5 * head); shootHead.material.opacity = Math.min(1, head);
-    if (!shoot.seen && head > 0.5) { _shv.copy(shootHead.position).project(camera); if (Math.abs(_shv.x) < 0.9 && Math.abs(_shv.y) < 0.9 && _shv.z < 1) { shoot.seen = true; opts.onThing?.('shootingstar'); } }   // Hinweis nur, wenn sie wirklich im Bild war (einmal pro Sitzung)
+    if (!shoot.seen && head > 0.5) { _shv.copy(shootHead.position).project(tp.cam); if (Math.abs(_shv.x) < 0.9 && Math.abs(_shv.y) < 0.9 && _shv.z < 1) { shoot.seen = true; opts.onThing?.('shootingstar'); } }   // Hinweis nur, wenn sie wirklich im Bild war (einmal pro Sitzung)
   }
 
   let gust = 0.5, moonWink = 0, heartLook = 0, heartDone = false;
@@ -4402,6 +4437,106 @@ function takeTool(t) {
   sprites = createSpriteBatches(scene, camera);
   const _pSph = new THREE.Sphere(), _pFr = new THREE.Frustum(), _pM = new THREE.Matrix4();
   let skip = 0, bulbLast = 0; const modalEl = document.getElementById('modal');
+  // ---- Ansicht von hinten (thirdperson.js): sagt, was der Wichtel gerade tut und wo die Kamera stehen soll ----
+  // Was der Wichtel gerade tut: Haltung, Platz und Kamera für jede Lage. Reihenfolge wie in updateWalk.
+  const tpHide = { hide: true }, tpOwn = { hide: true, ownCam: true };
+  const tpMug = (sips = 1) => ({ key: 'mug', on: 'R', make: () => { const g = mug.hand.clone(true); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.setScalar(1); g.traverse((o) => { o.visible = true; }); const q = new THREE.Group(); q.add(g); return q; }, at: (g) => { g.position.set(0, -0.09, 0.05); g.rotation.set(1.35 - sips * 0.5, 0, 0); } });
+  const tpTool = (n, at) => ({ key: n, on: 'R', make: () => { const g = new THREE.Group(); g.add(grove.toolMesh(n)); return g; }, at });
+  const SLED_Y = 0.19;
+  function tpHouse() { for (const m of [church, kota, sauna]) { if (!m) continue; const p = m.place, d = Math.hypot(player.x - p.x, player.z - p.z); if (d < 14) return { m, in: m === church ? m.inside() : m.inside }; } return null; }   // Haus ohne eigene Szene, in dem oder vor dem man steht
+  function tpState() {
+    if (mode !== 'walk') return tpOwn;
+    const cam = tp.eye(), at = { x: cam.x, y: cam.y, z: cam.z }, back = player.yaw + Math.PI;
+    if (peek || drunk.out()) return tpHide;
+    // --- Räume ---
+    if (indoor.inside) {
+      const room = indoor.cur(), q = room.tp, base = { space: indoor.interior, outdoor: false, dist: 2.5, room: room.inRoom, ...room.camBox, high: 0.25, down: 0.12 };
+      if (q?.hide) return tpHide;
+      const seat = q && (q.at ? q : q.seat);
+      if (seat?.lying) return { ...base, pose: 'lie', at: seat.at, floor: seat.at.y - 0.24, back: -0.62, yaw: seat.yaw, viewYaw: player.yaw, viewPitch: -0.55, dist: 1.7, high: 0.3, noBlob: true };
+      if (seat) return { ...base, pose: 'sit', at: seat.at, yaw: seat.yaw, viewYaw: player.yaw, viewPitch: player.pitch, hands: q.mug ? 'cup' : seat.book ? 'reins' : null, sip: q.sip || 0, props: q.mug ? [tpMug(q.sip)] : seat.book ? [{ key: 'book', on: 'chest', make: GEAR.book, at: (g) => { g.position.set(0, 0.1, 0.36); g.rotation.set(0.6, Math.PI, 0); } }] : null, seat: 0.62, dist: 2.3 };
+      return { ...base, pose: 'walk', at, handR: q?.mug ? 'cup' : null, sip: q?.sip || 0, props: q?.mug ? [tpMug(q.sip)] : null };
+    }
+    // --- Zug: der Wagen fährt, gezählt wird nur die Bewegung im Wagen ---
+    if (cabin?.seated) { const q = cabin.tp; if (q.lying) return tpHide; return { pose: 'sit', outdoor: false, at: q.at, yaw: q.yaw, viewYaw: player.yaw, viewPitch: player.pitch, hands: q.mug ? 'cup' : null, props: q.mug ? [tpMug(0)] : null, seat: 0.62, dist: 2.4, room: cabin.inRoom, ...cabin.camBox }; }
+    if (train.riding) {
+      const q = train.tp; if (!q) return tpHide;
+      if (q.mugT) q.mugT.visible = false;
+      const base = { space: np.active && !np.over ? np.scene : scene, outdoor: false, local: { x: q.x, z: q.z, yaw: q.yaw }, dist: 2.4, room: train.inRoom, high: 0.2, down: 0.14, at, noBlob: true, hands: q.mug ? 'cup' : null, sip: q.sip, props: q.mug ? [tpMug(q.sip)] : null };
+      if (q.bed) return tpHide;   // im Stockbett ist über dem Kopf kein Platz für eine Kamera
+      if (q.seat) return { ...base, pose: 'sit', seat: 0.62, yaw: (q.seat.yaw ?? null) === null ? undefined : q.yaw + q.seat.yaw + Math.PI, face: true, dist: 2.1 };
+      return { ...base, pose: 'walk', handR: q.mug ? 'cup' : null };
+    }
+    // --- Fahrzeuge und Spiele im Dorf ---
+    if (fly?.on && fly.riding) { const q = fly.tp, f = Math.min(1, q.v / 14); return { pose: 'sit', at, yaw: q.h, own: [q.g], bank: q.roll, pitch: q.pitch, lean: 0.1 + f * 0.16, wide: 0.42, legs: 0.35, knee: 0.15, hands: 'reins', v: q.v, dist: 5.2, high: 0.5, seat: 0.72 }; }
+    if (curl.on) { const q = curl.tp; return q.me ? { ...tpOwn, figure: true, pose: 'curl', at: { x: q.x, y: q.y + EYE, z: q.z }, floor: q.y, yaw: q.yaw, k: q.roll ? Math.min(1, 0.5 + q.t * 1.4) : q.power * 0.5, v: 0 } : { ...tpOwn, figure: true, pose: 'walk', at: { x: q.x, y: q.y + EYE, z: q.z }, floor: q.y, yaw: q.yaw, v: 0 }; }
+    if (carve?.on) { const q = carve.tp; return { ...tpOwn, figure: true, pose: q.done ? 'dance' : 'hammer', at: { x: q.x, y: q.y + EYE, z: q.z }, floor: q.y, yaw: q.yaw, k: q.k, v: 0, props: [{ key: 'mallet', on: 'R', make: GEAR.mallet, at: (g) => { g.position.set(0, -0.07, 0.02); g.rotation.set(1.4, 0, 0); } }, { key: 'chisel', on: 'L', make: GEAR.chisel, at: (g) => { g.position.set(0, -0.07, 0.03); g.rotation.set(1.5, 0, 0); } }] }; }
+    if (chimes?.on || cans?.on) return tpOwn;
+    if (kick?.on) { const q = kick.tp; return { pose: 'sit', at, yaw: q.h, pitch: q.tilt, own: [q.g], v: q.v, hands: 'rail', seat: 0.42, legs: -0.1, knee: -0.75, lean: -0.05, viewPitch: Math.min(player.pitch, -0.12), dist: 4.2, high: 0.8 }; }
+    if (sled.on) return { pose: 'sit', at, tilt: heightAt, yaw: Math.atan2(sled.dx, sled.dz), v: sled.v, hands: 'reins', seat: 0.62, legs: -0.12, knee: -0.95, lean: -0.12, dist: 4.4, high: 0.7, props: [{ key: 'sled', on: 'root', make: GEAR.sled, at: (g) => { g.position.set(0, SLED_Y, 0.1); } }] };
+    if (ride.on) return { pose: 'sit', at, yaw: ride.h, own: [ride.g], v: ride.v, hands: 'reins', dist: 5.8, high: 1.5, seat: 0.55, viewPitch: player.pitch - 0.1 };
+    if (sm.on) return { space: sm.env?.scene || scene, outdoor: !sm.env, pose: 'sit', at, yaw: sm.h, own: [sm.g], pitch: sm.pitch * 0.9, bank: sm.roll, v: sm.v, hands: 'bar', steer: sm.steer, lean: 0.12 + Math.min(0.14, Math.abs(sm.v) * 0.008), wide: 0.3, legs: 0.12, dist: 5, high: 0.65, seat: 0.72 };
+    if (bully?.on) { const q = bully.tp; return { pose: 'sit', at, yaw: q.h, own: [q.g], v: q.v, hands: 'bar', dist: 9.5, high: 1.2 }; }
+    if (ski?.busy) {
+      const q = ski.tp, foot = { x: q.x, y: q.y + EYE, z: q.z };
+      if (q.state === 'jump') {   // Skispringen: die Ski gehören zur Schanze, der Wichtel steht darauf
+        const j = ski.jump.tp, air = j.phase === 'flight' || j.phase === 'flare', crash = j.phase === 'crash' || j.phase === 'crashed';
+        return { pose: 'skijump', phase: j.phase, at: { x: j.x, y: j.y + EYE, z: j.z }, floor: j.y + 0.06, yaw: 0, viewYaw: Math.PI, viewPitch: crash ? -0.3 : Math.max(-0.75, j.look + 0.12), pitch: j.pitch, bank: j.roll, h: j.h, wob: j.wob, fell: j.fell, v: j.phase === 'result' ? 0 : 12, noBlob: air || crash, dist: air ? 5.6 : 4.6, high: 0.55, rays: false };
+      }
+      if (q.state === 'lift') return { gear: q.gear, hideObj: q.mesh, pose: 'sit', at, yaw: q.yaw, v: 2, hands: 'rail', seat: 0.72, dist: 4.6, high: 0.5, rays: false };
+      if (q.state === 'queue' && !q.gear) return { pose: 'walk', at: foot, floor: q.y, slope: true };
+      const trick = q.air && (q.flip || q.spin);
+      return { gear: q.gear, hideObj: q.mesh, push: q.push, across: q.bal !== null && q.gear === 'board', bank: q.bal !== null ? q.bal * 0.3 : 0, pose: q.gear === 'board' ? 'board' : 'ski', at: foot, floor: q.y + 0.012, tilt: q.air ? null : ski.ground, yaw: q.yaw, v: q.v, steer: q.steer, tuck: q.tuck, brake: q.brake, air: q.air, grab: q.grab, flipA: q.flip, viewYaw: player.yaw, viewPitch: trick ? -0.12 : Math.min(0.1, player.pitch - (q.air ? 0 : 0.12)), dist: 4.6 + Math.min(1.6, q.v * 0.07), high: 0.5, noBlob: q.air };
+    }
+    if (village?.sitting) { const q = village.tp; return { pose: 'sit', hideObj: q.cafe ? q.mug : null, at, yaw: q.yaw + Math.PI, hands: q.cafe ? 'cup' : null, sip: q.cafe ? q.sip : 0, props: q.cafe ? [tpMug(q.sip)] : null, lean: q.cafe ? 0 : 0.12, seat: q.cafe ? 0.68 : 0.72, dist: q.cafe ? 2.6 : 3.1, ...(q.cafe ? { outdoor: false } : {}) }; }
+    // --- Nordpol ---
+    if (np.here) {
+      const q = np.tp, A = q.act, base = { space: np.over ? scene : np.scene, outdoor: !!np.over, at };
+      if (A) {
+        if (A.kind === 'pack') return tpOwn;
+        if (A.kind === 'husky') return { ...base, pose: 'ride', yaw: A.yaw, v: A.v, own: [A.own], floor: at.y - EYE, lean: 0.14, roll: -A.steer * 0.12, push: A.v < 3 && A.v > 0.3 ? (simT * 1.6) % 1 : 0, dist: 5, high: 0.7 };
+        if (A.kind === 'flight') return { ...base, pose: 'sit', yaw: A.yaw, own: [q.own], v: 6, hands: 'rail', dist: 8, high: 1.6, seat: 0.75 };
+        if (A.kind === 'trixi') return { ...base, pose: 'jump', yaw: A.yaw, floor: at.y - EYE, vy: 2 + Math.sin(simT * 2), noBlob: true, dist: 4.4, high: 0.3, viewPitch: Math.min(player.pitch, -0.05) };
+        if (A.kind === 'race') return { ...base, pose: A.phase === 'fly' || A.phase === 'back' ? 'jump' : 'skate', yaw: A.yaw, floor: at.y - EYE, vy: 1, v: A.v, push: A.v > 1, roll: -A.steer * 0.05, noBlob: true, dist: 4.6, high: 0.5 };
+        if (A.kind === 'slide') return A.phase === 'lift' ? { ...base, pose: 'walk', v: 0, yaw: A.yaw, floor: at.y - EYE, noBlob: true, rays: false, dist: 4.6, high: 0.5 } : A.phase === 'go' || A.phase === 'hop' || A.phase === 'out' || A.phase === 'fly' ? { ...base, pose: 'jump', yaw: back, floor: at.y - EYE, vy: 0, noBlob: true, dist: 4.4, high: 0.4 } : { ...base, pose: 'sit', yaw: A.yaw, v: A.v, seat: 0.78, legs: -0.1, knee: -1.0, lean: -0.22, hands: 'rail', bank: -A.roll * 0.13, dist: 4, high: 0.7 };
+      }
+      return { ...base, pose: q.jy > 0 ? 'jump' : q.ice ? 'skate' : 'walk', floor: q.floor, jump: q.jy, vy: q.vy, dist: 3.4 };
+    }
+    // --- Zu Fuß im Dorf ---
+    const lift = (cabin?.lift || 0) + (church?.lift || 0) + (glacier?.lift || 0);
+    const rest = glacier?.life?.seat; if (rest) return { pose: 'sit', at, yaw: rest.yaw, seat: 0.62, viewPitch: player.pitch, dist: 3.2, high: 0.4 };   // Aussichtsbänke am Gletscherweg
+    if (church?.organ?.on) return { pose: 'sit', at, yaw: back, seat: 1.05, hands: 'keys', viewPitch: Math.min(player.pitch, -0.1), dist: 2.6, high: -0.2 };
+    if (church?.tower.mode) return tpHide;   // Leiter und Wendeltreppe im Turm: 1,6 m breit, da passt keine Kamera hinter die Figur
+    if (player.lay > 0) return { pose: 'lay', at, floor: player.floor, k: 1 - player.lay / 1.6, yaw: player.yaw, back: 0.3, viewPitch: -0.35, dist: 3.6 };
+    if (skate.on) {
+      const spin = skate.spin > 0 ? (1.1 - skate.spin) / 1.1 : 0;
+      return { pose: 'skate', at: { x: player.x, y: cam.y, z: player.z }, floor: 0.08, jump: player.jy, flip: skate.flip > 0 ? Math.min(1, flipAngle() / (Math.PI * 2)) : 0, flipA: skate.flip > 0 ? flipAngle() / (Math.PI * 2) : 0, spin, roll: skate.lean, push: skate.gas && !(player.jy > 0), brake: skate.brk, viewYaw: player.yaw - spin * Math.PI * 2, viewPitch: player.pitch, yaw: back, dist: 4.2 };
+    }
+    if (fish.on) return { pose: 'fish', at, floor: player.floor, yaw: back, pull: fish.phase === 'bite' ? 0.35 + 0.2 * Math.sin(simT * 22) : 0, dist: 3.2 };
+    const st = { pose: player.jy > 0 ? 'jump' : 'walk', at: { x: player.x, y: cam.y, z: player.z }, floor: player.floor, jump: player.jy, vy: player.vy, slope: lift < 0.02, props: [] };
+    const deck = cabin?.floorAt(player.x, player.z) ?? null; if (deck !== null) { st.floor = deck + cabin.lift; st.slope = false; }   // im eigenen Haus stehen die Füße auf den Dielen, nicht auf dem Gelände darunter
+    if (cabin?.lift > 0.4) Object.assign(st, { outdoor: false, dist: 2.1, room: cabin.inRoom, ...cabin.camBox, high: 0.1, down: 0.1 });   // Treppe und Galerie im Häuschen: niedriges Dach, Balken und Geländer
+    else if (cabin?.here) Object.assign(st, { outdoor: false, dist: 2.5, room: cabin.inRoom, ...cabin.camBox });   // Stube
+    else { const h = tpHouse(); if (h) { const b = h.m.camBox(); if (h.in) Object.assign(st, b, { outdoor: false, dist: h.m === church ? 2.9 : 2.3, room: h.m.inRoom }); else st.prep = b.box; } else if (cabin?.covers && Math.hypot(player.x - cabin.place.x, player.z - cabin.place.z) < 12) st.prep = cabin.camBox.box; }   // Kirche, Kota, Sauna; davor schon vermessen
+    if (nearT?.lock === 'grove' && grove.slots.some((q) => q.thing === nearT)) st.side = 0.75;   // vor dem Baum über die Schulter schauen
+    const ch = grove.chop, tool = grove.tool;
+    if (ch) {
+      const mid = { x: ch.sp.pos.x, z: ch.sp.pos.z }, yaw = Math.atan2(mid.x - player.x, mid.z - player.z);
+      if (ch.tool === 'axe') return { ...st, pose: 'chop', yaw, k: ch.sw >= 0 ? Math.min(1, ch.sw / SWING_T) : 0, hit: ch.hit, props: [tpTool('axe', (g) => { g.position.set(0, -0.07, 0.03); g.rotation.set(1.5, 0, 0); })], dist: 3.4 };
+      return { ...st, pose: 'saw', yaw, ph: ch.saw ? ch.ph : 0, props: [tpTool('saw', (g) => { g.position.set(0, -0.07, 0.03); g.rotation.set(1.5, 0, 0); })], dist: 3.2 };
+    }
+    if (tool === 'axe' || tool === 'saw') { st.handR = 'tool'; st.props.push(tpTool(tool, (g) => { g.position.set(0, -0.07, 0.03); g.rotation.set(1.5, 0, 0); })); }
+    else if (grove.item) { const n = grove.item; st.handR = 'tool'; st.props.push({ key: 'deco-' + n, on: 'R', make: () => { const g = new THREE.Group(), m = grove.held[n].children[0].clone(true); m.traverse((o) => { o.renderOrder = 0; }); g.add(m); return g; }, at: (g) => { g.position.set(0, -0.1, 0.06); g.rotation.set(1.0, 0, 0); } }); }   // Christbaumschmuck
+    else if (mug.hand.visible) { st.handR = 'cup'; st.props.push(tpMug(0)); }
+    if (lost?.info().state === 'carry') { st.carry = true; st.handR = null; st.props = [{ key: 'gift', on: 'chest', make: GEAR.gift, at: (g) => { g.position.set(0, 0.12, 0.36); g.rotation.set(0, 0, 0); } }]; }
+    else if (lantern?.info().held) { st.handL = true; st.props.push({ key: 'lantern', on: 'L', make: GEAR.lantern, at: (g) => { g.position.set(0, -0.07, 0.02); g.rotation.set(1.4, 0, 0); } }); }
+    return st;
+  }
+  const tp = createThirdPerson({ scene, camera, player, heightAt, trees: () => treeObs, state: tpState, keep: [grove.fadeM], reduced: REDUCED, warm: (g) => { const rt = renderer.getRenderTarget(); renderer.setRenderTarget(plain ? null : composer.readBuffer); try { return renderer.compileAsync(g, camera, indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene); } catch { return Promise.resolve(); } finally { renderer.setRenderTarget(rt); } } });   // warm: Shader im Hintergrund übersetzen
+  addEventListener('keydown', () => tp.release(), true);   // Tasten und Knöpfe rechnen von den Augen aus (Schwenks starten dort)
+  addEventListener('click', (e) => { if (e.target !== canvas) tp.release(); }, true);
+  function toggleView(v) { const on = tp.toggle(v); opts.onView?.(on); return on; }
+
   // Robust: ein Fehler in einem Bild darf die Schleife nicht stilllegen (sonst bleibt nur die Hintergrundfarbe stehen);
   // scheitert die Nachbearbeitung (Bloom/MSAA), wird direkt gezeichnet
   let plain = false, frameErrs = 0;
@@ -4412,7 +4547,7 @@ function takeTool(t) {
     const now = performance.now(); if (now - (swept.get(sc) ?? -1e9) < 3000) return; swept.set(sc, now);   // Nachzügler (Modelle, Zielbanner ...)
     sc.traverse((o) => { const m = o.material; if (m && m.transparent && m.side === THREE.DoubleSide && (!m.isShaderMaterial || m.blending === THREE.AdditiveBlending)) m.forceSinglePass = true; });
   }
-  const draw = () => !noDraw && drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  const draw = () => !noDraw && drunk.render(() => { tp.held(); const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } tp.drawn(); });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
   // Nur für Tests (window.__warp = n): je Bild n Zeitschritte rechnen und nur den letzten zeichnen. Der Test stellt dazu performance.now() auf eine Uhr mit Vorlauf (window.__skew).
   let noDraw = false;
   function frame() {
@@ -4427,6 +4562,7 @@ function takeTool(t) {
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
     simT += dt;   // Spielzeit (dt begrenzt) – für Tests
+    tp.begin();   // Ansicht von hinten: Ich-Kamera wiederherstellen, bevor etwas sie liest
     if (indoor.inside) updateRoom(now); else { roomAt = null; if (shadowsOn) updateShadow(now); if (!np.active || np.over) { if (lv.lamps) updateLampLights(now / 1000); if (shadowsOn) paceShadows(); } }
     if (contactAt && now > contactAt) {   // erst merken, 1,5 s später prüfen, wer stillsteht, dann bauen; einmal später nochmal (Nachzügler)
       if (!contactPhase) { driftLights.length = 0; scene.traverse((o) => { if (o.userData.onDrift) driftLights.push(o); }); driftGlow(); contacts.collect(); contactPhase = 1; contactAt = now + 1500; } else { contacts.build(); contactPhase = 0; contactAt = contactRuns++ < 1 ? now + 12000 : 0; }
@@ -4458,6 +4594,7 @@ function takeTool(t) {
       weather.next += dt; weather.until += dt; nextSleigh += dt; shoot.next += dt;
       if (mode === 'orbit') controls.update(); else updateWalk(dt);
       const room = indoor.cur(); room.update(dt, uiBlocked() || mode !== 'walk');
+      tp.apply(dt, now);
       audio?.update({ gust: 0, fireDist: room === cabin || room === books || room === cafeIn || room === laden || room === hall || room === npHall ? room.fireDist() : Math.hypot(camera.position.x + 0.9, camera.position.z + 2.2) * 3, sleighDist: null, indoor: true });
       try { draw(); } catch (e) { console.error('Nachbearbeitung fehlgeschlagen, zeichne ohne:', e); plain = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; draw(); }
       return;
@@ -4469,6 +4606,7 @@ function takeTool(t) {
       train.update(dt, uiBlocked() || mode !== 'walk');
       if (mode === 'orbit') controls.update(); else updateWalk(dt);
       np.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); updateBubbles(now);
+      tp.apply(dt, now);
       camera.getWorldDirection(_shv); const nl = Math.hypot(_shv.x, _shv.z) || 1;
       audio?.update({ gust: 0.35, fireDist: 99, sleighDist: np.sleighDist(), listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / nl, fz: _shv.z / nl } });
       try { draw(); } catch (e) { console.error('Nachbearbeitung fehlgeschlagen, zeichne ohne:', e); plain = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; draw(); }
@@ -4497,6 +4635,7 @@ function takeTool(t) {
     for (const sp of sparkPool) { const d = sp.userData; if (!sp.visible) continue; d.life -= dt * 0.55; if (d.life <= 0) { sp.visible = false; continue; } d.v.y -= 2.2 * dt; sp.position.addScaledVector(d.v, dt); sp.material.opacity = Math.min(0.7, d.life * 1.1); sp.scale.setScalar(d.sc * (0.5 + d.life)); }
     if (strings.mesh && Math.floor(t * 8) !== strings.last) { strings.last = Math.floor(t * 8); const cc = new THREE.Color(); for (let i = 0; i < strings.n; i++) { cc.copy(hot(strings.cols[i], 1.05 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3 + i * 0.9)))); strings.mesh.setColorAt(i, cc); } strings.mesh.instanceColor.needsUpdate = true; }
     advent.candles.forEach((c, i) => { if (c.flame.visible) { const k = 1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 27 + i) * 0.08; c.flame.scale.set(1, k, 1); c.gl.material.opacity = 0.7 * k; } });
+    tp.apply(dt, now);   // Wichtel stellen, Kamera nach hinten: nach allen Bewegungen, vor allem, was nach der Kamera fragt
     camera.getWorldDirection(_shv); const fl = Math.hypot(_shv.x, _shv.z) || 1, mk = village.place.market || stall;
     audio?.murmur?.(mk.x, mk.z);
     audio?.update({ gust, indoor: !!church?.inside(), fireDist: Math.min(Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), cabin?.fireDist() ?? 99), fireAt: fire, listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / fl, fz: _shv.z / fl }, sleighDist: fly.bellDist() });   // der Schlitten am Himmel fliegt lautlos
@@ -4608,7 +4747,7 @@ function takeTool(t) {
   }
   requestAnimationFrame(frame);
 
-  function figurePos(i) { const f = figures[i].g.position, p = new THREE.Vector3(f.x, f.y + 0.9, f.z).project(camera); return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight }; }
+  function figurePos(i) { const f = figures[i].g.position, p = new THREE.Vector3(f.x, f.y + 0.9, f.z).project(tp.cam); return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight }; }
   // Hilfen für Tests/Screenshots: Orte im Dorf ansteuern, Schlitten sofort starten
   // Glüh-Sprites, die unten im Boden stecken, würden dort hart abgeschnitten (sichtbare Kante) -> so weit anheben, dass sie auf dem Boden aufliegen
   { const v = new THREE.Vector3(); scene.updateMatrixWorld(true); scene.traverse((o) => { if (!o.isSprite || !o.visible || o.material.blending !== THREE.AdditiveBlending) return; o.getWorldPosition(v); const gh = heightAt(v.x, v.z), clip = gh + 0.02 - (v.y - o.scale.y / 2); if (clip > 0.03 && clip < 2) o.position.y += clip; }); }
@@ -4705,7 +4844,7 @@ function takeTool(t) {
       rockSpots.splice(n, 1); const bi = playerBlockers.findIndex((q) => q.x === c.x && q.z === c.z); if (bi >= 0) playerBlockers.splice(bi, 1); colliders = null; }
   }
   village = createVillage({
-    planks, scene, camera, player, things, playerBlockers, figBlockers: blockers, colliders: () => colliders, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, heightAt, glowTex, softTex,
+    planks, scene, camera, player, things, playerBlockers, figBlockers: blockers, colliders: () => colliders, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, heightAt, glowTex, softTex, focus: tpFocus,
     onThing: (id, v) => opts.onThing?.(id, v), mode: () => mode, onPath, cobbleTex, fire, enterBookshop: () => books?.enter(), enterCafe: () => cafeIn?.enter(),
     trod: (x1, z1, x2, z2, w, o) => trodStrip(x1, z1, x2, z2, w, o),
     ways: [{ name: 'Bahnhof', key: 'train', ...train.feature.station }, { name: 'Backstube', key: 'bakery', x: bake.place.x, z: bake.place.z }, { name: 'Eisbahn', key: 'skate', x: pond.x0, z: pond.z0 },
@@ -4753,7 +4892,7 @@ function takeTool(t) {
   {
     const site = structuredClone(PLAETZE.blockhaus);
       cabin = createCabin({
-        scene, camera, canvas, player, things, playerBlockers, figBlockers: blockers, audio, heightAt, glowTex, softTex, touch: touchCapable, site, clearArea, takeBretle: (n) => bake.take(n), treeLit: () => !!grove.slots[0].tree && !!grove.slots[0].d.lights,
+        scene, camera, canvas, player, things, playerBlockers, figBlockers: blockers, audio, heightAt, glowTex, softTex, touch: touchCapable, site, clearArea, takeBretle: (n) => bake.take(n), focus: tpFocus, treeLit: () => !!grove.slots[0].tree && !!grove.slots[0].d.lights,
         hearts: (p, n) => spawnHearts(p, n), onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks,
       });
       features.cabin = cabin.place; colliders = null; grove.toCabin(cabin.place.at, cabin.place.floorY); grove.lit = cabin.lit; grove.lit(grove.table.g); if (grove.slots[0].tree) grove.lit(grove.slots[0].tree);   // Tisch und Baum stehen drinnen: Stubenlicht statt Mond
@@ -4762,6 +4901,7 @@ function takeTool(t) {
   }
   // ---- Skihang mit Sessellift (skihang.js): im Norden jenseits der Gleisrunde, das Gelände dort formt skiShape() schon beim Aufbau ----
   ski = createSki({
+    focus: tpFocus,
     scene, camera, player, things, playerBlockers, audio, puff, say, heightAt, meshH, glowTex, clearArea, trees: treeObs, rocks: rockSpots,
     onThing: (id, v) => opts.onThing?.(id, v), setPrompt: roomHooks.setPrompt,
     canStart: () => mode === 'walk' && !uiBlocked() && !groveBusy() && !sm.on && !ride.on && !train.on && !skate.on && !curl.on && !snow.on && !indoor.on && !fish.on && !village?.sitting,
@@ -4937,7 +5077,7 @@ function takeTool(t) {
       const sites = PLAETZE.schiebeschlitten.start.map((q) => ({ ...q }));
       if (sites.length) {
         kick = createKicksleds({
-          scene, camera, player, audio, puff, heightAt: meshH || heightAt, sites, things, collide: () => collidePlayer(true),
+          scene, camera, player, audio, puff, heightAt: (x, z) => (meshH || heightAt)(x, z) + (glacier?.deckLift(x, z) || 0), sites, things, collide: () => { collidePlayer(true); glacier?.collide(); worldKeep(); },   // bis zur Weltgrenze wie zu Fuß, auch über die Brücken
           block: (x, z, r) => { const o = { x, z, r }; playerBlockers.push(o); colliders = null; return o; },
           steer: () => (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x,
           fwd: () => (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + Math.max(0, joy.y),   // Anschieben
@@ -4991,7 +5131,7 @@ function takeTool(t) {
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
         const pm = new THREE.Mesh(g, lambert(0xdce6fa, { map: ground.material.map, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })); pm.name = 'kota-bauplatz'; scene.add(pm);
       }
-      kota = createKota({ scene, site, things, playerBlockers, figBlockers: blockers, player, say, hearts: (p, n) => spawnHearts(p, n), puff, audio, glowTex, softTex, ground: G, onThing: (id, v) => opts.onThing?.(id, v) });
+      kota = createKota({ scene, site, things, playerBlockers, figBlockers: blockers, player, say, hearts: (p, n) => spawnHearts(p, n), puff, audio, glowTex, softTex, ground: G, focus: tpFocus, onThing: (id, v) => opts.onThing?.(id, v) });
       features.kota = kota.place; features.things.push({ x: kota.place.x, z: kota.place.z, label: '🛖 Kota' }); pickables.push(...kota.pick);
       const s0 = P(-12.5, 7.6), a0 = Math.atan2(s0.z, s0.x), R2 = ROADS[2] + ringOff(ROADS[2], a0), door = kota.place.door;
       const way = kotaWay([{ x: Math.cos(a0) * R2, z: Math.sin(a0) * R2 }, ...route, { x: door.x + Math.sin(site.rot) * 2.2, z: door.z + Math.cos(site.rot) * 2.2 }, door]);
@@ -5114,7 +5254,7 @@ function takeTool(t) {
   }
   { // ---- Gletscherpfad (gletscher.js): vom Ende des Skiwegs außen um den Ostkamm hinauf zu Bach und Höhle (ohne rng()) ----
     const G = meshH || heightAt, far = (list, x, z, d) => list.every((p) => Math.hypot((p.x ?? p[0]) - x, (p.z ?? p[1]) - z) >= d);
-    glacier = createGlacier({ scene, player, playerBlockers, ground: G, clearArea, puff, hearts: (p, n) => spawnHearts(p, n), audio, glowTex, things, keys, joy, onThing: (id, v) => opts.onThing?.(id, v) });
+    glacier = createGlacier({ scene, player, playerBlockers, ground: G, clearArea, puff, hearts: (p, n) => spawnHearts(p, n), audio, glowTex, things, keys, joy, focus: tpFocus, onThing: (id, v) => opts.onThing?.(id, v) });
     train.clearFirs((x, z, r) => glacier.blocked(x, z, r)); for (const c of treeObs.filter((c) => c.r > 0 && glacier.blocked(c.x, c.z, c.r))) clearArea(c.x, c.z, 0);
     for (const way of [glacier.wayA, glacier.wayA2, glacier.wayB, glacier.wayC]) {
       ways.push(buildWay({ scene, heightAt: G, way, style: 'glacier', glowTex, playerBlockers, clearArea, free: (x, z, r) => glacier.free(x, z, r) && skiFree(x, z, r) && far(lampSpots, x, z, r + 0.6), lampBack: way === glacier.wayA ? 8 : 0 }));   // keine Laterne direkt vor der Brückenrampe
@@ -5145,9 +5285,9 @@ function takeTool(t) {
       if (!far(train.feature.pts, x, z, m + 5) || !far(loop, x, z, m + 2) || !lines.every((l) => far(l, x, z, m + 1.5))) return false;
       const y = ground(x, z); return Math.abs(ground(x + 1, z) - y) < 0.4 && Math.abs(ground(x, z + 1) - y) < 0.4;
     };
-    herd = createHerd({ scene, camera, player, things, site: { ...PLAETZE.herde }, free, ground, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, onThing: (id, val) => opts.onThing?.(id, val), mode: () => (fly?.on ? 'fly' : mode) });   // im Sattel: die Herde sieht keinen Fußgänger
+    herd = createHerd({ scene, camera, player, things, site: { ...PLAETZE.herde }, free, ground, audio, say, hearts: (p, n) => spawnHearts(p, n), puff, focus: tpFocus, onThing: (id, val) => opts.onThing?.(id, val), mode: () => (fly?.on ? 'fly' : mode) });   // im Sattel: die Herde sieht keinen Fußgänger
     features.herd = { x: herd.site.x, z: herd.site.z }; pickables.push(...herd.pick);
-    graukatze = cabin && createGraukatze({ scene, camera, player, things, place: cabin.place, solidAt, ground, audio, say, hearts: (p, n) => spawnHearts(p, n), inHouse: () => cabin.here, onFoot: () => mode === 'walk' && !indoor.on && !fly?.on && !sled.on });
+    graukatze = cabin && createGraukatze({ scene, camera, player, things, place: cabin.place, solidAt, ground, audio, say, hearts: (p, n) => spawnHearts(p, n), focus: tpFocus, inHouse: () => cabin.here, onFoot: () => mode === 'walk' && !indoor.on && !fly?.on && !sled.on });
     if (graukatze) pickables.push(graukatze.g);
   }
   // ---- Grüße aus dem Norden: vor Heiligabend meldet sich jeden zweiten Tag jemand vom Nordpol auf dem mittleren Ringweg ----
@@ -5212,7 +5352,7 @@ function takeTool(t) {
     spriteBatch: (v) => sprites.set(v), spriteBatches: () => sprites.info(),
     setLod: (d) => { lodDist = d; }, farHouses: () => Object.values(houses).filter((h) => h.userData.far).length,
     skiInfo: () => ski.info(), skiJump: () => ski.jump, heightAt, skiJumpStart: () => ski.startJump(), skiHop: () => ski.hop(), skiEquip: (k) => ski.equip(k), skiStop: () => ski.stop(), skiQueue: (d) => ski.queueUp(d), skiAt: (s, w, hd, v) => ski.at(s, w, hd, v), skiForce: (o) => ski.force(o), skiAuto: (o) => ski.setAuto(o), skiPlan: () => ({ ...ski.plan, place: ski.place }), skiGround: (s, w) => ski.groundAt(s, w), skiCable: (s) => ski.cable(s), skiShow: (v) => ski.show(v), skiMeshes: () => ski.stats(), bully: () => bully,
-    apresInfo: () => apres?.info(), glacierInfo: () => glacier?.info(), glacier: () => glacier, groundAt: (x, z) => (meshH || heightAt)(x, z), apresAct: (k, ...a) => apres?.[k]?.(...a), apresShow: (v) => apres?.show(v), apresMeshes: () => apres?.stats(), apresPlace: () => apres?.place,
+    apresInfo: () => apres?.info(), glacierInfo: () => glacier?.info(), glacier: () => glacier, kick: () => kick, groundAt: (x, z) => (meshH || heightAt)(x, z), apresAct: (k, ...a) => apres?.[k]?.(...a), apresShow: (v) => apres?.show(v), apresMeshes: () => apres?.stats(), apresPlace: () => apres?.place,
     skiSim: (sec, step = 1 / 60) => { for (let t = 0; t < sec; t += step) { updateWalk(step); ski.update(step, false); } return ski.info(); },
     raceInfo: () => race.info(), raceBegin: () => race.begin(), raceStop: () => race.stop(), raceAuto: (o) => race.setAuto(o), raceAgain: () => race.again(), raceSite: () => ({ N: raceSite.N, L: raceSite.L, S: raceSite.S, T: raceSite.T, pts: raceSite.pts, cps: raceSite.cps, gates: raceSite.gates, jump: raceSite.jump, line: raceSite.line, slots: raceSite.slots, poles: raceSite.poles.length, dropped: { trees: raceSite.dropped.trees.length, rocks: raceSite.dropped.rocks.length } }),
     raceSim: (sec, step = 1 / 60) => { for (let t = 0; t < sec; t += step) { updateWalk(step); race.update(step, false); } return race.info(); }, smSpeed: (v) => { sm.v = v; },
@@ -5233,6 +5373,7 @@ function takeTool(t) {
     smPlace: (x, z, h) => parkSnowmobile(sm, x, z, h), smAll: () => smobiles.map((m) => ({ blue: m.blue, on: m.on, active: m === sm, away: !!m.env, inNp: m.g.parent !== scene, x: m.x, z: m.z, h: m.h, thing: { x: m.thing.x, z: m.thing.z }, home: { ...m.home } })), enterSnowmobile, exitSnowmobile, smTracks: () => trk.n, rockSpots: () => rockSpots.map((c) => ({ ...c })), sledLane: () => sled.lane, onPath, smInfo: () => ({ on: sm.on, blue: sm.blue, x: sm.x, z: sm.z, h: sm.h, v: sm.v, lift: sm.lift, air: sm.air, crest: !!sm.crest, jumps: sm.jumps | 0, lastAir: sm.lastAir || null, y: sm.g.position.y, ground: heightAt(sm.x, sm.z), vy: sm.vy, pitch: sm.pitch, thing: { x: sm.thing.x, z: sm.thing.z } }),
     renderInfo: () => { const i = renderer.info, r = { calls: i.render.calls, tris: i.render.triangles }; i.autoReset = false; i.reset(); return r; },   // Summe seit dem letzten Aufruf (Messung für Tests: erst aufrufen, N Bilder warten, noch einmal)
      skateInfo: () => ({ on: skate.on, spins: skate.spins, flips: skate.flips, flipA: flipAngle(), vx: player.vx, vz: player.vz, t: skate.gt }), callSantaGift: () => santaHo(), carolerPos: () => carolers.center, giftsCount: () => gifts.length, disco, getProgress: () => ({ stars: [...starFound], snowman: snowmanBuild.stage }), getStars: () => ({ found: starFound.size, total: stars.length }), starPos: (i) => ({ x: stars[i].x, z: stars[i].z }), fireworks, fireworksInfo: () => fw.info(), fireworksStep: (s) => fw.step(s), throwBall, jump, angel, setCountdown, setAdvent, setMail, mailInfo: () => mail && { x: mail.x, z: mail.z, waiting: mail.post.visible }, interact, figureXZ: (i) => ({ x: figures[i].g.position.x, z: figures[i].g.position.z }), hideBeams: () => { let n = 0; scene.traverse((o) => { if (o.isMesh && o.material.side === THREE.DoubleSide && o.material.blending === THREE.AdditiveBlending && o.material.opacity === 0.16) { o.visible = false; n++; } }); return n; }, drawStats: () => { renderer.info.reset(); renderer.render(scene, camera); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, triAudit: () => { const m = new Map(); scene.traverse((o) => { if (!(o.isMesh || o.isPoints) || !o.visible) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); const key = g.type + ":" + Math.round(t / (o.isInstancedMesh ? o.count : 1)) + (o.isInstancedMesh ? "x" + o.count : ""); const e = m.get(key) || { n: 0, t: 0 }; e.n++; e.t += t; m.set(key, e); }); return [...m.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 18).map(([k, v]) => k + " meshes=" + v.n + " tris=" + Math.round(v.t)); }, spriteAudit: () => { const out = [], v = new THREE.Vector3(); scene.traverse((o) => { if (!o.isSprite || !o.visible) return; o.getWorldPosition(v); const sy = o.scale.y * (o.material.rotation ? 1 : 1), bottom = v.y - sy / 2, gh = heightAt(v.x, v.z); if (bottom < gh - 0.02 && v.y > -50) out.push({ x: +v.x.toFixed(1), y: +v.y.toFixed(2), z: +v.z.toFixed(1), sy: +sy.toFixed(2), sx: +o.scale.x.toFixed(2), op: +o.material.opacity.toFixed(2), clip: +(gh - bottom).toFixed(2) }); }); return out; }, stats: () => { let m = 0, sp = 0, inst = 0; scene.traverse((o) => { if (o.isMesh) { m++; if (o.isInstancedMesh) inst++; } else if (o.isSprite) sp++; }); return { meshes: m, instanced: inst, sprites: sp }; }, spriteLoad: () => { let v = 0, z = 0, add = 0, mv = 0, mz = 0; scene.traverse((o) => { if (!o.visible) return; let p = o.parent, hid = false; while (p) { if (!p.visible) { hid = true; break; } p = p.parent; } if (hid) return; if (o.isSprite) { v++; if (o.material.opacity < 0.01) z++; if (o.material.blending === THREE.AdditiveBlending) add++; } else if (o.isMesh && !o.isInstancedMesh) { mv++; if (o.material.transparent && o.material.opacity < 0.01) mz++; } }); return { spritesVisible: v, spritesZeroOpacity: z, additive: add, meshesVisible: mv, meshesZeroOpacity: mz }; }, stats0: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), setMode, getMode: () => mode, setPlayer: (x, z, yaw, pitch = -0.05) => { fly?.stop(true); ski?.stop(true); curl.stop(true); carve?.stop(true); indoor.exit(true); np.exit(true); train.exit(true); village?.stand(true); player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.vx = player.vz = 0; wtween = null; }, mapPlayer: () => fly.mapPose() || (train.on ? { x: player.x, z: player.z, yaw: player.yaw } : null),   // Karte: im Zug die echte Lage (gemerkt wird der Bahnsteig)
+    toggleView, get viewBehind() { return tp.on; }, tpInfo: () => tp.info(), tpCutAt: (p) => tp.cutAt(p), tpDebug: (q) => tp.debug(q),   // Ansicht von hinten (V)
     getPlayer: () => fly.on ? fly.safePose() : indoor.inside ? indoor.outsidePose() : smAway() ? besideSm(smAway().home) : train.on || np.active ? train.safePose() : ({ x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch }), nearDoor: () => nearN, houseInfo: (n) => ({ x: houses[n].position.x, z: houses[n].position.z }), houseUp: () => [...Array(24)].map((_, i) => houses[i + 1]).map((h) => { const u = h.userData; return { up: new THREE.Vector3(0, 1, 0).applyQuaternion(h.quaternion).y, q: h.quaternion.toArray(), shake: u.shake, tilt: Math.abs(u.inner.rotation.z) }; }),
     interactHold: (on) => { grove.hold = !!on; },
     lookAtThing: (re, pitch = -0.25) => {   // für Tests: zum passenden Ding in Reichweite hinschauen

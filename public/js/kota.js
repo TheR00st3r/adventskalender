@@ -4,6 +4,7 @@
 // Hüttenkoordinaten: Ursprung Bodenmitte, Tür +z. Alles prozedural; die Kollision sind Kreise in playerBlockers: ein Ring für die Wand (mit Lücke an der Tür),
 // dazu Feuer, Bänke und die Gastgeberin. Der Boden drinnen folgt dem Gelände (Reisig und Felle), gelaufen wird auf heightAt. Kein localStorage.
 import * as THREE from 'three';
+import { houseBox } from './raumkamera.js';
 import { mergeStatic, snowSheet, softSnow, snowBox, snowRoll } from './geom.js';
 import { buildVillager } from './characters.js';
 
@@ -79,7 +80,7 @@ function plankTex() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-export function createKota({ scene, site, things, playerBlockers, figBlockers, player, say, hearts, puff, audio, glowTex, softTex, ground, onThing }) {
+export function createKota({ scene, site, things, playerBlockers, figBlockers, player, say, hearts, puff, audio, glowTex, softTex, ground, onThing, focus }) {
   const X = site.x, Z = site.z, Y = site.y, ROT = site.rot, cR = Math.cos(ROT), sR = Math.sin(ROT);
   const W = (lx, lz) => ({ x: X + lx * cR + lz * sR, z: Z - lx * sR + lz * cR });          // Hütte -> Welt
   const L = (x, z) => { const dx = x - X, dz = z - Z; return { lx: dx * cR - dz * sR, lz: dx * sR + dz * cR }; };   // Welt -> Hütte
@@ -267,7 +268,7 @@ export function createKota({ scene, site, things, playerBlockers, figBlockers, p
   g.traverse((o) => { o.userData.fig = fig; });
   const P = g.userData.parts || {}, arm0 = { rx: P.armR?.rotation.x || 0, rz: P.armR?.rotation.z || 0, lx: P.armL?.rotation.x || 0 };
   let talkI = 0, cups = 0;
-  const greet = () => { say(fig, TALK[talkI++ % TALK.length]); fig.wave = 1.2; audio?.pop?.(); onThing?.('kota-talk', { n: talkI }); };
+  const greet = () => { say(fig, TALK[talkI++ % TALK.length]); fig.wave = 1.2; focus?.(g, 'wave', { dur: 1.8 }); audio?.pop?.(); onThing?.('kota-talk', { n: talkI }); };
   const coffee = () => {
     say(fig, COFFEE[Math.min(cups, COFFEE.length - 1)]); cups++; audio?.pop?.();
     const k = W(0, 0); hearts?.(new THREE.Vector3(k.x, Y + KY + 0.3, k.z), 3); puff?.(new THREE.Vector3(k.x, Y + KY + 0.25, k.z), 4);
@@ -290,6 +291,8 @@ export function createKota({ scene, site, things, playerBlockers, figBlockers, p
     place: { x: X, z: Z, y: Y, rot: ROT, r: RV + 0.4, door: W(0, AP + 0.9), host: { x: hw.x, z: hw.z } },
     pick: [g],
     get inside() { return inside; },
+    camBox: () => houseBox({ id: 'kota', root, stamp: root.children.length, x: X, y: Y, z: Z, rot: ROT, r: [-3.3, 3.3, -0.3, 3.4, -3.3, 3.3], cut: [-1.9, 1.9, 0.15, 1.5, -1.9, 1.9], folk: [g] }),   // Kamera von hinten (raumkamera.js)
+    inRoom: (x, y, z) => { const { lx, lz } = L(x, z), d = Math.hypot(lx, lz); return y < Y + 2.6 && (d < AP - 0.15 || (d > AP + 0.5 && L(player.x, player.z).lz > 1.4)); },
     tick(t, dt) {
       const { lx, lz } = L(player.x, player.z), d = Math.hypot(lx, lz);
       const nr = d < 55; if (nr !== near) { near = nr; fx.visible = nr; inner.visible = nr; }

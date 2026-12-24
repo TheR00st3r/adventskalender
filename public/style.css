@@ -197,6 +197,10 @@ button.ghost:hover { background: #ffffff28; }
 #joy-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #ffd25a); box-shadow: 0 4px 14px #0008; pointer-events: none; }
 #interact { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); translate: -50% 0; z-index: 6; animation: pop .25s; white-space: nowrap; }
 #interact[hidden] { display: none; }
+@media (pointer: fine) {   /* Ansicht von hinten: Knopf und Meldungen rücken an den unteren Rand, damit sie den Wichtel nicht verdecken */
+  body.behind #interact { bottom: calc(22px + env(safe-area-inset-bottom)); font-size: 15px; padding: 9px 18px; }
+  body.behind.train #msgs, body.behind.nordpol #msgs, body.behind.bakery:not(.bk-station) #msgs { top: calc(150px + env(safe-area-inset-top)); bottom: auto; }
+}
 #interact2 { background: #16244ee8; color: #fff; border: 1px solid #ffffff55; border-radius: 999px; position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; white-space: nowrap; font-size: 14px; padding: 7px 14px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }   /* zweite Aktion über „Rennen starten“: Absteigen */
 #interact2[hidden], body.race #interact2 { display: none; }
 #help { max-width: 100%; text-align: center; background: #16244de8; border: 1px solid #ffffff30; border-radius: 14px; padding: 10px 16px; font-size: 14px; line-height: 1.45; color: var(--ink); display: none; }
@@ -590,6 +594,7 @@ body.ski #msgs { top: calc(150px + env(safe-area-inset-top)); }
 /* Balance beim Grinden und Sliden: Zeiger in der Mitte halten */
 #sk-bal { position: fixed; left: 50%; top: 64%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 10px; background: #16244de8; border: 1px solid #ffffff30; border-radius: 99px; padding: 8px 14px; pointer-events: none; }
 #sk-bal[hidden] { display: none; }
+body.behind #sk-bal { top: auto; bottom: calc(24px + env(safe-area-inset-bottom)); }   /* von hinten: nicht über dem Wichtel */
 #sk-bal div { position: relative; width: min(280px, 56vw); height: 16px; border-radius: 99px; background: linear-gradient(90deg, #e5484d, #ffc83d 22%, #3fbf7f 38% 62%, #ffc83d 78%, #e5484d); }
 #sk-bal i { position: absolute; top: -5px; left: 50%; width: 8px; height: 26px; margin-left: -4px; border-radius: 4px; background: #fff; box-shadow: 0 0 6px #000a; }
 #sk-bal.warn { border-color: #ff8a8a; }

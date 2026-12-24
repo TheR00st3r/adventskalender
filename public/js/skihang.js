@@ -212,7 +212,7 @@ function prof3(kind, u0, u1, n) {
   }
   return out;
 }
-// Teile (Geometrie, Farbe) für Ski-Paar bzw. Snowboard, Spitze nach -z, Ursprung unter den Bindungen. o: { boots: Farbe der Schuhe, single: nur ein Ski, look: 0..2 Muster, bind: Bindungsfarbe }
+// Teile (Geometrie, Farbe) für Ski-Paar bzw. Snowboard, Spitze nach -z, Ursprung unter den Bindungen. o: { boots: Farbe der Schuhe, single: nur ein Ski, look: 0..2 Muster, bind: Bindungsfarbe, small: kleine Bindung (für den Wichtel von hinten) }
 function gearParts(kind, c1, c2, o = {}) {
   const parts = [], look = o.look ?? 0, bind = o.bind ?? 0x30343f, white = 0xf4f6fb, dark = 0x20232c;
   if (kind === 'board') {
@@ -221,7 +221,7 @@ function gearParts(kind, c1, c2, o = {}) {
     for (const [a, b, c] of bands) parts.push([sweep(prof3('board', a, b, Math.max(2, Math.round((b - a) * 40))), T), c]);
     parts.push([sweep(prof3('board', 0, 1, 40).map((s) => ({ ...s, y: s.y - 0.005, hw: s.hw + 0.003 })), 0.006), dark]);   // Belag und Kante
     for (const z of [-0.24, 0.24]) {   // Bindung: Platte, Highback, zwei Riemen (quer zum Brett, Fersenseite +x)
-      const r = z < 0 ? -0.25 : 0.12, y = 0.036;   // Fußspitzen leicht nach außen: vorn zur Spitze, hinten zum Heck (Y-Drehung: Spitze zeigt nach -x, Mitte ist 0)
+      const r = z < 0 ? -0.25 : 0.12, y = 0.036; if (o.small) { parts.push([BX(0.2, 0.014, 0.12, 0, y + 0.007, z, 0, r), bind], [BX(0.02, 0.1, 0.12, 0.105, y + 0.06, z, 0, r, -0.18), bind]); continue; }   // Fußspitzen leicht nach außen: vorn zur Spitze, hinten zum Heck (Y-Drehung: Spitze zeigt nach -x, Mitte ist 0)
       parts.push([BX(0.24, 0.018, 0.13, 0, y + 0.009, z, 0, r), bind], [BX(0.03, 0.17, 0.15, 0.115, y + 0.1, z, 0, r, -0.18), bind], [BX(0.18, 0.03, 0.035, -0.01, y + 0.08, z - 0.03, 0, r), 0x9aa3b8], [BX(0.12, 0.03, 0.035, -0.06, y + 0.06, z + 0.04, 0, r), 0x9aa3b8]);
       if (o.boots) parts.push([BX(0.27, 0.11, 0.12, 0.0, y + 0.07, z, 0, r), o.boots], [BX(0.12, 0.13, 0.12, 0.05, y + 0.19, z, 0, r), o.boots]);
     }
@@ -233,7 +233,8 @@ function gearParts(kind, c1, c2, o = {}) {
     for (const [a, b, c] of bands) parts.push([sweep(prof3('ski', a, b, Math.max(2, Math.round((b - a) * 44))), T, x), c]);
     parts.push([sweep(prof3('ski', 0, 1, 44).map((s) => ({ ...s, y: s.y - 0.004, hw: s.hw + 0.002 })), 0.005, x), dark]);   // Belag mit Stahlkante
     const y = 0.027;   // Bindung: Platte, Vorderbacken, Fersenautomat, Skistopper (o.nobind: ohne, für die Ego-Ansicht beim Skispringen)
-    if (!o.nobind) parts.push([BX(0.062, 0.014, 0.46, x, y + 0.007, 0.03), 0x9aa3b8], [BX(0.07, 0.05, 0.08, x, y + 0.035, -0.17), bind], [BX(0.05, 0.03, 0.05, x, y + 0.045, -0.12), 0xd8dde8],
+    if (o.small) parts.push([BX(0.066, 0.012, 0.34, x, y + 0.006, 0.01), 0x9aa3b8], [BX(0.06, 0.03, 0.035, x, y + 0.025, -0.2), bind], [BX(0.06, 0.035, 0.04, x, y + 0.028, 0.16), bind]);
+    else if (!o.nobind) parts.push([BX(0.062, 0.014, 0.46, x, y + 0.007, 0.03), 0x9aa3b8], [BX(0.07, 0.05, 0.08, x, y + 0.035, -0.17), bind], [BX(0.05, 0.03, 0.05, x, y + 0.045, -0.12), 0xd8dde8],
       [BX(0.075, 0.065, 0.11, x, y + 0.04, 0.2), bind], [BX(0.07, 0.025, 0.05, x, y + 0.08, 0.23), c2], [BX(0.008, 0.012, 0.09, x - 0.042, y + 0.005, 0.15, 0.35), 0x9aa3b8], [BX(0.008, 0.012, 0.09, x + 0.042, y + 0.005, 0.15, 0.35), 0x9aa3b8]);
     if (o.boots) parts.push([BX(0.1, 0.12, 0.3, x, y + 0.08, 0.02), o.boots], [BX(0.11, 0.17, 0.15, x, y + 0.22, 0.07, -0.18), o.boots], [BX(0.112, 0.025, 0.04, x, y + 0.13, -0.05), 0xd8dde8], [BX(0.115, 0.025, 0.04, x, y + 0.24, 0.05), 0xd8dde8]);
   }
@@ -246,6 +247,7 @@ export const RENTAL = {
   board: [[0xd96bff, 0x2a2a3a, 1, 0x20232c], [0xff8a3d, 0x1d5a9e, 0, 0xffffff], [0x3fbf7f, 0xffffff, 2, 0x2a3a6e]],
 };
 // Skistock: Griff mit Schlaufe, Rohr, Teller und Spitze; Ursprung unten an der Spitze, Stock steht entlang +y
+export const poleGeo = (c) => bake(poleParts(c));
 const poleParts = (c) => [[CY(0.008, 0.008, 1.12, 0, 0.6, 0, 6), 0xb8c0d0], [CY(0.017, 0.015, 0.15, 0, 1.2, 0, 8), c], [CY(0.045, 0.045, 0.01, 0, 0.1, 0, 10), 0x22252e], [CY(0.003, 0.006, 0.05, 0, 0.025, 0, 5), 0x9aa3b8], [BX(0.006, 0.12, 0.03, 0, 1.18, 0.025), c]];
 
 export function createSki(env) {
@@ -607,7 +609,7 @@ export function createSki(env) {
     const fig = { g, name: d.name, snowman: false, quotes: d.lines, state: 'idle', hop: 0, wave: 0, idle: 0 };
     g.traverse((o) => { o.userData.fig = fig; });
     const n = { ...d, i, g, P, gm, fig, state: 'queue', t: 0, s: 0, w: 0, x: 0, z: 0, y: 0, yaw: 0, roll: 0, v: 0, chair: null, seat: 0, ph: rnd() * 6, amp: d.kind === 'ski' ? 2.4 : 3.0, lam: d.kind === 'ski' ? 30 : 36, air: 0, vy: 0, from: null, blk: { x: 0, z: 0, r: 0.45 }, thing: null };
-    n.thing = { x: 1e5, z: 1e5, r: 2.0, w: 0.8, label: (d.kind === 'ski' ? '⛷️ ' : '🏂 ') + d.name + ' grüßen', action: () => { say(fig, pick(d.lines)); audio?.pop?.(); fig.wave = 1.6; onThing?.('ski-greet', { name: d.name }); } };
+    n.thing = { x: 1e5, z: 1e5, r: 2.0, w: 0.8, label: (d.kind === 'ski' ? '⛷️ ' : '🏂 ') + d.name + ' grüßen', action: () => { say(fig, pick(d.lines)); audio?.pop?.(); fig.wave = 1.6; env.focus?.(g, 'wave', { dur: 1.8 }); onThing?.('ski-greet', { name: d.name }); } };
     fig.tap = (dist) => { if (dist < 8) n.thing.action(); else say(fig, pick(d.lines)); };
     things.push(n.thing); playerBlockers.push(n.blk); npcs.push(n);
   }
@@ -615,7 +617,7 @@ export function createSki(env) {
   // ---- Zustand des Spielers ----
   const R = { state: 'off', gear: null, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, vyG: 0, hd: Math.PI, steer: 0, air: false, airT: 0, ax: 0, az: 0, maxAir: 0, eye: 1.45, chair: null, seat: 1, dir: 'up', ps: 0, pw: 0, run: null, top: false, lastYaw: 0, idleLook: 0, snd: 0, spray: 0, hitT: 0, forced: null, auto: null, hops: 0, airs: [], downs: 0, lifts: 0, waitT: 0, boost: 0, boostT: 0, vTop: 0, tricks: 0, lastTrick: null, grind: null };
   const gearMesh = { ski: new THREE.Mesh(gearGeo('ski', 0xe5484d, 0xffffff, { boots: 0x2a3a6e }), lam(0xffffff, { vertexColors: true })), board: new THREE.Mesh(gearGeo('board', 0x2a62d6, 0xffc83d, { look: 1, boots: 0x3a3f4e }), lam(0xffffff, { vertexColors: true })) };
-  for (const m of Object.values(gearMesh)) { m.visible = false; m.rotation.order = 'YXZ'; m.frustumCulled = false; scene.add(m); }
+  for (const m of Object.values(gearMesh)) { m.visible = false; m.rotation.order = 'YXZ'; m.frustumCulled = false; m.material.transparent = true; m.renderOrder = 1; scene.add(m); }   // nach der durchscheinenden Pistenschicht zeichnen, sonst deckt sie die Ski von hinten gesehen zu
   // Spuren im Schnee (Ringpuffer): zwei Rillen für Ski, eine breite fürs Brett
   const TN = 360, trkTex = cvs(32, 32, (g, w) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.3, '#fff'); gr.addColorStop(0.7, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
   const trk = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.42), new THREE.MeshBasicMaterial({ color: 0x4b5788, map: trkTex, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), TN * 2);
@@ -756,7 +758,7 @@ export function createSki(env) {
     const gr = GEAR[R.gear], sub = dt > 0.026 ? 2 : 1, h = dt / sub;
     if (player.yaw !== R.lastYaw) R.idleLook = 0; else R.idleLook += dt;   // Maus bewegt?
     look(dt, inp); if (inp.lx || inp.ly) R.idleLook = 0; if (inp.touch !== undefined) R.touch = inp.touch;
-    const brake = inp.touch ? (inp.f < -0.45 && -inp.f > Math.abs(inp.s) ? Math.min(1, -inp.f * 1.2) : 0) : inp.f < -0.2 ? Math.min(1, -inp.f * 1.2) : 0, tuck = inp.f > 0.2 ? Math.min(1, inp.f * 1.2) : 0;
+    const brake = inp.touch ? (inp.f < -0.45 && -inp.f > Math.abs(inp.s) ? Math.min(1, -inp.f * 1.2) : 0) : inp.f < -0.2 ? Math.min(1, -inp.f * 1.2) : 0, tuck = inp.f > 0.2 ? Math.min(1, inp.f * 1.2) : 0; R.tuck = tuck; R.brake = brake;
     R.steer += ((R.grind ? 0 : Math.max(-1, Math.min(1, inp.s))) - R.steer) * Math.min(1, dt * 9);
     const wantB = inp.boost && !brake ? 1 : 0; if (wantB && R.boost < 0.05) { R.boostT = 0; audio?.whoosh?.(); } R.boost += (wantB - R.boost) * Math.min(1, dt * 6); R.boostT += dt; R.boostIn = wantB;
     let ev = null;
@@ -828,7 +830,7 @@ export function createSki(env) {
       const v2 = vf * vf + vr * vr, v = Math.sqrt(v2), dec = (gr.drag * (1 - 0.48 * tuck) * (1 - BOOST.drag * boost)) * v2 + MU * G * k + brake * (3.2 + v * 0.45);
       const kk = v > 1e-5 ? Math.max(0, v - dec * dt) / v : 0; vf *= kk; vr *= kk;
       // Anschieben (Schlittschuhschritt): nur langsam und wo es kaum bergab geht; bergauf schafft man weniger Tempo, je steiler, desto weniger (Schwung von vorher bleibt)
-      const down = -(gx * fx + gz * fz), pushMax = Math.max(1.4, 3.8 - Math.max(0, -down) * 14); if (tuck > 0 && vf < pushMax && down < 0.12) vf += 2.8 * tuck * dt;
+      const down = -(gx * fx + gz * fz), pushMax = Math.max(1.4, 3.8 - Math.max(0, -down) * 14); if (tuck > 0 && vf < pushMax && down < 0.12) vf += 2.8 * tuck * dt; R.push = tuck > 0 && vf < pushMax + 0.3 && down < 0.12;
       if (boost > 0 && vf > -0.5 && vf < BOOST.vtop) vf += BOOST.acc * boost * (down < -0.05 ? 0.6 : 1) * dt;   // 💨 Stockschub: in jeder Lage, bergauf etwas weniger
       if (vf < -0.5 && !brake) vf *= Math.exp(-1.2 * dt);   // rückwärts rutscht es nur zögerlich
       R.vx = vf * fx + vr * rx; R.vz = vf * fz + vr * rz;
@@ -1100,7 +1102,8 @@ export function createSki(env) {
   const band = (s0, s1, c, h) => Array.from({ length: 25 }, (_, i) => { const s = s1 - i * (s1 - s0) / 24; return [W(s, c(s) - h), W(s, c(s) + h)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); });
   const place = { shop: W(shop.s, shop.w), jump: { x: jump.foot.x, z: jump.foot.z, k: [W(JUMP.sLip - 70, JUMP.w - JUMP.half), W(JUMP.sLip - 70, JUMP.w + JUMP.half)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), tower: [W(JUMP.sLip, JUMP.w), W(JUMP.sTop, JUMP.w)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), way: [[92, 14], [104, -12], [128, -40], [152, -62], [180, -72], [203, -80]] }, extra: [band(-6, PARK.s1, pw, PARK.half), band(-6, JUMP.sTop - 4, () => JUMP.w, JUMP.half + 3), lane(wr, ROUTE[0][0], 6), lane(wk, RIDGE[0][0], 4.5)], x: XC, z: ZB - 70, base: W(-6, 0), lift: [W(L.sB, L.wC), W(L.sT, L.wC)], shop: W(shop.s, shop.w), hut: W(HUT.s, HUT.w), outline: [W(-9, wc(-9) - HALF), W(sTop, wc(sTop) - HALF), W(sTop, wc(sTop) + HALF), W(-9, wc(-9) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), piste: Array.from({ length: 31 }, (_, i) => { const s = sTop - i * (sTop + 8) / 30; return [W(s, wc(s) - HALF), W(s, wc(s) + HALF)].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); }) };
   return {
-    place, plan, update, drive, hop, stop, equip, queueUp, addRack, jump, startJump, leaveJump,
+    place, plan, ground: gH, update, drive, hop, stop, equip, queueUp, addRack, jump, startJump, leaveJump,
+    get tp() { return { push: R.state === 'gear' && !R.air && !R.grind && (R.push || R.boost > 0.4), mesh: gearMesh[R.gear] || null, state: R.state, gear: R.gear, x: R.x, y: R.y, z: R.z, yaw: R.state === 'lift' && R.chair ? R.chair.pos.yaw : R.hd + T.spin + Math.PI, steer: R.steer, tuck: R.tuck || 0, brake: R.brake || 0, air: R.air, grab: T.grab, flip: T.flip > 0 ? flipAngle() : 0, spin: T.spin, bal: R.grind ? R.grind.bal : null, v: Math.hypot(R.vx, R.vz) }; },   // für die Ansicht von hinten (thirdperson.js)
     get busy() { return R.state !== 'off'; }, get riding() { return R.state === 'lift'; },
     escape: () => { if (R.state === 'jump') leaveJump(); else if (R.state === 'queue' && R.gear) { R.state = 'gear'; paint(); } else if (R.state === 'gear' || R.state === 'queue') stop(); else if (R.state === 'lift') { if (R.lifts >= 2) unboard(); else status('Vom Sessel springt man nicht ab – oben steigst du aus. 🙂', 2.5); } },   // ab der 2. Fahrt überspringt Esc die Fahrt
     pick: npcs.map((n) => n.g), figs: npcs.map((n) => n.fig),

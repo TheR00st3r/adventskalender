@@ -3,6 +3,7 @@
 // Raumkoordinaten innen: Ursprung Bodenmitte, Eingang +z (Tür rechts, Fenster links) – wie außen: Tür und Fenster zeigen zum Bahnsteig.
 // Alles prozedural, erst beim ersten Betreten gebaut.
 import * as THREE from 'three';
+import { roomBox } from './raumkamera.js';
 import { pickLooked } from './look.js';
 import { mergeStatic } from './geom.js';
 import { buildVillager } from './characters.js';
@@ -237,7 +238,8 @@ export function createWaitingRoom({ camera, player, audio, things, onDeck, onThi
     K.clerk.position.y = 0.12 + (talk ? Math.abs(Math.sin(t * 7)) * 0.025 : Math.sin(t * 1.4) * 0.006);
   }
   const api = {
-    on: false, get inside() { return inside; }, interior: I, enter, exit, walk, update, collide: () => {}, escape: () => standUp(), tap: () => false, station: () => null,
+    get tp() { return seated ? { at: SEAT, yaw: SEAT.yaw + Math.PI } : null; },   // für die Ansicht von hinten (thirdperson.js)
+    on: false, get inside() { return inside; }, camBox: roomBox(I.uuid, 3, 2.5), inRoom: (x, y, z) => Math.abs(x) < 2.86 && Math.abs(z) < 2.36 && y < 2.72, interior: I, enter, exit, walk, update, collide: () => {}, escape: () => standUp(), tap: () => false, station: () => null,
     outsidePose: () => ({ x: OUT.x, z: OUT.z, yaw: OUT.yaw, pitch: -0.05 }),
     fireDist: () => (inside ? Math.hypot(camera.position.x - STOVE.x, camera.position.z - STOVE.z) * 2.2 : 99),
     // Hilfen für automatische Tests

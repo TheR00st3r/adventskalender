@@ -11,6 +11,7 @@
 // Der Zufallsstrom `rng` der Welt wird nie benutzt; Bäume und Felsen auf dem Bauplatz werden weggeräumt (env.clearArea).
 // Ortskoordinaten: Ursprung Mitte Grundriss, +z = Turmseite zum Dorf, Turm vorn (z 1.7..4.3), Schiff dahinter, Apsis hinten.
 import * as THREE from 'three';
+import { houseBox } from './raumkamera.js';
 import { mergeStatic, softSnow, boxGeo } from './geom.js';
 import { bumped } from './detail.js';
 import { createOrgan } from './orgel.js';
@@ -530,5 +531,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
 
   function inside() { const p = local(); return Math.abs(p.x) < IN + 0.1 && p.z > NZ0 - 1.4 && p.z < 4.3 && T.lift < 8; }   // oben in der Glockenstube schneit es herein
   const place = { x: CX, z: CZ, y: CY, rot: ROT, front: { x: stand.x, z: stand.z }, tower: wx(0, TZ), h: (SY + SH + 1) * K, door: { x: dOut.x, z: dOut.z }, in: wx(0, 2.9), nave: wx(0, NM) };
-  return { place, thing, update, collide, toggleDoor, stopOrgan: () => organ.stop(), organ, get lift() { return T.lift * K; }, get tower() { return T; }, climb, inside, get on() { return S.on; }, start, info: () => ({ on: S.on, t: S.t, n: S.n, wait: Math.max(0, S.next - performance.now() / 1000), tower: { ...T }, doors: S.door * DOOR_A, turn: S.turn, door: { open: D.open, k: D.k, label: doorOut.label }, at: local() }) };
+  const camBox = () => houseBox({ id: 'kirche', root: g, stamp: g.children.length, x: CX, y: CY, z: CZ, rot: ROT, k: K, r: [-3.2, 3.2, -0.1, WH + 0.6, NZ0 - 2.4, 4.4], cut: [-IN + 0.12, IN - 0.12, FLOOR + 0.1, 2.4, NZ0 + 0.15, NZ1 - 0.2] });   // Kamera von hinten: Bänke und Leute dürfen sich auflösen, Wände, Säulen am Rand und Gewölbe nicht
+  const inRoom = (x, y, z) => { const dx = x - CX, dz = z - CZ, lx = (dx * cR - dz * sR) / K, lz = (dx * sR + dz * cR) / K; return y < CY + WH * K && lz > NZ0 - 2 && (lz < NZ1 - 0.1 ? Math.abs(lx) < IN - 0.1 : lz < 4.1 ? Math.abs(lx) < TI - 0.08 : D.k > 0.6 && local().z > 2.2); };
+  return { camBox, inRoom, place, thing, update, collide, toggleDoor, stopOrgan: () => organ.stop(), organ, get lift() { return T.lift * K; }, get tower() { return T; }, climb, inside, get on() { return S.on; }, start, info: () => ({ on: S.on, t: S.t, n: S.n, wait: Math.max(0, S.next - performance.now() / 1000), tower: { ...T }, doors: S.door * DOOR_A, turn: S.turn, door: { open: D.open, k: D.k, label: doorOut.label }, at: local() }) };
 }

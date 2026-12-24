@@ -43,7 +43,7 @@ const segD = (s, p, x, z) => { const dx = p.x - s.x, dz = p.z - s.z, k = Math.ma
 export const taleKeep = (x, z, r = 0, view = true) => SPOTS.some((s) => s.r > 0 && (Math.hypot(s.x - x, s.z - z) < s.r + 1 + r || view && s.view.some((p) => segD(s, p, x, z) < 1.4 + r)));   // Platz plus freie Sicht vom Weg
 export const taleSites = SPOTS.filter((s) => s.r > 0).map((s) => ({ id: s.id, x: s.x, z: s.z, r: s.r, px: s.view[1].x, pz: s.view[1].z }));   // Bauplätze: gletscher.js ebnet dort das Gelände auf Weghöhe (px / pz = Punkt auf dem Weg davor)
 
-export function createTales({ scene, player, ground, playerBlockers, clearArea, audio, puff, glowTex, things, onThing }) {
+export function createTales({ scene, player, ground, playerBlockers, clearArea, audio, puff, glowTex, things, onThing, focus }) {
   const root = new THREE.Group(); root.userData.hasContact = true; scene.add(root);   // eigene Bodenschatten (shade)
   const rnd = seeded(2412), ticks = [];
   const M = {}, lam = (c, e = 0.25, o = {}) => (M[c + '/' + e + JSON.stringify(o)] ||= new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(e), ...o }));
@@ -92,7 +92,7 @@ export function createTales({ scene, player, ground, playerBlockers, clearArea, 
     glow(g, 0xffc070, 4.5, 0, 1.8, 0, 0.18);
     playerBlockers?.push({ x: st.x, z: st.z, r: 0.5 });
     let gust = 0; const say = lines(['🌬️ Die Laternen schaukeln und klingeln ganz leise.', '🌬️ Hui! Das Licht tanzt über den Schnee.']);
-    act(st, 1.3, '🌬️ Die Laternen anpusten', () => { gust = 1; say(); [0, 1, 2, 3, 4].forEach((k) => later(k * 130, () => audio?.glimmer?.(k))); });
+    act(st, 1.3, '🌬️ Die Laternen anpusten', () => { gust = 1; say(); focus?.(g, 'watch', { dur: 2.6, up: 0.4 }); [0, 1, 2, 3, 4].forEach((k) => later(k * 130, () => audio?.glimmer?.(k))); });
     st.tick = (t, dt) => { gust = Math.max(0, gust - dt * 0.25); const a = 1 + 4 * gust; lanterns.forEach((h, k) => { h.rotation.z = Math.sin(t * (1.3 + 2 * gust) + k) * 0.12 * a; h.rotation.x = Math.cos(t * 1.1 + k * 1.7) * 0.08 * a; }); };
   }
   function BUILD_wichtel(st) {
@@ -107,7 +107,7 @@ export function createTales({ scene, player, ground, playerBlockers, clearArea, 
       return { w, legs, arm, a, dir, side: (k - 1) * 0.42, rad: R, vis: 1, mode: 'walk', t: 2 + rnd() * 3, hop: 0 }; };
     const gn = [gnome(0, 2.0, 1), gnome(1, -2.2, -1), gnome(2, 3.6, 1)];
     let open = 0, tame = 0; const say = lines(['🍄 Die Tür knarrt – drei Wichtel schauen neugierig heraus.', '🍄 „Wer klopft denn da? Ach, du bist’s! Komm gut den Berg hinauf!“', '🍄 Die Wichtel kichern und schwenken ihre Mützen.', '🍄 Ein Wichtel drückt dir einen winzigen Tannenzapfen in die Hand – für Glück.']);
-    act(st, 2.5, '🚪 Beim Wichtelhaus anklopfen', () => { audio?.door?.(); tame = 9; later(700, () => { say(); audio?.giggle?.(1); gn.forEach((q, k) => { q.mode = q.mode === 'hidden' || q.mode === 'in' ? 'out' : 'greet'; q.t = 0.4 + k * 0.5; }); }); });
+    act(st, 2.5, '🚪 Beim Wichtelhaus anklopfen', () => { audio?.door?.(); tame = 9; focus?.(g, 'watch', { dur: 3.4 }); later(700, () => { say(); audio?.giggle?.(1); gn.forEach((q, k) => { q.mode = q.mode === 'hidden' || q.mode === 'in' ? 'out' : 'greet'; q.t = 0.4 + k * 0.5; }); }); });
     let smoke = 0;
     st.tick = (t, dt, d) => { const f = 0.75 + 0.25 * Math.sin(t * 9) * Math.sin(t * 5.3 + 1); win.material.color.setRGB(1, 0.62 + 0.18 * f, 0.3 * f); if (wg) wg.material.opacity = 0.45 + 0.2 * f;
       smoke -= dt; if (smoke < 0 && d < 30) { smoke = 1.3; const p = new THREE.Vector3(0.36, 1.8, -0.16); g.localToWorld(p); puff?.({ x: p.x, y: p.y, z: p.z }, 1); }
@@ -141,7 +141,7 @@ export function createTales({ scene, player, ground, playerBlockers, clearArea, 
     const y0 = head.position.y, q0 = head.quaternion.clone(), lift = new THREE.Quaternion(), ax = new THREE.Vector3(1, 0, 0);
     playerBlockers?.push({ x: st.x, z: st.z, r: 0.75 });
     let tw = 2, awake = 0; const say = lines(['🦊 Der Fuchs blinzelt, gähnt herzhaft – und kuschelt sich wieder ein.', '🦊 Er schnuppert an deiner Hand und wedelt einmal mit dem Schwanz.', '🦊 Pssst … er schläft schon wieder.']);
-    act(st, 1.5, '🤫 Den Fuchs ganz sanft streicheln', () => { if (awake > 0.5) return; awake = 4.5; say(); later(600, () => audio?.yawn?.()); });
+    act(st, 1.5, '🤫 Den Fuchs ganz sanft streicheln', () => { if (awake > 0.5) return; awake = 4.5; say(); later(600, () => audio?.yawn?.()); const bb = new THREE.Box3().setFromObject(body), c = bb.getCenter(new THREE.Vector3()), r = Math.min(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.38, h = (bb.max.y - bb.min.y) * 0.85; focus?.({ x: c.x, y: bb.min.y, z: c.z }, 'pet', { body: [r, r, h, h], dur: 3.4 }); });
     st.tick = (t, dt) => { const b = Math.sin(t * 1.4 + st.t0); body.scale.set(1 + 0.012 * b, 1 + 0.035 * b, 1 + 0.012 * b);   // atmet
       awake = Math.max(0, awake - dt); const up = Math.max(0, Math.min(1, awake / 0.6, (4.5 - awake) / 0.5));   // Kopf heben, Augen auf, Schwanz wedeln
       tw -= dt; if (tw < 0) tw = 2.5 + Math.random() * 4; const k = tw < 0.3 ? Math.sin(tw / 0.3 * Math.PI) : 0;   // zuckt im Schlaf
@@ -153,7 +153,7 @@ export function createTales({ scene, player, ground, playerBlockers, clearArea, 
     glow(head, 0xffcc33, 1.0, 0, 0, 0.35, 0.14);
     playerBlockers?.push({ x: st.x, z: st.z, r: 0.5 });
     let blink = 3, yaw = 0, spin = 0; const wp = new THREE.Vector3(); const say = lines(['🦉 „Uhuu-huu!“ antwortet die Eule – und dreht den Kopf einmal ganz herum.', '🦉 Die Eule plustert sich auf. Ihr scheint das Spiel zu gefallen.', '🦉 „Uhu!“ – „Uhuu!“ Ihr versteht euch.']);
-    act(st, 1.2, '🦉 „Uhu!“ zurückrufen', () => { if (spin > 0) return; audio?.hoot?.(0.5); later(900, () => { audio?.hoot?.(1); say(); spin = 1.4; }); });
+    act(st, 1.2, '🦉 „Uhu!“ zurückrufen', () => { if (spin > 0) return; focus?.(owl, 'watch', { dur: 3.4, up: 0.95, d: 4.2 }); audio?.hoot?.(0.5); later(900, () => { audio?.hoot?.(1); say(); spin = 1.4; }); });
     st.tick = (t, dt, d) => { blink -= dt; if (spin > 0) { spin = Math.max(0, spin - dt); owl.scale.setScalar(1 + 0.15 * Math.sin(Math.PI * spin / 1.4)); } if (blink < 0) blink = 2 + Math.random() * 4; const c = blink < 0.15 ? 0.1 : 1; for (const e of eyes) e.scale.y = c;
       head.getWorldPosition(wp); let a = Math.atan2(player.x - wp.x, player.z - wp.z) - g.rotation.y; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
       const want = d < 22 ? Math.max(-2.2, Math.min(2.2, a)) : 0.6 * Math.sin(t * 0.3); yaw += (want - yaw) * Math.min(1, dt * 2.5); head.rotation.y = yaw + (spin > 0 ? Math.PI * 2 * (1 - spin / 1.4) : 0); };
@@ -171,7 +171,7 @@ export function createTales({ scene, player, ground, playerBlockers, clearArea, 
     part('runensockel', g); shade(g, 0, 0, 0.75);
     const core = mesh(new THREE.OctahedronGeometry(0.2, 0).scale(0.72, 1.5, 0.72), iceM(0x9ff0ff), g, 0, 1.2, 0); core.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(core.geometry.attributes.position.count * 3).fill(1), 3)); core.material.emissiveIntensity = 0.8; const cg = glow(g, 0x66e0ff, 2.0, 0, 1.2, 0, 0.3);
     let lit = 0, song = -1; const say = lines(['✨ Die Runen leuchten nacheinander auf – ein uraltes Lied summt durch den Stein.', '✨ Der Kristall in der Mitte wird ganz warm.']);
-    act(st, 3.0, '✋ Den schwebenden Kristall berühren', () => { if (song >= 0) return; song = 0; say(); audio?.magic?.(); runes.forEach((_, k) => later(250 + k * 220, () => audio?.chimeNote?.([523, 587, 659, 784, 880, 1047, 1175][k]))); });
+    act(st, 3.0, '✋ Den schwebenden Kristall berühren', () => { if (song >= 0) return; song = 0; say(); focus?.(core, 'touch', { body: [0.1, 0.1, 0, 0], dur: 3.2 }); audio?.magic?.(); runes.forEach((_, k) => later(250 + k * 220, () => audio?.chimeNote?.([523, 587, 659, 784, 880, 1047, 1175][k]))); });
     st.tick = (t, dt, d) => { lit += ((d < 9 ? 1 : 0.15) - lit) * Math.min(1, dt * 1.5); if (song >= 0) { song += dt; if (song > 4.5) song = -1; }
       runes.forEach((r, k) => { const on = song >= 0 && song > 0.25 + k * 0.22 ? 1 : 0; r.material.opacity = Math.min(1, (0.25 + 0.75 * lit) * (0.75 + 0.25 * Math.sin(t * 2 + k)) + on); r.scale.setScalar(1 + 0.25 * on); });
       core.rotation.y = t * (song >= 0 ? 4 : 0.8); core.position.y = 1.2 + 0.12 * Math.sin(t * 1.3); if (cg) { cg.position.y = core.position.y; cg.material.opacity = 0.15 + 0.35 * lit; } };
@@ -181,7 +181,7 @@ export function createTales({ scene, player, ground, playerBlockers, clearArea, 
     const man = (x, z, s, scarf, yaw) => { const m = buildSnowman(scarf); m.position.set(x, 0, z); m.scale.setScalar(s); m.rotation.y = yaw; g.add(m); shade(m, 0, 0, 0.62); heap(m, 0, 0, 0.72, 0.16, all.length); all.push(m.userData.parts); return m; };
     man(-0.85, -0.25, 1.08, 0x2e7d32, 0.3); man(0.75, -0.35, 0.94, 0xc62828, -0.3); const kid = man(0.02, 0.55, 0.6, 0x1565c0, 0.05);
     let joy = 0; const say = lines(['⛄ Jetzt winkt die ganze Familie – und der Kleine hüpft vor Freude.', '⛄ Der Kleine kichert. Ob er dir hinterherwinkt, bis du oben bist?']);
-    act(st, 1.8, '👋 Der Schneemann-Familie zuwinken', () => { joy = 3.5; say(); audio?.giggle?.(0.8); });
+    act(st, 1.8, '👋 Der Schneemann-Familie zuwinken', () => { joy = 3.5; say(); audio?.giggle?.(0.8); focus?.(g, 'wave', { dur: 2.6 }); });
     playerBlockers?.push({ x: st.x, z: st.z, r: 1.25 });
     st.tick = (t, dt) => { joy = Math.max(0, joy - dt);
       all.forEach(({ armR }, k) => { const on = joy > 0 ? 1 : k === 2 ? 0.5 + 0.5 * Math.sin(t * 0.7) : 0; armR.rotation.z = on * (0.35 + 0.35 * Math.sin(t * 6 + k)); });
@@ -196,7 +196,7 @@ export function createTales({ scene, player, ground, playerBlockers, clearArea, 
     const carrot = new THREE.Group(); carrot.position.set(0, 0.04, 1.3); carrot.rotation.set(0, 0.3, Math.PI / 2); carrot.visible = false; g.add(carrot);
     mesh(new THREE.ConeGeometry(0.035, 0.2, 7), lam(0xf07a1a, 0.35), carrot, 0, 0, 0).rotation.z = Math.PI; for (const r of [-0.3, 0, 0.3]) mesh(new THREE.ConeGeometry(0.012, 0.09, 4), lam(0x4caf50, 0.3), carrot, Math.sin(r) * 0.03, 0.13, 0).rotation.z = r;
     let feast = 0; const say = lines(['🥕 Die Hasen schnuppern – und hoppeln sofort herbei.', '🥕 Mmmh, knackig! Die beiden teilen sich die Möhre.']);
-    act(st, 1.9, '🥕 Eine Möhre hinlegen', () => { if (feast > 0) return; feast = 10; carrot.visible = true; carrot.scale.setScalar(1); say(); audio?.rustle?.(); });
+    act(st, 1.9, '🥕 Eine Möhre hinlegen', () => { if (feast > 0) return; feast = 10; carrot.visible = true; carrot.scale.setScalar(1); say(); audio?.rustle?.(); focus?.(carrot, 'feed', { near: 0.6, dur: 6 }); });
     st.tick = (t, dt) => { feast = Math.max(0, feast - dt); if (!feast) carrot.visible = false; else carrot.scale.setScalar(Math.min(1, feast / 3) * 0.7 + 0.3);
       buns.forEach((u, k) => { const s = hop[k]; u.head.rotation.x = 0.25 + 0.15 * Math.max(0, Math.sin(t * (feast ? 12 : 7) + k * 2));   // knabbern
         const tgt = feast > 0.6 ? new THREE.Vector3(k ? 0.38 : -0.38, 0, 1.28) : s.home, dv = tgt.clone().sub(u.b.position).setY(0), far = dv.length() > 0.05;
@@ -231,7 +231,7 @@ export function createTales({ scene, player, ground, playerBlockers, clearArea, 
     const LINES = ['🪙 Plopp! Die Münze sinkt leuchtend hinab … der Wunsch ist auf dem Weg.', '🪙 Der Brunnen funkelt – es heißt, Wünsche hier oben werden im Advent wahr.', '🪙 Noch ein Wunsch? Der Brunnen hat ein großes Herz.', '🪙 Ganz leise klingt es aus der Tiefe: „Ich hab’s gehört.“ ✨'];
     const f = { x: Math.sin(g.rotation.y), z: Math.cos(g.rotation.y) };
     const thing = { x: st.x + f.x * 1.0, z: st.z + f.z * 1.0, see: { x: st.x, z: st.z }, r: 2.8, w: 1.2, label: '🪙 Münze in den Wunschbrunnen werfen', action: () => {
-      toast(LINES[Math.min(wishes, LINES.length - 1)], 6000); wishes++; audio?.magic?.();
+      toast(LINES[Math.min(wishes, LINES.length - 1)], 6000); wishes++; audio?.magic?.(); focus?.(g, 'throw', { dur: 2.2 });
       for (let k = 0; k < 14; k++) { const s = mesh(new THREE.OctahedronGeometry(0.04, 0), glowM([0xffe08a, 0x9ff0ff, 0xffb8e8][k % 3]), g, (rnd() - 0.5) * 0.6, 0.5, (rnd() - 0.5) * 0.6); sparks.push({ s, v: 1.2 + rnd() * 1.6, a: rnd() * 6, life: 1.6 }); }
       if (wg) wg.material.opacity = 0.9; } };
     things?.push(thing);

@@ -59,7 +59,7 @@ vec2 neckBend(vec2 q, out float th) {
   return m;
 }
 
-export function createHerd({ scene, camera, player, things, site, free, ground, audio, say, hearts, puff, onThing, mode }) {
+export function createHerd({ scene, camera, player, things, site, free, ground, audio, say, hearts, puff, onThing, mode, focus }) {
   let seed = SEED; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, rand = (a, b) => a + R() * (b - a);
   // ---------- begehbares Gelände (1-m-Raster um den Platz) ----------
   const G = LEASH + 3, W = G * 2 + 1, cells = new Uint8Array(W * W);
@@ -150,7 +150,7 @@ export function createHerd({ scene, camera, player, things, site, free, ground, 
   }
   function pet(d) {
     if (mode() !== 'walk' || d.held || d.state === 'pet') return;
-    d.tx = d.g.position.x; d.tz = d.g.position.z; set(d, 'pet', 1.6); d.pets++; d.cool = 6;
+    d.tx = d.g.position.x; d.tz = d.g.position.z; set(d, 'pet', focus?.(d.g, 'pet', { body: 'deer' }) ? 4 : 1.6); d.pets++; d.cool = 6;
     audio?.from?.('herde', d.g, () => audio.grunt(d.calf ? 0.7 : 1)); say(d.fig, LINES[(R() * LINES.length) | 0]);
     hearts?.(new THREE.Vector3(d.g.position.x, d.g.position.y + 1.7 * d.scale, d.g.position.z), 3);
     onThing?.('herd-pet', { calf: d.calf, n: deer.reduce((s, o) => s + o.pets, 0) });

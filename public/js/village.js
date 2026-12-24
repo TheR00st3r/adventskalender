@@ -42,7 +42,7 @@ export function marketSpots(head) {
 }
 
 export function createVillage(env) {
-  const { scene, things, player, camera, audio, say, hearts, puff, heightAt, glowTex, softTex, onThing, mode } = env;
+  const { scene, things, player, camera, audio, say, hearts, puff, heightAt, glowTex, softTex, onThing, mode, focus } = env;
   const R = rand(1912), pick = (a) => a[Math.floor(R() * a.length)];
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
   const bulb = (c) => { const col = new THREE.Color(c); return new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.6), emissive: col.multiplyScalar(0.75) }); };   // Lambert statt Basic: Licht und Schatten machen die Scheibe zur Kugel
@@ -430,7 +430,7 @@ export function createVillage(env) {
     const fig = { g, name: 'Schneefuchs', snowman: false, quotes: FOX_LINES, state: 'idle', hop: 0, wave: 0, idle: 0 };
     g.traverse((o) => { o.userData.fig = fig; });
     const f = { g, fig, home, state: 'sit', t: 1 + R() * 3, tx: home.x, tz: home.z, ph: R() * 6, pets: 0, thing: null };
-    f.thing = { x: home.x, z: home.z, r: 2.0, label: '🦊 Schneefuchs streicheln', action: () => { f.state = 'sit'; f.t = 4; f.fig.hop = 1; const p = f.g.position; say(f.fig, pick(FOX_LINES)); hearts?.(new THREE.Vector3(p.x, p.y + 0.8, p.z), 3); audio?.pop?.(); f.pets++; onThing?.('fox', { n: f.pets }); } };
+    f.thing = { x: home.x, z: home.z, r: 2.0, label: '🦊 Schneefuchs streicheln', action: () => { f.state = 'sit'; f.t = focus?.(f.g, 'pet', { body: 'fox' }) ? 5.5 : 4; f.fig.hop = 1; const p = f.g.position; say(f.fig, pick(FOX_LINES)); hearts?.(new THREE.Vector3(p.x, p.y + 0.8, p.z), 3); audio?.pop?.(); f.pets++; onThing?.('fox', { n: f.pets }); } };
     fig.tap = (dist) => { if (dist < 6) f.thing.action(); else say(fig, pick(FOX_LINES)); };
     things.push(f.thing); foxes.push(f);
   }
@@ -486,7 +486,7 @@ export function createVillage(env) {
     let k = Math.min(0.8, d * 0.5), x = p.x + dx / d * k, z = p.z + dz / d * k;   // die Nuss landet zwischen dir und dem Eichhörnchen
     if (!walkable(x, z)) { x = p.x; z = p.z; }
     q.nut.position.set(x, heightAt(x, z) + 0.05, z); q.nut.visible = true;
-    q.state = 'fetch'; q.tx = x; q.tz = z; q.t = 4; audio?.pop?.();
+    q.state = 'fetch'; q.tx = x; q.tz = z; q.t = 4; audio?.pop?.(); focus?.(q.g, 'feed', { body: 'squirrel', near: Math.hypot(x - p.x, z - p.z) + 0.55, until: () => q.state === 'fetch' || q.state === 'eat' });
   }
   function flee(q, fx, fz, far = 6, t = 2.5) {
     const d = Math.atan2(q.g.position.x - fx, q.g.position.z - fz); q.state = 'flee'; q.tx = q.g.position.x + Math.sin(d) * far; q.tz = q.g.position.z + Math.cos(d) * far; q.t = t; q.nut.visible = false;
@@ -555,7 +555,7 @@ export function createVillage(env) {
       const fig = { g, name: SKI_NAMES[i], snowman: false, quotes: SKI_LINES, state: 'idle', hop: 0, wave: 0, idle: 0 };
       g.traverse((o) => { o.userData.fig = fig; });
       const sk = { g, fig, skis, off: -i * 1.9, thing: null };
-      sk.thing = { x: 1e5, z: 1e5, r: 1.7, label: '⛷️ ' + SKI_NAMES[i] + ' grüßen', action: () => { say(fig, pick(SKI_LINES)); audio?.pop?.(); fig.wave = 1.6; wait = 3; onThing?.('skier', { name: SKI_NAMES[i] }); } };
+      sk.thing = { x: 1e5, z: 1e5, r: 1.7, label: '⛷️ ' + SKI_NAMES[i] + ' grüßen', action: () => { say(fig, pick(SKI_LINES)); audio?.pop?.(); fig.wave = 1.6; wait = 3; focus?.(g, 'wave', { dur: 1.8 }); onThing?.('skier', { name: SKI_NAMES[i] }); } };
       fig.tap = (dist) => { if (dist < 7) sk.thing.action(); else say(fig, pick(SKI_LINES)); };
       things.push(sk.thing); skiers.push(sk);
     }
@@ -564,7 +564,7 @@ export function createVillage(env) {
   const cribSite = { ...PLAETZE.krippe };
   taken.push({ x: cribSite.x, z: cribSite.z, r: 3.4 }, { x: cribSite.fx, z: cribSite.fz, r: 0.9 });
   env.clearArea(cribSite.x, cribSite.z, 3.9); env.clearArea(cribSite.fx, cribSite.fz, 1.1); cribSite.y = heightAt(cribSite.x, cribSite.z);
-  const crib = cribSite && createCrib({ scene, site: cribSite, things, block, audio, say, hearts, camera, heightAt, glowTex, onThing, mode });
+  const crib = cribSite && createCrib({ scene, site: cribSite, things, block, audio, say, hearts, camera, heightAt, glowTex, onThing, mode, focus });
   if (cribSite) env.figBlockers.push({ x: cribSite.x, z: cribSite.z, r: 3.2 });
   // Laternenweg vom Dorfplatz zum Stall: durch die Lücke neben dem Café, über den Ringweg bis vor die Krippe
   let cribWay = null; const cribWayG = new THREE.Group(); scene.add(cribWayG);
@@ -742,7 +742,7 @@ export function createVillage(env) {
   return {
     collide, place, update, ball, ring, scare, sitView, stand,
     setWays, addWay: (t) => ways.add?.(t), setCrib: (open) => { crib?.setOpen(open); cribWayG.visible = open; }, setCribDay: (d) => crib?.setDay(d), cribSign: crib?.sign,
-    get sitting() { return !!cur; }, sipThing: () => cur?.sipThing, bookDoor, cafeDoor,
+    get sitting() { return !!cur; }, get tp() { return cur && { cafe: seat.on, yaw: cur.yaw, sip: Math.sin(Math.PI * (1 - (seat.lift || 0))) * (seat.lift > 0 ? 1 : 0), mug: seat.mug }; }, sipThing: () => cur?.sipThing, bookDoor, cafeDoor,
     pick: [...foxes.map((o) => o.g), ...squirrels.map((o) => o.g), ...skiers.map((o) => o.g), ...(crib?.pick || [])], skierFigs: skiers.map((s) => s.fig),
     info: () => ({ fire: { on: !!cur && !seat.on, sits: camp.sits, warms: camp.warms, benches: camp.benches }, market, cribWay: cribWay && { pts: cribWay, visible: cribWayG.visible }, ways: { x: ways.x, z: ways.z, boards: ways.posts.flatMap((p) => p.boards).filter((b) => b.on).map((b) => b.name), posts: ways.posts.map((p) => ({ x: p.x, z: p.z, boards: p.boards.filter((b) => b.on).map((b) => b.name) })) }, crib: crib?.info() || null, seat: seat.ready ? { on: seat.on, sips: seat.sips, sits: seat.sits, x: seat.x, z: seat.z, yaw: seat.yaw, out: seat.out } : null, cafe, bookshop, stalls, loop: loop && { len: loop.len, pts: loop.pts }, dist, speed,
       foxes: foxes.map((f) => ({ x: f.g.position.x, z: f.g.position.z, state: f.state, pets: f.pets, walkable: walkable(f.g.position.x, f.g.position.z) })),

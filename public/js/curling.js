@@ -370,7 +370,7 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
   let locked = false;
   function setLocked(on) { locked = !!on; rack.visible = man.visible = !locked; if (locked) stop(true); }
   const api = {
-    on: false, start, stop, update, setLocked, get locked() { return locked; },
+    on: false, start, stop, update, setLocked, get tp() { const p = wx(-0.35, C.q0 - 0.42), me = C.phase === 'aim' || (C.phase === 'roll' && C.last?.team === 0); return { ...p, y: ICE_Y, me, yaw: YAW0 + Math.PI + (C.phase === 'aim' ? C.aim : 0), power: C.phase === 'aim' && C.step !== 'place' ? C.power : 0, roll: C.phase === 'roll', t: C.t }; }, get locked() { return locked; },
     rackPose: { x: rack.position.x, z: rack.position.z, out: { ...out } },   // Platz des Gestells (Hinweisschild), out = vom Eis weg
     cancelCharge: () => { C.tap = false; C.move = 0; },
     chooseLevel: (i) => { if (C.on && C.phase === 'choose' && unlockedLevels(readRecord())[i]) { pickLevel(i); return true; } return false; },   // Tasten 1–3

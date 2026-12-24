@@ -306,7 +306,7 @@ export function createCast(env) {
     else if (c.name === 'Jordi' && !c.power && c.talks % 2) { c.talks++; morph(c); }
     else if (c.name === 'Gilfi' && !c.power && c.talks % 2) { c.talks++; float(c); }
     else { const lines = LINES[c.name]; say(figure(c), lines[c.talks++ % lines.length]);
-      if (c.kind === 'bear') { c.trip = 0; c.rest = 4; audio?.grunt?.(0.6); hearts?.(new THREE.Vector3(c.g.position.x, 2.1, c.g.position.z), 5); } else audio?.pop?.(); }
+      if (c.kind === 'bear') { c.trip = 0; c.rest = 4; env.focus?.(c.g, 'pet', { body: [0.42, 0.42, 0.95, 0.95], up: 0.12, d: 3.1 }); audio?.grunt?.(0.6); hearts?.(new THREE.Vector3(c.g.position.x, 2.1, c.g.position.z), 5); } else { audio?.pop?.(); env.focus?.(c.g, 'wave', { dur: 1.8 }); } }
     onThing?.('np-cast', { name: c.name });
   }
   const acts = {}, asks = {};
