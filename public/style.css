@@ -995,15 +995,15 @@ body:has(#modal:not([hidden])) #msgs { top: auto; bottom: calc(10px + env(safe-a
 #sj-crouch span { left: 50%; bottom: -20px; transform: translateX(-50%); }
 
 
-@media (max-width: 640px) { .mv-frame { padding: 6px; border-radius: 10px; } #bigmap { width: 96vw; } #mapview { padding: 6px; } 
+@media (max-width: 640px) { .mv-frame { padding: 6px; border-radius: 10px; } #bigmap { width: 96vw; } #mapview { padding: 6px; } }
 /* Menü: Dialog mit großen Knöpfen; die eigentlichen HUD-Knöpfe in #hud-menu bleiben unsichtbar */
 #hud-menu { display: none; }
 .menu-list { display: grid; gap: 10px; }
 .menu-list button { padding: 14px 18px; font-size: 18px; text-align: left; background: #ffffff12; border: 1px solid #ffc83d66; border-radius: 14px; min-height: 48px; }
 .menu-list button:hover { background: #ffc83d33; }
 
-/* Sterne und Sammelheft stehen im Menü */
-#chips { display: none !important; }
+/* Sterne und Sammelheft stehen auf schmalen Bildschirmen nur im Menü */
+@media (max-width: 640px) { #chips { display: none !important; } }
 .menu-info { padding: 6px 4px; color: #ffd25a; letter-spacing: .08em; }
 #joy::before, #look::before { content: none; }   /* Steuerknüppel ohne Symbol */
 #btn-menu.neu { background: linear-gradient(180deg, #fff6d8, #ffd873); color: #4a2f00; box-shadow: 0 0 16px #ffd25acc; }
