@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>Avatar-Generator Variante 2</title>
+<body style="margin:0;background:#1d2233;color:#fff;font:12px monospace"><div id=st>lade…</div>
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+<script type=module>
+const st=t=>document.getElementById('st').textContent=t; const Q=new URLSearchParams(location.search); const tag=Q.get('tag')||'video', mode=Q.get('mode')||'me';
+window.onerror=(m,f,l)=>st('FEHLER '+m+' '+f+':'+l); window.onunhandledrejection=e=>st('FEHLER '+(e.reason?.stack||e.reason));
+const save=(n,b)=>fetch('/save/kit2_'+tag+'_'+n,{method:'POST',body:b});
+const SETS={ video:Array.from({length:81},(_,k)=>'/frames/f_'+String(k+1).padStart(3,'0')+'.jpg'), photo:['/photo.jpg'] };
+let prof;
+if(mode==='measure'||mode==='full'||Q.get('m')){ const {measure}=await import('./k2_measure.js'); const t=performance.now(); prof=await measure(Q.get('img')?Q.get('img').split(','):SETS[tag],{st,dbg:save}); prof.sek=+((performance.now()-t)/1000).toFixed(1); await save('profil.json',new Blob([JSON.stringify(prof)])); st('gemessen '+prof.sek+'s'); }
+else if(mode!=='rand') prof=await (await fetch('/out/kit2_'+tag+'_profil.json')).json();
+if(mode!=='measure'){ const {run}=await import('./k2_render.js'); await run({prof,mode,save,st,Q}); }
+window.__done=1; st('fertig '+mode+' '+tag+' '+(prof?.sek||'')); document.title='fertig';
+</script>

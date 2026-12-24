@@ -1,0 +1,8 @@
+# Fotos, Gesichtsdaten und Ergebnisse nie einchecken
+/daten/
+*.png
+*.jpg
+*.mov
+*profil.json
+*regler*.json
+__pycache__/
