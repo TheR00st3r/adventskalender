@@ -28,5 +28,6 @@ const base = THREE.Mesh.prototype.intersectsFrustum;
 THREE.Mesh.prototype.intersectsFrustum = function (frustum) {
   if (on && this.inBundle) return false;   // zeichnet buendel.js
   if (!base.call(this, frustum)) return false;
+  if (!this.parent) return true;   // Vollbildfläche der Nachbearbeitung: gehört zu keiner Szene und liegt im Ursprung, vom Nordpol aus 3 km weit weg
   return !on || !hidden(s.copy(this.boundingSphere ?? this.geometry.boundingSphere).applyMatrix4(this.matrixWorld), Array.isArray(this.material) ? this.material[0] : this.material);
 };
