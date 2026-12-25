@@ -30,6 +30,9 @@ Punkte = Weite in Metern ab der Kante. Keine Haltungsnoten. Bestweite und die f�
 - Der Sprung ist ein eigener Zustand (`R.state = 'jump'`) mit skripteter Bewegung, nicht die freie Fahrphysik.
 - Eingabe über das vorhandene `input()` (`f`, `s`) und `hop()` (Leertaste).
 
+## Wettkampf
+Zwei Durchgänge gegen Moni, Korbi und Monis Opa, die Weiten zählen zusammen; ein Sturz zählt 0 m. 1,2 s nach dem Ausgleiten wechselt die Anzeigetafel von der eigenen Weite zum Stand (`showCup`, `anlage.table`). Stufen 1–5 wie im Rennen ([wettkampf.md](wettkampf.md)): je Stufe springen die drei 5,5 m weiter. Verlassen bricht den Wettkampf ab.
+
 ## Eckwerte (Einstellwerte in `TUNE`, `skisprung.js`)
 - Bahn: Tisch bei s 128, Turm oben s 164, Bahnmitte w +175, Aufsprunghang ca. 90 m lang, K-Punkt rot bei 70 m.
 - Gemessen im Test mit einem Bot: perfekt ca. 87 m, ohne Balance ca. 49 m, schlechte Hocke ca. 73 m, Absprung 6 m zu früh ca. 78 m, 0,9 s zu früh Landen ca. 79 m (`tests/skisprung.mjs`).

@@ -137,9 +137,9 @@ try {
     { const run = (steer) => W((steer) => { const w = window.__advent.world, R = () => w.npInfo().race; w.npAct('stopActivity'); w.npAct('race');
         for (let i = 0; i < 900 && R().on && !R().done; i++) { const r = R(); w.npAct('simulate', { sec: 0.1, kf: 1, ks: steer ? Math.max(-1, Math.min(1, (r.next - r.x) * 2 + r.k * r.v * r.v * 0.05)) : 0 }); } return R(); }, steer);
       const good = await run(true); check('Wettrutschen: gut gelenkt gewinnt man', good.done > 12 && good.done < 30 && good.rank === 1 && good.gates >= 4 && good.fish >= 4, JSON.stringify(good));
-      await npAct('simulate', { sec: 5 }); await wait(0.3); check('Wettrutschen: danach das Siegerpodest', (await np()).race.phase === 'podium' && /Podest/.test(await label()), await label()); await shot('NP24-wettrutschen');
+      await npAct('simulate', { sec: 5 }); await wait(0.3); check('Wettrutschen: danach das Siegerpodest', (await np()).race.phase === 'podium' && /Nochmal/.test(await label()), await label()); await shot('NP24-wettrutschen');
       check('Wettrutschen: Bestzeit gespeichert', await W(() => JSON.parse(localStorage.getItem('icerace')).bahn > 12));
-      await p.keyboard.press('KeyE'); await npAct('simulate', { sec: 4 }); { const i = await np(); check('Wettrutschen: vom Podest zurück ans Eis', !i.race.on && Math.hypot(i.pos.x - i.race.entry.x, i.pos.z - i.race.entry.z) < 1, JSON.stringify(i.pos)); }
+      await p.keyboard.press('Escape'); await npAct('simulate', { sec: 4 }); { const i = await np(); check('Wettrutschen: vom Podest zurück ans Eis', !i.race.on && Math.hypot(i.pos.x - i.race.entry.x, i.pos.z - i.race.entry.z) < 1, JSON.stringify(i.pos)); }
       const lazy = await run(false); check('Wettrutschen: ohne Lenken gewinnen die Pinguine', lazy.done > 0 && lazy.rank === 3, JSON.stringify(lazy));
       await npAct('stopActivity'); await wait(0.4); check('Wettrutschen: beendet', !(await np()).race.on); }
     // Bahn im Weg? Tannen, Husky-Strecke und Rampe

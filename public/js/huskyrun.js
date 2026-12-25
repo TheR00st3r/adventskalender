@@ -2,17 +2,19 @@
 // rund um die Siedlung am Nordpol. Lenken A/D bzw. Joystick, W = „Mush!“ (schneller), S = bremsen. Wer will, fährt danach einfach weiter.
 // Lokale Koordinaten wie in northpole.js (x + OX in der Welt). Die Hunde, den Schlitten und den Wichtel stellt arctic.js (rig).
 import * as THREE from 'three';
+import { createGhost, delta } from './wettkampf.js';
 
 // Tore der Reihe nach [x, z]; Start beim Gespann südwestlich des Platzes, Ziel kurz davor
 export const GATES = [[-12.5, 22], [-13, 10], [-23, 2], [-23, -16], [-14, -37.5], [0, -43.3], [18, -37.5], [27, -29], [14, -17.5], [12, 2], [32, 4], [38, 18], [36, 35], [19, 35.5], [8, 30], [-9, 30.5]];
 const START = { x: -16, z: 25.5 };
-const GATE_R = 3.2;
+const GATE_R = 3.2, MID = 0.7;
 export const fmtTime = (s) => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export function createHuskyRun(env) {
   const { scene, OX, player, camera, audio, say, onThing, glow, rig, collide, touch } = env;
-  const S = { on: false, x: 0, z: 0, h: 0, v: 0, i: 0, t: 0, count: 0, done: 0, off: 0, lastYaw: 0, steer: 0, snd: 0, gates: [], record: false, bumps: 0 };
+  const S = { on: false, x: 0, z: 0, h: 0, v: 0, i: 0, t: 0, count: 0, done: 0, off: 0, lastYaw: 0, steer: 0, snd: 0, gates: [], record: false, bumps: 0, zoom: 0, note: '', noteT: 0 };
+  const ghost = createGhost(scene, camera);
   const rd = () => { try { return JSON.parse(localStorage.getItem('huskyrun') || 'null') || {}; } catch { return {}; } };
   const wr = (o) => { try { localStorage.setItem('huskyrun', JSON.stringify(o)); } catch { /* egal */ } };
 
@@ -46,7 +48,7 @@ export function createHuskyRun(env) {
   function start() {
     if (S.on) return;
     rig.manual(true);
-    Object.assign(S, { on: true, x: START.x, z: START.z, h: Math.atan2(GATES[0][0] - START.x, GATES[0][1] - START.z), v: 0, i: 0, t: 0, count: 3, done: 0, off: 0, steer: 0, record: false, bumps: 0 });
+    Object.assign(S, { on: true, x: START.x, z: START.z, h: Math.atan2(GATES[0][0] - START.x, GATES[0][1] - START.z), v: 0, i: 0, t: 0, count: 3, done: 0, off: 0, steer: 0, record: false, bumps: 0, zoom: 0, note: '', noteT: 0 }); ghost.begin('husky');
     player.yaw = S.lastYaw = S.h + Math.PI; player.pitch = -0.2; player.vx = player.vz = 0;
     root.visible = true; paintGates(); audio?.raceBeep?.(false);
     rig.say('Die Leinen gehören dir! Fahr durch alle Fähnchentore. „Mush!“ ruft man, wenn es schneller gehen soll.');
@@ -56,13 +58,13 @@ export function createHuskyRun(env) {
   }
   function stop(quiet = false) {
     if (!S.on) return;
-    S.on = false; root.visible = false; rig.manual(false);
+    S.on = false; root.visible = false; ghost.drop(); rig.manual(false);
     player.x = OX - 13.5; player.z = 25; player.yaw = Math.PI / 2; player.pitch = -0.08; player.vx = player.vz = 0;
     camera.rotation.z = 0;
     if (!quiet) onThing?.('husky-quit', { done: S.done });
   }
   function finish() {
-    const o = rd(), time = S.t; S.done = time; S.record = !o.best || time < o.best;
+    const o = rd(), time = S.t; ghost.end(time); S.done = time; S.record = !o.best || time < o.best;
     wr({ best: S.record ? time : o.best, runs: (o.runs | 0) + 1 });
     audio?.fanfare?.(true); rig.bark();
     onThing?.('husky-end', { time, best: S.record ? time : o.best, record: S.record });
@@ -89,7 +91,8 @@ export function createHuskyRun(env) {
       view(); rig.place(S.x, S.z, S.h, 0, dt); return;
     }
     if (!S.done) S.t += dt;
-    const want = gas > 0.25 ? 7.4 : gas < -0.25 ? 0 : S.done ? 2.6 : 4.4;
+    S.zoom = Math.max(0, S.zoom - dt); if ((S.noteT -= dt) <= 0) S.note = '';
+    const want = gas > 0.25 ? 7.4 + (S.zoom > 0 ? 2.4 : 0) : gas < -0.25 ? 0 : S.done ? 2.6 : 4.4;
     S.v += (want - S.v) * Math.min(1, dt * (want < S.v ? (gas < -0.25 ? 2.4 : 0.9) : 1.1));
     S.steer += (Math.max(-1, Math.min(1, side)) - S.steer) * Math.min(1, dt * 7);
     S.h -= S.steer * 1.75 * dt * Math.min(1, 0.35 + S.v / 4);
@@ -112,9 +115,13 @@ export function createHuskyRun(env) {
     if (!S.done) {
       const G = S.gates[S.i];
       if (Math.hypot(G.x - S.x, G.z - S.z) < GATE_R || Math.hypot(G.x - S.x - Math.sin(S.h) * 3, G.z - S.z - Math.cos(S.h) * 3) < GATE_R * 0.6) {
+        // Wer mittig auf das Tor zielt, bekommt Schwung: genaues Lenken schlägt Dauergas
+        const mid = Math.abs((G.x - S.x) * Math.cos(S.h) - (G.z - S.z) * Math.sin(S.h)) < MID; if (mid) { S.zoom = 1.6; audio?.pop?.(); if (Math.random() < 0.4) rig.bark(); }
+        S.note = (mid ? ' · ⚡ Mitte!' : '') + delta(ghost.split(S.t)); S.noteT = 2.2;
         S.i++; audio?.gate?.(true); if (S.i >= S.gates.length) finish(); paintGates();
       }
     }
+    if (!S.done) ghost.step(S.t, OX + S.x, 0, S.z);
     const G = S.gates[Math.min(S.i, S.gates.length - 1)]; beacon.visible = !S.done; beacon.position.set(OX + G.x, 3.1 + Math.sin(S.t * 3) * 0.2, G.z);
     S.snd -= dt; if (S.snd < 0 && S.v > 1.5) { S.snd = 0.75 - S.v * 0.05; audio?.bells?.(0.14); if (Math.random() < 0.12) rig.bark(); }
     view();
@@ -124,15 +131,16 @@ export function createHuskyRun(env) {
   function hud() {
     const o = rd(), best = o.best ? ' · Rekord ' + fmtTime(o.best) : '';
     if (S.count > 0) return '🛷 Gleich geht es los … ' + Math.ceil(S.count) + (touch ? ' · Joystick: lenken, vor = schneller' : ' · A/D lenken · W Mush · S bremsen · E beenden');
-    if (S.done) return '🏁 Im Ziel: ' + fmtTime(S.done) + (S.record ? ' – neuer Rekord! 🏆' : best) + ' · Fahr ruhig weiter.';
+    if (S.done) return '🏁 Im Ziel: ' + fmtTime(S.done) + (S.record ? ' – neuer Rekord! 🏆' : best) + (touch ? ' · Fahr ruhig weiter.' : ' · E = nochmal · Esc = beenden');
     const G = S.gates[S.i], rel = angDiff(S.h, Math.atan2(G.x - S.x, G.z - S.z)), arrow = ['⬆️', '↖️', '⬅️', '↙️', '⬇️', '↘️', '➡️', '↗️'][(Math.round(rel / (Math.PI / 4)) + 8) % 8];
-    return '🛷 Tor ' + (S.i + 1) + '/' + S.gates.length + ' ' + arrow + ' · ⏱ ' + fmtTime(S.t) + best;
+    return '🛷 Tor ' + (S.i + 1) + '/' + S.gates.length + ' ' + arrow + ' · ⏱ ' + fmtTime(S.t) + (S.note || best);
   }
 
+  const quit = { label: '🛑 Schlittenfahrt beenden', action: () => stop() }, again = { label: '🔁 Nochmal', action: () => { S.on = false; start(); }, alt: quit };
   return {
     start, stop, update, hud,
     get on() { return S.on; },
-    prompt: { label: '🛑 Schlittenfahrt beenden', action: () => stop() },
-    info: () => ({ on: S.on, x: S.x, z: S.z, h: S.h, v: S.v, gate: S.i, gates: GATES.length, t: S.t, count: S.count, done: S.done, bumps: S.bumps, record: S.record }),
+    get prompt() { return S.done ? again : quit; },
+    info: () => ({ on: S.on, x: S.x, z: S.z, h: S.h, v: S.v, gate: S.i, gates: GATES.length, t: S.t, count: S.count, done: S.done, bumps: S.bumps, record: S.record, zoom: S.zoom, ghost: ghost.info() }),
   };
 }

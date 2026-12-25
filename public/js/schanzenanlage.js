@@ -120,6 +120,14 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
     c.fillStyle = '#cfe0ff'; c.font = '56px system-ui, sans-serif'; c.fillText(sub, 512, 430); btex.needsUpdate = true;
   }
 
+  // Zwischenstand des Wettkampfs: rows = [[Name, Weite als Text, ich?]], der Erste oben
+  function table(head, rows) {
+    const key = head + JSON.stringify(rows); if (shown === key) return; shown = key; const c = cnv.getContext('2d'); c.fillStyle = '#0a1024'; c.fillRect(0, 0, 1024, 512); c.fillStyle = '#c4262e'; c.fillRect(0, 0, 1024, 84);
+    c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = 'bold 50px system-ui, sans-serif'; c.fillText(head, 512, 45); c.font = 'bold 62px system-ui, sans-serif';
+    rows.forEach(([n, d, me], i) => { const y = 142 + i * 100; if (me) { c.fillStyle = '#24407a'; c.fillRect(20, y - 47, 984, 94); } c.fillStyle = me ? '#ffd25a' : '#cfe0ff'; c.textAlign = 'left'; c.fillText(i + 1 + '.  ' + n, 56, y); c.textAlign = 'right'; c.fillText(d, 968, y); });
+    btex.needsUpdate = true;
+  }
+
   // Rekordtafel zwischen Tribüne und Talstation, von beiden Seiten zu lesen: am Weg vom Auslauf zum Aufzug und am Weg vom Dorf; hoch genug zum Durchgehen
   const rcv = document.createElement('canvas'); rcv.width = 1024; rcv.height = 640;
   const rtex = new THREE.CanvasTexture(rcv); rtex.colorSpace = THREE.SRGBColorSpace; rtex.anisotropy = 4;
@@ -214,7 +222,7 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
   }
   const eye = 1.6;
   return {
-    update, board, records, react, tower, incline, fans, mood, zuschauer: n, get tafel() { return shown; }, get rekorde() { return rows; },
+    update, board, table, records, react, tower, incline, fans, mood, zuschauer: n, get tafel() { return shown; }, get rekorde() { return rows; },
     // Schrägaufzug: Kabine, die gerade unten (up) bzw. oben steht; beide fahren gegenläufig
     inclineStart(up) { incline.p = incline.p < 0.5 ? 0 : 1; incline.car = (incline.p === 0) === up ? 0 : 1; incline.to = 1 - incline.p; },
     inclineStep(dt) { const d = Math.sign(incline.to - incline.p) * dt / L.T; incline.p = Math.max(0, Math.min(1, incline.p + d)); placeCars(); return incline.p === incline.to; },

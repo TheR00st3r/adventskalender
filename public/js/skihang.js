@@ -15,6 +15,8 @@ import { powder } from './detail.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
 import { glacierKeep } from './gletscher.js';
+import { createGhost, delta } from './wettkampf.js';
+import { goal } from './rekorde.js';
 
 import { XC, ZB, HB, JUMP, JUMP_WAY, makeJumpProfile, jumpShape, JUMP_REACH, createJump } from './skisprung.js';
 import { outHalf } from './schanzenanlage.js';
@@ -666,6 +668,12 @@ export function createSki(env) {
   things.push(tLift, tDown, tSki, tBoard);
   const aLift = { label: '🚡 Sessellift fahren', action: () => queueUp('up') }, aDown = { label: '🚡 Mit dem Lift ins Tal', action: () => queueUp('down') };
   const aBack = { label: '↩️ Ausrüstung zurückgeben', action: () => stop() }, aOff = { label: '🛑 Abschnallen', action: () => stop() };
+  // Nach dem Ziel gleich noch einmal, ohne den Sessellift abzuwarten: 12 s lang per Knopf zurück an den Start
+  const aAgain = { label: '🔁 Nochmal ab dem Start', action: () => {
+    const route = R.againAt != null, s = (R.againAt ?? START.s) + (route ? 2 : 5), a = W(s, route ? wr(s) : wc(s)), b = W(s - 5, route ? wr(s - 5) : wc(s - 5));
+    R.again = 0; place0(s, route ? wr(s) : wc(s), Math.atan2(a.x - b.x, a.z - b.z), 3); audio?.whoosh?.(); status(route ? '🔁 Auf ein Neues – hinaus zu den Stangen!' : '🔁 Auf ein Neues!', 2);
+  } };
+  const ghost = createGhost(scene, camera);
   let prompt = null; const setP = (t) => { if (t !== prompt) { prompt = t; setPrompt(t); } };
 
   // ---- Skisprung (skisprung.js): Schanze westlich vom Funpark; der Sprung ist ein eigener Zustand ('jump') mit eigener Kamera und Anzeige ----
@@ -791,7 +799,7 @@ export function createSki(env) {
     // Knopf: Lift, Rückgabe am Verleih, Abschnallen im Stand
     const d = (q) => Math.hypot(q.x - R.x, q.z - R.z);
     const rk = sp < 3 && !R.run && racks.find((q) => d(q) < 3);
-    setP(R.grind ? null : rk ? rk[R.gear] : sp < 5 && jStops.some((t) => d(t) < 4) ? jStops.find((t) => d(t) < 4) : sp < 5 && d(tLift) < 3.2 ? aLift : sp < 5 && d(tDown) < 3.2 ? aDown : sp < 3 && d(rack.c) < 3.6 ? aBack : sp < 1.6 && !R.run ? aOff : null);
+    setP(R.grind ? null : rk ? rk[R.gear] : sp < 5 && jStops.some((t) => d(t) < 4) ? jStops.find((t) => d(t) < 4) : sp < 5 && d(tLift) < 3.2 ? aLift : sp < 5 && d(tDown) < 3.2 ? aDown : sp < 3 && d(rack.c) < 3.6 ? aBack : R.again > 0 && !R.run ? aAgain : sp < 1.6 && !R.run ? aOff : null);
   }
   // Tricks: in der Luft lenken = drehen, „zurück“ = Salto, ⤴️ bzw. Leertaste = Griff. Was beim Absprung schon gedrückt war, zählt erst nach dem Loslassen.
   const SPIN = 6.5, FLIP = 0.8, TAU = Math.PI * 2;
@@ -938,6 +946,8 @@ export function createSki(env) {
     }
     if (dirty) { trk.count = Math.min(TN, trkS.n) * 2; trk.instanceMatrix.needsUpdate = true; }
   }
+  // An Stelle (s, w) setzen, Blick/Kurs hd, Tempo v talwärts entlang hd
+  function place0(s, w, hd = Math.PI, v = 0) { const p = W(s, w); R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.hd = hd; R.steer = 0; player.yaw = hd; R.lastYaw = hd; R.vx = -Math.sin(hd) * v; R.vz = -Math.cos(hd) * v; R.vy = 0; R.vyG = (gH(p.x + R.vx * 0.05, p.z + R.vz * 0.05) - R.y) / 0.05; R.air = false; R.grind = null; R.ps = s; R.pw = w; R.run = null; R.top = s > START.s - 3; player.x = p.x; player.z = p.z; }
   // Nach jedem Fahrschritt: Torlauf (Start, Tore, Ziel), Abfahrt vom Gipfel bis ins Tal, Verlassen des Hangs
   function afterMove() {
     const { s, w } = LOC(R.x, R.z), ps = R.ps, pw = R.pw; R.ps = s; R.pw = w;
@@ -945,23 +955,25 @@ export function createSki(env) {
     if (s > START.s - 3) R.top = true;
     if (R.top && s < 2) { R.top = false; R.downs++; onThing?.('ski-down', { kind: R.gear }); }
     const rs = ROUTE.at(-1)[0] - 2;
-    if (cross(rs) && Math.abs(wAt(rs) - wr(rs)) < 6) { R.top = true; R.run = { t: 0, pen: 0, route: true, way: null, gates: [], kind: R.gear }; audio?.raceBeep?.(true); status('⏱ Außen herum den orangen Stangen nach, auf den Kamm den grünen!', 4); }
-    else if (cross(START.s) && Math.abs(wAt(START.s) - wc(START.s)) < START.half) { R.run = { t: 0, pen: 0, ok: 0, miss: 0, kind: R.gear, gates: GATES.map(() => 'open') }; audio?.raceBeep?.(true); status('⏱ Los! Durch alle ' + GATES.length + ' Tore – ausgelassene geben +' + PEN + ' s.', 3); onThing?.('ski-run-start', { kind: R.gear }); }
+    if (cross(rs) && Math.abs(wAt(rs) - wr(rs)) < 6) { R.top = true; R.run = { t: 0, pen: 0, route: true, way: null, gates: [], kind: R.gear }; audio?.raceBeep?.(true); ghost.begin(); status('⏱ Außen herum den orangen Stangen nach, auf den Kamm den grünen!', 4); }
+    else if (cross(START.s) && Math.abs(wAt(START.s) - wc(START.s)) < START.half) { R.run = { t: 0, pen: 0, ok: 0, miss: 0, kind: R.gear, gates: GATES.map(() => 'open') }; audio?.raceBeep?.(true); ghost.begin(R.gear === 'board' ? 'brett' : 'ski'); status('⏱ Los! Durch alle ' + GATES.length + ' Tore – ausgelassene geben +' + PEN + ' s. ' + goal(R.gear === 'board' ? 'brett' : 'ski'), 3.5); onThing?.('ski-run-start', { kind: R.gear }); }
     else if (R.run?.route) {
-      if (cross(MID)) { const x = wAt(MID); R.run.way = Math.abs(x - wr(MID)) < 12 ? 'umf' : Math.abs(x - wk(MID)) < 12 ? 'kamm' : null; if (!R.run.way) R.run = null; }
+      if (cross(MID)) { const x = wAt(MID); R.run.way = Math.abs(x - wr(MID)) < 12 ? 'umf' : Math.abs(x - wk(MID)) < 12 ? 'kamm' : null; if (R.run.way) { ghost.use(R.run.way === 'umf' ? 'umfahrung' : 'kamm'); status(goal(R.run.way === 'umf' ? 'umfahrung' : 'kamm'), 3); } else R.run = null; }
       const umf = R.run?.way === 'umf', done = umf ? s < 0 && pw > UMF_END && w <= UMF_END : cross(FINISH.s) && Math.abs(wAt(FINISH.s) - wc(FINISH.s)) < FINISH.half + 3;
       if (R.run?.way && done) {
         const rec = readRec(), time = R.run.t, ridge = R.run.way === 'kamm', key = ridge ? 'bestRidge' : 'bestRoute', isBest = !rec[key] || time < rec[key]; if (isBest) rec[key] = time;
+        ghost.end(time); R.again = 12; R.againAt = rs;
         try { localStorage.setItem('ski', JSON.stringify(rec)); } catch { /* egal */ }
         R.lastRoute = { time, isBest, best: rec[key], way: R.run.way, kind: R.run.kind }; audio?.fanfare?.(true); status((ridge ? '🏁 Über den Kamm: ' : '🏁 Um den Berg: ') + fmt(time) + (isBest ? ' · Rekord!' : ' · Rekord ' + fmt(rec[key])), 6); onThing?.('ski-route', R.lastRoute); R.run = null;
       } else if (R.run && (s < (umf ? ROUTE[0][0] - 6 : FINISH.s - 4) || s > rs + 5 || R.run.t > 300)) R.run = null;
     }
     else if (R.run) {
-      for (const [i, g] of GATES.entries()) if (R.run.gates[i] === 'open' && cross(g.s)) { const x = wAt(g.s); if (x >= g.w0 && x <= g.w1) { R.run.gates[i] = 'ok'; R.run.ok++; audio?.gate?.(true); status('Tor ' + g.n + ' ✓', 1.2); } else { R.run.gates[i] = 'miss'; R.run.miss++; R.run.pen++; audio?.gate?.(false); status('Tor ' + g.n + ' ausgelassen: +' + PEN + ' s', 2.2); } }
+      for (const [i, g] of GATES.entries()) if (R.run.gates[i] === 'open' && cross(g.s)) { const x = wAt(g.s); if (x >= g.w0 && x <= g.w1) { R.run.gates[i] = 'ok'; R.run.ok++; audio?.gate?.(true); status('Tor ' + g.n + ' ✓' + delta(ghost.split(R.run.t + R.run.pen * PEN)), 1.6); } else { R.run.gates[i] = 'miss'; R.run.miss++; R.run.pen++; audio?.gate?.(false); status('Tor ' + g.n + ' ausgelassen: +' + PEN + ' s' + delta(ghost.split(R.run.t + R.run.pen * PEN)), 2.2); } }
       if (cross(FINISH.s)) {
         if (Math.abs(wAt(FINISH.s) - wc(FINISH.s)) < FINISH.half + 3) {
           for (const [i] of GATES.entries()) if (R.run.gates[i] === 'open') { R.run.gates[i] = 'miss'; R.run.miss++; R.run.pen++; }
           const run = R.run, total = run.t + run.pen * PEN, rec = readRec(), key = run.kind === 'board' ? 'bestBoard' : 'best', isBest = !rec[key] || total < rec[key]; rec.runs++; if (isBest) rec[key] = total;
+          ghost.end(total); R.again = 12; R.againAt = null;
           try { localStorage.setItem('ski', JSON.stringify(rec)); } catch { /* egal */ }
           R.lastRun = { time: run.t, pen: run.pen * PEN, total, ok: run.ok, missed: run.miss, kind: run.kind, isBest, best: rec[key], record: rec };
           audio?.fanfare?.(run.miss === 0); status('🏁 ' + fmt(total) + (run.pen ? ' (inkl. +' + run.pen * PEN + ' s)' : '') + (isBest ? ' · Rekord!' : ' · Rekord ' + fmt(rec[key])), 6);
@@ -1058,7 +1070,8 @@ export function createSki(env) {
     n.fig.wave = Math.max(0, n.fig.wave - dt);
     if (board) { P.armL.rotation.set(0, 0, pose === 'ride' ? -1.1 : -0.2); P.armR.rotation.set(n.fig.wave > 0 ? 0.55 : 0, 0, n.fig.wave > 0 ? 2.4 + Math.sin(n.t * 12) * 0.35 : pose === 'ride' ? 1.1 : 0.2); }
     else { P.armL.rotation.set(pose === 'sit' ? -0.3 : -0.55 + sw, 0, 0); P.armR.rotation.set(n.fig.wave > 0 ? 0.55 : pose === 'sit' ? -0.3 : -0.55 - sw, 0, n.fig.wave > 0 ? 2.4 + Math.sin(n.t * 12) * 0.35 : 0); }
-    n.blk.x = n.x; n.blk.z = n.z; n.blk.r = n.state === 'lift' ? 0 : 0.45; n.thing.x = n.state === 'lift' ? 1e5 : n.x; n.thing.z = n.z;
+    n.blk.x = n.x; n.blk.z = n.z; n.blk.r = n.state === 'lift' || R.run ? 0 : 0.45;   // auf Zeit fährt man hindurch: kein Rekord soll an einem Spaziergänger scheitern
+    n.thing.x = n.state === 'lift' ? 1e5 : n.x; n.thing.z = n.z;
   }
   // Startaufstellung: zwei im Lift, einer unterwegs, einer wartet
   npcs.forEach((n, i) => { n.bias = [-1.2, 0.8, -0.4, 1.4][i]; n.jumper = n.name === 'Bene' || n.name === 'Sepp'; });
@@ -1082,7 +1095,8 @@ export function createSki(env) {
     moveLift(dt);
     if (R.state === 'lift' && !blocked) sitOnChair(dt);
     if (near) for (const n of npcs) npcStep(n, dt);
-    if (R.run) R.run.t += dt;
+    if (R.run) { R.run.t += dt; ghost.step(R.run.t, R.x, R.y, R.z); } else ghost.drop();
+    if (R.again > 0) R.again -= dt;
     if (R.state === 'queue' && blocked) { /* wartet */ }
     paint();
   }
@@ -1112,7 +1126,7 @@ export function createSki(env) {
     info: () => { const { s, w } = LOC(R.x, R.z); return { state: R.state, gear: R.gear, x: R.x, z: R.z, y: R.y, s, w, v: Math.hypot(R.vx, R.vz), vx: R.vx, vz: R.vz, hd: R.hd, look: player.yaw, air: R.air, hops: R.hops, boost: R.boost, boostIn: !!R.boostIn, pad: padBoost, vTop: R.vTop, airs: R.airs.slice(), tricks: R.tricks, lastTrick: R.lastTrick, grind: R.grind && { kind: R.grind.e.kind, a: R.grind.a, bal: R.grind.bal }, lastRoute: R.lastRoute, spin: T.spin, flip: T.flip, grab: T.grab, downs: R.downs, lifts: R.lifts, dir: R.dir, run: R.run && { ...R.run, gates: [...R.run.gates] }, last: R.lastRun || null, record: readRec(), seat: R.chair ? R.chair.i : -1, prompt: prompt?.label || null,
       npcs: npcs.map((n) => ({ name: n.name, kind: n.kind, state: n.state, x: n.x, z: n.z, y: n.y, s: LOC(n.x, n.z).s, w: LOC(n.x, n.z).w, air: n.air })), chairs: chairs.map((c) => ({ s: c.pos.s, w: c.pos.w, y: c.pos.y, seat: c.seat.map((q) => q === 'me' ? 'me' : q ? q.name : null) })), visible: grp.visible }; },
     // für Tests: an Stelle (s, w) setzen, Blick/Kurs hd, Tempo v talwärts entlang hd
-    at: (s, w, hd = Math.PI, v = 0) => { const p = W(s, w); R.x = p.x; R.z = p.z; R.y = gH(p.x, p.z); R.hd = hd; R.steer = 0; player.yaw = hd; R.lastYaw = hd; R.vx = -Math.sin(hd) * v; R.vz = -Math.cos(hd) * v; R.vy = 0; R.vyG = (gH(p.x + R.vx * 0.05, p.z + R.vz * 0.05) - R.y) / 0.05; R.air = false; R.grind = null; R.ps = s; R.pw = w; R.run = null; R.top = s > START.s - 3; player.x = p.x; player.z = p.z; },
+    at: place0, ghost: () => ghost.info(),
     force: (o) => { R.forced = o; }, setAuto: (o) => { R.auto = o; },
     groundAt: (s, w) => { const p = W(s, w); return gH(p.x, p.z); },
     cable: (s) => yc(s), show: (v) => { showOverride = v; update(0, true); },

@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ICE } from './arctic.js';
 import { fmtTime } from './huskyrun.js';
 import { makeGlide } from './npslide.js';
+import { levelOf, rate } from './wettkampf.js';
 
 const A0 = 3.9;   // Zugang zur Eisfläche vom Platz her
 export const ENTRY = { x: ICE.x + Math.cos(A0) * 7.0, z: ICE.z + Math.sin(A0) * 7.0 };
@@ -175,7 +176,7 @@ export function createIceRace(env) {
     player.yaw = 0; player.pitch = 0;
     glide = makeGlide(camera, { to, yaw: S.yaw, pitch: trackPitch(), dur: 4, c1, c2, via: { yaw: Math.atan2(-(to.x - from.x), -(to.z - from.z)), pitch: -0.05 } });
     audio?.magic?.(); if (elf?.()) say(elf(), 'Hoch mit dir auf den Eisberg – Pip und Fine warten schon! ✨');
-    onThing?.('ice-start', { best: rd().bahn || 0 });
+    S.level = levelOf(rd()); onThing?.('ice-start', { best: rd().bahn || 0, level: S.level });
   }
   function restore() {
     S.on = false; S.phase = null; glide = null; root.visible = cup.visible = false; racers.end();
@@ -210,15 +211,15 @@ export function createIceRace(env) {
       if (o.gate) { S.gates++; o.g.material.color.copy(GATE_COL[1]); } else { S.fish++; o.g.visible = false; }
     }
     S.p.forEach((P, i) => {
-      const R = RACERS[i], gap = P.s - S.s, want = P.done ? 0 : R.v * (1 + 0.1 * Math.sin(S.time * (0.9 + i * 0.4) + i * 2)) * (gap > 14 ? 0.95 : gap < -14 ? 1.05 : 1);
+      const R = RACERS[i], gap = P.s - S.s, want = P.done ? 0 : (R.v + (S.level - 1) * 0.35) * (1 + 0.1 * Math.sin(S.time * (0.9 + i * 0.4) + i * 2)) * (gap > 14 ? 0.95 : gap < -14 ? 1.05 : 1);
       P.v += (want - P.v) * Math.min(1, dt * 1.3); P.s = Math.min(TRACK.len - 1.2 - i * 1.3, P.s + P.v * dt);
       let x = R.x + Math.sin(S.time * 1.1 + i * 3) * 0.4; if (Math.abs(gap) < 2.2 && Math.abs(x - S.x) < 1) x = S.x + (R.x < 0 ? -1.05 : 1.05);   // weicht dem Spieler aus
       P.x += (clamp(x, -LANE, LANE) - P.x) * Math.min(1, dt * 3); if (!P.done && P.s >= TRACK.finish) P.done = S.time;
     });
     if (!over && S.s >= TRACK.finish) {
       S.done = S.time; S.rank = 1 + S.p.filter((P) => P.done).length; next('ride');
-      const o = rd(); S.record = !o.bahn || S.done < o.bahn; wr({ ...o, bahn: S.record ? S.done : o.bahn, races: (o.races | 0) + 1, wins: (o.wins | 0) + (S.rank === 1 ? 1 : 0) });
-      audio?.fanfare?.(S.rank === 1); onThing?.('ice-end', { time: S.done, rank: S.rank, record: S.record, fish: S.fish, gates: S.gates });
+      const o = rd(); S.record = !o.bahn || S.done < o.bahn; const step = rate(o, S.rank === 1); wr({ ...o, bahn: S.record ? S.done : o.bahn, races: (o.races | 0) + 1, wins: (o.wins | 0) + (S.rank === 1 ? 1 : 0) });
+      audio?.fanfare?.(S.rank === 1); onThing?.('ice-end', { time: S.done, rank: S.rank, record: S.record, fish: S.fish, gates: S.gates, level: o.level, step });
     }
     S.snd -= dt; if (S.snd < 0 && S.v > 1) { S.snd = 0.45; audio?.skate?.(Math.min(1, S.v / 13)); }
   }
@@ -247,20 +248,20 @@ export function createIceRace(env) {
   function hud() {
     const best = rd().bahn;
     if (S.phase === 'go') return '✨ Ein Wichtelzauber trägt dich auf den Eisberg …';
-    if (S.phase === 'count') return '🐧 Auf die Bäuche … ' + Math.max(1, Math.ceil(3 - S.t)) + (touch ? ' · Joystick vor = anschieben, zur Seite = lenken' : ' · W anschieben · A/D lenken · Esc = abbrechen');
-    if (S.done) return ['🥇 Gewonnen!', '🥈 Zweiter Platz!', '🥉 Dritter – die Pinguine feiern.'][S.rank - 1] + ' ' + fmtTime(S.done) + (S.record ? ' (neuer Rekord)' : ' · Rekord ' + fmtTime(best));
+    if (S.phase === 'count') return '🐧 Stufe ' + S.level + ' · Auf die Bäuche … ' + Math.max(1, Math.ceil(3 - S.t)) + (touch ? ' · Joystick vor = anschieben, zur Seite = lenken' : ' · W anschieben · A/D lenken · Esc = abbrechen');
+    if (S.done) return ['🥇 Gewonnen!', '🥈 Zweiter Platz!', '🥉 Dritter – die Pinguine feiern.'][S.rank - 1] + ' ' + fmtTime(S.done) + (S.record ? ' (neuer Rekord)' : ' · Rekord ' + fmtTime(best)) + (S.phase === 'podium' && !touch ? ' · E = nochmal · Esc = zurück' : '');
     if (S.phase === 'out') return '🐧 Zurück zum Eis …';
     return '🐧 Platz ' + (1 + S.p.filter((P) => P.s > S.s).length) + '/3 · ⏱ ' + fmtTime(S.time) + ' · Tore ' + S.gates + '/' + GATES.length + (S.fish ? ' · 🐟 ' + S.fish : '');
   }
 
-  const startAct = { label: '🐧 Wettrutschen mit den Pinguinen', action: () => start() }, quit = { label: '🛑 Wettrutschen beenden', action: () => stop() }, off = { label: '👋 Vom Podest zurück', action: () => stop() };
+  const startAct = { label: '🐧 Wettrutschen mit den Pinguinen', action: () => start() }, quit = { label: '🛑 Wettrutschen beenden', action: () => stop() }, off = { label: '🔁 Nochmal hinunter', action: () => { S.on = false; start(); }, alt: { label: '👋 Vom Podest zurück', action: () => stop() } };
   return {
     start, stop, update, hud,
     get on() { return S.on; },
     get prompt() { return S.phase === 'podium' ? off : S.phase === 'out' || S.phase === 'go' ? null : quit; },
     targets: () => (!S.on && Math.hypot(player.x - OX - ENTRY.x, player.z - ENTRY.z) < 2.1 ? [[startAct, ENTRY.x, ENTRY.z, 1.4]] : []),
     entry: ENTRY,
-    info: () => ({ on: S.on, phase: S.phase, s: S.s, len: TRACK.finish, x: S.x, v: S.v, k: S.on ? at(S.s + 2).k : 0, t: S.time, done: S.done, rank: S.rank, fish: S.fish, gates: S.gates, entry: ENTRY,
+    info: () => ({ on: S.on, phase: S.phase, level: S.level, s: S.s, len: TRACK.finish, x: S.x, v: S.v, k: S.on ? at(S.s + 2).k : 0, t: S.time, done: S.done, rank: S.rank, fish: S.fish, gates: S.gates, entry: ENTRY,
       next: things.filter((o) => !o.got && o.s > S.s).sort((a, b) => a.s - b.s)[0]?.x ?? 0, pinguine: S.p.map((P) => ({ s: P.s, x: P.x, done: P.done })) }),
   };
 }

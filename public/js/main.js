@@ -10,7 +10,7 @@ import { createAudio } from './audio.js';
 import { loadModels } from './models.js';
 import { UNLOCK, signToast, longDate } from './unlocks.js';
 import { createAlbum } from './album.js';
-import { noteRecords, recordsHtml } from './rekorde.js';
+import { MEDAL, goal, noteRecords, recordsHtml, standing } from './rekorde.js';
 import { fmtTime } from './huskyrun.js';
 const audio = createAudio();
 
@@ -57,7 +57,7 @@ function track(id, v) {
 function applyReset(id) {
   try {
     if (!id || localStorage.getItem('progressReset') === id) return;
-    for (const k of ['stars', 'snowman', 'album', 'huskyrun', 'icerace', 'cribNews', 'ski', 'skisprung', 'rekorde', 'lostgift', 'icecarve', 'glockenspiel', 'dosenwerfen', 'race', 'curling', 'snowfight', 'bakery', 'bakery-visit', 'bookshop', 'cafe', 'cabin', 'train', 'grove', 'nordpol', 'bell', 'packing', 'npstamps', 'wishdraft', 'pos', 'npgruss', 'npstreich', 'npslide', 'sonnwendLit']) localStorage.removeItem(k); localStorage.setItem('progressReset', id);
+    for (const k of ['stars', 'snowman', 'album', 'huskyrun', 'icerace', 'cribNews', 'ski', 'skisprung', 'rekorde', 'geister', 'lostgift', 'icecarve', 'glockenspiel', 'dosenwerfen', 'race', 'curling', 'snowfight', 'bakery', 'bakery-visit', 'bookshop', 'cafe', 'cabin', 'train', 'grove', 'nordpol', 'bell', 'packing', 'npstamps', 'wishdraft', 'pos', 'npgruss', 'npstreich', 'npslide', 'sonnwendLit']) localStorage.removeItem(k); localStorage.setItem('progressReset', id);
   } catch { /* egal */ }
 }
 
@@ -115,7 +115,7 @@ const stickerQueue = [];
 function paintAlbum() { const el = $('album-chip'); if (!stickerTimer) $('btn-menu')?.classList.remove('neu'); el.hidden = !album; if (!album || stickerTimer) return; el.classList.remove('neu'); el.title = 'Sammelheft (J)'; el.querySelector('i').textContent = '📔'; el.querySelector('span').textContent = album.count() + '/' + album.total; el.style.setProperty('--p', (album.count() / album.total * 100).toFixed(0) + '%'); }
 function showAlbum() {
   $('modal-icon').textContent = '📔'; $('modal-day').textContent = 'Sammelheft'; $('modal-title').textContent = 'Winter-Erinnerungen';
-  $('modal-body').innerHTML = album.html(recordsHtml()); $('modal-body').scrollTop = 0; $('modal').hidden = false;
+  medals(noteRecords()); $('modal-body').innerHTML = album.html(recordsHtml()); $('modal-body').scrollTop = 0; $('modal').hidden = false;
   stickerQueue.length = 0; clearTimeout(stickerTimer); stickerTimer = 0; paintAlbum();
 }
 // Ein neuer Sticker lässt den Knopf selbst aufleuchten (er braucht keinen eigenen Platz auf dem Bildschirm)
@@ -136,6 +136,14 @@ const openPost = () => showPostOffice({ count: (n) => world.npAct('letters', n),
 const MAIL_NEWS = '💌 Im Briefkasten liegt Post vom Weihnachtsmann!';
 const paintMail = () => world?.setMail(state.admin ? 0 : state.mail?.unread || 0);
 let news = '';   // zuletzt gemeldete Freischaltung (die Mitternachtsprüfung hängt sie an „neues Türchen“ an)
+// Dorfmeisterschaft: eigenes Banner unter der Meldung des Spiels, damit keins das andere verdrängt
+let medalTimer;
+function medals(news) {
+  if (!news.length) return;
+  const el = $('medal'), S = standing(); el.replaceChildren(...news.map((n) => Object.assign(document.createElement('b'), { textContent: MEDAL[n.medal] + ' ' + n.name.replace(/^\S+ /, '') + ': ' + n.who + ' geschlagen!' })), Object.assign(document.createElement('small'), { textContent: 'Dorfmeisterschaft: Platz ' + S.place + ' von ' + S.of }));
+  el.hidden = false; ui.chime(); ui.confetti(); clearTimeout(medalTimer); medalTimer = setTimeout(() => { el.hidden = true; }, 6000);
+}
+const stufe = (v, who) => (v.step > 0 ? ' ⬆️ Stufe ' + v.level + ': ' + who + ' legen zu!' : v.step < 0 ? ' ⬇️ Stufe ' + v.level + ': ' + who + ' lassen es ruhiger angehen.' : '');
 function onThing(id, v) {
   track(id, v);
   album?.note(id, v);
@@ -202,11 +210,11 @@ function onThing(id, v) {
     if (v.winner === 'you') { ui.chime(); ui.confetti(); ui.toast('🏆 Gewonnen mit ' + P + '! ' + v.name + ' zieht den Zylinder.' + up + sum, 8000); }
     else ui.toast(v.winner === 'cpu' ? '⛄ ' + v.name + ' gewinnt mit ' + P + '. Revanche?' + sum : '🥌 Unentschieden – kein Stock im Spiel.' + sum, 7000);
   }
-  else if (id === 'snowfight-start') ui.toast((TOUCH ? '❄️ Kind antippen oder ❄️ drücken = werfen · Mauern geben Deckung, Bogenwürfen weichst du aus.' : '❄️ F, E oder Klick = werfen · Mauern geben Deckung, Bogenwürfen weichst du aus · B oder ✕ Verlassen = beenden.') + (v.best ? ' Dein Rekord: ' + v.best + ' Treffer.' : ''), 4500);
+  else if (id === 'snowfight-start') ui.toast((TOUCH ? '❄️ Kind antippen oder ❄️ drücken = werfen · Mauern geben Deckung, Bogenwürfen weichst du aus.' : '❄️ F, E oder Klick = werfen · Mauern geben Deckung, Bogenwürfen weichst du aus · B oder ✕ Verlassen = beenden.') + ' Treffer in Folge zählen mehr. ' + goal('schneeball'), 5000);
   else if (id === 'snowfight-end') {
-    const sum = v.isBest && v.hits ? ' Neuer Rekord!' : ' (Rekord: ' + v.record.best + ')';
-    if (v.won) { ui.chime(); ui.confetti(); ui.toast('🏆 Durchgehalten! ' + v.hits + ' Treffer.' + sum, 7000); }
-    else ui.toast('🥶 Durchgefroren! ' + v.hits + ' Treffer.' + sum + ' Revanche?' + (TOUCH ? '' : ' E = nochmal, B = verlassen.'), 7000);
+    const pts = v.points + (v.points === 1 ? ' Punkt.' : ' Punkte.'), sum = (v.isBest && v.points ? ' Neuer Rekord!' : ' (Rekord: ' + v.record.best + ')') + ' ' + goal('schneeball');
+    if (v.won) { ui.chime(); ui.confetti(); ui.toast('🏆 Durchgehalten! ' + pts + sum, 7000); }
+    else ui.toast('🥶 Durchgefroren! ' + pts + sum + ' Revanche?' + (TOUCH ? '' : ' E = nochmal, B = verlassen.'), 7000);
   }
   else if (id === 'snowfight-quit') ui.toast('❄️ Schneeballschlacht beendet. Die Kinder trinken jetzt Kakao.', 3000);
   else if (id === 'bakery-enter') ui.toast(v.first ? '🍪 Willkommen in der Backstube! Am Arbeitstisch in der Mitte geht es los: Teig ausrollen, ausstechen, backen, verzieren, einpacken.' : '🍪 Schön warm hier drinnen!' + (v.bag ? ' Im Beutel warten noch ' + v.bag + ' Plätzchen.' : ''), v.first ? 7000 : 3000);
@@ -228,25 +236,26 @@ function onThing(id, v) {
   else if (id === 'ride-start') ui.toast(TOUCH ? '🦌 Los geht\'s – einmal rund ums Dorf! Lehn dich zurück und schau dich um.' : '🦌 Los geht\'s – einmal rund ums Dorf! Maus = umschauen, E oder Esc = aussteigen.', 6000);
   else if (id === 'ride-end') ui.toast(v ? 'Danke fürs Mitfahren! 🦌✨ Die Rentiere freuen sich schon auf die nächste Runde.' : 'Ausgestiegen. 🦌 Der Schlitten fährt allein zur Haltestelle zurück.', 5000);
   else if (id === 'snowmobile-start') ui.toast(TOUCH ? '🏍️ Brumm! Joystick = Gas und Lenken. Absteigen mit dem Knopf; an der Startlinie startet er ein Rennen. Mit Schwung über die Schneewellen springst du!' : '🏍️ Brumm! W = Gas, S = Bremse/rückwärts, A/D = lenken, Shift = Turbo, E oder Esc = absteigen. An der Startlinie im Westen startet E ein Rennen. Mit Schwung über die Schneewellen im Umland – je schneller, desto weiter fliegst du!', 7000);
-  else if (id === 'race-start') ui.toast((TOUCH ? '🏁 Joystick = Gas und Lenken. ' : '🏁 W Gas · S Bremse · A/D lenken · Shift Turbo · Esc oder ✕ Verlassen = abbrechen. ') + 'Zwei Runden, durch jedes Tor – ausgelassene geben +3 s.' + (v.best ? ' Dein Rekord: ' + raceTime(v.best) + '.' : ''), 3600);   // nur während des Countdowns (Los nach 3,6 s) sichtbar, danach freie Sicht auf Startbogen und Strecke
+  else if (id === 'race-start') ui.toast((TOUCH ? '🏁 Joystick = Gas und Lenken. ' : '🏁 W Gas · S Bremse · A/D lenken · Shift Turbo · Esc oder ✕ Verlassen = abbrechen. ') + 'Zwei Runden, durch jedes Tor – ausgelassene geben +3 s.' + ' Stufe ' + v.level + '. ' + goal('rennen'), 3600);   // nur während des Countdowns (Los nach 3,6 s) sichtbar, danach freie Sicht auf Startbogen und Strecke
   else if (id === 'race-lap') ui.toast('🏁 Runde ' + v.lap + ' geschafft: ' + raceTime(v.time), 3000);
   else if (id === 'race-miss') ui.toast('🚩 Tor ' + v.n + ' ausgelassen! Zeitstrafe insgesamt: +' + v.pen + ' s', 3500);
   else if (id === 'race-end') {
-    const sum = ' ' + raceTime(v.total) + (v.pen ? ' (mit +' + v.pen * 3 + ' s Strafe)' : '') + (v.isBest ? ' – neuer Rekord!' : ' · Rekord ' + raceTime(v.record.best));
+    const sum = ' ' + raceTime(v.total) + (v.pen ? ' (mit +' + v.pen * 3 + ' s Strafe)' : '') + (v.isBest ? ' – neuer Rekord! ' : ' · Rekord ' + raceTime(v.record.best) + '. ') + goal('rennen') + stufe(v, 'Flink und Frosti');
     if (v.rank === 1) { ui.chime(); ui.confetti(); ui.toast('🏆 Gewonnen!' + sum, 8000); }
-    else ui.toast('🏁 Platz ' + v.rank + ' von 3.' + sum + ' Sieger: ' + v.winner + '. Revanche?' + (TOUCH ? '' : ' E = nochmal, Esc = verlassen.'), 8000);
+    else ui.toast('🏁 Platz ' + v.rank + ' von 3.' + sum + ' · Sieger: ' + v.winner + '. Revanche?' + (TOUCH ? '' : ' E = nochmal, Esc = verlassen.'), 8000);
   }
   else if (id === 'ski-gear') ui.toast((v.kind === 'board' ? '🏂 Brett angeschnallt! ' : '⛷️ Ski angeschnallt! ') + (TOUCH ? 'Knüppel quer = lenken, vor = Hocke, zurück = bremsen · 💨 halten = schneller · ⤴️ = springen · rechter Knüppel = umschauen. Lift: an die gelbe Linie, Knopf drücken.' : 'A/D lenken · W Hocke (schneller, in der Ebene anschieben) · Shift halten = noch schneller · S bremsen · Leertaste springen · Maus umschauen · E am Lift = einsteigen · Esc = abschnallen.'), 7500);
   else if (id === 'ski-off') ui.toast('Ausrüstung abgegeben. 🎿 Sie wartet am Verleih auf dich.', 3500);
   else if (id === 'ski-leave') ui.toast('🎿 Ski und Brett bleiben am Hang – sie stehen wieder im Verleih.', 4000);
   else if (id === 'lift-ride') { if (!v.kind && v.dir === 'up') ui.toast('🚡 Auch zu Fuß darfst du mitfahren – oben hast du einen herrlichen Blick.', 4000); }
   else if (id === 'ski-run') {
-    const sum = ' ' + raceTime(v.total) + (v.pen ? ' (mit +' + v.pen + ' s Strafe)' : '') + (v.isBest ? ' – neuer Rekord!' : ' · Rekord ' + raceTime(v.best));
+    const sum = ' ' + raceTime(v.total) + (v.pen ? ' (mit +' + v.pen + ' s Strafe)' : '') + (v.isBest ? ' – neuer Rekord!' : ' · Rekord ' + raceTime(v.best)) + ' · ' + goal(v.kind === 'board' ? 'brett' : 'ski');
     if (!v.missed) { ui.chime(); if (v.isBest) ui.confetti(); ui.toast('🏁 Alle Tore!' + sum, 7000); } else ui.toast('🏁 Im Ziel: ' + v.ok + ' von 10 Toren.' + sum, 7000);
   }
   else if (id === 'sm-air') { if (v.t > 0.9) ui.toast('🏍️ Hui! ' + v.t.toFixed(1).replace('.', ',') + ' s in der Luft, ' + Math.round(v.dist) + ' m weit!', 2600); }
   else if (id === 'ski-trick') ui.toast('🤸 ' + v.name + ' – ' + v.pts + ' Punkte!', 3000);
-  else if (id === 'ski-route') { ui.chime(); if (v.isBest) ui.confetti(); ui.toast((v.way === 'kamm' ? '🏔️ Über den ganzen Kamm: ' : '⛰️ Einmal um den Berg: ') + raceTime(v.time) + (v.isBest ? ' – neuer Rekord!' : ' · Rekord ' + raceTime(v.best)), 7000); }
+  else if (id === 'ski-route') { ui.chime(); if (v.isBest) ui.confetti(); ui.toast((v.way === 'kamm' ? '🏔️ Über den ganzen Kamm: ' : '⛰️ Einmal um den Berg: ') + raceTime(v.time) + (v.isBest ? ' – neuer Rekord!' : ' · Rekord ' + raceTime(v.best)) + ' · ' + goal(v.way === 'kamm' ? 'kamm' : 'umfahrung'), 7000); }
+  else if (id === 'ski-cup') { if (v.place === 1) { ui.chime(); ui.confetti(); } if (v.step) ui.toast((v.place === 1 ? '🏆 Wettkampf gewonnen!' : '🎿 Kopf hoch!') + stufe(v, 'Moni, Korbi und ihr Opa'), 6000); }
   else if (id === 'ski-air') { if (v.t > 1.0) ui.toast('✈️ Was für ein Sprung! ' + v.t.toFixed(1).replace('.', ',') + ' s in der Luft.', 3000); }
   // Après-Ski-Hütte „Gipfelgaudi“ (apreski.js)
   else if (id === 'apres-arrive') ui.toast('🎉 Willkommen auf der Gipfelgaudi! Toni spielt ' + v.style + '. Tanz mit, bestell einen Kakao oder starte eine Schunkelrunde.', 6000);
@@ -301,22 +310,22 @@ function onThing(id, v) {
   else if (id === 'crib-new') { news = (news ? news + ' ' : '') + '⭐ ' + v.text; ui.toast(news, 7000); }
   else if (id === 'crib-story') ui.toast('📜 „' + v.text + '“  (' + v.i + '/' + v.of + (v.i < v.of ? ' – nochmal drücken' : v.born ? ' · Lukas 2' : ' · weiter geht es an Heiligabend') + ')', 11000);
   // Husky-Schlitten und Wettrutschen am Nordpol
-  else if (id === 'husky-start') { if (v.best) ui.toast('🛷 Dein Rekord: ' + fmtTime(v.best) + ' – schaffst du es schneller?', 3500); }
-  else if (id === 'husky-end') { ui.chime(); if (v.record) ui.confetti(); ui.toast('🏁 Alle Tore in ' + fmtTime(v.time) + (v.record ? ' – neuer Rekord! 🏆' : ' · Rekord ' + fmtTime(v.best)), 7000); }
+  else if (id === 'husky-start') ui.toast('🛷 ' + goal('husky') + '. Genau durch die Mitte der Tore gibt Schwung!', 4000);
+  else if (id === 'husky-end') { ui.chime(); if (v.record) ui.confetti(); ui.toast('🏁 Alle Tore in ' + fmtTime(v.time) + (v.record ? ' – neuer Rekord! 🏆' : ' · Rekord ' + fmtTime(v.best)) + ' · ' + goal('husky'), 7000); }
   else if (id === 'husky-quit') ui.toast(v.done ? '🐕 Brav, ihr Huskys! Das Gespann dreht jetzt wieder seine Runde.' : '🐕 Fahrt beendet. Der Schlittenwichtel übernimmt wieder.', 3500);
-  else if (id === 'ice-start') ui.toast(TOUCH ? '🐧 Auf den Eisberg! Joystick vor = schieben, zur Seite = lenken. Eistore und Fische geben Schwung.' : '🐧 Auf den Eisberg! W = schieben, A/D = lenken. Eistore und Fische geben Schwung.', 4200);
-  else if (id === 'ice-end') { ui.chime(); if (v.rank === 1) ui.confetti(); ui.toast((v.rank === 1 ? '🏆 Gewonnen! Die Pinguine staunen. ' : '🐧 Platz ' + v.rank + ' von 3. Die Pinguine rutschen eben jeden Tag. ') + v.time.toFixed(1) + ' s' + (v.record ? ' – neue Bestzeit!' : '') + (v.gates ? ' · ' + v.gates + ' Eistore' : '') + (v.fish ? ' · ' + v.fish + ' 🐟' : ''), 7000); }
+  else if (id === 'ice-start') ui.toast((TOUCH ? '🐧 Auf den Eisberg! Joystick vor = schieben, zur Seite = lenken. Eistore und Fische geben Schwung.' : '🐧 Auf den Eisberg! W = schieben, A/D = lenken. Eistore und Fische geben Schwung.') + ' Stufe ' + v.level + '.', 4200);
+  else if (id === 'ice-end') { ui.chime(); if (v.rank === 1) ui.confetti(); ui.toast((v.rank === 1 ? '🏆 Gewonnen! Die Pinguine staunen. ' : '🐧 Platz ' + v.rank + ' von 3. Die Pinguine rutschen eben jeden Tag. ') + v.time.toFixed(1) + ' s' + (v.record ? ' – neue Bestzeit!' : '') + (v.gates ? ' · ' + v.gates + ' Eistore' : '') + (v.fish ? ' · ' + v.fish + ' 🐟' : '') + ' · ' + goal('pinguine') + stufe(v, 'Pip und Fine'), 7000); }
   else if (id === 'np-book-open') { onThing('np-book'); showGoldenBook({ stickers: album.list(), snowman: world.getProgress().snowman >= 3 ? state.progress?.snowman?.name : null, dedication: state.config.special?.goldenBook || '' }); }
   else if (id === 'np-post-open') openPost();
   else if (id === 'np-stamp') ui.chime();
-  else if (id === 'pack-end') { ui.chime(); if (v.stars === 3) ui.confetti(); ui.toast('🎁 Fünf Geschenke verpackt! ' + '⭐'.repeat(v.stars) + ' · ' + fmtTime(v.time) + (v.record ? ' – neue Bestzeit!' : ' · Bestzeit ' + fmtTime(v.best)), 7000); }
+  else if (id === 'pack-end') { ui.chime(); if (v.stars === 3) ui.confetti(); ui.toast('🎁 Fünf Geschenke verpackt! ' + '⭐'.repeat(v.stars) + ' · ' + fmtTime(v.time) + (v.record ? ' – neue Bestzeit!' : ' · Bestzeit ' + fmtTime(v.best)) + ' · ' + goal('packen'), 7000); }
   else if (id === 'pack-quit') ui.toast('🎁 Pause am Packtisch. Die Wichtel machen weiter.', 3000);
   else if (id === 'fly-end') { ui.chime(); ui.confetti(); ui.toast('🛷 Was für ein Flug!' + (v.drops ? ' ' + (v.drops === 1 ? 'Ein Päckchen ist' : v.drops + ' Päckchen sind') + ' im Dorf gelandet. 🎁' : ''), 7000); }
   else if (id === 'fly-quit') ui.toast('🛷 Früher gelandet. Der Schlitten steht wieder am Platz.', 3500);
   else if (id === 'np-ice') ui.toast('🧊 Huch, ist das glatt!', 2500);
   else if (id === 'pond-ice') ui.toast('🧊 Huch, ist das glatt! Ohne Schlittschuhe schlitterst du nur herum.' + (v?.skates ? ' Schlittschuhe liegen vorne am Ufer auf der Bank. ⛸️' : ''), 3500);
-  else if (id === 'slide-start') { if (v.best) ui.toast('🛝 Dein Rekord: ' + fmtTime(v.best) + ' – schaffst du es schneller?', 3500); }
-  else if (id === 'slide-end') { ui.chime(); if (v.record || v.stars === v.of) ui.confetti(); ui.toast('🛝 Juhuu! Unten in ' + fmtTime(v.time) + ' mit ⭐ ' + v.stars + '/' + v.of + (v.record ? ' – neuer Rekord! 🏆' : ' · Rekord ' + fmtTime(v.best)), 7000); }
+  else if (id === 'slide-start') { if (v.best) ui.toast('🛝 Sterne geben Schwung. ' + goal('rutsche'), 3500); }
+  else if (id === 'slide-end') { ui.chime(); if (v.record || v.stars === v.of) ui.confetti(); ui.toast('🛝 Juhuu! Unten in ' + fmtTime(v.time) + ' mit ⭐ ' + v.stars + '/' + v.of + (v.record ? ' – neuer Rekord! 🏆' : ' · Rekord ' + fmtTime(v.best)) + ' · ' + goal('rutsche'), 7000); }
   else if (id === 'slide-quit') ui.toast('🛝 Abgestiegen. Die Rutsche wartet.', 3000);
   else if (id === 'trixi-end') { if (v.done) ui.chime(); ui.toast(v.done ? '✨ Weich gelandet! Trixi grinst: „Noch eine Runde?“' : '✨ Gelandet.', 3500); }
   else if (id === 'streich-start') ui.toast('🚨 Grantelbarts Streich! Folge dem Pfeil oben – ' + (TOUCH ? 'mit dem Knopf' : 'mit E') + ' sprichst du die Elfen an.', 8000);
@@ -441,7 +450,7 @@ async function boot() {
       onDoorClick,
       onNearDoor: (o) => {
         const b = $('interact');
-        const b2 = $('interact2'); b2.hidden = !(TOUCH && o?.alt); if (o?.alt) b2.textContent = o.alt;   // zweite Aktion (am Rennstart: Absteigen)
+        const b2 = $('interact2'); b2.hidden = !(TOUCH && o?.alt); if (o?.alt) b2.textContent = o.alt;   // zweite Aktion (am Rennstart: Absteigen, nach einem Rennen am Nordpol: Aufhören)
         if (!o) { b.hidden = true; return; }
         const label = o.kind === 'door' ? '🚪 Türchen ' + o.n + ' öffnen' : o.label;
         b.textContent = label; if (!TOUCH) b.appendChild(document.createElement('kbd')).textContent = 'E'; b.hidden = false;
@@ -469,7 +478,7 @@ async function boot() {
   // Position merken (damit ein Neuladen nicht zurück zum Start wirft)
   let posReady = false; window.__posReady = () => { posReady = true; };   // erst nach der Wiederherstellung speichern, sonst überschreibt der Startwert die gemerkte Position
   const savePos = () => { try { if (posReady && world.getMode() === 'walk' && $('intro').hidden) localStorage.setItem('pos', JSON.stringify(world.getPlayer())); } catch { /* egal */ } };
-  const save = () => { savePos(); noteRecords(); }; noteRecords();
+  const save = () => { savePos(); medals(noteRecords()); }; noteRecords();
   setInterval(save, 2000); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   // Kopfzeile blendet sich in Ruhe dezent aus (mehr Dorf, weniger Knöpfe)
   { let last = performance.now(); const act = () => { last = performance.now(); document.body.classList.remove('idle'); };
@@ -649,7 +658,7 @@ async function boot() {
   if (state.admin) ui.showAdmin(state, { reload: refresh });
 
   $('interact').addEventListener('click', () => world.interact());
-  $('interact2').addEventListener('click', () => { $('interact2').hidden = true; world.exitSnowmobile(); });
+  $('interact2').addEventListener('click', () => { $('interact2').hidden = true; world.interactAlt(); });
   { const ib = $('interact'), off = () => world.interactHold(false);   // gedrückt halten (Säge im Tannenwäldchen)
     ib.addEventListener('pointerdown', () => world.interactHold(true)); ib.addEventListener('contextmenu', (e) => e.preventDefault()); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) ib.addEventListener(ev, off); }
   // pointerdown statt click: reagiert sofort und auch, während der andere Daumen den Laufknüppel hält (Mehrfingerbedienung)
