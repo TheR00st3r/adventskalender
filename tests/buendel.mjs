@@ -22,6 +22,17 @@ red[0].position.z = 30; frame(); assert.equal(bundle.getVisibleAt(0), false, 'hi
   B.show(true); scene.updateMatrixWorld(); scene.onBeforeRender(); assert.equal(bundle.intersectsFrustum(f), true); assert.equal(bundle.intersectsFrustum(f), true); assert.equal(bundle.getVisibleAt(0), true, 'wirft aber seinen Schatten ins Bild');
   bundle.onBeforeRender({}, scene, eye, bundle.geometry, bundle.material); assert.equal(bundle.getVisibleAt(0), false, 'danach gilt wieder der Blick der Kamera'); B.show(false); }
 
+// Fernform: weit weg weniger Dreiecke, nah wieder die volle Form; größer aufgestellt entsprechend später
+{ const { MeshoptSimplifier: S } = await import('three/addons/libs/meshopt_simplifier.module.js'); await S.ready; const { coarse } = await import('../public/js/fernform.js');
+  globalThis.Worker = class { postMessage(m) { m = structuredClone(m); setTimeout(() => this.onmessage({ data: { id: m.id, r: coarse(S, m) } })); } };
+  const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, 0.1, 900), ball = new THREE.SphereGeometry(1, 48, 32); cam.updateMatrixWorld();
+  const near = [0, 1, 2, 3].map((i) => { const o = new THREE.Mesh(ball, new THREE.MeshLambertMaterial()); o.position.set(i * 3 - 5, 0, -20); sc.add(o); return o; }); near[3].scale.setScalar(4);
+  const N = createBundles(sc, cam), draw = () => { N.show(true); sc.updateMatrixWorld(); sc.onBeforeRender(); N.show(false); }; draw(); await new Promise((r) => setTimeout(r, 200)); draw();
+  const m = sc.children.find((o) => o.isBatchedMesh), tris = (i) => m.getGeometryRangeAt(m.getGeometryIdAt(i)).count / 3, full = tris(0); assert.equal(N.info()[0].low, 1); assert.equal(N.info()[0].far, 0, 'nah: volle Form');
+  for (const o of near) o.position.z = -80; draw(); assert.ok(tris(0) < full * 0.6 && tris(0) > 50, 'weit weg: Fernform mit ' + tris(0) + ' statt ' + full); assert.equal(tris(3), full, 'viermal so groß: bei 80 m noch voll');
+  { const g = m.getGeometryRangeAt(m.getGeometryIdAt(0)), P = m.geometry.attributes.position, I = m.geometry.index; for (let i = 0; i < g.count; i++) { const v = I.getX(g.start + i), r = Math.hypot(P.getX(v), P.getY(v), P.getZ(v)); assert.ok(Math.abs(r - 1) < 1e-4, 'Ecken liegen auf der Kugel'); } }
+  near[0].position.z = -20; draw(); assert.equal(tris(0), full, 'wieder nah: wieder voll'); delete globalThis.Worker; }
+
 // lauf.js: nur Bewegtes neu rechnen, trotzdem immer richtig
 { const g = new THREE.Group(), c = new THREE.Group(), h = new THREE.Group(), x = (o) => o.matrixWorld.elements[12]; g.add(c); scene.add(g, h); c.position.x = 1; frame(); assert.equal(x(c), 1); const m = c.rest.moved; frame(); assert.equal(c.rest.moved, m, 'Ruhendes bleibt in Ruhe');
   g.position.x = 5; frame(); assert.equal(x(c), 6, 'folgt dem Elternteil'); g.visible = false; g.position.x = 7; for (let i = 0; i < 8; i++) frame(); assert.equal(x(c), 8, 'Unsichtbares hinkt höchstens acht Bilder hinterher');
