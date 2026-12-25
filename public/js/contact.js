@@ -29,9 +29,10 @@ export function createContacts({ scene, ground, tex, skip: covered = () => false
   }
   function inst(o, out) {   // Bäume, Büsche, Findlinge (instanziert): je Instanz ein Fleck
     const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox;
-    if (o.count > 700 || bb.min.y < -0.2 || bb.min.y > 0.4 || bad(Array.isArray(o.material) ? o.material[0] : o.material)) return;
+    const n = o.userData.all ?? o.count;   // Wald: auch die Bäume, die gerade nicht im Bild sind (waldlod.js)
+    if (n > 700 || bb.min.y < -0.2 || bb.min.y > 0.4 || bad(Array.isArray(o.material) ? o.material[0] : o.material)) return;
     const base = Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x), Math.abs(bb.min.z), Math.abs(bb.max.z)), h = bb.max.y - bb.min.y; o.updateWorldMatrix(true, false);
-    for (let i = 0; i < o.count; i++) {
+    for (let i = 0; i < n; i++) {
       o.getMatrixAt(i, _m); _m.premultiply(o.matrixWorld).decompose(_p, _q, _s);
       const k = Math.max(_s.x, _s.z); if (k < 0.05 || h * _s.y < 0.35) continue;
       const r = Math.min(3.5, Math.max(0.2, base * k * 0.95 + 0.1)); out.push({ x: _p.x, z: _p.z, rx: r, rz: r, a: 0.45, o: null });
@@ -39,11 +40,12 @@ export function createContacts({ scene, ground, tex, skip: covered = () => false
   }
   return {
     mesh,
-    collect() { cand = []; visit(scene, cand); },
-    build() {   // nach dem Wartebild: Dinge, die sich bewegt haben (Figuren, Tiere), fallen heraus
+    // Beides häppchenweise (yield), der Aufrufer verteilt es auf viele Bilder: am Stück stand das Bild auf dem Handy über eine Sekunde
+    *collect() { cand = []; for (const c of scene.children.slice()) { visit(c, cand); yield; } },
+    *build() {   // nach dem Wartebild: Dinge, die sich bewegt haben (Figuren, Tiere), fallen heraus
       const pos = [], uv = [], col = [], idx = []; let n = 0, blots = 0;
       for (const c of cand) {
-        if (c.o) { c.o.getWorldPosition(_p); if (Math.hypot(_p.x - c.px, _p.y - c.py, _p.z - c.pz) > 0.02 || !c.o.visible) continue; }
+        yield; if (c.o) { c.o.getWorldPosition(_p); if (Math.hypot(_p.x - c.px, _p.y - c.py, _p.z - c.pz) > 0.02 || !c.o.visible) continue; }
         const ex = c.rx * 1.3, ez = c.rz * 1.3;
         const h = (sx, sz) => ground(c.x + sx * ex, c.z + sz * ez), mid = h(0, 0), H = [h(-1, -1), h(1, -1), h(-1, 1), h(1, 1)];
         const N = Math.max(Math.abs(H[0] + H[3] - 2 * mid), Math.abs(H[1] + H[2] - 2 * mid)) > 0.06 ? 6 : 1;   // auf gewölbtem Boden in Felder teilen, sonst verschwindet der Fleck halb im Schnee und zeigt eine harte Kante

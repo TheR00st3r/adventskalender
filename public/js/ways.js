@@ -56,6 +56,13 @@ export function curveWay(a, b, { s = 0, bow = 0 } = {}) {
   return { a, b, len, at, pts: raw.filter((_, i) => i % 4 === 0).map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) })) };
 }
 
+// Büsche und Bäumchen: jede Form einmal zusammengefasst, alle Exemplare teilen sie sich. Einzeln kopiert waren es 200 MB; gezeichnet werden sie gebündelt (buendel.js)
+const plants = new Map();
+function plant(key, parts) {   // parts: [Geometrie, Material, y, Drehung]
+  if (!plants.has(key)) { const g = new THREE.Group(); for (const [geo, mat, y, turn = 0] of parts()) { const o = new THREE.Mesh(geo, mat); o.position.y = y; o.rotation.y = turn; g.add(o); } mergeStatic(g, true); plants.set(key, g.children); }
+  return plants.get(key);
+}
+
 export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free, lampBack = style === 'laden' ? 3.2 : 0 }) {
   const station = style === 'station', rnd = seeded(station ? 4711 : 1224), W = station ? 2.0 : 1.7, { len, at } = way;
   const root = new THREE.Group(), solid = new THREE.Group(); root.add(solid); scene.add(root);
@@ -304,10 +311,12 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     if (rnd() < 0.55) {
       const s = 0.75 + rnd() * 0.55;
       put(new THREE.CylinderGeometry(0.06, 0.08, 0.22, 7), wood, q.x, q.y + 0.1, q.z);
-      [[0.4, 0.5, 0.38], [0.31, 0.45, 0.64], [0.21, 0.4, 0.89]].forEach(([r, h, y], i) => { put(tierGeo(r, h, 8), green, q.x, q.y + y * s, q.z, s, s, s).rotation.y = k + i * 2.1; put(tierSnow(r, h, 8, (k + i) % 3), snow, q.x, q.y + y * s, q.z, s, s, s).rotation.y = k + i * 2.1; });
+      const parts = plant('tanne' + k % 3, () => [[0.4, 0.5, 0.38], [0.31, 0.45, 0.64], [0.21, 0.4, 0.89]].flatMap(([r, h, y], i) => [[tierGeo(r, h, 8), green, y, i * 2.1], [tierSnow(r, h, 8, (k + i) % 3), snow, y, i * 2.1]]));
+      for (const o of parts) put(o.geometry, o.material, q.x, q.y, q.z, s, s, s, root).rotation.y = k;
     } else {
       const s = 0.55 + rnd() * 0.16, turn = rnd() * 6.283;
-      for (const [geo, mat, y] of [[bushGeometry(true), leaf, 0.3], [bushBerryGeometry(), red, 0.3], [bushSnowGeometry(), snow, 0.33]]) put(geo, mat, q.x, q.y + y * s, q.z, s, s * 0.85, s).rotation.y = turn;
+      const parts = plant('busch', () => [[bushGeometry(true), leaf, 0], [bushBerryGeometry(), red, 0], [bushSnowGeometry(), snow, 0.03 / 0.85]]);
+      for (const o of parts) put(o.geometry, o.material, q.x, q.y + 0.3 * s, q.z, s, s * 0.85, s, root).rotation.y = turn;
     }
     lean(put(heap, snow, q.x, heightAt(q.x, q.z) - 0.01, q.z, 0.62, 0.07, 0.62), q.x, q.z, 0.4);   // angewehter Schnee am Fuß
     claim(q, 0.45, 0.3);

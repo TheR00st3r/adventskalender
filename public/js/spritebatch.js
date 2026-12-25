@@ -1,6 +1,7 @@
 // Lichtscheine und Rauch bündeln: Statt jedes Sprite einzeln zu zeichnen, kommt je Textur und Mischart EIN instanziertes Mesh in die Szene.
 // Die Sprites selbst bleiben (Deckkraft, Sichtbarkeit, Bewegung ändert der übrige Code wie bisher); sie liegen nur auf einer Ebene, die keine Kamera zeigt.
 import * as THREE from 'three';
+import { walkOf, frame, freshAt } from './lauf.js';
 
 const HIDDEN = 31, HIDDEN_MASK = 2 ** HIDDEN, MIN = 4;   // three.js speichert die Ebenenmaske vorzeichenlos   // erst ab 4 gleichen lohnt sich ein eigenes Bündel
 
@@ -33,8 +34,8 @@ const fits = (o) => {
 };
 
 export function createSpriteBatches(scene, camera) {
-  const batches = new Map();
-  let swept = -1e9, on = true;
+  const batches = new Map(), walk = walkOf(scene, camera);
+  let swept = -1e9, sweptAt = -1, on = true;
 
   function sweep() {   // welche Sprites gibt es (neu dazugekommene auch), gruppiert nach Textur/Mischart/Nebel
     const groups = new Map();
@@ -61,22 +62,20 @@ export function createSpriteBatches(scene, camera) {
     return { cap, mesh, pos, dim, col, list: [] };
   }
 
-  const shown = (o) => { for (; o; o = o.parent) { if (!o.visible) return false; if (o === scene) return true; } return false; };   // auch: noch in der Szene?
-
   function update() {
-    if (performance.now() - swept > 3000) { swept = performance.now(); sweep(); }
+    const now = performance.now(), F = frame(); if (now - swept > (freshAt() > sweptAt ? 3000 : 30000)) { swept = now; sweptAt = F; sweep(); }
     for (const b of batches.values()) {
       const P = b.pos.array, D = b.dim.array, C = b.col.array; let n = 0;
       for (const s of b.list) {
         if (s.layers.mask === 1) s.layers.set(HIDDEN);   // (wieder) von uns gezeichnet
         else if (s.layers.mask !== HIDDEN_MASK) continue;   // anderswo absichtlich ausgeblendet
-        const m = s.material; if (m.opacity <= 0.004 || !shown(s)) continue;
+        const m = s.material; if (m.opacity <= 0.004 || s.rest?.seen !== F) continue;
         const e = s.matrixWorld.elements;
         P[n * 3] = e[12]; P[n * 3 + 1] = e[13]; P[n * 3 + 2] = e[14];
         D[n * 3] = Math.hypot(e[0], e[1], e[2]); D[n * 3 + 1] = Math.hypot(e[4], e[5], e[6]); D[n * 3 + 2] = m.rotation;
         C[n * 4] = m.color.r; C[n * 4 + 1] = m.color.g; C[n * 4 + 2] = m.color.b; C[n * 4 + 3] = m.opacity; n++;
       }
-      b.mesh.geometry.instanceCount = n; b.mesh.visible = n > 0;
+      b.mesh.geometry.instanceCount = n; b.mesh.visible = n > 0; if (n && b.mesh.rest?.seen !== F) walk.late(b.mesh);   // beim Durchgang noch leer
       b.pos.needsUpdate = b.dim.needsUpdate = b.col.needsUpdate = true;
     }
   }

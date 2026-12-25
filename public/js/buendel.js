@@ -3,6 +3,7 @@
 // Was sich nicht bündeln lässt (eigene Shader, verformte Geometrie, Durchscheinendes, das nach Entfernung sortiert sein muss), wird weiter einzeln gezeichnet; ändert sich ein Mesh später so, fällt es heraus.
 import * as THREE from 'three';
 import { hidden } from './sicht.js';
+import { walkOf, frame, freshAt } from './lauf.js';
 
 const WHITE = new THREE.Color(1, 1, 1);
 const MIN = 4, MAX_VERTS = 30000;   // erst ab 4 gleichartigen lohnt sich ein Bündel; Riesiges ist einzeln genauso billig
@@ -18,8 +19,8 @@ const needs = (m, hook) => ['position', 'normal', ...(m.vertexColors ? ['color']
 
 /** Art des Materials: eigener Shader ('' = keiner); null = unbekannt, nicht bündeln */
 const hookOf = (m) => { if (m.onBeforeCompile === PLAIN) return ''; const k = m.customProgramCacheKey(); return HOOKS.test(k) ? k : null; };
-/** Durchscheinendes nur, wenn die Reihenfolge untereinander egal ist: Lichtflächen (additiv) und kleine Auflagen mit fester Zeichenebene (Flecken, Schneehaufen; große wie Wege überlappen einander) */
-const layered = (o, m) => !m.depthWrite && (m.blending === THREE.AdditiveBlending || (m.blending === THREE.NormalBlending && o.renderOrder !== 0 && radius(o) < 4));
+/** Durchscheinendes nur, wenn die Reihenfolge untereinander egal ist: Lichtflächen (additiv) und kleine Auflagen mit fester Zeichenebene (Flecken, Schneehaufen; große wie Wege überlappen einander, nur Schneehaufen (5) und Hausschatten (-2) sind unter sich gleichfarbig) */
+const layered = (o, m) => !m.depthWrite && (m.blending === THREE.AdditiveBlending || (m.blending === THREE.NormalBlending && o.renderOrder !== 0 && (radius(o) < 4 || o.renderOrder === 5 || o.renderOrder === -2)));
 const radius = (o) => { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(); };
 
 /** In welches Bündel passt ein Mesh? null = einzeln zeichnen */
@@ -49,8 +50,8 @@ function bundleMaterial(src, glow) {
   return mat;
 }
 
-export function createBundles(scene) {
-  const bundles = new Map(), keys = new WeakMap(); let swept = -1e9, showing = false;
+export function createBundles(scene, camera) {
+  const bundles = new Map(), keys = new WeakMap(), walk = walkOf(scene, camera), view = new THREE.Frustum(), _m = new THREE.Matrix4(); let swept = -1e9, sweptAt = -1, showing = false;
 
   function sweep() {   // neu Dazugekommenes einsortieren
     const fresh = new Map();
@@ -70,9 +71,9 @@ export function createBundles(scene) {
     if (!b) {
       const cap = Math.ceil(n * 1.25), glow = { value: src.isMeshLambertMaterial ? glowTexOf(cap) : null };
       const mesh = new THREE.BatchedMesh(cap, Math.ceil(v * 1.25), Math.ceil(i * 1.25), bundleMaterial(src, glow));
-      mesh.sortObjects = false; mesh.frustumCulled = false; mesh.visible = showing; mesh.raycast = () => {}; Object.assign(mesh.userData, { dyn: true, shDone: true });
+      mesh.sortObjects = mesh.perObjectFrustumCulled = false; mesh.visible = showing; mesh.raycast = () => {}; Object.assign(mesh.userData, { dyn: true, shDone: true });
       mesh.receiveShadow = !!src.isMeshLambertMaterial; mesh.castShadow = cast; mesh.renderOrder = list[0].renderOrder;
-      bundles.set(key, (b = { mesh, glow, recs: [], ids: new Map(), verts: 0, index: 0, capV: Math.ceil(v * 1.25), capI: Math.ceil(i * 1.25) })); scene.add(mesh); mesh.updateMatrixWorld();
+      bundles.set(key, (b = { mesh, glow, recs: [], ids: new Map(), verts: 0, index: 0, capV: Math.ceil(v * 1.25), capI: Math.ceil(i * 1.25) })); scene.add(mesh); if (showing) walk.late(mesh); guard(b);
     } else {
       if (v > b.capV || i > b.capI) b.mesh.setGeometrySize((b.capV = Math.max(b.capV, Math.ceil(v * 1.5))), (b.capI = Math.max(b.capI, Math.ceil(i * 1.5))));
       if (n > b.mesh.maxInstanceCount) {
@@ -88,37 +89,49 @@ export function createBundles(scene) {
         t.setIndex(g.index ?? [...Array(g.attributes.position.count).keys()]); b.ids.set(g, (id = b.mesh.addGeometry(t)));
       }
       const at = b.mesh.addInstance(id); b.mesh.setVisibleAt(at, false); b.mesh.setColorAt(at, WHITE); o.inBundle = true;   // Farbe schon hier: sie bestimmt, welcher Shader vorab übersetzt wird
-      b.recs.push({ o, g, m: o.material, map: o.material.map, at, v: version(g), e: new Float32Array(16), c: new THREE.Vector4(-1), l: new THREE.Color(0), clear: o.material.transparent, s: new THREE.Sphere() });
+      b.recs.push({ o, g, m: o.material, map: o.material.map, at, v: version(g), moved: -1, put: false, on: false, main: false, now: false, c: new THREE.Vector4(-1), l: new THREE.Color(0), clear: o.material.transparent, s: new THREE.Sphere() });
     }
   }
 
-  const shown = (o) => { if (o.layers.mask !== 1) return false; for (; o; o = o.parent) { if (!o.visible) return false; if (o === scene) return true; } return false; };   // auch: noch in der Szene?
+  // Wer im Bild ist, steht nach update() fest (main). Fürs Schattenbild fragt three.js mit dem Blick des Lichts: dann gilt dessen Auswahl, bis das Bündel selbst gezeichnet wird.
+  function pick(b, want) { let n = 0; for (const r of b.recs) { const v = want(r); if (v) n++; if (v !== r.now) b.mesh.setVisibleAt(r.at, (r.now = v)); } return n > 0; }
+  const isMain = (r) => r.main;
+  function guard(b) {
+    b.mesh.intersectsFrustum = (f) => { if (!b.asked) { b.asked = true; return b.any; } b.lent = true; return pick(b, (r) => r.on && f.intersectsSphere(r.s)); };
+    b.mesh.onBeforeRender = function (...a) { if (b.lent) { b.lent = false; pick(b, isMain); } THREE.BatchedMesh.prototype.onBeforeRender.apply(this, a); };
+  }
 
   function update() {
-    if (performance.now() - swept > 3000) { swept = performance.now(); sweep(); }
+    const now = performance.now(); if (now - swept > 3000 && freshAt() > sweptAt) { swept = now; sweptAt = frame(); sweep(); }
+    view.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const F = frame();
     for (const b of bundles.values()) {
-      const M = b.mesh; let gone = false;
+      const M = b.mesh; let gone = false; b.asked = b.lent = b.any = false;
       for (const r of b.recs) {
-        const { o, m } = r, vis = m.opacity > 0.004 && shown(o);
-        if (vis) {
-          if (o.material !== m || o.geometry !== r.g || m.transparent !== r.clear || m.map !== r.map || version(r.g) !== r.v || !whole(r.g)) { M.deleteInstance(r.at); o.inBundle = false; keys.set(o, null); r.at = -1; gone = true; continue; }   // hat sich verändert: ab jetzt einzeln
-          const a = o.matrixWorld.elements, e = r.e; let k = 0; while (k < 16 && e[k] === Math.fround(a[k])) k++;
-          if (k < 16) { e.set(a); M.setMatrixAt(r.at, o.matrixWorld); r.s.copy(r.g.boundingSphere).applyMatrix4(o.matrixWorld); }
+        const { o, m } = r, w = o.rest; let on = w !== null && w.seen === F;
+        if (on && o.material === m) {
+          if (r.moved !== w.moved) { r.moved = w.moved; r.put = true; r.s.copy(r.g.boundingSphere).applyMatrix4(o.matrixWorld); }
+          on = !hidden(r.s, m) && m.opacity > 0.004 && o.layers.mask === 1;
+        }
+        if (on) {
+          if (o.material !== m || o.geometry !== r.g || m.transparent !== r.clear || m.map !== r.map || version(r.g) !== r.v || !whole(r.g)) { M.deleteInstance(r.at); o.inBundle = false; keys.set(o, null); r.at = -1; gone = true; if (!w.covered) walk.late(o); continue; }   // hat sich verändert: ab jetzt einzeln
+          if (r.put) { r.put = false; M.setMatrixAt(r.at, o.matrixWorld); }
           const c = m.color, al = r.clear ? m.opacity : 1;
           if (r.c.x !== c.r || r.c.y !== c.g || r.c.z !== c.b || r.c.w !== al) M.setColorAt(r.at, r.c.set(c.r, c.g, c.b, al));
           if (m.emissive) { const q = m.emissive, f = m.emissiveIntensity; if (r.l.r !== q.r * f || r.l.g !== q.g * f || r.l.b !== q.b * f) { r.l.copy(q).multiplyScalar(f); r.l.toArray(b.glow.value.image.data, r.at * 4); b.glow.value.needsUpdate = true; } }
         }
-        M.setVisibleAt(r.at, vis && !hidden(r.s, m));
+        r.on = on; r.main = on && view.intersectsSphere(r.s); if (r.main) b.any = true;
+        if (r.main !== r.now) M.setVisibleAt(r.at, (r.now = r.main));
       }
       if (gone) b.recs = b.recs.filter((r) => r.at >= 0);
     }
   }
 
   // läuft nach dem Aktualisieren der Weltmatrizen und vor dem Einsammeln der Zeichenaufträge
-  const before = scene.onBeforeRender; scene.onBeforeRender = function (...a) { before.apply(this, a); if (showing) update(); };
+  const before = scene.onBeforeRender; scene.onBeforeRender = function (...a) { before.apply(this, a); if (showing) { update(); walk.swap(); } }; scene.onAfterRender = walk.restore;
   return {
     sweep,
-    show(on) { showing = on; for (const b of bundles.values()) b.mesh.visible = on; },
+    show(on) { showing = on; if (!on) walk.restore(); for (const b of bundles.values()) b.mesh.visible = on; },
     info: () => [...bundles].map(([key, b]) => ({ key, meshes: b.recs.length, drawn: b.mesh._multiDrawCount, verts: b.verts })),
   };
 }
