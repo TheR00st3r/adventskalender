@@ -225,7 +225,7 @@ export function createLand(env) {
     const mesh = new THREE.InstancedMesh(firGeometry(12), lam(0xffffff, { vertexColors: true, emissive: 0x07101c }), kept), o = new THREE.Object3D();
     let k = 0;   // Drehung und Wuchs immer ziehen, auch für ausgedünnte Tannen: der Rest des Waldes sieht aus wie zuvor
     spots.forEach(([x, z, s], i) => { o.position.set(OX + x, hillAt(x, z) - 0.15, z); o.rotation.y = rnd() * 6.283; o.scale.set(s, s * (0.9 + rnd() * 0.35), s); o.updateMatrix(); if (!spots[i].drop) mesh.setMatrixAt(k++, o.matrix); });
-    mesh.frustumCulled = false; scene.add(nearForest(mesh, firGeometry(24)));
+    mesh.frustumCulled = false; scene.add(nearForest(mesh, firGeometry(24), firGeometry(6)));
     trees = spots.filter((sp) => !sp.drop).map(([x, z, s]) => [x, z, s]);
     // sanfte Schneeberge in der Ferne (vor den dunklen Gipfeln)
     const hillM = lam(0x93a6da, { emissive: 0x101a3a, flatShading: true });
