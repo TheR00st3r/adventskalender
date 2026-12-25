@@ -47,7 +47,7 @@ function* build(K, root, skip) {   // Dreiecke in Würfel eintragen
   yield;
   const off = []; const R = Math.ceil(R_NEAR / c); for (let x = -R; x <= R; x++) for (let y = -R; y <= R; y++) for (let z = -R; z <= R; z++) { const d = Math.hypot(x, y, z) * c; if (d <= R_NEAR && d > 0) off.push([x, y, z, NEAR | (d <= R_TIGHT ? TIGHT : 0)]); }
   for (let Z = 0; Z < nz; Z++) { if (Z % 3 === 0) yield; for (let Y = 0; Y < ny; Y++) for (let X = 0; X < nx; X++) { const i = X + nx * (Y + ny * Z); if (!(A[i] & SOLID)) continue; A[i] |= TIGHT | NEAR; for (const [x, y, z, f] of off) { const a = X + x, b = Y + y, d = Z + z; if (a >= 0 && b >= 0 && d >= 0 && a < nx && b < ny && d < nz) A[a + nx * (b + ny * d)] |= f; } } }
-  K.A = A; K.mats = [...mats]; K.kinds = kinds; K.folk = folk; K.count = count;
+  K.A = A; K.mats = [...mats]; K.kinds = kinds; K.folk = folk; K.count = count; K.solo = list.map((l) => l[0]).filter((o) => !o.isInstancedMesh && !o.isSkinnedMesh);   // solo: buendel.js zeichnet sie ab dann einzeln, sonst löste sich nur die Vorlage auf
 }
 
 // ---------- Auflösen: gemeinsame Werte für alle Materialien des Raums ----------
@@ -95,7 +95,7 @@ export function createRoomCam(skip, warm) {
     }
     if (!k.A && !k.job) k.job = build(k, root, skip);
     if (k.job) { const t0 = performance.now(); while (performance.now() - t0 < budget) if (k.job.next().done) { k.job = null; k.old = null; const g = samples(k.kinds), ok = () => { k.todo = k.mats.filter((m) => !done.has(m)); }; k.kinds = null; k.g = g; if (g.children.length && warm) warm(g).then(ok, ok); else ok(); break; } ms.build += performance.now() - t0; }
-    if (k.todo) { for (let i = 0; i < 12 && k.todo.length; i++) soften(k.todo.pop()); if (!k.todo.length) k.todo = null; }   // nach und nach, sonst ruckelt es
+    if (k.todo) { for (let i = 0; i < 12 && k.todo.length; i++) soften(k.todo.pop()); if (!k.todo.length) { k.todo = null; for (const o of k.solo) o.userData.solo = true; } }   // nach und nach, sonst ruckelt es
     K = k.A ? k : k.old; return K;
   }
   const at = (x, y, z) => { const X = Math.floor((x - K.x0) / K.c), Y = Math.floor((y - K.y0) / K.c), Z = Math.floor((z - K.z0) / K.c); return X < 0 || Y < 0 || Z < 0 || X >= K.nx || Y >= K.ny || Z >= K.nz ? 0 : K.A[X + K.nx * (Y + K.ny * Z)]; };

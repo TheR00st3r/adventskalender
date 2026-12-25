@@ -26,6 +26,7 @@ jobs:
           curl -fsS http://127.0.0.1:3000/health
           curl -fsS -o /dev/null http://127.0.0.1:3000/
           curl -fsS -o /dev/null http://127.0.0.1:3000/admin
+          curl -fsS -o /dev/null -X POST -H 'x-admin-token: ci-test-token' -H 'Content-Type: application/json' -d '{"date":"2026-12-01"}' http://127.0.0.1:3000/api/admin/date   # sonst scheitert die Prüfung ab Heiligabend
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/door/24)" = "403"
 
   # Image bauen und nach GHCR veröffentlichen (nur Branch main und Versions-Tags, nie bei Pull Requests)

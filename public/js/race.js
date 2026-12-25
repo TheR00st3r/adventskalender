@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeStatic, drapeOnGrid, boxGeo, softSnow } from './geom.js';
 import { hasModel, instance } from './models.js';
 import { buildVillager, buildSnowman } from './characters.js';
+import { createGhost, delta, levelOf, rate } from './wettkampf.js';
 
 export const LAPS = 2, PENALTY = 3, HALF = 3;
 const RAMP = { len: 5, w: 3.8, h: 1.0 }, G_AIR = 9, EDGE = 0.5;
@@ -149,7 +150,7 @@ const segHit = (ax, az, bx, bz, cx, cz, dx, dz) => {   // schneiden sich die Str
   const t = ((cx - ax) * d2z - (cz - az) * d2x) / den, u = ((cx - ax) * d1z - (cz - az) * d1x) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1;
 };
 const TRACK = 2;   // Streckenfassung: Bestzeiten einer früheren Strecke sind nicht vergleichbar und verfallen (Rennen und Siege bleiben gezählt)
-function readRecord() { try { const r = JSON.parse(localStorage.getItem('race') || 'null'); if (r) { const same = r.track === TRACK; return { games: r.games | 0, wins: r.wins | 0, best: same ? +r.best || 0 : 0, bestLap: same ? +r.bestLap || 0 : 0, track: TRACK }; } } catch { /* egal */ } return { games: 0, wins: 0, best: 0, bestLap: 0, track: TRACK }; }
+export function readRecord() { try { const r = JSON.parse(localStorage.getItem('race') || 'null'); if (r) { const same = r.track === TRACK; return { games: r.games | 0, wins: r.wins | 0, best: same ? +r.best || 0 : 0, bestLap: same ? +r.bestLap || 0 : 0, level: levelOf(r), lost: r.lost | 0, track: TRACK }; } } catch { /* egal */ } return { games: 0, wins: 0, best: 0, bestLap: 0, track: TRACK }; }
 
 export function createRace({ scene, camera, player, sm: first, plan, things, blockers, audio, puff, say, onThing, onLeave, setPrompt, canStart, heightAt, meshH, pose, clearTrack, glowTex, pondSd }) {
   let sm = first;   // das Mobil, auf dem der Spieler sitzt bzw. zuletzt saß (api.ride)
@@ -304,6 +305,8 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
   }
   function parkAI(a) { a.x = a.slot.x; a.z = a.slot.z; a.h = a.slot.h; a.v = 0; a.lift = 0; a.vy = 0; a.air = false; a.pitch = 0; a.roll = 0; a.dist = -a.back; a.off = a.lat0; a.finished = false; a.tFin = 0; poseAI(a, 1); a.blk.x = a.x; a.blk.z = a.z; a.blk.r = 1.3; }
   ais.forEach(parkAI);
+  for (const a of ais) a.base = a.skill;
+  const STUFE = 0.045, ghost = createGhost(scene, camera);   // je Stufe fahren beide etwas näher an der Ideallinie: Stufe 5 verlangt fast fehlerfreie Runden
 
   // ---- Flug über die Schanze (Spieler und Gegner): o = { x, z, v, lift, vy, air, _al } ----
   function hop(o, dt) {
@@ -350,12 +353,13 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
     gateInfo.forEach((g) => { g.done = false; g.state = 'open'; }); R.pi = I(S - Math.round(4.6 / ds)); R.prog = -4.6;
     clearTrack?.(); place(); setLamps(0); R.px = sm.x; R.pz = sm.z;
     document.body.classList.add('race'); document.body.classList.remove('rc-done'); if (hud) hud.hidden = false; if (btnAgain) btnAgain.hidden = true; for (const k in shown) delete shown[k];
-    setPrompt(null); say2('Mach dich bereit …', 9); paint();
-    onThing?.('race-start', { record: readRecord() });
+    const lv = levelOf(readRecord()); for (const a of ais) a.skill = a.base + (lv - 1) * STUFE; ghost.begin('rennen');
+    setPrompt(null); say2('Stufe ' + lv + ' · Mach dich bereit …', 9); paint();
+    onThing?.('race-start', { record: readRecord(), level: lv });
   }
   function stop(quiet = false) {
     if (!R.on) return;
-    const done = R.phase === 'done'; R.on = false; api.on = false; R.phase = 'off'; R.auto = null;
+    const done = R.phase === 'done'; ghost.drop(); R.on = false; api.on = false; R.phase = 'off'; R.auto = null;
     document.body.classList.remove('race', 'rc-done'); if (hud) hud.hidden = true; if (elCount) elCount.hidden = true; if (btnAgain) btnAgain.hidden = true;
     setLamps(0); for (const a of ais) parkAI(a); setPrompt(null);
     if (!quiet && !done) onThing?.('race-quit');
@@ -363,9 +367,10 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
   function finishPlayer() {
     const raw = R.raceT, total = raw + R.pen * PENALTY, rec = readRecord(), est = ais.map((a) => a.finished ? a.tFin : R.clock + Math.max(0, (LAPS * L - a.dist)) / Math.max(5, L / (plan.T / a.skill)));
     const rank = 1 + est.filter((t) => t < total).length, isBest = !rec.best || total < rec.best, lapBest = Math.min(...R.laps), isLap = !rec.bestLap || lapBest < rec.bestLap;
+    const step = rate(rec, rank === 1); ghost.end(total);
     rec.games++; if (rank === 1) rec.wins++; if (isBest) rec.best = total; if (isLap) rec.bestLap = lapBest;
     try { localStorage.setItem('race', JSON.stringify(rec)); } catch { /* egal */ }
-    R.rank = rank; R.result = { raw, pen: R.pen, total, rank, laps: R.laps.slice(), isBest, isLap, record: rec, winner: rank === 1 ? 'Du' : (est[0] <= est[1] ? ais[0].name : ais[1].name) };
+    R.rank = rank; R.result = { raw, pen: R.pen, total, rank, laps: R.laps.slice(), isBest, isLap, record: rec, level: rec.level, step, winner: rank === 1 ? 'Du' : (est[0] <= est[1] ? ais[0].name : ais[1].name) };
     R.phase = 'done'; R.t = 0; document.body.classList.add('rc-done'); if (btnAgain) btnAgain.hidden = false; setPrompt(againThing);
     say2((rank === 1 ? 'Sieg! ' : 'Platz ' + rank + '. ') + fmt(total) + (R.pen ? ' (inkl. +' + R.pen * PENALTY + ' s)' : '') + (isBest ? ' · neuer Rekord!' : ' · Rekord ' + fmt(rec.best)), 99);
     audio?.fanfare?.(rank === 1); onThing?.('race-end', R.result);
@@ -382,8 +387,8 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
     // Tore: Linie zwischen den Stangen überquert = geschafft; Tor hinter sich gelassen ohne Durchfahrt = +3 s
     for (const g of gateInfo) {
       if (g.state !== 'open') continue;
-      if (segHit(px, pz, sm.x, sm.z, g.a.x, g.a.z, g.b.x, g.b.z)) { g.state = 'ok'; R.passed++; audio?.gate?.(true); say2('Tor ' + g.n + ' ✓', 1.2); }
-      else if (lapRel > g.rel + 3.2) { g.state = 'miss'; R.pen++; R.missed++; audio?.gate?.(false); say2('Tor ' + g.n + ' ausgelassen: +' + PENALTY + ' s', 2.6); onThing?.('race-miss', { n: g.n, pen: R.pen * PENALTY }); }
+      if (segHit(px, pz, sm.x, sm.z, g.a.x, g.a.z, g.b.x, g.b.z)) { g.state = 'ok'; R.passed++; audio?.gate?.(true); say2('Tor ' + g.n + ' ✓' + delta(ghost.split(R.raceT + R.pen * PENALTY)), 1.6); }
+      else if (lapRel > g.rel + 3.2) { g.state = 'miss'; R.pen++; R.missed++; audio?.gate?.(false); say2('Tor ' + g.n + ' ausgelassen: +' + PENALTY + ' s' + delta(ghost.split(R.raceT + R.pen * PENALTY)), 2.6); onThing?.('race-miss', { n: g.n, pen: R.pen * PENALTY }); }
     }
     // Ziellinie
     const ln = plan.line;
@@ -400,7 +405,8 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
     if (a.finished && a.v < 0.2) return;
     const arc = (((plan.S * ds + a.dist) % L) + L) % L, i0 = Math.floor(arc / ds), t = arc / ds - i0, i1 = I(i0 + 1);
     a.wobPh += dt * 0.9; a.wob = 0.04 * Math.sin(a.wobPh) + 0.03 * Math.sin(a.wobPh * 2.3 + a.slot.x);
-    let vt = vAt(arc) * a.skill * (1 + a.wob); if (a.finished) vt = 0;
+    const gap = R.phase === 'race' ? a.dist - R.prog : 0, tow = gap > 25 ? 0.96 : gap < -25 ? 1.04 : 1;   // das Feld bleibt beisammen: wer weit weg ist, wartet bzw. holt auf
+    let vt = vAt(arc) * a.skill * tow * (1 + a.wob); if (a.finished) vt = 0;
     // Spieler (und der andere Gegner) voraus und im Weg: sanft zur anderen Seite ausweichen (die Seite bleibt gemerkt, bis frei), nur im Notfall mitbremsen
     const fx = Math.sin(a.h), fz = Math.cos(a.h); let avoid = 0, near = false;   // lat > 0: Hindernis rechts, also nach links ausweichen (Versatz > 0 = links der Mittellinie)
     for (const o of [sm.on ? sm : null, ...ais.filter((q) => q !== a && !q.finished)]) {
@@ -439,7 +445,7 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
     }
     if (R.phase === 'race' || R.phase === 'done') {
       R.clock += dt;   // läuft nach dem Ziel des Spielers weiter (die Gegner fahren noch)
-      if (R.phase === 'race') { R.raceT += dt; if (elCount && R.raceT > 0.9) elCount.hidden = true; if (R.raceT > 6 && R.lampsOn === 4) setLamps(0); }
+      if (R.phase === 'race') { R.raceT += dt; ghost.step(R.raceT, sm.x, ground(sm.x, sm.z) + (sm.lift || 0), sm.z); if (elCount && R.raceT > 0.9) elCount.hidden = true; if (R.raceT > 6 && R.lampsOn === 4) setLamps(0); }
       for (const a of ais) { if (R.clock >= a.react) driveAI(a, dt); poseAI(a, dt); }
       // Platz während der Fahrt
       if (R.phase === 'race') { let ahead = 0; for (const a of ais) if (a.dist > R.prog + 0.5) ahead++; R.rank = 1 + ahead; }
@@ -469,7 +475,7 @@ export function createRace({ scene, camera, player, sm: first, plan, things, blo
     prompt: () => { if (R.on) return R.phase === 'done' ? againThing : null; return nearStart() && canStart() ? startThing : undefined; },
     startPose: { ...plan.line }, plan,
     info: () => ({ on: R.on, phase: R.phase, t: R.t, raceT: R.raceT, lap: R.lap, laps: [...R.laps], pen: R.pen, penS: R.pen * PENALTY, missed: R.missed, passed: R.passed, cp: R.cpK, cps: plan.cps.length, rank: R.rank, prog: R.prog, result: R.result, record: readRecord(), lamps: R.lampsOn,
-      gates: gateInfo.map((g) => g.state), ai: ais.map((a) => ({ name: a.name, x: a.x, z: a.z, v: a.v, dist: a.dist, finished: a.finished, tFin: a.tFin, lift: a.lift, air: a.air, visible: a.g.visible, h: a.h })), air: R.air, hops: R.hops, off: R.off || 0 }),
+      gates: gateInfo.map((g) => g.state), ai: ais.map((a) => ({ name: a.name, x: a.x, z: a.z, v: a.v, dist: a.dist, finished: a.finished, tFin: a.tFin, lift: a.lift, air: a.air, visible: a.g.visible, h: a.h })), air: R.air, hops: R.hops, off: R.off || 0, ghost: ghost.info() }),
     setAuto: (o) => { R.auto = o ? { skill: 0.95, turbo: false, miss: false, ...o, i: undefined } : null; },
     sim: (sec, step, fn) => { for (let t = 0; t < sec; t += step) fn(step); },
     noteHop: (ev) => { if (ev.land) { R.hops++; R.air = { t: ev.t, max: ev.max, dist: ev.dist, land: ev.land }; } },

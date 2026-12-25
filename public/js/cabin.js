@@ -209,7 +209,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     const anchor = (nm, x, y, z) => { const o = room.getObjectByName(nm); return o ? o.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(x, y, z); };
     K.fire = anchor('fireAnchor', 0, 0.27, -2.69); K.mug = anchor('mugAnchor', 0, 0.56, -0.73); K.spout = anchor('kettleAnchor', 2.78, 1.07, 1.17); K.catAt = anchor('catAnchor', 1.62, 0.45, -2.45); K.horn = anchor('hornAnchor', -2.85, 1.28, 1.32);
     if (K.treeLights) { K.treeLights.traverse((o) => { if (!o.isMesh) return; o.geometry = o.geometry.clone(); o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count * 3), 3)); o.material = K.treeMat; treeMeshes.push(o); }); paintTree(); }
-    light.apply(room); roomG.add(room); if (houseModel) splitWalls(houseModel);
+    light.apply(room); roomG.add(room); K.room = room; if (houseModel) splitWalls(houseModel);
     // Flammen: weiche, züngelnde Tropfen vor dem Holz
     flameTex = canvasTex(64, 96, (g) => { const gr = g.createRadialGradient(32, 66, 2, 32, 62, 30); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(32, 2); g.bezierCurveTo(46, 34, 62, 48, 60, 66); g.bezierCurveTo(58, 86, 44, 95, 32, 95); g.bezierCurveTo(20, 95, 6, 86, 4, 66); g.bezierCurveTo(2, 48, 18, 34, 32, 2); g.fill(); });
     for (let i = 0; i < 18; i++) { const inner = i >= 12; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: inner ? 0xffd060 : 0xff6014, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); s.userData = { x: (Math.random() - 0.5) * (inner ? 0.45 : 0.72), z: (Math.random() - 0.5) * 0.16 + (inner ? 0.05 : 0), ph: Math.random(), sp: 0.8 + Math.random() * 0.9, s: inner ? 0.13 : 0.2 }; roomG.add(s); flames.push(s); }
@@ -376,6 +376,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     if (here && !was) paintWall();
     if (here && !was) { const first = !S.visited; S.visited = true; save(); onThing?.('cabin-enter', { first, cocoa: S.sips > 0 }); }
     if (near < 70 && !built) ensureInterior();
+    if (K.room) K.room.visible = Math.hypot(camera.position.x - HX, camera.position.z - HZ) < 45;   // 150.000 Dreiecke; weiter weg sieht man durch die Fenster nichts mehr davon
     if (!ready || near > 25) return;
     if (blocked) return;
     eatTick(dt); tBretle.label = (S.plate.length ? acts.bretle : acts.plate).label;

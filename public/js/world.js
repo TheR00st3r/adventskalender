@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { startCull, endCull } from './sicht.js';
+import { createBundles } from './buendel.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -12,6 +14,8 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox, solidParts, farMesh } from './geom.js';
 import { createMist } from './nebel.js';
 import { updateForests, forestInfo } from './waldlod.js';
+import { frame as frameNo, freshAt, walkOf } from './lauf.js';
+import { createPrep } from './vorab.js';
 import { snowTexture } from './npground.js';
 import { createAurora } from './aurora.js';
 import { createSpriteBatches } from './spritebatch.js';
@@ -54,6 +58,7 @@ import { createWaitingRoom } from './waitingroom.js';
 import { createChurch } from './church.js';
 import { createKicksleds } from './schlitten.js';
 import { umfGrade, createSki, planSki, skiShape, skiMask, spurShape } from './skihang.js';
+import { nearJump } from './skisprung.js';
 import { createPistenbully } from './pistenbully.js';
 import { WELT } from './plaetze.js';
 import { createApreSki } from './apreski.js';
@@ -80,9 +85,10 @@ function fadeCone(geo) { const p = geo.attributes.position, col = new Float32Arr
 // weiche Flanken: wo man den Kegelmantel streifend sieht (am Umriss), läuft er auf null aus
 function softCone(mat) {
   mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'varying float vSoft;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vec3 sn = normalMatrix * normal;\n  vSoft = abs(dot(sn, mvPosition.xyz)) / max(length(sn) * length(mvPosition.xyz), 1e-6);');
+    sh.vertexShader = 'varying float vSoft;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vec3 sn = normal;\n#ifdef USE_BATCHING\n  sn = mat3(batchingMatrix) * sn;\n#endif\n  sn = normalMatrix * sn;\n  vSoft = abs(dot(sn, mvPosition.xyz)) / max(length(sn) * length(mvPosition.xyz), 1e-6);');
     sh.fragmentShader = 'varying float vSoft;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= pow(clamp(vSoft, 0.001, 1.0), 2.5);');
   };
+  mat.customProgramCacheKey = () => 'soft-cone';
   return mat;
 }
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
@@ -817,6 +823,7 @@ export function createWorld(canvas, opts) {
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());   // Handy hat den Grafikspeicher zurückgefordert: nach Rückkehr neu aufbauen
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   { const an = Math.min(4, renderer.capabilities.getMaxAnisotropy()); for (const t of [cobbleTex(), trodTex(), plankTex()]) t.anisotropy = an; }   // Pflaster und Wege wirken im flachen Blickwinkel (Augenhöhe!) sonst verwaschen
+  renderer.debug.checkShaderErrors = !!navigator.webdriver;   // die Rückfrage nach jedem Shader hält das Bild an; Fehler darin finden die Tests
   setModelEnv(renderer);
   const scene = new THREE.Scene();
   let sprites = null;   // Lichtscheine/Rauch gebündelt (spritebatch.js), sobald die Kamera steht
@@ -974,7 +981,7 @@ export function createWorld(canvas, opts) {
   const MOON_DIR = moon.position.clone().normalize();   // das Licht kommt aus der Richtung des sichtbaren Mondes (Schatten fallen vom Mond weg)
   const moonLight = new THREE.DirectionalLight(0xc4d4ff, 1.9); moonLight.position.copy(MOON_DIR).multiplyScalar(100); scene.add(moonLight, moonLight.target);
   // Schatten des Mondlichts: nur ein Fenster von 60 m um den Spieler (3,4 cm je Texel), folgt ihm; Schalter über setGraphics/degrade (siehe unten)
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   { const sh = moonLight.shadow, SC = 30; sh.mapSize.set(2048, 2048); Object.assign(sh.camera, { left: -SC, right: SC, top: SC, bottom: -SC, near: 1, far: 220 }); sh.bias = -0.001; sh.normalBias = 0.08; sh.radius = 3; }
 
   // Boden mit leichter Körnung, Schneehügel, Glitzer
@@ -1007,7 +1014,8 @@ export function createWorld(canvas, opts) {
     for (let i = 0; i < cnt; i++) {
       const a = off + (i / cnt) * Math.PI * 2 + (rng() - 0.5) * 0.15, hgt = 30 + rng() * 40, rad = 28 + rng() * 26;
       const seed = rng(), rot = rng() * 6;
-      let rr = R; while (rr < 375 && [0, 0.5, 1].some((f) => [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([u, v]) => skiMask(Math.cos(a) * rr + u * rad * 1.3 * f, Math.sin(a) * rr + v * rad * 1.3 * f) > 0))) rr += 12;   // nicht in den Skihang hinein: weiter hinaus
+      let rr = R; while (rr < 375 && (nearJump(Math.cos(a) * rr, Math.sin(a) * rr, rad) || [0, 0.5, 1].some((f) => [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([u, v]) => skiMask(Math.cos(a) * rr + u * rad * 1.3 * f, Math.sin(a) * rr + v * rad * 1.3 * f) > 0)))) rr += 12;   // nicht in den Skihang hinein: weiter hinaus
+      if (nearJump(Math.cos(a) * rr, Math.sin(a) * rr, rad)) continue;   // passt nirgends hinter den Schanzenberg
       const x = Math.cos(a) * rr, z = Math.sin(a) * rr;   // das Licht kommt vom Mond: in das gedrehte Netz zurückrechnen
       mtn.push(mountainGeometry(rad, hgt, seed, { rock: col, snow: cap, haze: HORIZON, light: MOON_DIR.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -rot) }).rotateY(rot).translate(x, -4, z));
     }
@@ -1015,7 +1023,7 @@ export function createWorld(canvas, opts) {
   { let s = 977; const r2 = () => ((s = (s * 16807) % 2147483647) / 2147483647);   // Vorberge: eigener Zufall, die Zufallsfolge der Welt bleibt gleich
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2 + (r2() - 0.5) * 0.2, hgt = 11 + r2() * 13, rad = 22 + r2() * 16, x = Math.cos(a) * 180, z = Math.sin(a) * 180;
-      if ([0, 0.5, 1].some((f) => [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([u, v]) => skiMask(x + u * rad * 1.3 * f, z + v * rad * 1.3 * f) > 0))) continue;
+      if (nearJump(x, z, rad) || [0, 0.5, 1].some((f) => [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([u, v]) => skiMask(x + u * rad * 1.3 * f, z + v * rad * 1.3 * f) > 0))) continue;
       mtn.push(mountainGeometry(rad, hgt, r2(), { rock: 0x1b2450, snow: 0x3d4a80, haze: HORIZON, light: MOON_DIR }).translate(x, -4, z));
     } }
   { const m = new THREE.Mesh(mergeGeometries(mtn), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); m.userData.noAO = true; scene.add(m); }   // alle Berge in einem Zeichenaufruf
@@ -2660,8 +2668,9 @@ export function createWorld(canvas, opts) {
       train?.collide(sled, (glacier?.lift || 0) > 3);  // Bahnhof (Bahnsteig nur über die Treppen), Tunnelberg, Viadukt-Pfeiler, stehender Zug
       rinkBoard();           // Bande der Eisstockbahn: nur vorne durch den Durchgang aufs Eis
       if (!_bore) for (const c of (colliders ||= treeObs.concat(playerBlockers))) {   // in der Röhre gelten nur die Tunnelwände, nicht die Tannen oben auf dem Berg
+        const ox = player.x - c.x, oz = player.z - c.z; if (ox > c.r || ox < -c.r || oz > c.r || oz < -c.r) continue;   // das Billigste zuerst: hier geht es durch über tausend Hindernisse
         if (thingOff(c)) continue;   // Freischaltung: gesperrte Dinge sind weg, Hinweisschilder nur solange gesperrt
-        const ox = player.x - c.x, oz = player.z - c.z, d = Math.hypot(ox, oz);
+        const d = Math.hypot(ox, oz);
         if (d < c.r && d > 0.001) { player.x = c.x + (ox / d) * c.r; player.z = c.z + (oz / d) * c.r; }
       }
       if (!sled) glacier?.collide();   // Gletscherhöhle: glatte Wände
@@ -2968,7 +2977,7 @@ export function createWorld(canvas, opts) {
       let blocked = false; for (let n = 1; n <= 24 && !blocked; n++) { const h = houses[n], u = h.userData, dx = b.position.x - h.position.x, dz = b.position.z - h.position.z; if (dx * dx + dz * dz > 12) continue; _v.set(dx, 0, dz).applyQuaternion(u.invQ); if (Math.abs(_v.x) < u.w / 2 && _v.z > -u.d / 2 && _v.z < u.d / 2 && b.position.y < u.h + 1) blocked = true; }
       if (!hit && !blocked) blocked = wallHit(_from, b.position);
       if (hit || blocked || b.position.y < ground || d.life <= 0) {
-        puff(b.position, hit ? 14 : 8); b.visible = false; audio?.splat?.();
+        puff(b.position, hit ? 14 : 8); b.visible = false; audio?.splat?.(); snow.miss();
         if (hit) { hit.hop = 1; hit.wave = 1.2; say(hit, pick(HIT_LINES)); hits++; opts.onThing?.('snowhit'); if (hits === 7) opts.onThing?.('snowking'); }
       }
     }
@@ -3765,7 +3774,7 @@ export function createWorld(canvas, opts) {
     camera, player, train, audio, say, glowTex, softTex, touch: touchCapable, figures, hearts: (p, n) => spawnHearts(p, n), focus: tpFocus, callSleigh: () => { nextSleigh = clock.elapsedTime; }, villageRing: (x, z) => village.ring(x, z) + (herd?.ring(x, z) || 0),
     compile: (sc) => renderer.compileAsync(sc, camera), onThing: (id, v) => opts.onThing?.(id, v),
     village: { scene, ground: (x, z) => heightAt(x, z), cabin: () => cabin?.place?.door || null },   // für den Rundflug übers Dorf
-    setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
+    setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label, alt: t.alt?.label } : null); },
     canStart: () => mode === 'walk' && !uiBlocked(), onStart: () => { wtween = null; keys.clear(); },
     // Schneemobil (für den Weg durch den Bergtunnel): wer gerade fährt, das dort abgestellte, aufsteigen, hinüber/zurück, nach Hause
     snowmobile: { driving: () => (sm.on && mode === 'walk' ? { x: sm.x, z: sm.z, h: sm.h, v: sm.v, away: !!sm.env } : null), parked: () => { const m = smAway(); return m && !m.on ? { x: m.x, z: m.z } : null; },
@@ -4174,7 +4183,9 @@ function takeTool(t) {
   // MSAA ist der teuerste Regler (HalfFloat-Ziel): bei hoher Pixeldichte (>= 1.5) sind Kanten ohnehin fein, dort reichen 2 Samples
   const msaa0 = small || renderer.getPixelRatio() >= 1.5 || innerWidth * innerHeight * renderer.getPixelRatio() ** 2 > 2.4e6 ? 2 : 4;   // auch bei sehr großen Fenstern nur 2 Samples
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: msaa0 }));
-  const setMsaa = (n) => { for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== n) { rt.samples = n; rt.dispose(); } };
+  // Die Szene kommt immer in renderTarget2 (siehe draw), nur der braucht Kantenglättung und Tiefe. renderTarget1 nimmt höchstens das fertige Bild samt Umgebungsverdeckung auf: spart bei Full HD 100 MB
+  composer.renderTarget1.samples = 0; composer.renderTarget1.depthBuffer = false;
+  const setMsaa = (n) => { const rt = composer.renderTarget2; if (rt.samples !== n) { rt.samples = n; rt.dispose(); } };
   const renderPass = new RenderPass(scene, camera); composer.addPass(renderPass);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 1.05);
   // Umgebungsverdeckung (nur auf „Hoch“): weiche Schatten in Ecken, unter Dächern, an Füßen. Zeichnet die Szene ein zweites Mal, gerechnet in halber Auflösung.
@@ -4182,9 +4193,9 @@ function takeTool(t) {
   gtao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 12 });
   { const size = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => size(Math.ceil(w / 2), Math.ceil(h / 2)); }
   // Die Tiefe liefert der Hauptdurchlauf selbst (kein zweites Zeichnen der Szene), die Normalen rechnet die Grafikkarte daraus zurück.
-  // Der Composer tauscht seine beiden Puffer je Bild: deshalb die passende Tiefe erst beim Rechnen einsetzen.
+  // setAO legt die Tiefe neu an: deshalb erst beim Rechnen einsetzen.
   { const run = gtao.render.bind(gtao); gtao.render = (r, write, read, ...rest) => { gtao.gtaoMaterial.uniforms.tDepth.value = gtao.pdMaterial.uniforms.tDepth.value = read.depthTexture; run(r, write, read, ...rest); }; }
-  const setAO = (on) => { gtao.enabled = on; for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (!!rt.depthTexture !== on) { rt.dispose(); rt.depthTexture = on ? new THREE.DepthTexture(rt.width, rt.height) : null; } };
+  const setAO = (on) => { gtao.enabled = on; const rt = composer.renderTarget2; if (!!rt.depthTexture !== on) { rt.dispose(); rt.depthTexture = on ? new THREE.DepthTexture(rt.width, rt.height) : null; } };
   composer.addPass(gtao);
   composer.addPass(bloom);
   { // Farbabstimmung: kühle Schatten, warme Lichter, etwas mehr Kontrast und Sättigung
@@ -4206,11 +4217,14 @@ function takeTool(t) {
 
   // Shader der ganzen Szene (auch des noch Unsichtbaren) parallel im Treiber übersetzen lassen, sonst steht das Bild unterwegs, sobald etwas Neues auftaucht (#35).
   // Muss zu den späteren Bildern passen: gleiche Lichter und Schatten (also nach setLevel) und Ausgabe in den Puffer der Nachbearbeitung.
-  let warmAt = 0;
+  let warmAt = 0; const prep = createPrep(renderer, scene, camera, composer.renderTarget2);
   function warmShaders() {
-    const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.readBuffer);
-    try { renderer.compileAsync(scene, camera).catch(() => {}); } catch { /* ältere Treiber: dann eben beim ersten Bild */ } finally { renderer.setRenderTarget(rt); }
+    const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget2); bundleOf(scene).sweep(); singlePass(scene);   // beides bestimmt mit, welche Shader gebraucht werden
+    const single = { traverse: (f) => scene.traverse((o) => { if (!o.inBundle) f(o); }), traverseVisible() {} };   // Gebündeltes zeichnet nur sein Bündel: dessen Einzel-Shader braucht niemand
+    try { return renderer.compileAsync(single, camera, scene).catch(() => {}); } catch { return Promise.resolve(); /* ältere Treiber: dann eben beim ersten Bild */ } finally { renderer.setRenderTarget(rt); }
   }
+  // Vor dem ersten Bild auf die Shader warten (main.js zeigt so lange den Ladebildschirm): gezeichnet wird erst danach, sonst übersetzt der Treiber einen nach dem anderen
+  let primed = false, primedAt = 0, prime; const ready = new Promise((r) => { prime = () => { scene.updateMatrixWorld(); Promise.race([warmShaders(), new Promise((ok) => setTimeout(ok, 15000))]).then(() => { primed = true; primedAt = performance.now(); r(); }); }; });
 
   const PIXEL_BUDGET = 3.2e6;
   function resize() {
@@ -4294,16 +4308,17 @@ function takeTool(t) {
   let gust = 0.5, moonWink = 0, heartLook = 0, heartDone = false;
   // Läuft das Dorf auf einem schwachen Gerät ruckelig, schalten wir nach ein paar Sekunden schrittweise Effekte ab.
   // Leistung: Auflösung passt sich fließend an (zu langsam -> etwas weniger Pixel, wieder schnell -> zurück), erst danach werden Effekte gekürzt
-  const dpr0 = renderer.getPixelRatio(), perf = { frames: 0, t0: 0, level: -1, bad: 0, good: 0, trial: 0, warm: 0, auto: !navigator.webdriver, cap: dpr0, dpr: dpr0 };
+  const dpr0 = renderer.getPixelRatio(), perf = { frames: 0, cpu: 0, was: 0, capped: false, t0: 0, level: -1, bad: 0, good: 0, trial: 0, warm: 0, auto: !navigator.webdriver, cap: dpr0, dpr: dpr0 };
   const applyDpr = () => { renderer.setPixelRatio(perf.dpr); resize(); };
   // ---- Grafikstufen: 0 Notbetrieb, 1 niedrig, 2 mittel (gutes Handy), 3 gut (Rechner), 4 hoch (starker Rechner). 'auto' beginnt nach Gerät, misst die Bildrate und wechselt von selbst ----
+  // tiny: was kleiner erscheint (Radius als Anteil der halben Bildhöhe), wird nicht gezeichnet (sicht.js)
   // moon: Mondschatten [halbe Fensterbreite in m, Kartengröße, jedes n-te Bild] · lamps: echte Laternenlichter · point: Schatten von Feuer und Laterne · room: Lampenschatten in Innenräumen
   const LEVELS = [
-    { detail: false, msaa: 0, bloom: 0, cap: 1, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 0 },
-    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 20 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false, mist: 1, fir: 40 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false, mist: 3, fir: 65 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true, mist: 3, fir: 110 },
+    { detail: false, msaa: 0, bloom: 0, cap: 1, tiny: 0.008, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 0 },
+    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, tiny: 0.006, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 20 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.004, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false, mist: 1, fir: 40 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.003, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false, mist: 3, fir: 65 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.002, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true, mist: 3, fir: 110 },
   ];
   let lv = LEVELS[2];
   // Kontaktschatten (contact.js): weiche Flecken unter allem, was fest steht; sammelt 3,5 s nach dem Start und nach dem Freischalten neu
@@ -4330,9 +4345,9 @@ function takeTool(t) {
     ]); }
   const _fz = new THREE.Vector3(), onFoot = (x, z) => footZones.some(([inv, x0, x1, z0, z1]) => { _fz.set(x, 0, z).applyMatrix4(inv); return _fz.x > x0 && _fz.x < x1 && _fz.z > z0 && _fz.z < z1; });
   const contacts = createContacts({ scene, ground: meshH, tex: shadowTex(), skip: onFoot });   // Gebäude mit eigenem Schatten bekommen keinen zweiten Fleck
-  let contactAt = performance.now() + 3500, contactPhase = 0, contactRuns = 0;
+  let contactAt = performance.now() + 3500, contactPhase = 0, contactRuns = 0, contactJob = null;
   const GFX = ['auto', 'hoch', 'gut', 'mittel', 'niedrig'], FIXED = { niedrig: 1, mittel: 2, gut: 3, hoch: 4 };
-  let gfx = 'auto', shadowsOn = false, shSweep = 0; try { const v = localStorage.getItem('gfx'); if (GFX.includes(v)) gfx = v; } catch { /* egal */ }
+  let gfx = 'auto', shadowsOn = false, shSweep = 0, shFresh = -1; try { const v = localStorage.getItem('gfx'); if (GFX.includes(v)) gfx = v; } catch { /* egal */ }
   ground.userData.noCast = true;   // das Gelände wirft keinen Schatten auf sich selbst (Streifen an Hängen)
   function shadowSweep(root = scene) {   // Schattenwurf/-empfang je Mesh festlegen: Durchscheinendes empfängt nur (Wege, Spuren), Leuchtendes und Riesiges wirft nicht
     root.traverse((o) => {
@@ -4393,40 +4408,49 @@ function takeTool(t) {
   function updateShadow(now) {
     const pole = np.active && !np.over, moon = pole ? npMoon() : moonLight; if (!moon) return;
     if (pole && !moon.castShadow) { fitMoon(moon, lv.moon); moon.castShadow = true; shSweep = 0; }
-    if (now - shSweep > 4000) { shadowSweep(pole ? np.scene : scene); shSweep = now; }   // später dazugekommene Teile (Modelle, Kota, Sauna ...)
+    if (!shSweep || (now - shSweep > 4000 && freshAt() > shFresh)) { shadowSweep(pole ? np.scene : scene); shSweep = now; shFresh = frameNo(); }   // später dazugekommene Teile (Modelle, Kota, Sauna ...)
     const c = mode === 'orbit' ? controls.target : camera.position; camera.getWorldDirection(_shD); _shD.y = 0; _shD.normalize().multiplyScalar(mode === 'orbit' ? 0 : lv.moon[0] * 0.4);
     const q = 2 * lv.moon[0] / lv.moon[1], dir = pole ? NP_MOON : _shL, x = Math.round((c.x + _shD.x) / q) * q, z = Math.round((c.z + _shD.z) / q) * q;   // auf das Texelraster einrasten: Schattenkanten wandern nicht
     moon.target.position.set(x, 0, z); moon.position.set(x + dir.x, dir.y, z + dir.z); moon.target.updateMatrixWorld(); moon.updateMatrixWorld();
     if (pole && ++shFrame % lv.moon[2] === 0) moon.shadow.needsUpdate = true;
   }
-  function setLevel(n) {
-    if (n === perf.level) return; perf.level = n; lv = LEVELS[n];
-    const lowUrl = /[?&]low\b/.test(location.search), test = navigator.webdriver && gfx === 'auto' && !/[?&]shadows\b/.test(location.search);   // Testbrowser: ohne Schatten und Laternenlicht
-    if (test) lv = { ...lv, moon: null, lamps: 0, room: false };
+  const levelOf = (n) => (navigator.webdriver && gfx === 'auto' && !/[?&]shadows\b/.test(location.search) ? { ...LEVELS[n], moon: null, lamps: 0, room: false } : LEVELS[n]);   // Testbrowser: ohne Schatten und Laternenlicht
+  // Was die Shader der Stufe unterscheidet: Zahl der Lichter und Schatten
+  const litAs = (l) => { moonLight.castShadow = !!l.moon; fire.light.castShadow = lampLights[0].castShadow = l.point; lampLights.forEach((s, i) => { s.visible = i < l.lamps; }); };
+  function setLevel(n, ready = false) {   // ready: Shader sind schon übersetzt
+    prep.cancel(); if (n === perf.level) return; perf.level = n; lv = levelOf(n);
+    const lowUrl = /[?&]low\b/.test(location.search);
     setDetail(lv.detail && !lowUrl); setMsaa(Math.min(lv.msaa, msaa0)); bloom.enabled = lv.bloom > 0; bloom.strength = lv.bloom; snowGeo.setDrawRange(0, lv.flakes);
     setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); mist.setLayers(lv.mist); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; }); np.lampCount(Math.min(3, lv.lamps));
     if (!lv.moon) { const m = npMoon(); if (m) m.castShadow = false; }
     perf.cap = Math.min(dpr0, lv.cap); perf.dpr = Math.min(Math.max(perf.dpr, Math.min(1, perf.cap)), perf.cap); applyDpr();
-    warmAt = 1;   // im nächsten Bild
+    if (!ready) warmAt = 1;   // im nächsten Bild
+    perf.was = 0; perf.capped = false;
     perf.bad = perf.good = 0; perf.warm = performance.now() + 4000; perf.t0 = 0;   // neue Shader übersetzen: erst danach wieder messen
   }
-  // Automatik: Startstufe nach Gerät, danach entscheidet die gemessene Bildrate. Das Ergebnis merkt sich der Browser drei Tage lang, samt der Stufe, ab der es ruckelte (nach zehn Minuten darf sie noch einmal versucht werden).
+  // Automatik: Startstufe nach Gerät, danach entscheidet die gemessene Bildrate. Das Ergebnis merkt sich der Browser drei Tage lang, samt der Stufe, ab der es ruckelte (am Rechner darf sie nach zehn Minuten noch einmal versucht werden).
   const AUTO = { lvl: isTouch ? ((navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 2) : 3, max: isTouch ? 3 : 4, no: 9, noAt: 0 };
   if (perf.auto) try { const o = JSON.parse(localStorage.getItem('gfxAuto') || 'null'); if (o && Date.now() - o.t < 3 * 864e5) { AUTO.lvl = Math.max(1, Math.min(AUTO.max, o.lvl | 0)); AUTO.no = o.no | 0 || 9; } } catch { /* egal */ }
   if (navigator.webdriver) AUTO.lvl = /[?&]shadows\b/.test(location.search) ? 3 : 2;
   function autoLevel(n) {
-    if (n < perf.level) { AUTO.no = perf.level; AUTO.noAt = performance.now(); } perf.trial = n > perf.level ? performance.now() + 16000 : 0;
-    AUTO.lvl = n; setLevel(n); try { localStorage.setItem('gfxAuto', JSON.stringify({ lvl: n, no: AUTO.no, t: Date.now() })); } catch { /* egal */ }
+    const higher = n > perf.level; if (!higher) { AUTO.no = perf.level; AUTO.noAt = performance.now(); }
+    prep.shaders((next) => litAs(next ? levelOf(n) : lv), () => { setLevel(n, true); perf.trial = higher ? performance.now() + 16000 : 0; });
+    AUTO.lvl = n; try { localStorage.setItem('gfxAuto', JSON.stringify({ lvl: n, no: AUTO.no, t: Date.now() })); } catch { /* egal */ }
     console.info('Grafikstufe', n);
   }
-  function measured(fps, now) {   // alle 2,5 s: erst etwas weniger Pixel, dann eine Stufe tiefer; läuft es 20 s lang flüssig, eine Stufe höher versuchen
-    const auto = gfx === 'auto', floor = perf.level > 1 ? Math.min(1, perf.cap) : 0.8;
+  // alle 2,5 s: unter 45 Bildern je Sekunde erst etwas weniger Pixel, dann eine Stufe tiefer; läuft es 20 s lang flüssig, eine Stufe höher versuchen. cpu: Rechenzeit je Bild in ms
+  function measured(fps, now, cpu = 99) {
+    if (prep.busy()) return;   // Wechsel läuft schon
+    const auto = gfx === 'auto', floor = perf.level > 1 ? Math.min(fps < 28 ? 1 : 1.25, perf.cap) : 0.8;
     if (auto && perf.trial > now && fps < 48) { autoLevel(perf.level - 1); return; }   // Versuch misslungen: zurück und nicht wieder probieren
-    if (fps < 28) { perf.good = 0;
-      if (perf.dpr > floor + 0.01) { perf.dpr = Math.max(floor, perf.dpr * 0.88); applyDpr(); } else if (auto && fps < 26 && perf.level > 0 && ++perf.bad >= 2) autoLevel(perf.level - 1);
+    if (fps < 45 && !(perf.capped && fps > 28)) { perf.good = 0; perf.was ||= fps;
+      if (perf.dpr > floor + 0.01) { perf.dpr = Math.max(floor, perf.dpr * 0.88); applyDpr(); return; }
+      if (++perf.bad < 2) return;
+      if (fps > 28 && fps < perf.was * 1.1 && cpu < 12) { perf.capped = true; perf.dpr = perf.cap; applyDpr(); return; }   // weniger Pixel halfen nicht und der Prozessor hat Luft: Das Gerät deckelt selbst (Stromsparmodus)
+      if (auto && (perf.level > 1 || (perf.level && fps < 26))) autoLevel(perf.level - 1);
       return; }
-    perf.bad = 0; if (fps < 56) { perf.good = 0; return; }
-    if (perf.dpr < perf.cap - 0.01) { perf.dpr = Math.min(perf.cap, perf.dpr * 1.1); applyDpr(); } else if (auto && ++perf.good >= 8 && perf.level < AUTO.max && (perf.level + 1 < AUTO.no || now - AUTO.noAt > 6e5)) autoLevel(perf.level + 1);
+    perf.bad = perf.was = 0; if (fps < 56) { perf.good = 0; return; }
+    if (perf.dpr < perf.cap - 0.01) { perf.dpr = Math.min(perf.cap, perf.dpr * 1.1); applyDpr(); } else if (auto && ++perf.good >= 8 && perf.level < AUTO.max && (perf.level + 1 < AUTO.no || (!isTouch && now - AUTO.noAt > 6e5))) autoLevel(perf.level + 1);
   }
   function setGraphics(mode) {
     if (!GFX.includes(mode)) return gfx; gfx = mode; try { localStorage.setItem('gfx', mode); } catch { /* egal */ }
@@ -4480,6 +4504,7 @@ function takeTool(t) {
     if (ski?.busy) {
       const q = ski.tp, foot = { x: q.x, y: q.y + EYE, z: q.z };
       if (q.state === 'jump') {   // Skispringen: die Ski gehören zur Schanze, der Wichtel steht darauf
+        if (ski.jump.riding) return tpOwn;   // im Schrägaufzug und Turmaufzug schaut man selbst hinaus
         const j = ski.jump.tp, air = j.phase === 'flight' || j.phase === 'flare', crash = j.phase === 'crash' || j.phase === 'crashed';
         return { pose: 'skijump', phase: j.phase, at: { x: j.x, y: j.y + EYE, z: j.z }, floor: j.y + 0.06, yaw: 0, viewYaw: Math.PI, viewPitch: crash ? -0.3 : Math.max(-0.75, j.look + 0.12), pitch: j.pitch, bank: j.roll, h: j.h, wob: j.wob, fell: j.fell, v: j.phase === 'result' ? 0 : 12, noBlob: air || crash, dist: air ? 5.6 : 4.6, high: 0.55, rays: false };
       }
@@ -4544,17 +4569,20 @@ function takeTool(t) {
   // Ein Durchgang sieht bei leuchtenden und flachen Flächen gleich aus; die Glaskuppel am Nordpol (eigener Shader, normal gemischt) bleibt bei zweien.
   const swept = new Map();
   function singlePass(sc) {
-    const now = performance.now(); if (now - (swept.get(sc) ?? -1e9) < 3000) return; swept.set(sc, now);   // Nachzügler (Modelle, Zielbanner ...)
+    const now = performance.now(), e = swept.get(sc); if (e && now - e.t < (freshAt() > e.f ? 3000 : 30000)) return; swept.set(sc, { t: now, f: frameNo() });   // Nachzügler (Modelle, Zielbanner ...)
     sc.traverse((o) => { const m = o.material; if (m && m.transparent && m.side === THREE.DoubleSide && (!m.isShaderMaterial || m.blending === THREE.AdditiveBlending)) m.forceSinglePass = true; });
   }
-  const draw = () => !noDraw && drunk.render(() => { tp.held(); const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; composer.render(); } tp.drawn(); });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  const bundles = new Map(), bundleOf = (sc) => { if (sc !== scene && sc !== np.scene) return null; let b = bundles.get(sc); if (!b) bundles.set(sc, (b = createBundles(sc, camera))); return b; };   // Dorf und Nordpol; Innenräume sind klein genug
+  const draw = () => !noDraw && drunk.render(() => { tp.held(); const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; const B = bundleOf(sc); startCull(sc, camera, lv.tiny); B?.show(true); composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; try { composer.render(); } finally { B?.show(false); endCull(); } } tp.drawn(); });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
   // Nur für Tests (window.__warp = n): je Bild n Zeitschritte rechnen und nur den letzten zeichnen. Der Test stellt dazu performance.now() auf eine Uhr mit Vorlauf (window.__skew).
   let noDraw = false;
   function frame() {
-    if (warmAt && performance.now() > warmAt) { const first = warmAt === 1; warmAt = first ? performance.now() + 3000 : 0; if (!indoor.inside && !np.active) warmShaders(); }   // nach 3 s noch einmal für nachgeladene Modelle
+    if (prime) { prime(); prime = null; warmAt = performance.now() + 3000; }
+    else if (primed && warmAt && performance.now() > warmAt) { const first = warmAt === 1; warmAt = first ? performance.now() + 3000 : 0; if (!indoor.inside && !np.active) warmShaders(); }   // nach 3 s noch einmal für nachgeladene Modelle
     for (let i = Math.min(window.__warp | 0, 40) - 1; i > 0; i--) { window.__skew += 50; noDraw = true; try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); } }
-    noDraw = false;
-    try { frameBody(); } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); }
+    noDraw = !primed;
+    const begun = performance.now(); try { frameBody(); if (primed) { if (!indoor.inside && !np.active) prep.look(walkOf(scene, camera).heads); prep.step(begun - primedAt < 1200 ? 40 : 3); } } catch (e) { if (++frameErrs <= 3) console.error('Bildfehler:', e); }   // die erste Sekunde verdeckt noch der Ladebildschirm
+    perf.cpu += performance.now() - begun;
     requestAnimationFrame(frame);
   }
   function frameBody() {
@@ -4564,8 +4592,10 @@ function takeTool(t) {
     simT += dt;   // Spielzeit (dt begrenzt) – für Tests
     tp.begin();   // Ansicht von hinten: Ich-Kamera wiederherstellen, bevor etwas sie liest
     if (indoor.inside) updateRoom(now); else { roomAt = null; if (shadowsOn) updateShadow(now); if (!np.active || np.over) { if (lv.lamps) updateLampLights(now / 1000); if (shadowsOn) paceShadows(); } }
-    if (contactAt && now > contactAt) {   // erst merken, 1,5 s später prüfen, wer stillsteht, dann bauen; einmal später nochmal (Nachzügler)
-      if (!contactPhase) { driftLights.length = 0; scene.traverse((o) => { if (o.userData.onDrift) driftLights.push(o); }); driftGlow(); contacts.collect(); contactPhase = 1; contactAt = now + 1500; } else { contacts.build(); contactPhase = 0; contactAt = contactRuns++ < 1 ? now + 12000 : 0; }
+    if (contactJob) { const end = performance.now() + 3; let r; do r = contactJob.next(); while (!r.done && performance.now() < end);   // je Bild höchstens 3 ms
+      if (r.done) { contactJob = null; if (contactPhase === 1) contactAt = now + 1500; else { contactPhase = 0; contactAt = contactRuns++ < 1 ? now + 12000 : 0; } }
+    } else if (contactAt && now > contactAt) {   // erst merken, 1,5 s später prüfen, wer stillsteht, dann bauen; einmal später nochmal (Nachzügler)
+      if (!contactPhase) { driftLights.length = 0; scene.traverse((o) => { if (o.userData.onDrift) driftLights.push(o); }); driftGlow(); contactJob = contacts.collect(); contactPhase = 1; } else { contactJob = contacts.build(); contactPhase = 2; }
     }
     { const ev = drunk.update(uiBlocked() || mode !== 'walk' || !!bake.station() || curl.on || np.over || np.aiming); if (ev) { if (ev === 'hicks') audio?.hicks?.(); opts.onThing?.('glueh-' + ev); } }
     griesgram.update(dt, mode === 'walk' && !indoor.on && !train.on && !np.active && !np.flying && !fly.on && !vehicleBusy() && !sled.on && !skate.on && !curl.on && !carve?.on && !chimes?.on && !cans?.on && !snow.on && !peek, uiBlocked());
@@ -4579,9 +4609,9 @@ function takeTool(t) {
         if (now - perf.t0 > 2500) {
           if (perf.t0) {
             const fps = perf.frames / ((now - perf.t0) / 1000);
-            measured(fps, now);
+            measured(fps, now, perf.cpu / perf.frames);
           }
-          perf.t0 = now; perf.frames = 0;
+          perf.t0 = now; perf.frames = perf.cpu = 0;
         }
       } else { perf.t0 = 0; perf.frames = 0; }
     }
@@ -4606,7 +4636,7 @@ function takeTool(t) {
       train.update(dt, uiBlocked() || mode !== 'walk');
       if (mode === 'orbit') controls.update(); else updateWalk(dt);
       np.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); updateBubbles(now);
-      tp.apply(dt, now);
+      tp.apply(dt, now); updateForests(np.scene, camera, lv.fir, lv.moon ? lv.moon[0] * 2.5 : 0);
       camera.getWorldDirection(_shv); const nl = Math.hypot(_shv.x, _shv.z) || 1;
       audio?.update({ gust: 0.35, fireDist: 99, sleighDist: np.sleighDist(), listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / nl, fz: _shv.z / nl } });
       try { draw(); } catch (e) { console.error('Nachbearbeitung fehlgeschlagen, zeichne ohne:', e); plain = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; draw(); }
@@ -4617,7 +4647,7 @@ function takeTool(t) {
     updateGrove(dt);
     snow.update(dt, uiBlocked() || mode !== 'walk'); bake.update(dt, uiBlocked() || mode !== 'walk'); cabin?.update(dt, uiBlocked() || mode !== 'walk'); laden?.update(dt, uiBlocked() || mode !== 'walk'); sonn?.update(dt); church?.update(dt); books?.update(dt, uiBlocked() || mode !== 'walk'); hall?.update(dt, uiBlocked() || mode !== 'walk'); npHall?.update(dt, uiBlocked() || mode !== 'walk'); cafeIn?.update(dt, uiBlocked() || mode !== 'walk'); for (const w of ways) w.update(performance.now() / 1000); race.update(dt, uiBlocked() || mode !== 'walk'); ski?.update(dt, uiBlocked() || mode !== 'walk'); bully?.update(); apres?.update(dt, uiBlocked() || mode !== 'walk');
     for (const f of figures) updateFigure(f, dt);
-    updateBubbles(now); mist.update(t); updateForests(camera.position, lv.fir);
+    updateBubbles(now); mist.update(t);
     auroraSky.position.set(camera.position.x, 0, camera.position.z); aurora.update(t);
     gust = 0.5 + 0.5 * Math.sin(t * 0.13) * Math.sin(t * 0.37 + 1);
     if (!weather.storm && t > weather.next) { weather.storm = true; weather.target = 2.2; weather.until = t + 40; opts.onThing?.('blizzard', true); }
@@ -4636,6 +4666,7 @@ function takeTool(t) {
     if (strings.mesh && Math.floor(t * 8) !== strings.last) { strings.last = Math.floor(t * 8); const cc = new THREE.Color(); for (let i = 0; i < strings.n; i++) { cc.copy(hot(strings.cols[i], 1.05 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3 + i * 0.9)))); strings.mesh.setColorAt(i, cc); } strings.mesh.instanceColor.needsUpdate = true; }
     advent.candles.forEach((c, i) => { if (c.flame.visible) { const k = 1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 27 + i) * 0.08; c.flame.scale.set(1, k, 1); c.gl.material.opacity = 0.7 * k; } });
     tp.apply(dt, now);   // Wichtel stellen, Kamera nach hinten: nach allen Bewegungen, vor allem, was nach der Kamera fragt
+    updateForests(scene, camera, lv.fir, lv.moon ? lv.moon[0] * 2.5 : 0);
     camera.getWorldDirection(_shv); const fl = Math.hypot(_shv.x, _shv.z) || 1, mk = village.place.market || stall;
     audio?.murmur?.(mk.x, mk.z);
     audio?.update({ gust, indoor: !!church?.inside(), fireDist: Math.min(Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), cabin?.fireDist() ?? 99), fireAt: fire, listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / fl, fz: _shv.z / fl }, sleighDist: fly.bellDist() });   // der Schlitten am Himmel fliegt lautlos
@@ -5312,8 +5343,8 @@ function takeTool(t) {
       }
     }
     prints.count = n; prints.userData.noCast = true; prints.renderOrder = 1; scene.add(prints); }
-  return { surfaceInfo: () => { const k = [0, 0, 0, 0]; houses[1].traverse((o) => { const a = o.geometry?.attributes.aSf; if (a) for (let i = 0; i < a.count; i++) k[Math.floor(a.getW(i) / 1000)]++; }); return k; },   // Ecken je Oberfläche (glatt, Schnee, Holz, gestrichen), für Tests
-    fireInfo: () => ({ boost: fire.boost, toss: fire.toss, light: fire.light.intensity }), setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, gfxMeasure: (fps) => { measured(fps, performance.now()); return perf.level; }, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), forestInfo, shadowInfo: () => { const pm = npMoon(), point = fire.light.castShadow, lampLit = lampLights.filter((l) => l.visible && l.intensity > 0).length; let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { mist: lv.mist, mistOn: mist.mesh.visible && mist.mesh.geometry.drawRange.count > 0, mistPlaza: mist.density(0, 0), level: perf.level, lamps: lv.lamps, ao: gtao.enabled, pole: !!pm?.castShadow, room: !!roomLamp?.castShadow, half: moonLight.shadow.camera.right, point, lampLit, on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
+  return { ready, surfaceInfo: () => { const k = [0, 0, 0, 0]; houses[1].traverse((o) => { const a = o.geometry?.attributes.aSf; if (a) for (let i = 0; i < a.count; i++) k[Math.floor(a.getW(i) / 1000)]++; }); return k; },   // Ecken je Oberfläche (glatt, Schnee, Holz, gestrichen), für Tests
+    fireInfo: () => ({ boost: fire.boost, toss: fire.toss, light: fire.light.intensity }), setDoorStates, focusDoor, shakeDoor, controls, screenPos, figurePos, features, lookAtPoint, setGraphics, getGraphics: () => gfx, gfxMeasure: (fps, cpu, wait) => { measured(fps, performance.now(), cpu); if (!wait) prep.finish(); return perf.level; }, contactInfo: () => ({ n: contacts.mesh.geometry.index ? contacts.mesh.geometry.index.count / 6 : 0, on: contacts.mesh.visible }), forestInfo, shadowInfo: () => { const pm = npMoon(), point = fire.light.castShadow, lampLit = lampLights.filter((l) => l.visible && l.intensity > 0).length; let c = 0, r = 0; scene.traverse((o) => { if (o.castShadow) c++; if (o.receiveShadow) r++; }); return { mist: lv.mist, mistOn: mist.mesh.visible && mist.mesh.geometry.drawRange.count > 0, mistPlaza: mist.density(0, 0), level: perf.level, lamps: lv.lamps, ao: gtao.enabled, pole: !!pm?.castShadow, room: !!roomLamp?.castShadow, half: moonLight.shadow.camera.right, point, lampLit, on: shadowsOn, light: moonLight.castShadow, cast: c, recv: r, map: !!moonLight.shadow.map }; }, callSleigh, sleighPos: () => sleigh.position.clone(), skySleigh: () => sleigh.visible,
     debug: () => ({ snow: snowmanBuild.stage, jy: player.jy, balls: balls.filter((b) => b.visible).length, angels: angelMeshes.length, lay: player.lay }), owlPos: () => owlFig.g.position.clone(), rabbitXZ: (i) => ({ x: rabbits[i].g.position.x, z: rabbits[i].g.position.z }), birdPos: (i) => birds[i].g.position.clone(), blizzard: () => { weather.next = 0; }, moonPhase: () => ({ phase, name: phaseName }), weatherNow: () => ({ cur: weather.cur, storm: weather.storm, base: weather.base }), photo, startSled, stopSled: () => { sled.on = false; }, sledOn: () => sled.on, startSkate, stopSkate, skateOn: () => skate.on, backflip, startFishing, stopFishing, fishInfo: () => ({ on: fish.on, phase: fish.phase, t: fish.t, catches: fish.catches, stand: fish.stand, hole, bucket: fish.bucket, lastId: fish.lastId, pileIds: fish.pile.map((m) => m.userData.catchId), pileNames: fish.pile.map((m) => m.name), pileModels: fish.pile.map((m) => !!(catchTpl && catchTpl.getObjectByName(m.name))), catchIds: CATCH.map((c) => c.id) }), forceCatch: (id) => { fish.force = id; }, forceBite: () => { if (fish.on) { fish.phase = 'wait'; fish.t = 0; } },
     setDay,   // Kalendertag und Freischaltung (einziger Einstieg für datumsabhängige Dinge der Welt): setDay(iso, { upTo, days })
     setCabinMap: (fn) => cabin?.setMapPainter(fn),
@@ -5351,7 +5382,7 @@ function takeTool(t) {
     simTime: () => simT, skyInfo: () => { const pr = shootHead.visible ? shootHead.position.clone().project(camera) : null; return { catalog: CONSTELLATIONS.map((c) => c[0]), constellations: [...sky.names], stars: sky.stars, lines: sky.lines, polaris: sky.polaris, minY: sky.minY, centers: sky.centers, alpha: sky.alpha, north: sky.north.toArray(), shooting: shoot.t >= 0, shots: shoot.n, head: shootHead.visible ? shootHead.position.toArray() : null, headOnScreen: !!pr && Math.abs(pr.x) < 1 && Math.abs(pr.y) < 1 && pr.z < 1, headOpacity: shootHead.material.opacity }; }, forceShootingStar: () => { if (shoot.t < 0) launchShoot(); }, rideSkipTo: (m) => { ride.s = m; }, startRide, hopOffRide, petInfo: () => ({ count: ride.petN, nodding: ride.pet.some((p) => p.nod), heads: ride.pet.map((p) => p.head.rotation.x), pos: ride.pet.map((p) => p.head.getWorldPosition(new THREE.Vector3()).toArray()), things: ride.pet.map((p) => ({ x: p.thing.x, z: p.thing.z, label: p.thing.label })) }), rideInfo: () => ({ on: ride.on, active: ride.active, s: ride.s, len: ride.len, v: ride.v, x: ride.g.position.x, z: ride.g.position.z, h: ride.h }),
     spriteBatch: (v) => sprites.set(v), spriteBatches: () => sprites.info(),
     setLod: (d) => { lodDist = d; }, farHouses: () => Object.values(houses).filter((h) => h.userData.far).length,
-    skiInfo: () => ski.info(), skiJump: () => ski.jump, heightAt, skiJumpStart: () => ski.startJump(), skiHop: () => ski.hop(), skiEquip: (k) => ski.equip(k), skiStop: () => ski.stop(), skiQueue: (d) => ski.queueUp(d), skiAt: (s, w, hd, v) => ski.at(s, w, hd, v), skiForce: (o) => ski.force(o), skiAuto: (o) => ski.setAuto(o), skiPlan: () => ({ ...ski.plan, place: ski.place }), skiGround: (s, w) => ski.groundAt(s, w), skiCable: (s) => ski.cable(s), skiShow: (v) => ski.show(v), skiMeshes: () => ski.stats(), bully: () => bully,
+    skiInfo: () => ski.info(), skiJump: () => ski.jump, heightAt, skiJumpStart: () => ski.startJump(), skiHop: () => ski.hop(), skiGhost: () => ski.ghost(), skiEquip: (k) => ski.equip(k), skiStop: () => ski.stop(), skiQueue: (d) => ski.queueUp(d), skiAt: (s, w, hd, v) => ski.at(s, w, hd, v), skiForce: (o) => ski.force(o), skiAuto: (o) => ski.setAuto(o), skiPlan: () => ({ ...ski.plan, place: ski.place }), skiGround: (s, w) => ski.groundAt(s, w), skiCable: (s) => ski.cable(s), skiShow: (v) => ski.show(v), skiMeshes: () => ski.stats(), bully: () => bully,
     apresInfo: () => apres?.info(), glacierInfo: () => glacier?.info(), glacier: () => glacier, kick: () => kick, groundAt: (x, z) => (meshH || heightAt)(x, z), apresAct: (k, ...a) => apres?.[k]?.(...a), apresShow: (v) => apres?.show(v), apresMeshes: () => apres?.stats(), apresPlace: () => apres?.place,
     skiSim: (sec, step = 1 / 60) => { for (let t = 0; t < sec; t += step) { updateWalk(step); ski.update(step, false); } return ski.info(); },
     raceInfo: () => race.info(), raceBegin: () => race.begin(), raceStop: () => race.stop(), raceAuto: (o) => race.setAuto(o), raceAgain: () => race.again(), raceSite: () => ({ N: raceSite.N, L: raceSite.L, S: raceSite.S, T: raceSite.T, pts: raceSite.pts, cps: raceSite.cps, gates: raceSite.gates, jump: raceSite.jump, line: raceSite.line, slots: raceSite.slots, poles: raceSite.poles.length, dropped: { trees: raceSite.dropped.trees.length, rocks: raceSite.dropped.rocks.length } }),
@@ -5375,7 +5406,7 @@ function takeTool(t) {
      skateInfo: () => ({ on: skate.on, spins: skate.spins, flips: skate.flips, flipA: flipAngle(), vx: player.vx, vz: player.vz, t: skate.gt }), callSantaGift: () => santaHo(), carolerPos: () => carolers.center, giftsCount: () => gifts.length, disco, getProgress: () => ({ stars: [...starFound], snowman: snowmanBuild.stage }), getStars: () => ({ found: starFound.size, total: stars.length }), starPos: (i) => ({ x: stars[i].x, z: stars[i].z }), fireworks, fireworksInfo: () => fw.info(), fireworksStep: (s) => fw.step(s), throwBall, jump, angel, setCountdown, setAdvent, setMail, mailInfo: () => mail && { x: mail.x, z: mail.z, waiting: mail.post.visible }, interact, figureXZ: (i) => ({ x: figures[i].g.position.x, z: figures[i].g.position.z }), hideBeams: () => { let n = 0; scene.traverse((o) => { if (o.isMesh && o.material.side === THREE.DoubleSide && o.material.blending === THREE.AdditiveBlending && o.material.opacity === 0.16) { o.visible = false; n++; } }); return n; }, drawStats: () => { renderer.info.reset(); renderer.render(scene, camera); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, triAudit: () => { const m = new Map(); scene.traverse((o) => { if (!(o.isMesh || o.isPoints) || !o.visible) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); const key = g.type + ":" + Math.round(t / (o.isInstancedMesh ? o.count : 1)) + (o.isInstancedMesh ? "x" + o.count : ""); const e = m.get(key) || { n: 0, t: 0 }; e.n++; e.t += t; m.set(key, e); }); return [...m.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 18).map(([k, v]) => k + " meshes=" + v.n + " tris=" + Math.round(v.t)); }, spriteAudit: () => { const out = [], v = new THREE.Vector3(); scene.traverse((o) => { if (!o.isSprite || !o.visible) return; o.getWorldPosition(v); const sy = o.scale.y * (o.material.rotation ? 1 : 1), bottom = v.y - sy / 2, gh = heightAt(v.x, v.z); if (bottom < gh - 0.02 && v.y > -50) out.push({ x: +v.x.toFixed(1), y: +v.y.toFixed(2), z: +v.z.toFixed(1), sy: +sy.toFixed(2), sx: +o.scale.x.toFixed(2), op: +o.material.opacity.toFixed(2), clip: +(gh - bottom).toFixed(2) }); }); return out; }, stats: () => { let m = 0, sp = 0, inst = 0; scene.traverse((o) => { if (o.isMesh) { m++; if (o.isInstancedMesh) inst++; } else if (o.isSprite) sp++; }); return { meshes: m, instanced: inst, sprites: sp }; }, spriteLoad: () => { let v = 0, z = 0, add = 0, mv = 0, mz = 0; scene.traverse((o) => { if (!o.visible) return; let p = o.parent, hid = false; while (p) { if (!p.visible) { hid = true; break; } p = p.parent; } if (hid) return; if (o.isSprite) { v++; if (o.material.opacity < 0.01) z++; if (o.material.blending === THREE.AdditiveBlending) add++; } else if (o.isMesh && !o.isInstancedMesh) { mv++; if (o.material.transparent && o.material.opacity < 0.01) mz++; } }); return { spritesVisible: v, spritesZeroOpacity: z, additive: add, meshesVisible: mv, meshesZeroOpacity: mz }; }, stats0: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), setMode, getMode: () => mode, setPlayer: (x, z, yaw, pitch = -0.05) => { fly?.stop(true); ski?.stop(true); curl.stop(true); carve?.stop(true); indoor.exit(true); np.exit(true); train.exit(true); village?.stand(true); player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.vx = player.vz = 0; wtween = null; }, mapPlayer: () => fly.mapPose() || (train.on ? { x: player.x, z: player.z, yaw: player.yaw } : null),   // Karte: im Zug die echte Lage (gemerkt wird der Bahnsteig)
     toggleView, get viewBehind() { return tp.on; }, tpInfo: () => tp.info(), tpCutAt: (p) => tp.cutAt(p), tpDebug: (q) => tp.debug(q),   // Ansicht von hinten (V)
     getPlayer: () => fly.on ? fly.safePose() : indoor.inside ? indoor.outsidePose() : smAway() ? besideSm(smAway().home) : train.on || np.active ? train.safePose() : ({ x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch }), nearDoor: () => nearN, houseInfo: (n) => ({ x: houses[n].position.x, z: houses[n].position.z }), houseUp: () => [...Array(24)].map((_, i) => houses[i + 1]).map((h) => { const u = h.userData; return { up: new THREE.Vector3(0, 1, 0).applyQuaternion(h.quaternion).y, q: h.quaternion.toArray(), shake: u.shake, tilt: Math.abs(u.inner.rotation.z) }; }),
-    interactHold: (on) => { grove.hold = !!on; },
+    interactHold: (on) => { grove.hold = !!on; }, interactAlt: () => { if (nearT?.alt) nearT.alt.action(); else exitSnowmobile(); },
     lookAtThing: (re, pitch = -0.25) => {   // für Tests: zum passenden Ding in Reichweite hinschauen
       const rx = new RegExp(re), t = things.filter((q) => !thingOff(q) && rx.test(q.label) && Math.hypot(player.x - q.x, player.z - q.z) < q.r).sort((a, b) => Math.hypot(player.x - a.x, player.z - a.z) - Math.hypot(player.x - b.x, player.z - b.z))[0];
       if (!t) return false; const p = t.see || t; if (Math.hypot(p.x - player.x, p.z - player.z) > 0.05) player.yaw = Math.atan2(-(p.x - player.x), -(p.z - player.z)); player.pitch = pitch; return true;

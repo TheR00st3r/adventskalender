@@ -61,6 +61,11 @@ button.ghost:hover { background: #ffffff28; }
 /* Toast */
 #msgs { position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: min(560px, calc(100vw - 24px)); pointer-events: none; }   /* oben unter der Kopfzeile: Hilfetext und Meldungen stapeln sich, Joystick/Knöpfe/Karte bleiben frei */
 #toast { background: #fffdf4f2; color: #2a2a3a; padding: 9px 16px; border-radius: 14px; box-shadow: 0 8px 24px #0007; max-width: min(460px, 100%); text-align: center; font-size: 15px; line-height: 1.35; animation: toastIn .25s; }
+#medal { background: linear-gradient(180deg, #fff3c4, #ffcf5a); color: #3a2400; padding: 10px 20px; border-radius: 16px; box-shadow: 0 10px 28px #0008, 0 0 0 2px #fff8 inset; text-align: center; font-size: 19px; animation: toastIn .3s; }
+#medal[hidden] { display: none; } #medal b, #medal small { display: block; } #medal small { font-size: 13px; margin-top: 2px; }
+@media (pointer: coarse) { #medal { font-size: 15px; padding: 6px 14px; } }   /* am Handy stapelt sich alles über den Steuerknüppeln: sonst schiebt das Banner die Meldung in die Anzeige oben */
+@media (pointer: coarse) and (max-width: 340px) { #medal small { display: none; } }
+@media (pointer: coarse) and (max-height: 520px) { #medal { max-width: calc(100vw - 290px); } }   /* quer: zwischen die Steuerknüppel */
 @keyframes toastIn { from { transform: translateY(-10px); opacity: 0; } to { transform: none; opacity: 1; } }
 #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 30; width: 100%; height: 100%; }
 
@@ -326,6 +331,16 @@ body.idle #chips:has(#album-chip.neu) { opacity: 1; }
 .al-st.got small { color: #8a6a30; }
 .al-st.locked span { filter: none; opacity: .6; font-size: 24px; }
 .al-closed { margin: 0; color: #aab6d8; font-size: 14px; }
+.al-rek { margin: 14px 0 4px; padding: 0 12px; border-radius: 14px; background: #ffffff0d; border: 1px solid #ffffff26; }
+.al-rek summary { padding: 10px 0; font-size: 17px; font-weight: 600; cursor: pointer; }
+.al-rek summary small { color: #ffd77a; font-weight: normal; font-size: 13px; margin-left: 6px; }
+.al-rek div { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; padding: 7px 0; border-top: 1px solid #ffffff1c; font-size: 15px; }
+.al-rek b { color: #ffd77a; }
+.al-rek ol { list-style: decimal inside; margin: 0; padding: 0 0 10px; font-size: 14px; }
+.al-rek li { padding: 4px 8px; border-radius: 8px; } .al-rek li b { float: right; }
+.al-rek li.me { background: #ffd77a26; font-weight: 600; }
+.al-rek p { margin: 0; padding: 9px 0; border-top: 1px solid #ffffff1c; font-size: 13px; color: #aab6d8; }
+.al-rek div small { grid-column: 1 / -1; font-size: 12px; color: #aab6d8; }
 
 /* Barrierefreiheit: sichtbarer Tastaturfokus, weniger Bewegung auf Wunsch */
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
@@ -725,10 +740,11 @@ body.curling #bell, body.snowfight #bell, body.bakery #bell, body.train #bell { 
 body.nordpol #minimap, body.nordpol #compass, body.nordpol #stars, body.nordpol #bk-bag, body.nordpol #act-throw, body.nordpol #act-angel, body.nordpol #act-flip, body.nordpol.npbusy #actions, body.nordpol #help { display: none; }   /* am Nordpol bleibt der Hüpf-Knopf */
 body.nordpol #msgs { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
 body.nordpol #bell { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
-@media (pointer: coarse) { body.nordpol #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } body.nordpol #bell { left: auto; right: calc(20px + env(safe-area-inset-right)); bottom: calc(176px + env(safe-area-inset-bottom)); } body.nordpol #actions { right: calc(80px + env(safe-area-inset-right)); bottom: calc(173px + env(safe-area-inset-bottom)); } }
+@media (pointer: coarse) { body.nordpol #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } body.nordpol #interact2:not([hidden]) ~ #msgs { bottom: calc(284px + env(safe-area-inset-bottom)); } body.nordpol #bell { left: auto; right: calc(20px + env(safe-area-inset-right)); bottom: calc(176px + env(safe-area-inset-bottom)); } body.nordpol #actions { right: calc(80px + env(safe-area-inset-right)); bottom: calc(173px + env(safe-area-inset-bottom)); } }
 @media (pointer: coarse) and (max-height: 520px) {
   #np-hud { top: calc(54px + env(safe-area-inset-top)); padding: 4px 10px; font-size: 13px; max-width: calc(100vw - 320px); }
   body.nordpol #msgs { bottom: calc(128px + env(safe-area-inset-bottom)); max-width: calc(100vw - 320px); }
+  body.nordpol #interact2:not([hidden]) ~ #msgs { bottom: calc(172px + env(safe-area-inset-bottom)); }
   body.nordpol #bell { right: calc(150px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
   body.nordpol #actions { right: calc(208px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
 }
@@ -980,7 +996,7 @@ body:has(#modal:not([hidden])) #msgs { top: auto; bottom: calc(10px + env(safe-a
 #sj-top b { min-width: 5.5em; text-align: left; } #sj-top span { color: #ffd25a; font-weight: 700; min-width: 4.5em; text-align: right; }
 #sj-exit { pointer-events: auto; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #ffffff40; background: #ffffff18; color: #fff; font-size: 16px; cursor: pointer; }
 #sj-msg { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 26px; font-weight: 800; text-shadow: 0 2px 8px #000a; white-space: nowrap; }
-#sj-msg.big { font-size: 40px; } #sj-msg.ok { color: #9dffbf; } #sj-msg.bad { color: #ff8a8a; }
+#sj-msg.cup { top: 47%; white-space: normal; width: min(92vw, 620px); text-align: center; font-size: clamp(19px, 5vw, 28px); } #sj-msg.big { font-size: 40px; } #sj-msg.ok { color: #9dffbf; } #sj-msg.bad { color: #ff8a8a; }
 #sj-best { position: absolute; left: 50%; top: calc(62px + env(safe-area-inset-top)); transform: translateX(-50%); font-size: 14px; color: #ffe9b0; text-shadow: 0 1px 4px #000a; }
 .sj-g { position: absolute; background: #16244de0; border: 1px solid #ffffff30; border-radius: 12px; }
 .sj-g span { position: absolute; font-size: 12px; opacity: .8; } .sj-g em { position: absolute; font-style: normal; font-size: 12px; color: #ffe9b0; white-space: nowrap; }
@@ -998,17 +1014,23 @@ body:has(#modal:not([hidden])) #msgs { top: auto; bottom: calc(10px + env(safe-a
 #sj-crouch .sj-zone, #sj-ground .sj-zone { position: absolute; left: 3px; right: 3px; background: #3fbf7f88; border: 1px solid #7dffb2; border-radius: 6px; }
 #sj-crouch i { position: absolute; left: -8px; right: -8px; height: 6px; margin-bottom: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 6px #000a; }
 #sj-crouch span { left: 50%; bottom: -20px; transform: translateX(-50%); }
+@media (max-height: 520px), (max-width: 640px) { body:has(#sj:not([hidden])) #hud h1 { visibility: hidden; } }   /* Handy: die Leiste oben liegt sonst auf dem Titel */
+@media (max-height: 520px) { #sj-msg { top: 45%; } #sj-msg.big { font-size: 32px; } #sj-land { top: 52%; } #sj-crouch { top: 22%; height: 40%; } }   /* unter der Balance-Anzeige */
+@media (max-width: 640px) { #sj-msg.big { font-size: 25px; } #sj-crouch { top: 22%; height: 36%; } }   /* Hochformat: Text passt in die Breite, Hocke endet über dem Sprungknopf */
+body:has(#sj:not([hidden])) #msgs { top: auto; bottom: calc(40px + env(safe-area-inset-bottom)); }   /* Meldungen unten: oben stehen Balance und Landekreis */
+@media (pointer: coarse) { body:has(#sj:not([hidden])) #msgs { bottom: calc(246px + env(safe-area-inset-bottom)); } }
+@media (max-height: 520px) and (orientation: landscape) { body:has(#sj:not([hidden])) #msgs { bottom: calc(12px + env(safe-area-inset-bottom)); max-width: calc(100vw - 500px); } }
 
 
-@media (max-width: 640px) { .mv-frame { padding: 6px; border-radius: 10px; } #bigmap { width: 96vw; } #mapview { padding: 6px; } 
+@media (max-width: 640px) { .mv-frame { padding: 6px; border-radius: 10px; } #bigmap { width: 96vw; } #mapview { padding: 6px; } }
 /* Menü: Dialog mit großen Knöpfen; die eigentlichen HUD-Knöpfe in #hud-menu bleiben unsichtbar */
 #hud-menu { display: none; }
 .menu-list { display: grid; gap: 10px; }
 .menu-list button { padding: 14px 18px; font-size: 18px; text-align: left; background: #ffffff12; border: 1px solid #ffc83d66; border-radius: 14px; min-height: 48px; }
 .menu-list button:hover { background: #ffc83d33; }
 
-/* Sterne und Sammelheft stehen im Menü */
-#chips { display: none !important; }
+/* Sterne und Sammelheft stehen auf schmalen Bildschirmen nur im Menü */
+@media (max-width: 640px) { #chips { display: none !important; } }
 .menu-info { padding: 6px 4px; color: #ffd25a; letter-spacing: .08em; }
 #joy::before, #look::before { content: none; }   /* Steuerknüppel ohne Symbol */
 #btn-menu.neu { background: linear-gradient(180deg, #fff6d8, #ffd873); color: #4a2f00; box-shadow: 0 0 16px #ffd25acc; }
