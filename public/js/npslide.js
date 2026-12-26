@@ -187,7 +187,7 @@ export function createSlide(env) {
 
   return {
     start, stop, update, tick,
-    get on() { return S.on; }, get prompt() { return canSkip() ? S.act ||= { label: '⏩ Gleich nach oben', action: skip } : null; },
+    get on() { return S.on; }, get tp() { return { kind: 'slide', phase: S.phase, yaw: S.phase === 'lift' ? land.lift.yaw + Math.PI : S.yaw + Math.PI, roll: S.x, v: S.v }; }, get prompt() { return canSkip() ? S.act ||= { label: '⏩ Gleich nach oben', action: skip } : null; },
     key: (code) => { if (canSkip() && (code === 'KeyE' || code === 'Space' || code === 'KeyF')) { skip(); return true; } return false; },
     hud: () => S.phase === 'go' ? '🧺 Einsteigen …' : S.phase === 'lift' ? '🧺 Mit dem Korblift hinauf' + (touch ? ' · wischen = umschauen · Joystick vor = schneller' : ' · Maus = umschauen · W schneller · Esc = abbrechen') : S.phase === 'hop' ? '🛝 Hinein in die Rutsche …' : S.phase === 'out' ? '🛝 Hopp – und raus!' : S.phase === 'box' ? '🎁 Durch den Geschenkkasten …' : '🛝 Rutsche · ⭐ ' + S.stars + '/' + STARS + ' · ' + fmtTime(S.time) + (S.phase === 'count' ? ' · Festhalten – ' + Math.max(1, Math.ceil(2.2 - S.t)) + ' …' : touch ? ' · Joystick: lenken, vor = schneller' : ' · A/D lenken, W schneller, S bremsen · Esc = abbrechen'),
     info: () => ({ on: S.on, phase: S.phase, s: S.s, len, v: S.v, x: S.x, stars: S.stars, time: S.time, record: S.record, next: stars.find((o) => !o.got && o.u * len > S.s + 0.5)?.x ?? 0, zoom: S.zoom, ghost: ghost.info(), lift: land.lift.info() }),

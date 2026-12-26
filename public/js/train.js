@@ -1035,6 +1035,8 @@ export function createTrain(opts) {
     envelope: (half = 1.8) => {   // Lichtraum entlang der ganzen Runde: Abtastpunkte links/rechts (für Prüfungen)
       const out = []; for (let s = 0; s < L; s += 1) { path.at(s, _p); for (const q of [-half, 0, half]) out.push({ s, x: _p.x + _p.hz * q, z: _p.z - _p.hx * q, y: railY(s) }); } return out; },
   });
+  { const q = new THREE.Vector3(); api.inRoom = (x, y, z) => { const c = cars[IN.car]; if (!c) return false; c.g.worldToLocal(q.set(x, y, z)); return Math.abs(q.x) < 1.38 && (Math.abs(q.z) < 5.15 || openEnd(IN.car, q.z < 0 ? -1 : 1)); }; }   // Kamera von hinten: bleibt zwischen den Wagenwänden
+  Object.defineProperty(api, 'tp', { get: () => { const c = cars[IN.car]; return IN.on && c ? { g: c.g, yaw: c.yaw, x: IN.x, z: IN.z, seat: IN.seat, bed: IN.bed, mug: IN.mug > 0, mugT, sip: IN.sipT > 0 ? Math.sin(Math.PI * Math.min(1, (1.1 - IN.sipT) / 1.1)) : 0 } : null; } });   // für die Ansicht von hinten (thirdperson.js)
   Object.defineProperties(api, { locked: { get: () => U.locked }, on: { get: () => IN.on }, riding: { get: () => IN.on }, visible: { get: () => trainG.visible } });
   // Zug-Hindernis für Dorfbewohner: Bahnhof
   figBlockers?.push({ x: stationXZ.x, z: stationXZ.z, r: 8 });

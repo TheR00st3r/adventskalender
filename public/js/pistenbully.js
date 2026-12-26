@@ -213,7 +213,7 @@ export function createPistenbully(env) {
 
   place(); pose(1);
   return {
-    get on() { return B.on; }, enter, exit, drive, update, thing, place: { x: at.x, z: at.z, h: PARK.h },
+    get on() { return B.on; }, get tp() { return { g, h: B.h, v: B.v }; }, enter, exit, drive, update, thing, place: { x: at.x, z: at.z, h: PARK.h },
     force: (o) => { B.forced = o ? { f: o.f || 0, s: o.s || 0, boost: o.boost || 0 } : null; },
     overlap: () => { const [fx, fz] = fwd(); let worst = -1e9, near = null; for (const [o, r] of RINGS) for (const c of obs) if (c.r > 0) { const d = r + Math.max(0.15, c.r - 0.3) - Math.hypot(B.x + fx * o - c.x, B.z + fz * o - c.z); if (d > worst) { worst = d; near = { ...plan.LOC(c.x, c.z), r: c.r }; } } return { worst, near, n: obs.length }; },   // für Tests: tiefstes Eindringen in ein Hindernis
     put: (x, z, h = B.h) => { B.x = x; B.z = z; B.h = h; G.last = null; place(); pose(1); },

@@ -139,7 +139,7 @@ export function createHuskyRun(env) {
   const quit = { label: '🛑 Schlittenfahrt beenden', action: () => stop() }, again = { label: '🔁 Nochmal', action: () => { S.on = false; start(); }, alt: quit };
   return {
     start, stop, update, hud,
-    get on() { return S.on; },
+    get on() { return S.on; }, get tp() { return { kind: 'husky', yaw: S.h, v: S.v, steer: S.steer, own: root }; },
     get prompt() { return S.done ? again : quit; },
     info: () => ({ on: S.on, x: S.x, z: S.z, h: S.h, v: S.v, gate: S.i, gates: GATES.length, t: S.t, count: S.count, done: S.done, bumps: S.bumps, record: S.record, zoom: S.zoom, ghost: ghost.info() }),
   };

@@ -381,6 +381,8 @@ export function createJump(env) {
     if (S.phase === 'schraeg') { const p = S.ride === 'berg' ? anlage.stops.berg : anlage.stops.tal, a = S.ride === 'berg' ? fp : W(20, WJ); return { x: p.x, z: p.z, yaw: Math.atan2(p.x - a.x, p.z - a.z) }; }
     if (['outrun', 'result', 'crash', 'crashed'].includes(S.phase)) { const a = anlage.stops.tal, x = jumper.position.x, z = jumper.position.z; return { x, z, yaw: Math.atan2(x - a.x, z - a.z) }; }   // Blick zum Aufzug
     return { x: fp.x, z: fp.z, yaw: Math.PI };
-  }, start, stop, press, drive, info, ride, skip, get riding() { return isRide(); }, anlage, get on() { return S.phase !== 'off'; }, get phase() { return S.phase; }, foot: fp, group: jgrp, yLip, setAuto: (f) => { S.auto = f; }, hold: (c, l) => { S.hold = c && [c, l]; }, tune: TUNE, jp: JP, inrun };
+  },
+    get tp() { return { phase: S.phase, x: jumper.position.x, y: jumper.position.y, z: jumper.position.z, pitch: jumper.rotation.x, roll: jumper.rotation.z, look: -S.cp, h: S.c ? S.c.h : 1, wob: S.wob || 0, t: S.t, v: S.r ? S.r.v : 0, fell: !S.result?.dist }; },   // für die Ansicht von hinten (thirdperson.js)
+    start, stop, press, drive, info, ride, skip, get riding() { return isRide(); }, anlage, get on() { return S.phase !== 'off'; }, get phase() { return S.phase; }, foot: fp, group: jgrp, yLip, setAuto: (f) => { S.auto = f; }, hold: (c, l) => { S.hold = c && [c, l]; }, tune: TUNE, jp: JP, inrun };
   return api;
 }

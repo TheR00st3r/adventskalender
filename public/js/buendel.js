@@ -35,7 +35,7 @@ const radius = (o) => { const g = o.geometry; if (!g.boundingSphere) g.computeBo
 
 /** In welches Bündel passt ein Mesh? null = einzeln zeichnen */
 function kindOf(o) {
-  const m = o.material, g = o.geometry;
+  const m = o.material, g = o.geometry; if (o.userData.solo) return null;   // soll einzeln bleiben (raumkamera.js)
   if (o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || Array.isArray(m) || !(m.isMeshBasicMaterial || m.isMeshLambertMaterial) || !o.frustumCulled || o.onBeforeRender !== NOHOOK || o.layers.mask !== 1) return null;
   const hook = hookOf(m); if (hook === null || (m.transparent ? !layered(o, m) || hook === 'grain' : m.blending !== THREE.NormalBlending || !m.depthWrite || o.renderOrder)) return null;
   if (!m.visible || !m.depthTest || !m.colorWrite || m.alphaTest || m.wireframe || MAPS.some((k) => m[k])) return null;
@@ -137,7 +137,7 @@ export function createBundles(scene, camera) {
           on = !hidden(r.s, m) && m.opacity > 0.004 && o.layers.mask === 1;
         }
         if (on) {
-          if (o.material !== m || o.geometry !== r.g || m.transparent !== r.clear || m.map !== r.map || version(r.g) !== r.v || !whole(r.g)) { M.deleteInstance(r.at); o.inBundle = false; keys.set(o, null); r.at = -1; gone = true; if (!w.covered) walk.late(o); continue; }   // hat sich verändert: ab jetzt einzeln
+          if (o.userData.solo || o.material !== m || o.geometry !== r.g || m.transparent !== r.clear || m.map !== r.map || version(r.g) !== r.v || !whole(r.g)) { M.deleteInstance(r.at); o.inBundle = false; keys.set(o, null); r.at = -1; gone = true; if (!w.covered) walk.late(o); continue; }   // hat sich verändert: ab jetzt einzeln
           if (r.put) { r.put = false; M.setMatrixAt(r.at, o.matrixWorld); }
           if (r.low) { const far = r.s.center.distanceTo(eye) - r.s.radius > reach * r.s.radius * r.low.per * (r.far ? 0.96 : 1.04); if (far !== r.far) M.setGeometryIdAt(r.at, (r.far = far) ? r.low.id : r.low.full); }   // größer aufgestellt: entsprechend später; etwas Spielraum gegen Hin-und-Her
           const c = m.color, al = r.clear ? m.opacity : 1;

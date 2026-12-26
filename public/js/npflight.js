@@ -131,7 +131,7 @@ export function createFlight(env) {
 
   return {
     start, stop, update,
-    get on() { return S.on; }, get over() { return S.on && S.over; },
+    get on() { return S.on; }, get tp() { return { kind: 'flight', yaw: S.yaw + Math.PI }; }, get over() { return S.on && S.over; },
     get prompt() { return S.on && S.phase === 'dorf' && S.t > 1.2 && S.t < DUR.dorf - 2.5 ? S.act ||= { label: '🎁 Päckchen abwerfen', action: drop } : null; },
     hud: () => '🛷 Rundflug mit dem Weihnachtsmann' + (S.phase === 'dorf' ? ' · Päckchen: ' + S.drops : '') + (touch ? ' · wischen = umschauen' : ' · Maus = umschauen · Esc = landen'),
     key: (code) => { if (code === 'KeyE' || code === 'Space' || code === 'KeyF') { drop(); return true; } return false; },

@@ -33,8 +33,9 @@ export function buildKicksled() {
 // Plätze suchen: leicht geneigte, freie Stellen im Umland mit freiem Auslauf bergab. clear(x, z, m) / solidAt kommen aus world.js (wie bei den Schneewellen).
 export function createKicksleds({ scene, camera, player, things, block, audio, puff, heightAt, sites, setPrompt, onThing, canStart, onStart, steer, fwd, esc, collide }) {
   const S = { on: false, cur: null, v: 0, h: 0, pushes: 0, idle: 0, snd: 0, top: 0, dist: 0 };
+  const pitchAt = (x, z, h) => { const a = Math.sin(h) * 0.8, b = Math.cos(h) * 0.8; return Math.atan((heightAt(x - a, z - b) - heightAt(x + a, z + b)) / 1.6); };   // Neigung in Fahrtrichtung, + = Nase nach unten
   const list = sites.map((p, i) => {
-    const grp = buildKicksled(), h = Math.atan2(p.dx, p.dz); grp.position.set(p.x, heightAt(p.x, p.z), p.z); grp.rotation.y = h; scene.add(grp);
+    const grp = buildKicksled(), h = Math.atan2(p.dx, p.dz); grp.position.set(p.x, heightAt(p.x, p.z), p.z); grp.rotation.order = 'YXZ'; grp.rotation.set(pitchAt(p.x, p.z, h), h, 0); scene.add(grp);
     const blk = block(p.x, p.z, 0.5);
     const it = { p, grp, blk, h, thing: null };
     it.thing = { x: p.x, z: p.z, see: { x: p.x, z: p.z }, w: 0.9, r: 2.3, label: '🛷 Schiebeschlitten fahren', action: () => mount(it) }; things.push(it.thing);
@@ -49,7 +50,7 @@ export function createKicksleds({ scene, camera, player, things, block, audio, p
 
   function mount(it) {
     if (S.on || !canStart()) return;
-    onStart(); S.on = true; S.cur = it; S.h = it.h; S.v = 0; S.pushes = 0; S.idle = 0; S.snd = 0; S.top = 0; S.dist = 0; S.hint = 6; S.fwd = 0; S.rep = 0;
+    onStart(); S.on = true; S.cur = it; S.h = it.h; S.v = 0; S.pushes = 0; S.idle = 0; S.snd = 0; S.top = 0; S.dist = 0; S.hint = 6; S.fwd = 0; S.rep = 0; S.tilt = it.grp.rotation.x;
     it.blk.r = 0; it.thing.x = 1e5;   // man sitzt ja drin
     player.x = it.p.x; player.z = it.p.z; player.vx = player.vz = 0; player.jy = player.vy = 0; player.lay = 0; player.pitch = -0.2; player.yaw = S.h + Math.PI;
     shown = null; prompt(hintT); onThing?.('kicksled-start');
@@ -84,8 +85,7 @@ export function createKicksleds({ scene, camera, player, things, block, audio, p
     collide?.(); const moved = Math.hypot(player.x - (ox + fx * S.v * dt), player.z - (oz + fz * S.v * dt));
     if (moved > 0.02) { S.v *= 0.5; audio?.thud?.(0.5); }
     S.dist += Math.hypot(player.x - ox, player.z - oz);
-    const r = Math.hypot(player.x, player.z); if (r > 92) { player.x *= 92 / r; player.z *= 92 / r; S.v *= 0.5; }
-    const y = heightAt(player.x, player.z); g.position.set(player.x, y, player.z); g.rotation.y = S.h;
+    const y = heightAt(player.x, player.z); S.tilt += (Math.atan(slope) - S.tilt) * Math.min(1, dt * 10); g.position.set(player.x, y, player.z); g.rotation.set(S.tilt, S.h, 0);   // Nase folgt dem Gelände
     player.y = y + 0.82 + Math.sin(S.dist * 2.2) * 0.012 * Math.min(1, S.v / 4); player.yaw = S.h + Math.PI; player.pitch = -0.2;
     camera.position.set(player.x - fx * 0.05, player.y, player.z - fz * 0.05); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
     if (S.v > 1.5) { S.snd -= dt; if (S.snd < 0) { S.snd = Math.max(0.16, 0.5 - S.v * 0.03); audio?.whoosh?.(); } }
@@ -97,8 +97,8 @@ export function createKicksleds({ scene, camera, player, things, block, audio, p
   const places = sites.map((p) => ({ x: p.x, z: p.z }));
   function move(i, p) {
     const it = list[i]; if (!it || S.cur === it) return;
-    it.p = p; it.h = Math.atan2(p.dx, p.dz); it.grp.position.set(p.x, heightAt(p.x, p.z), p.z); it.grp.rotation.y = it.h;
+    it.p = p; it.h = Math.atan2(p.dx, p.dz); it.grp.position.set(p.x, heightAt(p.x, p.z), p.z); it.grp.rotation.set(pitchAt(p.x, p.z, it.h), it.h, 0);
     it.blk.x = p.x; it.blk.z = p.z; Object.assign(it.thing, { x: p.x, z: p.z, see: { x: p.x, z: p.z } }); places[i] = { x: p.x, z: p.z };
   }
-  return { get on() { return S.on; }, update, stop: (quiet) => dismount(!!quiet), push, move, info: () => ({ n: list.length, on: S.on, v: S.v, sites: places.map((p) => ({ ...p })) }), sites: places };
+  return { get on() { return S.on; }, get tp() { return { g: S.cur?.grp || null, h: S.h, v: S.v, tilt: S.tilt || 0 }; }, update, stop: (quiet) => dismount(!!quiet), push, move, start: (i) => mount(list[i]), info: () => ({ n: list.length, on: S.on, v: S.v, sites: places.map((p) => ({ ...p })) }), sites: places };
 }

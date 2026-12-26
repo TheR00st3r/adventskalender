@@ -280,7 +280,7 @@ function foamTex() {
 
 const store = { get() { try { const o = JSON.parse(localStorage.getItem('glacier') || 'null'); if (o) return { tries: o.tries | 0, falls: o.falls | 0, best: +o.best || 0, top: !!o.top }; } catch { /* egal */ } return { tries: 0, falls: 0, best: 0, top: false }; }, set(v) { try { localStorage.setItem('glacier', JSON.stringify(v)); } catch { /* egal */ } } };
 
-export function createGlacier({ scene, player, playerBlockers, ground, clearArea, puff, hearts, audio, glowTex, things, keys = new Set(), joy = { x: 0 }, onThing }) {
+export function createGlacier({ scene, player, playerBlockers, ground, clearArea, puff, hearts, audio, glowTex, things, keys = new Set(), joy = { x: 0 }, onThing, focus }) {
   const rnd = seeded(1991), root = new THREE.Group(); scene.add(root);
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.25), ...o });
   const rockL = (c) => fabric(lam(c), 'rock'), woodL = (c) => fabric(lam(c), 'wood');   // Gestein mit Schichten und Rissen, Holz mit Maserung und Moos   // etwas Eigenlicht: nachts nicht tiefschwarz
@@ -571,7 +571,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const forest = createTrailForest({ root, ground, playerBlockers, keep: glacierKeep });
   const atmo = createAtmosphere({ trees: forest.spots, skipFog: (x, z) => Math.hypot(x - C.x, z - C.z) < C.len + 18, root, player, ground, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   atmoRef = atmo;
-  const tales = createTales({ scene, player, ground, playerBlockers, clearArea, audio, glowTex, things, onThing, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n) });   // Märchenstationen am Weg
+  const tales = createTales({ scene, player, ground, playerBlockers, clearArea, audio, glowTex, things, onThing, focus, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n) });   // Märchenstationen am Weg
   const life = createTrailLife({ scene, player, ground, playerBlockers, clearArea, things, keys, joy, audio, puff: (p, n) => puff?.(new THREE.Vector3(p.x, p.y, p.z), n), onThing, glowTex });
   let mist = 0;
   function tick(t, dt) {
@@ -595,7 +595,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   }
   return {
     wayA, wayA2, wayB, wayC, tales, forest: { trees: forest.trees, rocks: forest.rocks }, tick, rec, life, atmo, troll, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), hall, cave,
-    collide, bankAt: (sd) => pcu(sd * (BL + 2.2)), blocked: glacierKeep, get lift() { return Math.max(bridgeLift(player.x, player.z), creekLift(player.x, player.z)) + life.lift; }, bridge: { ...Bg, top },
+    collide, bankAt: (sd) => pcu(sd * (BL + 2.2)), blocked: glacierKeep, deckLift: (x, z) => Math.max(bridgeLift(x, z), creekLift(x, z)), get lift() { return Math.max(bridgeLift(player.x, player.z), creekLift(player.x, player.z)) + life.lift; }, bridge: { ...Bg, top },
     free: (x, z, r) => !inTunnel(x, z, r) && !taleKeep(x, z, r, false) && !nearWater(x, z) && Math.hypot(x - cc.x, z - cc.z) > 6 + r && nearest(x, z).d > halfW(nearest(x, z).t) + 3 + r,
     info: () => ({ ...rec, wetHits, creekLift: +creekLift(player.x, player.z).toFixed(2), cu: (({ u, v }) => ({ u: +u.toFixed(2), v: +v.toFixed(2) }))(creekUV(player.x, player.z)), bridgeCreek: { x: cp.x, z: cp.z, len: +(2 * BL).toFixed(1) }, inCave: inCave(player.x, player.z), west: westSign, lift: +bridgeLift(player.x, player.z).toFixed(2) }),
   };

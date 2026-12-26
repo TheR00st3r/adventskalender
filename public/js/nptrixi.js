@@ -89,7 +89,7 @@ export function createTrixiFlight(env) {
 
   return {
     build, tick, start, stop, update,
-    get on() { return S.on; }, get prompt() { return null; },
+    get on() { return S.on; }, get tp() { return { kind: 'trixi', yaw: S.yaw + Math.PI }; }, get prompt() { return null; },
     hud: () => '✨ Elfenflug mit Trixi · ' + (touch ? 'wischen = umschauen' : 'Maus = umschauen · Esc = landen'),
     info: () => ({ on: S.on, t: S.t, landing: !!down, y: camera.position.y, x: camera.position.x - OX, z: camera.position.z }),
   };

@@ -9,7 +9,7 @@ const PLAY = 2.4, RUN = 4.6, NEAR = 1.35;                                   // m
 const MEOWS = ['Miau!', 'Miau, miau!', 'Mrrrau?', 'Miiiau!'], PETS = ['*schnurrt und reckt den Schwanz*', '*stupst deine Hand mit der Nase an*', '*streicht dir um die Beine*', 'Mrrr … miau! 🐾'];
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), pick = (a) => a[(Math.random() * a.length) | 0], rand = (a, b) => a + Math.random() * (b - a);
 
-export function createGraukatze({ scene, camera, player, things, place, solidAt, ground, audio, say, hearts, inHouse, onFoot }) {
+export function createGraukatze({ scene, camera, player, things, place, solidAt, ground, audio, say, hearts, inHouse, onFoot, focus }) {
   const g = buildCat(); if (!g) return null;
   const c = Math.cos(place.rot), s = Math.sin(place.rot), P = g.userData.parts, me = g.position;
   const local = (x, z) => { const dx = x - place.x, dz = z - place.z; return [dx * c - dz * s, dx * s + dz * c]; };   // Welt -> Hauskoordinaten (+z = Veranda)
@@ -47,7 +47,7 @@ export function createGraukatze({ scene, camera, player, things, place, solidAt,
   g.traverse((o) => { o.userData.fig = fig; }); scene.add(g);
   { const p = place.at(-5.6, 1), i = nearest(p.x, p.z); if (i >= 0) me.set(X(i), 0, Z(i)); }
   let state = 'sit', t0 = 1, goal = null, way = null, plan = 0, mew = 0, hop = 0, ph = 0, lift = 0, angle = Math.PI, dir = 1, shy = 0, meows = 0, pets = 0; const leg = [0, 0, 0, 0];
-  const thing = { x: me.x, z: me.z, r: 2.0, label: '🐈 Graue Katze streicheln', action: () => { pets++; hop = 1; mew = 5; say(fig, pick(PETS)); hearts?.(new THREE.Vector3(me.x, me.y + 0.75, me.z), 3); audio?.purr?.(); } };
+  const thing = { x: me.x, z: me.z, r: 2.0, label: '🐈 Graue Katze streicheln', action: () => { if (focus?.(g, 'pet', { body: 'cat' })) { goal = way = null; state = 'sit'; t0 = 4.5; } pets++; hop = 1; mew = 5; say(fig, pick(PETS)); hearts?.(new THREE.Vector3(me.x, me.y + 0.75, me.z), 3); audio?.purr?.(); } };
   fig.tap = (d) => { if (d < 6) thing.action(); else meow(); };
   things.push(thing);
   function meow() { meows++; mew = rand(4, 7); say(fig, pick(MEOWS)); audio?.from?.('graukatze', g, () => audio.meow?.()); }

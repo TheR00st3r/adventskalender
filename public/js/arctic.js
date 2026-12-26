@@ -172,7 +172,7 @@ export function createArctic(env) {
   const elfFigure = () => ({ name: 'Schlittenwichtel Pelle', g: { position: new THREE.Vector3() }, snowman: false, set hop(v) {}, set wave(v) {} });
   function talkElf() {
     const T = team; T.elfFig ||= elfFigure();
-    T.elf.getWorldPosition(T.elfFig.g.position); T.elfFig.g.position.y -= 0.7; say(T.elfFig, pick(ELF_SLED)); audio?.pop?.(); return true;
+    T.elf.getWorldPosition(T.elfFig.g.position); T.elfFig.g.position.y -= 0.7; say(T.elfFig, pick(ELF_SLED)); audio?.pop?.(); env.focus?.(T.elf, 'wave', { dur: 1.8 }); return true;
   }
   const elfDist = () => { if (!team) return 99; team.elf.getWorldPosition(_a); return Math.hypot(_a.x - player.x, _a.z - player.z); };
 
@@ -289,7 +289,7 @@ export function createArctic(env) {
   }
   function pet(a = nearest()) {
     if (!a) return false;
-    a.pet = 3; a.hop = 1; a.pets++;
+    a.pet = env.focus?.(a.g, 'pet', { body: a.kind }) ? 4.2 : 3; a.hop = 1; a.pets++;
     a.fig.g.position.set(a.g.position.x, a.g.position.y + SAY_Y[a.kind], a.g.position.z); say(a.fig, pick(LINES[a.kind]));
     let n = 0; for (const s of hearts) { if (s.visible) continue; s.visible = true; s.position.set(a.g.position.x + (Math.random() - 0.5) * 0.5, HEART_Y[a.kind] + n * 0.14, a.g.position.z + (Math.random() - 0.5) * 0.5); s.userData.life = 1.2 + n * 0.25; s.userData.v.set((Math.random() - 0.5) * 0.2, 0.45, (Math.random() - 0.5) * 0.2); if (++n >= 4) break; }
     if (a.kind === 'bear' || a.kind === 'walrus') audio?.from?.('arktis', a.g, () => audio.grunt(a.kind === 'bear' ? 0.55 : 0.4)); else audio?.pop?.();

@@ -220,6 +220,7 @@ Standard ist ein **Spaziergang in Ich-Perspektive** durch das Dorf; über den Kn
 | Figur ansprechen | anklicken | antippen |
 | Zum heutigen Türchen | Knopf „Heute" (läuft automatisch hin) | dito |
 | Alle Türchen auf einen Blick | Knopf „Türchen" oder `T`, Antippen läuft zum Haus | Knopf 📅 |
+| Von hinten / eigene Augen | `V` oder Menü ☰ → „Von hinten“: Die Kamera folgt einem Wichtel, der läuft, springt, Ski fährt, im Zug sitzt … (Modul `public/js/thirdperson.js`); die Wahl wird im Browser gemerkt | Menü ☰ → „Von hinten“ |
 | Karte / Foto / Hilfe | `M` / `P` / `H` | Karte antippen / 📷 / ❓ |
 | Sammelheft | `J` oder 📔 oben links | 📔 |
 | Vollbild | Knopf ⛶ | Knopf ⛶ (startet beim ersten Antippen automatisch; iPhone: „Zum Home-Bildschirm“) |
