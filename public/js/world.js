@@ -2601,6 +2601,7 @@ export function createWorld(canvas, opts) {
       const p = t.see || t, s = skate.on && t === skateBench.thing ? 0 : lookScore(player, p.x, p.z, { w: t.w, up: t.up, held: t === nearT });   // Schlittschuhe ausziehen geht auch im Vorbeigleiten
       if (s !== null && s < bs) { bs = s; best = t; }
     }
+    if (skate.on && !skate.enter && best !== skateBench.thing && skateOut()) { thingScore = 0; return skateExit; }   // am Eisrand überall: ausziehen und ans Ufer steigen
     thingScore = bs; return best;
   }
   function interact() { if (nearN) onDoorClick(nearN); else if (nearT && !thingOff(nearT)) nearT.action(); }
@@ -2854,7 +2855,7 @@ export function createWorld(canvas, opts) {
     if (e.code === 'Escape' && ski?.busy) { ski.escape(); e.preventDefault(); return; }   // Skihang: abschnallen bzw. aus der Schlange   // Rennen verlassen (man bleibt auf dem Schneemobil)
     if (e.code === 'Escape' && bully?.on) { bully.exit(); e.preventDefault(); return; }   // Pistenbully: aussteigen
     if (e.code === 'Escape' && (ride.on || sm.on || skate.on || fish.on)) {   // sofort reagieren, auch wenn die Taste kürzer als ein Bild gedrückt ist
-      if (ride.on) hopOffRide(); else if (sm.on) exitSnowmobile(); else if (skate.on) stopSkate(); else stopFishing();
+      if (ride.on) hopOffRide(); else if (sm.on) exitSnowmobile(); else if (skate.on) stopSkate(false, skateOut()); else stopFishing();
       e.preventDefault(); return;
     }
     if (/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Escape)$/.test(e.code)) { keys.add(e.code); e.preventDefault(); }
@@ -3160,7 +3161,7 @@ export function createWorld(canvas, opts) {
 
   // ---- Schlittschuhlaufen auf dem Teich: an der Bank anziehen, dann gleiten ----
   // W/Joystick = abstoßen (Schwung bleibt erhalten), S = bremsen, A/D = seitlich abstoßen, Maus = lenken, Shift = kräftiger,
-  // Leertaste = Sprung, X / 👼 = Pirouette, E an der Bank oder Esc = Schlittschuhe ausziehen. Am Ufer prallt man sanft ab.
+  // Leertaste = Sprung, X / 👼 = Pirouette, E am Rand (oder an der Bank) oder Esc = Schlittschuhe ausziehen. Am Ufer prallt man sanft ab.
   const skate = { on: false, gt: 0, flip: 0, flips: 0, enter: null, spin: 0, spins: 0, lean: 0, prevYaw: 0, snd: 0, trail: null };
   const walkIce = { on: false, snd: 0, roll: 0, told: -1e9 };   // zu Fuß auf dem Eis (ohne Schlittschuhe): schlittern, siehe walk()
   function startSkate() {
@@ -3170,11 +3171,21 @@ export function createWorld(canvas, opts) {
     skate.enter = { t: 0, x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1: ex, z1: ez, yaw1: Math.atan2(-(skateArea.x - ex), -(skateArea.z - ez)) };
     skateBench.thing.label = '⛸️ Schlittschuhe ausziehen'; audio?.pop?.(); opts.onThing?.('skate-start');
   }
-  function stopSkate(quiet = false) {
+  // Ausstieg am Rand: freier Platz am Ufer gleich neben der Stelle, an der man gerade gleitet (null: zu weit weg vom Rand oder dort steht etwas)
+  const skateExit = { x: 0, z: 0, r: 9, label: '⛸️ Schlittschuhe ausziehen', action: () => stopSkate(false, skateOut()) };
+  function skateOut() {
+    const pn = stadiumNormal(skateArea, player.x, player.z); if (pn.d < skateArea.r - (nearT === skateExit ? 1.9 : 1.5)) return null;
+    for (let m = 0.9; m < 2.8; m += 0.3) {
+      const x = pn.cx + pn.nx * (skateArea.r + m), z = pn.cz + pn.nz * (skateArea.r + m);
+      if (rinkSd(x, z) > 0.7 && !(colliders ||= treeObs.concat(playerBlockers)).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.05 && !thingOff(c))) { skateExit.x = x; skateExit.z = z; return skateExit; }
+    }
+    return null;
+  }
+  function stopSkate(quiet = false, shore = null) {
     if (!skate.on) return;
     skate.on = false; skate.enter = null; skate.spin = 0; skate.flip = 0; skate.trail = null; skateBench.thing.label = '⛸️ Schlittschuh laufen';
     const ox = Math.cos(benchA), oz = Math.sin(benchA);   // vor die Bank, Blick weg vom Teich
-    player.x = skateBench.x + ox * 1.3; player.z = skateBench.z + oz * 1.3; player.yaw = Math.atan2(-ox, -oz); player.pitch = -0.05; player.vx = player.vz = 0;
+    if (shore) { player.x = shore.x; player.z = shore.z; player.jy = player.vy = 0; } else { player.x = skateBench.x + ox * 1.3; player.z = skateBench.z + oz * 1.3; player.yaw = Math.atan2(-ox, -oz); player.pitch = -0.05; } player.vx = player.vz = 0;
     camera.rotation.z = 0; if (!quiet) opts.onThing?.('skate-end');
   }
   function pirouette() { if (skate.spin > 0 || player.jy > 0) return; skate.spin = 1.1; audio?.skate?.(0.8); skate.spins++; opts.onThing?.('pirouette', skate.spins); }
@@ -3215,7 +3226,7 @@ export function createWorld(canvas, opts) {
   }
   function rideSkate(dt, kf, ks, run) {
     skate.gt += dt;   // Spielzeit auf dem Eis (für Tests)
-    if (keys.has('Escape')) { keys.delete('Escape'); stopSkate(); return; }
+    if (keys.has('Escape')) { keys.delete('Escape'); stopSkate(false, skateOut()); return; }
     if (skate.enter) {   // von der Bank aufs Eis gleiten
       const en = skate.enter; en.t += dt; const k = Math.min(1, en.t / 0.9), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       player.x = en.x0 + (en.x1 - en.x0) * e; player.z = en.z0 + (en.z1 - en.z0) * e; player.yaw = en.yaw0 + angDiff(en.yaw0, en.yaw1) * e; player.pitch = en.pitch0 + (-0.06 - en.pitch0) * e;
@@ -4508,7 +4519,7 @@ function takeTool(t) {
         const j = ski.jump.tp, air = j.phase === 'flight' || j.phase === 'flare', crash = j.phase === 'crash' || j.phase === 'crashed';
         return { pose: 'skijump', phase: j.phase, at: { x: j.x, y: j.y + EYE, z: j.z }, floor: j.y + 0.06, yaw: 0, viewYaw: Math.PI, viewPitch: crash ? -0.3 : Math.max(-0.75, j.look + 0.12), pitch: j.pitch, bank: j.roll, h: j.h, wob: j.wob, fell: j.fell, v: j.phase === 'result' ? 0 : 12, noBlob: air || crash, dist: air ? 5.6 : 4.6, high: 0.55, rays: false };
       }
-      if (q.state === 'lift') return { gear: q.gear, hideObj: q.mesh, pose: 'sit', at, yaw: q.yaw, v: 2, hands: 'rail', seat: 0.72, dist: 4.6, high: 0.5, rays: false };
+      if (q.state === 'lift') return { gear: q.gear, hideObj: q.mesh, pose: 'sit', at, yaw: q.yaw, v: 2, hands: 'rail', seat: 0.72, back: 0.24, dist: 4.6, high: 0.5, rays: false };
       if (q.state === 'queue' && !q.gear) return { pose: 'walk', at: foot, floor: q.y, slope: true };
       const trick = q.air && (q.flip || q.spin);
       return { gear: q.gear, hideObj: q.mesh, push: q.push, across: q.bal !== null && q.gear === 'board', bank: q.bal !== null ? q.bal * 0.3 : 0, pose: q.gear === 'board' ? 'board' : 'ski', at: foot, floor: q.y + 0.012, tilt: q.air ? null : ski.ground, yaw: q.yaw, v: q.v, steer: q.steer, tuck: q.tuck, brake: q.brake, air: q.air, grab: q.grab, flipA: q.flip, viewYaw: player.yaw, viewPitch: trick ? -0.12 : Math.min(0.1, player.pitch - (q.air ? 0 : 0.12)), dist: 4.6 + Math.min(1.6, q.v * 0.07), high: 0.5, noBlob: q.air };
@@ -4535,7 +4546,7 @@ function takeTool(t) {
     if (player.lay > 0) return { pose: 'lay', at, floor: player.floor, k: 1 - player.lay / 1.6, yaw: player.yaw, back: 0.3, viewPitch: -0.35, dist: 3.6 };
     if (skate.on) {
       const spin = skate.spin > 0 ? (1.1 - skate.spin) / 1.1 : 0;
-      return { pose: 'skate', at: { x: player.x, y: cam.y, z: player.z }, floor: 0.08, jump: player.jy, flip: skate.flip > 0 ? Math.min(1, flipAngle() / (Math.PI * 2)) : 0, flipA: skate.flip > 0 ? flipAngle() / (Math.PI * 2) : 0, spin, roll: skate.lean, push: skate.gas && !(player.jy > 0), brake: skate.brk, viewYaw: player.yaw - spin * Math.PI * 2, viewPitch: player.pitch, yaw: back, dist: 4.2 };
+      return { pose: 'skate', at: { x: player.x, y: cam.y, z: player.z }, floor: 0.08, jump: player.jy, flip: skate.flip > 0 ? Math.min(1, flipAngle() / (Math.PI * 2)) : 0, flipA: flipAngle(), spin, roll: skate.lean, push: skate.gas && !(player.jy > 0), brake: skate.brk, viewYaw: player.yaw - spin * Math.PI * 2, viewPitch: player.pitch, yaw: back, dist: 4.2 };
     }
     if (fish.on) return { pose: 'fish', at, floor: player.floor, yaw: back, pull: fish.phase === 'bite' ? 0.35 + 0.2 * Math.sin(simT * 22) : 0, dist: 3.2 };
     const st = { pose: player.jy > 0 ? 'jump' : 'walk', at: { x: player.x, y: cam.y, z: player.z }, floor: player.floor, jump: player.jy, vy: player.vy, slope: lift < 0.02, props: [] };

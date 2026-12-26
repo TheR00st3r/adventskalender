@@ -215,7 +215,7 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
       for (const k of ['L', 'R']) arm(p, k, -1.0, 0.08, -0.45); headLook(p, l, 1);
     },
     skate: (p, s, dt, v, l) => {
-      if (s.flip > 0) { const q = Math.sin(clamp(s.flip, 0, 1) * PI); p[I.tx] = -2 * PI * s.flipA; for (const k of ['L', 'R']) { leg(p, k, -1.55 * q, 0.04, 1.75 * q + 0.1, 0.1); arm(p, k, mix(-2.6, -0.9, q), 0.15, -0.9 * q); } p[I.cx] = 0.45 * q; return; }
+      if (s.flip > 0) { const q = Math.sin(clamp(s.flip, 0, 1) * PI); for (const k of ['L', 'R']) { leg(p, k, -1.55 * q, 0.04, 1.75 * q + 0.1, 0.1); arm(p, k, mix(-2.6, -0.9, q), 0.15, -0.9 * q); } p[I.cx] = 0.45 * q; return; }
       if (s.spin > 0) { const q = Math.sin(clamp(s.spin, 0, 1) * PI); legsStand(p, 0.03, 0.03); leg(p, 'R', mix(0, -0.35, q), 0.02, mix(0.1, 0.9, q), 0.3); for (const k of ['L', 'R']) arm(p, k, mix(-0.2, -1.1, q), mix(1.2, 0.12, q), mix(-0.15, -1.7, q), 0.7 * q); return; }
       // Gleitschritt: abwechselnd nach schräg hinten abstoßen, Oberkörper pendelt über das Standbein
       const g = clamp(v / 5, 0, 1); if (s.push) S.ph = (S.ph + dt * mix(0.55, 0.95, clamp(v / 8, 0, 1))) % 1; const o = S.ph * 2 * PI, e = S.sway = mix(S.sway, s.push ? 1 : 0, ease(3, dt)), m = Math.sin(o);
@@ -302,11 +302,12 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
       let hit = false; const T = trees(); for (const c of T) { const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz < c.r * c.r && y < heightAt(c.x, c.z) + 6) { hit = true; break; } } if (hit) { d = Math.min(d, q - 0.35); break; }
     }
     if (s.rays !== false) {
-      // Hängt nur oben etwas im Weg (Torbogen, Türsturz, Deckenbalken), duckt sich die Kamera darunter durch. Heran rückt sie erst, wenn auch unten und seitlich zu ist.
-      collect(s.space || scene, s.center || piv, now); const top = probe(piv, dir, d + 0.35, s);
+      // Hängt nur oben etwas im Weg (Torbogen, Türsturz, Deckenbalken), duckt sich die Kamera darunter durch – nur so tief wie nötig, sonst sackt der Blick ab. Heran rückt sie erst, wenn auch unten und seitlich zu ist.
+      collect(s.space || scene, s.center || piv, now); let top = probe(piv, dir, d + 0.35, s);
+      if (outdoor && top < Infinity && ![-0.35, 0.35].some((q) => probe(lowP.set(piv.x + dir.z * q, piv.y, piv.z - dir.x * q), dir, d + 0.35, s) < Infinity)) top = Infinity;   // schmal und einzeln (Laterne, Schild, Pfosten): zieht vorbei, ohne dass die Kamera ausweicht
       if (top < Infinity) {
-        lowP.copy(piv); lowP.y -= DUCK; lowD.set(dir.x, Math.min(dir.y, 0.05), dir.z).normalize(); const low = probe(lowP, lowD, d + 0.35, s);
-        if (low === Infinity) S.duckHold = now + 260;
+        let low = 0, k = 0; for (k of outdoor ? DUCKS : DUCK1) { lowP.copy(piv); lowP.y -= DUCK * k; ducked(lowD.copy(dir), k); low = probe(lowP, lowD, d + 0.35, s); if (low === Infinity) break; }
+        if (low === Infinity) { S.duckHold = now + 260; S.duckK = k; }
         else {
           let n = 0; const y = lowP.y; for (const q of [-0.35, 0.35]) { lowP.set(piv.x + dir.z * q, y, piv.z - dir.x * q); if (probe(lowP, lowD, d + 0.35, s) < Infinity) n++; }   // ein einzelner Pfosten zählt nicht
           if (n) d = Math.min(d, Math.min(top, low) - 0.32);
@@ -315,7 +316,7 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
     }
     return Math.max(0, d);
   }
-  const DUCK = 0.55, lowP = new THREE.Vector3(), lowD = new THREE.Vector3();
+  const DUCK = 0.55, DUCKS = [0.2, 0.4, 0.6, 0.8, 1], DUCK1 = [1], ducked = (q, k) => { const h = Math.hypot(q.x, q.z) || 1, y = mix(q.y, Math.min(q.y, 0.05), k), c = Math.sqrt(1 - y * y) / h; return q.set(q.x * c, y, q.z * c); }, lowP = new THREE.Vector3(), lowD = new THREE.Vector3();
   function probe(p, q, far, s) { ray.set(p, q); ray.far = far; ray.near = 0; hits.length = 0; ray.intersectObjects(cands, false, hits); for (const h of hits) if (!(s.own && own(h.object, s.own))) return h.distance; return Infinity; }
   function inside(s, want) {   // Räume: die Kamera bleibt zwischen den Wänden, auch vor Fenstern (stetig in der Blickrichtung, darf deshalb ohne Übergang wirken)
     const ok = (q) => s.room(camP.x + dir.x * q, camP.y + dir.y * q, camP.z + dir.z * q); let a = 0; if (!ok(0)) return 0;
@@ -325,9 +326,9 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
   function swing(s, yaw, cb, bp, want, now, dt, jumped) {   // Räume: steht hinter der Figur gleich eine Wand oder ein Möbel, weicht die Kamera zur Seite aus, wo mehr Platz ist
     if (!s.room) { S.phi = (S.phi || 0) * (1 - ease(5, dt)); if (Math.abs(S.phi) < 0.002) S.phi = 0; if (S.phi) aim(yaw + S.phi, cb, bp); S.phiT = 0; return; }
     if (jumped || now > (S.phiAt || 0)) {
-      S.phiAt = now + 110; let best = -9, to = 0; const hold = S.duckHold;
+      S.phiAt = now + 110; let best = -9, to = 0; const hold = S.duckHold, holdK = S.duckK;
       for (const a of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) { aim(yaw + a, cb, bp); camP.copy(piv); const d = Math.min(boom(s, want, now), inside(s, want)), v = Math.min(d, 1.7) - Math.abs(a) * 0.42 + (Math.abs(a - (S.phiT || 0)) < 0.01 ? 0.14 : 0); if (v > best) { best = v; to = a; } if (a === 0 && d >= 1.7) break; }
-      S.duckHold = hold; S.phiT = to;
+      S.duckHold = hold; S.duckK = holdK; S.phiT = to;
     }
     S.phi = jumped ? S.phiT : S.phi + (S.phiT - S.phi) * ease(4.5, dt); aim(yaw + S.phi, cb, bp);
   }
@@ -374,12 +375,12 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
   function focusMid(out, fy) { const d = fo.kind === 'feed' ? clamp(Math.hypot(W.root.position.x - fo.tp.x, W.root.position.z - fo.tp.z), 0.3, fo.q.near ?? 1.1) : Math.max(0.3, fo.br + REACH), high = fo.kind === 'wave' ? 0.92 : Math.max(0.55, Math.min(1.15, (fo.c.y - fy) * 0.5 + (fo.low ? 0.32 : 0.45))) + (fo.far > 1.6 ? 0 : fo.q.up || 0); return out.set(fo.tp.x - fo.u.x * d * 0.5, fy + high, fo.tp.z - fo.u.z * d * 0.5); }
   function focusSide(s, fy, now) {   // freiere Seite suchen: quer zum Blick, leicht von hinten
     const far = fo.kind === 'wave' || fo.kind === 'watch' || fo.kind === 'throw' ? Math.hypot(fo.tp.x - S.lx, fo.tp.z - S.lz) : fo.kind === 'feed' ? 1.1 : fo.br + REACH; fo.far = far; fo.D = fo.q.d ?? (fo.kind === 'wave' ? 2.15 : 1.55) + far * 0.6 + fo.body[0] * 0.5; focusMid(fo.M, fy); if (far > 1.6) fo.M.set(mix(S.lx, fo.tp.x, 0.5), fy + 0.95 + (fo.q.up || 0), mix(S.lz, fo.tp.z, 0.5));
-    const b0 = Math.atan2(-fo.u.x, -fo.u.z), keepHold = S.duckHold; fo.cand = []; fo.pick = 0; fo.ms = 0; fo.block = null; fo.bestC = null; piv.copy(fo.M);
+    const b0 = Math.atan2(-fo.u.x, -fo.u.z), keepHold = S.duckHold, keepK = S.duckK; fo.cand = []; fo.pick = 0; fo.ms = 0; fo.block = null; fo.bestC = null; piv.copy(fo.M);
     for (const b of [1.3, -1.3, 1.0, -1.0, 1.65, -1.65, 0.65, -0.65, 2.1, -2.1, 2.7, -2.7]) for (const e of [0.22, 0.5, 0.85]) {
       dir.set(Math.sin(b0 + b) * Math.cos(e), Math.sin(e), Math.cos(b0 + b) * Math.cos(e)); let d = boom(s, fo.D, now); if (s.room) { camP.copy(piv); d = Math.min(d, inside(s, fo.D)); }
       const v = Math.min(d, fo.D) / fo.D * 2.2 - Math.abs(Math.abs(b) - 1.3) * 0.35 - (e > 0.8 ? 0.45 : e > 0.3 ? 0.12 : 0) + (b > 0 ? 0.03 : 0); fo.cand.push({ v, d: Math.min(fo.D, d), dir: dir.clone() });
     }
-    S.duckHold = keepHold; fo.cand = fo.cand.filter((c) => c.d >= 1.15 && (!S.rm || rc.clear(s, fo.M.x + c.dir.x * c.d, fo.M.y + c.dir.y * c.d, fo.M.z + c.dir.z * c.d))).sort((a, b) => b.v - a.v).slice(0, 24); if (!fo.cand.length) { fo.noCam = true; fo.cand = null; }
+    S.duckHold = keepHold; S.duckK = keepK; fo.cand = fo.cand.filter((c) => c.d >= 1.15 && (!S.rm || rc.clear(s, fo.M.x + c.dir.x * c.d, fo.M.y + c.dir.y * c.d, fo.M.z + c.dir.z * c.d))).sort((a, b) => b.v - a.v).slice(0, 24); if (!fo.cand.length) { fo.noCam = true; fo.cand = null; }
   }
   // Sichtprüfung: was steht wirklich im Bild? Höchstens rund 3 ms je Bild; der erste freie Platz gewinnt, sonst der am wenigsten verdeckte
   const _o = new THREE.Vector3(), _p = new THREE.Vector3(), _r = new THREE.Vector3(), _sph = new THREE.Sphere(), _im = new THREE.Matrix4();
@@ -547,7 +548,7 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
     const cb = Math.cos(bp); dir.set(Math.sin(viewYaw) * cb, -Math.sin(bp), Math.cos(viewYaw) * cb);
     if (s.prep && !s.box) { rc.room(s.prep.root, s.prep, now, clamp((now - (S.roomT || 0)) * 0.12, 2, 12)); S.roomT = now; }   // Haus in der Nähe: schon beim Näherkommen vermessen
     const house = houseCam(s, sp, viewYaw, viewPitch, dt, now, jumped); let camYaw = viewYaw + S.phi, want = s.dist ?? 3.7;
-    if (house) { pitch = Math.atan2(T.y - camP.y, Math.hypot(T.x - camP.x, T.z - camP.z)) + 0.1 + S.up; S.want = want; S.tip = S.duck = 0; dir.set(0, 0, 0); }
+    if (house) { pitch = Math.atan2(T.y - camP.y, Math.hypot(T.x - camP.x, T.z - camP.z)) + 0.1 + S.up; S.want = want; S.tip = S.duck = S.duckV = 0; dir.set(0, 0, 0); }
     else {
     const goal = s.dist ?? 3.7; S.want = jumped || !S.want ? goal : S.want + (goal - S.want) * ease(4, dt); want = S.want;
     if (s.outdoor !== false && !s.free) {   // Hang im Rücken: Kamera steigt mit, statt in den Schnee zu fahren
@@ -555,8 +556,8 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
     } else S.tip = 0;
     if (S.tip > 0.01) { const y0 = dir.y * want + S.tip, h = cb * want, a = Math.atan2(y0, h), c2 = Math.cos(a); pitch -= Math.max(0, a - Math.atan2(dir.y * want, h)); dir.set(Math.sin(viewYaw) * c2, Math.sin(a), Math.cos(viewYaw) * c2); }
     swing(s, viewYaw, cb, bp, want, now, dt, jumped); camYaw = viewYaw + S.phi;
-    const room = boom(s, want, now), duck = now < (S.duckHold || 0) ? 1 : 0; S.duck = jumped ? duck : mix(S.duck || 0, duck, ease(duck ? 9 : 4, dt));
-    if (S.duck > 0.001) { const h = Math.hypot(dir.x, dir.z) || 1, y = mix(dir.y, Math.min(dir.y, 0.05), S.duck), c2 = Math.sqrt(1 - y * y) / h; dir.set(dir.x * c2, y, dir.z * c2); }
+    const room = boom(s, want, now), duck = now < (S.duckHold || 0) ? S.duckK : 0, soft = s.outdoor !== false ? 4 : 9; S.duckV = jumped ? duck : mix(S.duckV || 0, duck, ease(duck ? soft * 2 : 6, dt)); S.duck = jumped ? duck : mix(S.duck || 0, S.duckV, ease(duck ? soft * 2 : 6, dt));
+    if (S.duck > 0.001) ducked(dir, S.duck);
     camP.copy(piv); camP.y -= DUCK * S.duck; if (s.room && !seated) { const e = 0.42 * (1 - ss(0.5, 1.7, S.d)); if (s.room(piv.x, piv.y + e + 0.1, piv.z)) { camP.y += e; pitch -= e * 0.45; } } if (jumped) S.d = room; else S.d += (room - S.d) * ease(room < S.d ? 16 : 3.2, dt);
     if (s.room) S.d = Math.min(S.d, inside(s, want));
     }
