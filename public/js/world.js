@@ -4517,14 +4517,14 @@ function takeTool(t) {
     perf.was = 0; perf.capped = false;
     perf.bad = perf.good = 0; perf.warm = performance.now() + 4000; perf.t0 = 0;   // neue Shader übersetzen: erst danach wieder messen
   }
-  // Automatik: Startstufe nach Gerät, danach entscheidet die gemessene Bildrate. Das Ergebnis merkt sich der Browser drei Tage lang, samt der Stufe, ab der es ruckelte (am Rechner darf sie nach zehn Minuten noch einmal versucht werden).
-  const AUTO = { lvl: isTouch ? ((navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 2) : 3, max: isTouch ? 3 : 4, no: 9, noAt: 0 };
-  if (perf.auto) try { const o = JSON.parse(localStorage.getItem('gfxAuto') || 'null'); if (o && Date.now() - o.t < 3 * 864e5) { AUTO.lvl = Math.max(1, Math.min(AUTO.max, o.lvl | 0)); AUTO.no = o.no | 0 || 9; } } catch { /* egal */ }
+  // Automatik: Startstufe nach Gerät, danach entscheidet die gemessene Bildrate. Das Ergebnis merkt sich der Browser drei Tage lang, samt der Stufe, ab der es ruckelte (am Rechner darf sie nach zehn Minuten genau einmal noch versucht werden: fix = scheiterte im Versuch oder zum zweiten Mal, dann bleibt es dabei. Sonst stockte es alle zehn Minuten aufs Neue).
+  const AUTO = { lvl: isTouch ? ((navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 2) : 3, max: isTouch ? 3 : 4, no: 9, noAt: 0, fix: false };
+  if (perf.auto) try { const o = JSON.parse(localStorage.getItem('gfxAuto') || 'null'); if (o && Date.now() - o.t < 3 * 864e5) { AUTO.lvl = Math.max(1, Math.min(AUTO.max, o.lvl | 0)); AUTO.no = o.no | 0 || 9; AUTO.fix = !!o.fix; } } catch { /* egal */ }
   if (navigator.webdriver) AUTO.lvl = /[?&]shadows\b/.test(location.search) ? 3 : 2;
   function autoLevel(n) {
-    const higher = n > perf.level; if (!higher) { AUTO.no = perf.level; AUTO.noAt = performance.now(); }
+    const higher = n > perf.level; if (!higher) { AUTO.fix = perf.trial > performance.now() || perf.level === AUTO.no; AUTO.no = perf.level; AUTO.noAt = performance.now(); }
     prep.shaders((next) => litAs(next ? levelOf(n) : lv), () => { setLevel(n, true); perf.trial = higher ? performance.now() + 16000 : 0; });
-    AUTO.lvl = n; try { localStorage.setItem('gfxAuto', JSON.stringify({ lvl: n, no: AUTO.no, t: Date.now() })); } catch { /* egal */ }
+    AUTO.lvl = n; try { localStorage.setItem('gfxAuto', JSON.stringify({ lvl: n, no: AUTO.no, fix: AUTO.fix, t: Date.now() })); } catch { /* egal */ }
     console.info('Grafikstufe', n);
   }
   // alle 2,5 s: unter 45 Bildern je Sekunde erst etwas weniger Pixel, dann eine Stufe tiefer; läuft es 20 s lang flüssig, eine Stufe höher versuchen. cpu: Rechenzeit je Bild in ms
@@ -4539,7 +4539,7 @@ function takeTool(t) {
       if (auto && (perf.level > 1 || (perf.level && fps < 26))) autoLevel(perf.level - 1);
       return; }
     perf.bad = perf.was = 0; if (fps < 56) { perf.good = 0; return; }
-    if (perf.dpr < perf.cap - 0.01) { perf.dpr = Math.min(perf.cap, perf.dpr * 1.1); applyDpr(); } else if (auto && ++perf.good >= 8 && perf.level < AUTO.max && (perf.level + 1 < AUTO.no || (!isTouch && now - AUTO.noAt > 6e5))) autoLevel(perf.level + 1);
+    if (perf.dpr < perf.cap - 0.01) { perf.dpr = Math.min(perf.cap, perf.dpr * 1.1); applyDpr(); } else if (auto && ++perf.good >= 8 && perf.level < AUTO.max && (perf.level + 1 < AUTO.no || (!isTouch && !AUTO.fix && now - AUTO.noAt > 6e5))) autoLevel(perf.level + 1);
   }
   function setGraphics(mode) {
     if (!GFX.includes(mode)) return gfx; gfx = mode; try { localStorage.setItem('gfx', mode); } catch { /* egal */ }
