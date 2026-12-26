@@ -121,11 +121,11 @@ const isAdmin = (req) => {
   return ok;
 };
 
-// Welcher Tag gilt gerade? (Dezember des konfigurierten Jahres)
+// Welcher Tag gilt gerade? (Dezember des konfigurierten Jahres; ohne Angabe gehört die erste Jahreshälfte noch zum letzten Advent, sonst wären an Neujahr alle Türchen wieder zu)
 async function dayInfo() {
   const cfg = await readConfig();
-  const year = Number(cfg.year) || new Date().getFullYear();
   const ref = state.override ? new Date(state.override + 'T12:00:00') : new Date();
+  const year = Number(cfg.year) || ref.getFullYear() - (ref.getMonth() < 6 ? 1 : 0);
   let unlockedUpTo = 0;
   if (ref.getFullYear() > year) unlockedUpTo = 24;
   else if (ref.getFullYear() === year && ref.getMonth() === 11) unlockedUpTo = Math.min(ref.getDate(), 24);

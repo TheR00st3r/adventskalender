@@ -13,7 +13,7 @@ await fetch(BASE + '/api/admin/date', { method: 'POST', headers: { 'x-admin-toke
 let fails = 0; const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + ' ' + x); if (!ok) fails++; };
 const b = await chromium.launch({ args: GL });
 const SCREENS = [['hoch', { ...devices['Pixel 7'] }, true], ['klein', { ...devices['iPhone SE'] }, true], ['quer', { ...devices['Pixel 7 landscape'] }, true], ['klein-quer', { ...devices['iPhone SE landscape'] }, true], ['desktop', { viewport: { width: 1280, height: 800 } }, false]];
-const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#album-chip', '#minimap', '#compass', '#help.show', '#joy', '#actions', '#interact', '#toast', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#rc-hud', '#bk-hud', '#bk-bag', '#tr-hud', '#bell'];
+const ELEMS = ['.hud-buttons', '#hud h1', '#stars', '#album-chip', '#minimap', '#compass', '#help.show', '#joy', '#actions', '#interact', '#toast', '#medal', '#cross', '#look', '#curl-hud', '#curl-power', '#sf-hud', '#rc-hud', '#bk-hud', '#bk-bag', '#tr-hud', '#bell'];
 const BAKE = JSON.stringify({ stage: 'deco', roll: 1, shape: 'star', cuts: [0, 1, 2, 3, 4, 5].map((i) => ({ s: ['star', 'tree', 'heart', 'moon', 'ginger', 'star'][i], i })), p: 1, grade: 'golden', deco: [0, 1, 2, 3, 4, 5].map(() => ({ c: -1, t: -1, done: false })), bag: [0, 1, 2, 3, 4, 5].map(() => ({ s: 'star', g: 'golden', d: 1 })), given: 0, batches: 1 });   // Backstube: Verziertisch, 6 im Beutel
 for (const [name, opts, touch] of SCREENS) {
   const ctx = await b.newContext(opts); await ctx.addInitScript((s) => { localStorage.setItem('bakery', s); localStorage.setItem('bell', JSON.stringify({ got: '2026-12-24', rings: 0 })); }, BAKE);   /* mit Glöckchen-Knopf */ const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
@@ -84,6 +84,9 @@ for (const [name, opts, touch] of SCREENS) {
   judge('Rennen', await measure(), touch ? ['#rc-hud', '#joy', '#look', '#toast'] : ['#rc-hud', '#toast']); await p.screenshot({ path: path.join(out, `layout-rennen-${name}.png`) });
   await p.evaluate(() => { const w = window.__advent.world; w.raceAuto({ skill: 1.0, turbo: true }); w.raceSim(62); const t = document.getElementById('toast'); t.textContent = '🏆 Gewonnen! 0:41.8 – neuer Rekord!'; t.hidden = false; }); await sleep(500);
   judge('Ergebnis des Rennens', await measure(), ['#rc-hud']); check(`${name}: Rennen beendet, Knopf „Nochmal“ da`, await p.evaluate(() => !document.getElementById('rc-again').hidden)); await p.screenshot({ path: path.join(out, `layout-rennen-ende-${name}.png`) });
+  // Medaillen-Banner zusammen mit der längsten echten Meldung; danach weg damit, denn der Test springt sofort in die Backstube
+  await p.waitForFunction(() => !document.getElementById('medal').hidden, null, { timeout: 15000 }); await p.evaluate(() => { const t = document.getElementById('toast'); t.textContent = '🏁 Platz 2 von 3. 0:51.8 (mit +3 s Strafe) – neuer Rekord! Ziel: 🥇 Flinks Schwester, 0:51.5 · Sieger: Flink. Revanche?'; t.hidden = false; }); await sleep(400);
+  judge('Medaille nach dem Rennen', await measure(), ['#rc-hud', '#medal', '#toast']); await p.screenshot({ path: path.join(out, `layout-medaille-${name}.png`) }); await p.evaluate(() => { document.getElementById('medal').hidden = true; });
   await p.evaluate(() => { const w = window.__advent.world; w.raceStop(); w.exitSnowmobile(true); });
   // Vierter Zustand: in der Backstube (Schritt-Anzeige, Meldung, Steuerknüppel), dann am Verziertisch mit allen Auswahlknöpfen und dem Aktionsknopf
   await p.evaluate(() => { const w = window.__advent.world; w.snowfightStop(); const B = w.features.bakery; w.setPlayer(B.door.x, B.door.z, B.outYaw + Math.PI); w.bakeryEnter(); });

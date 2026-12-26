@@ -334,7 +334,6 @@ export function createCurling({ scene, camera, geo, rinkXZ, player, things, bloc
     if (!C.on) return;
     if (blocked) { C.tap = false; C.move = 0; poseCamera(0); }
     else {
-      if (keys.has('Escape')) { keys.delete('Escape'); stop(); return; }
       for (let i = 0; i < C.speed && C.on; i++) tick(dt, keys, hold, lookX);
       if (!C.on) return;
       poseCamera(dt * C.speed); paintHud();

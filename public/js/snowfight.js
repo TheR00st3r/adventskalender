@@ -22,6 +22,7 @@ const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283
 const rnd = (a, b) => a + Math.random() * (b - a);
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 
+const worth = (row) => 1 + (row >= 3) + (row >= 6), pts = (n) => n + (n === 1 ? ' Punkt' : ' Punkte');
 function readRecord() { try { const r = JSON.parse(localStorage.getItem('snowfight') || 'null'); if (r) return { games: r.games | 0, wins: r.wins | 0, best: r.best | 0 }; } catch { /* egal */ } return { games: 0, wins: 0, best: 0 }; }
 
 export function createSnowfight({ scene, camera, player, things, blockers, audio, puff, say, onThing, setPrompt, canStart, onStart, heightAt, geo }) {
@@ -107,7 +108,7 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
     shots.push({ m, shade, ring, v: new THREE.Vector3(), life: 0, age: 0, own: -1, tx: 0, tz: 0, T: 0, lob: false });
   }
 
-  const S = { on: false, phase: 'off', t: 0, left: ROUND, hits: 0, hearts: HEARTS, inv: 0, cool: 0, spawn: 0, last: -1, saved: null, result: null, speed: 1, ai: true, god: false, wallStops: 0, throws: 0, mine: 0, hurt: 0, lobs: 0 };
+  const S = { on: false, phase: 'off', t: 0, left: ROUND, hits: 0, points: 0, row: 0, hearts: HEARTS, inv: 0, cool: 0, spawn: 0, last: -1, saved: null, result: null, speed: 1, ai: true, god: false, wallStops: 0, throws: 0, mine: 0, hurt: 0, lobs: 0 };
   const startThing = { label: '❄️ Schneeballschlacht', action: () => start() }, againThing = { label: '❄️ Nochmal', action: () => { if (S.phase === 'done' && S.t > 0.8) newRound(); } };
   things.push({ x: SIGN.x, z: SIGN.z, w: 1.4, r: 2.8, ...startThing });
 
@@ -124,7 +125,7 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
   document.body.appendChild(lobWarn);
   const put = (el, key, text) => { if (el && shown[key] !== text) el.textContent = shown[key] = text; };
   function paintHud(text) {
-    put(elTime, 'time', '⏱ ' + Math.ceil(S.left)); put(elHits, 'hits', '❄️ ' + S.hits);
+    put(elTime, 'time', '⏱ ' + Math.ceil(S.left)); put(elHits, 'hits', '❄️ ' + S.points + (worth(S.row + 1) > 1 ? ' · 🔥×' + worth(S.row + 1) : ''));
     put(elHearts, 'hearts', '❤'.repeat(S.hearts) + '♡'.repeat(HEARTS - S.hearts)); elHearts?.setAttribute('aria-label', 'Wärme: ' + S.hearts + ' von ' + HEARTS);
     if (text !== undefined) put(status, 'status', text);
   }
@@ -196,18 +197,20 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
     else if (k.state === 'duck') { if (k.t >= 0.25) { setKid(k, 'down'); k.wait = Math.max(k.wait, rnd(1.0, 2.2) * (1 - 0.7 * level())); } }
     else if (k.state === 'down') k.wait = Math.max(0, k.wait - dt);
   }
+  // Serie: ab dem 3. Treffer nacheinander zählt jeder doppelt, ab dem 6. dreifach; Fehlwurf oder kassierter Ball beendet sie
   function hitKid(k, pos) {
-    k.hits++; S.hits++; setKid(k, 'hit'); k.wait = 2.5; say(k.fig, SQUEALS[(Math.random() * SQUEALS.length) | 0]); puff(pos, 14); audio?.from?.('kind', k.g, () => audio.squeal()); paintHud('Treffer! ' + k.fig.name + ' quietscht.');
+    k.hits++; S.hits++; S.row++; const w = worth(S.row); S.points += w; setKid(k, 'hit'); k.wait = 2.5; say(k.fig, SQUEALS[(Math.random() * SQUEALS.length) | 0]); puff(pos, 14); audio?.from?.('kind', k.g, () => audio.squeal()); paintHud(w > 1 ? '🔥 ' + S.row + ' in Folge! ×' + w : 'Treffer! ' + k.fig.name + ' quietscht.');
   }
 
   // Der eigene Ball (aus world.js): trifft Kinder oder bleibt an Mauern hängen. Rückgabe 'kid' | 'wall' | null.
+  function miss() { if (S.on && S.row) { S.row = 0; paintHud(); } }
   function playerBall(b, dt) {
     const dx = b.position.x - CX, dz = b.position.z - CZ; if (dx * dx + dz * dz > 200) return null;
     const v = b.userData.v, n = 6;
     _prev.copy(b.position).addScaledVector(v, -dt);
     for (let i = 1; i <= n; i++) {
       _p.lerpVectors(_prev, b.position, i / n);
-      if (wallAt(_p, -1, false)) { b.position.copy(_p); return 'wall'; }   // die eigenen Mauern stören nicht: man wirft darüber
+      if (wallAt(_p, -1, false)) { b.position.copy(_p); miss(); return 'wall'; }   // die eigenen Mauern stören nicht: man wirft darüber
       if (S.on && S.phase === 'play') for (const k of kids) {
         if (!exposed(k)) continue; const g = k.g.position, y = _p.y - g.y;
         if (Math.hypot(_p.x - g.x, _p.z - g.z) < 0.44 && y > 0.35 && y < 1.4) { b.position.copy(_p); hitKid(k, _p); return 'kid'; }
@@ -235,7 +238,7 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
 
   function hurt() {
     S.hurt++; if (S.inv > 0 || S.god) return;
-    S.hearts--; S.inv = INVULN; audio?.snowHit?.();
+    S.hearts--; S.row = 0; S.inv = INVULN; audio?.snowHit?.();
     if (flash) { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); }
     paintHud(S.hearts > 0 ? 'Brrr! Getroffen – ab hinter die Mauer!' : 'Durchgefroren!');
     if (S.hearts <= 0) finish();
@@ -259,16 +262,16 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
   function clearShots() { for (const s of shots) s.m.visible = s.shade.visible = s.ring.visible = false; }
 
   function newRound() {
-    clearShots(); S.phase = 'ready'; S.t = 0; S.left = ROUND; S.hits = 0; S.hearts = HEARTS; S.inv = 0; S.cool = 0; S.spawn = 0.2; S.result = null; S.wallStops = S.throws = S.mine = S.hurt = S.lobs = 0;
+    clearShots(); S.phase = 'ready'; S.t = 0; S.left = ROUND; S.hits = S.points = S.row = 0; S.hearts = HEARTS; S.inv = 0; S.cool = 0; S.spawn = 0.2; S.result = null; S.wallStops = S.throws = S.mine = S.hurt = S.lobs = 0;
     kids.forEach((k, i) => { setKid(k, 'down'); setLob(k, false); k.wait = i * 0.5; k.hits = 0; k.v = k.wv; k.g.visible = true; poseKid(k, 0); });
     document.body.classList.remove('sf-done'); if (btnAgain) btnAgain.hidden = true; setPrompt(null); paintHud('Mach dich bereit …');
   }
   function finish() {
-    const r = readRecord(), won = S.hearts > 0, isBest = S.hits > r.best; r.games++; if (won) r.wins++; r.best = Math.max(r.best, S.hits);
+    const r = readRecord(), won = S.hearts > 0, isBest = S.points > r.best; r.games++; if (won) r.wins++; r.best = Math.max(r.best, S.points);
     try { localStorage.setItem('snowfight', JSON.stringify(r)); } catch { /* egal */ }
-    S.result = { won, hits: S.hits, hearts: S.hearts, isBest, record: r };
+    S.result = { won, points: S.points, hits: S.hits, hearts: S.hearts, isBest, record: r };
     S.phase = 'done'; S.t = 0; clearShots(); for (const k of kids) { setKid(k, 'cheer'); }
-    document.body.classList.add('sf-done'); if (btnAgain) btnAgain.hidden = false; setPrompt(againThing); paintHud((won ? 'Geschafft! ' : 'Durchgefroren! ') + S.hits + ' Treffer' + (isBest && S.hits ? ' – neuer Rekord!' : ' · Rekord: ' + r.best));
+    document.body.classList.add('sf-done'); if (btnAgain) btnAgain.hidden = false; setPrompt(againThing); paintHud((won ? 'Geschafft! ' : 'Durchgefroren! ') + pts(S.points) + ' mit ' + S.hits + (S.hits === 1 ? ' Treffer' : ' Treffern') + (isBest && S.points ? ' – neuer Rekord!' : ' · Rekord: ' + r.best));
     say(kids[1].fig, won ? 'Du bist ja richtig gut! Nochmal?' : 'Gewonnen! 🎉 Revanche?');
     onThing?.('snowfight-end', S.result);
   }
@@ -334,13 +337,13 @@ export function createSnowfight({ scene, camera, player, things, blockers, audio
   let locked = false;
   function setLocked(on) { locked = !!on; arena.visible = !locked; if (locked) stop(true); }
   const api = {
-    on: false, start, stop, update, constrain, ready, aim, playerBall, setLocked, get locked() { return locked; },
+    on: false, start, stop, update, constrain, ready, aim, playerBall, miss, setLocked, get locked() { return locked; },
     signPose: { ...SIGN, rotY: Math.atan2(-ux, -uz) },   // Eingangsschild (Hinweisschild bei Sperre), Vorderseite zum Dorf
     playing: () => S.on && S.phase !== 'done',
     place: { x: CX, z: CZ, ux, uz, sign: SIGN, walls: walls.map((w) => ({ ...wx(w.u, w.v), u: w.u, v: w.v, w: w.w, h: w.h, mine: w.mine })) },
     at: wx,
     // Hilfen für automatische Tests
-    info: () => ({ incoming: shots.filter((s) => s.m.visible).map((s) => ({ x: s.tx, z: s.tz, age: s.age, T: s.T, lob: s.lob, ring: s.ring.visible })), lobs: S.lobs, on: S.on, phase: S.phase, left: S.left, hits: S.hits, hearts: S.hearts, wallStops: S.wallStops, throws: S.throws, mine: S.mine, hurt: S.hurt, result: S.result, record: readRecord(),
+    info: () => ({ incoming: shots.filter((s) => s.m.visible).map((s) => ({ x: s.tx, z: s.tz, age: s.age, T: s.T, lob: s.lob, ring: s.ring.visible })), lobs: S.lobs, on: S.on, phase: S.phase, left: S.left, points: S.points, row: S.row, hits: S.hits, hearts: S.hearts, wallStops: S.wallStops, throws: S.throws, mine: S.mine, hurt: S.hurt, result: S.result, record: readRecord(),
       balls: shots.filter((s) => s.m.visible).length, kids: kids.map((k) => ({ i: k.i, lob: k.lob, state: k.state, exposed: exposed(k), visible: k.g.visible, hits: k.hits, x: k.g.position.x, y: k.g.position.y, z: k.g.position.z, u: k.u, v: k.v })) }),
     setAI: (v) => { S.ai = !!v; if (!v) { clearShots(); for (const k of kids) { setKid(k, 'down'); k.wait = 0; } } },
     force: (i, state = 'after', lob = false) => { if (S.on) { const k = kids[i]; k.v = k.wv; k.wind = 1.1; setLob(k, lob); setKid(k, state); if (state === 'after') k.t = -1e3; poseKid(k, 0); } },

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, snowRoof, snowHeap, firGarland } from './geom.js';
+import { goal as ziel } from './rekorde.js';
 
 const CAN_R = 0.1, CAN_H = 0.23, BALL_R = 0.085, SHELF_Y = 1.1, SHELF_Z = -0.45, GAP = 0.21;
 const HIT = BALL_R + CAN_R, GRAZE = 0.235, SOLID = 0.13;   // Trefferabstände (Meter): voll, gestreift, schwere Dose
@@ -188,7 +189,7 @@ export function createDosenwerfen({ scene, camera, canvas, player, things, playe
     if (text !== undefined) status.textContent = text;
     btnNew.hidden = btnOk.hidden = S.phase !== 'over';
     info.innerHTML = `<span>Runde <b>${S.round}</b></span><span><b>${S.points}</b> Punkte</span><span class="dw-balls" aria-label="${S.balls} Schneebälle">${'<i></i>'.repeat(S.balls)}${'<i class="used"></i>'.repeat(BALLS - S.balls)}</span>`;
-    recEl.textContent = '🏆 Rekord: ' + (rec.best ? rec.best + ' Punkte' : '–');
+    recEl.textContent = '🏆 Rekord: ' + (rec.best ? rec.best + ' Punkte' : '–') + ' · ' + ziel('dosen', true);
     hud.dataset.phase = S.phase;
   }
   function round(n) {
@@ -304,8 +305,8 @@ export function createDosenwerfen({ scene, camera, canvas, player, things, playe
     const left = cans.filter((k) => !k.down).length;
     if (S.phase === 'throw') {
       if (!left) {
-        S.phase = 'clear'; S.t = 0; const bonus = S.balls * 50 + S.round * 20; S.points += bonus; save();
-        paint(`🎉 Alle Dosen weg! +${bonus} Bonus`); audio?.canWin?.();
+        S.phase = 'clear'; S.t = 0; const strike = S.balls === BALLS - 1, bonus = (S.balls * 50 + S.round * 20) * (strike ? 2 : 1); S.points += bonus; save();
+        paint(strike ? `💥 Mit einem Wurf! Doppelter Bonus: +${bonus}` : `🎉 Alle Dosen weg! +${bonus} Bonus`); audio?.canWin?.();
         for (const x of [-0.6, 0, 0.6]) splash(x, 1.8, -0.4, 8);
         if (S.round === WIN_ROUND) onThing?.('dosen-win', { points: S.points, round: S.round });
       } else if (!S.balls && S.t > 0.9 && (!moving || S.t > 2)) {
@@ -333,7 +334,7 @@ export function createDosenwerfen({ scene, camera, canvas, player, things, playe
   }
   // Tasten, solange gespielt wird; true = verbraucht
   function key(code, repeat) {
-    if (code === 'Escape' || code === 'KeyB') { stop(); return true; }
+    if (code === 'KeyX' || code === 'KeyB') { stop(); return true; }
     if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(code)) { held.add(code); aim.show = true; return true; }
     if (code === 'Space' || code === 'Enter' || code === 'KeyE') {
       if (repeat) return true;

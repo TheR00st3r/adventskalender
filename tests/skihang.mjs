@@ -154,8 +154,8 @@ try {
   check('Leute: 4 fahren Lift und Piste (Ski und Brett), Springer über die Schanze', all.length === 4 && all.every((s) => s.includes('lift') && s.includes('down')) && seen.kinds.includes('ski') && seen.kinds.includes('board') && Object.keys(seen.airs).length >= 1, J(seen));
 
   // --- Abschnallen, Rückgabe ---
-  await p.keyboard.press('Escape'); await sleep(300);
-  check('Esc: abgeschnallt, Anzeige weg', (await info()).state === 'off' && !(await p.locator('#sk-hud').isVisible()) && await p.locator('#minimap').isVisible());
+  await p.keyboard.press('KeyX'); await sleep(300);
+  check('X: abgeschnallt, Anzeige weg', (await info()).state === 'off' && !(await p.locator('#sk-hud').isVisible()) && await p.locator('#minimap').isVisible());
 
   // --- Sticker und Zähler ---
   const album = await W(() => JSON.parse(localStorage.getItem('album') || '{}'));

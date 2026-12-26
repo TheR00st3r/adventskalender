@@ -10,6 +10,7 @@ const PAPER = [['rotes', '#b3202a', 'rot'], ['grünes', '#2d7a50', 'grün'], ['b
 const RIBBON = [['gelbes', '#ffd25a', 'gelb'], ['weißes', '#f4f1e8', 'weiß'], ['rotes', '#e0303c', 'rot'], ['grünes', '#44b878', 'grün']];
 const NAMES = ['Lina', 'Theo', 'Mia', 'Opa Willi', 'Frieda', 'Paul', 'Ella', 'Oma Rosi', 'Jonas', 'Greta', 'Anton', 'Nele'];
 const CHEER = ['Wunderbar verpackt!', 'So schön! Ab in den Sack!', 'Die Schleife sitzt wie von Wichtelhand.', 'Das gibt leuchtende Augen!'];
+const OOPS_S = 3;   // Strafsekunden je Fehlgriff: blind draufloszugreifen lohnt sich nicht
 const OOPS = ['Hoppla – schau noch mal auf den Wunschzettel!', 'Fast! Der Zettel sagt etwas anderes.', 'Das wünscht sich jemand anderes. Noch mal!'];
 const COUNT = 5, TIES = 3;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -132,7 +133,7 @@ export function createPacking(env) {
     if (!S.on || S.step === 'tie' || S.step === 'fly') return;
     const o = S.order, c = choices()[i]; if (!c) return;
     const right = S.step === 'toy' ? i === o.toy : S.step === 'paper' ? i === o.paper : i === o.ribbon;
-    if (!right) { S.mistakes++; talk(pick(OOPS)); audio?.raceBeep?.(false); panel?.classList.remove('oops'); if (panel) { void panel.offsetWidth; panel.classList.add('oops'); } return; }
+    if (!right) { S.mistakes++; S.t += OOPS_S; talk(pick(OOPS)); audio?.raceBeep?.(false); panel?.classList.remove('oops'); if (panel) { void panel.offsetWidth; panel.classList.add('oops'); } return; }
     S.anim = 0;
     if (S.step === 'toy') { showToy(TOYS[i][0]); S.step = 'paper'; audio?.pop?.(); }
     else if (S.step === 'paper') { sheet.material = box.material = paperMat(PAPER[i][1]); sheet.visible = box.visible = true; box.scale.set(1, 0.01, 1); S.step = 'ribbon'; audio?.whoosh?.(); }
@@ -210,7 +211,7 @@ export function createPacking(env) {
     tap: (ray) => { const t = S.view >= 1 ? pickAt(ray.ray.origin, ray.ray.direction) : null; if (!t) return false; t.prompt.action(); return true; },   // Antippen / Anklicken
     lookAt: (i) => { const t = targets()[S.step === 'tie' ? 0 : i]; if (!t) return false; _d.copy(t.at).sub(camera.position); player.yaw = Math.atan2(-_d.x, -_d.z); player.pitch = Math.atan2(_d.y, Math.hypot(_d.x, _d.z)); return true; },
     screen: () => targets().map((t) => { const v = t.at.clone().project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }),
-    hud: () => '🎁 Geschenke packen · ' + (S.n + 1) + '/' + COUNT + ' · ⏱ ' + fmtTime(S.t),
+    hud: () => '🎁 Geschenke packen · ' + (S.n + 1) + '/' + COUNT + ' · ⏱ ' + fmtTime(S.t) + (S.mistakes ? ' (+' + S.mistakes * OOPS_S + ' s für Fehlgriffe)' : ''),
     key: (code) => { if (code === 'KeyE' || code === 'Space') { aim?.prompt && (S.step === 'tie' ? tie() : aim.prompt.action()); return true; } return false; },
     info: () => ({ on: S.on, aim: aim ? aim.prompt.label : null, n: S.n, step: S.step, order: S.order, mistakes: S.mistakes, ties: S.ties, t: S.t, best: rd().best || 0, done: rd().done | 0 }),
   };

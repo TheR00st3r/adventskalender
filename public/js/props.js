@@ -1,7 +1,7 @@
 // Kleine Dekoration mit echtem Material statt glatter Zylinder und Kugeln: Holzstapel (Rinde, Jahresringe) und buschige Sträucher.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { snowMound } from './geom.js';
+import { snowMound, perMaterial } from './geom.js';
 import { bumped } from './detail.js';
 
 const tex = (s, fn) => { const c = document.createElement('canvas'); c.width = c.height = s; fn(c.getContext('2d'), s); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
@@ -175,11 +175,11 @@ export function campfire(snowMat) {
     cracks.repeat.set(2, 1); burnt[0].emissiveMap = cracks; burnt[0].emissive.set(0xffffff); }
   for (let i = 0; i < 6; i++) {   // verkohlte Scheite im Tipi
     const a = (i / 6) * 6.283 + 0.4, pv = new THREE.Group(); pv.position.set(Math.cos(a) * 0.5, 0.06, Math.sin(a) * 0.5); pv.rotation.y = -(a + Math.PI);
-    const l = new THREE.Mesh(logGeometry(), burnt); l.scale.set(1.5 + r() * 0.3, 0.8, 0.8); const t = 0.95 + r() * 0.2; l.rotation.z = t; l.position.set(Math.cos(t) * 0.45, Math.sin(t) * 0.45, 0); pv.add(l); g.add(pv);
+    const l = new THREE.Mesh(logGeometry(), burnt); l.scale.set(1.5 + r() * 0.3, 0.8, 0.8); const t = 0.95 + r() * 0.2; l.rotation.z = t; l.position.set(Math.cos(t) * 0.45, Math.sin(t) * 0.45, 0); pv.add(perMaterial(l)); g.add(pv);
   }
   for (let k = 0; k < 3; k++) {   // Sitzstämme: dicker Stamm mit Rinde, Stirnseiten mit Jahresringen, leicht eingegraben, Schneehaube
     const a = 0.5 + k * 2.09, bench = new THREE.Group(); bench.position.set(Math.cos(a) * 2.7, 0, Math.sin(a) * 2.7); bench.rotation.y = -a + Math.PI / 2 + (r() - 0.5) * 0.15;
-    const seat = new THREE.Mesh(logGeometry(), mats); seat.scale.set(2.5, 1.85, 1.85); seat.position.y = 0.2; seat.rotation.x = (r() - 0.5) * 0.05; bench.add(seat);
+    const seat = new THREE.Mesh(logGeometry(), mats); seat.scale.set(2.5, 1.85, 1.85); seat.position.y = 0.2; seat.rotation.x = (r() - 0.5) * 0.05; bench.add(perMaterial(seat));
     for (const sx of [-1, 1]) { const w = new THREE.Mesh(smooth(noisy(new THREE.IcosahedronGeometry(1, 1), 0.2, 90 + k * 2 + sx)), rm); w.scale.set(0.13, 0.1, 0.16); w.position.set(sx * 0.55, 0.05, 0.1); bench.add(w); }   // Keilsteine unter dem Stamm
     const sn = snowMound(snowMat, 1.3, 0.3, 0.09); sn.position.y = 0.36; bench.add(sn); g.add(bench);
   }
@@ -236,5 +236,44 @@ export function adventWreath() {
   const bowG = new THREE.Group(); bowG.position.set(0, Y + 0.02, R + 0.11);
   for (const sg of [-1, 1]) { const loop = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.022, 6, 14, Math.PI * 1.6).scale(1, 1.3, 0.6), ribbon); loop.position.x = sg * 0.09; loop.rotation.set(0, 0, sg > 0 ? 0.3 : Math.PI - 0.3); bowG.add(loop); const tail = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.24), ribbon); tail.position.set(sg * 0.05, -0.15, 0.02); tail.rotation.z = sg * 0.25; bowG.add(tail); }
   bowG.add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), ribbon)); g.add(bowG);
+  return g;
+}
+
+// ---- Türkranz (Ebene x/y, schaut nach +z, Ringradius 0,25 m): gebundene Tannenzweige, Beeren, Goldkugeln, Zapfen, Lichtlein und rote Samtschleife unten ----
+export function doorWreath() {
+  const g = new THREE.Group(), r = rand(417), R = 0.25, L = { gruen: [], rot: [], gold: [], licht: [] }, UP = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3(), q = new THREE.Quaternion(), M = new THREE.Matrix4(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+  const put = (wo, geo, x, y, z, d, sx, sy, sz, col) => {   // Achse +Y der Form in Richtung d
+    q.setFromUnitVectors(UP, D.set(...d).normalize()); M.compose(P.set(x, y, z), q, S.set(sx, sy, sz)); const c = geo.clone().applyMatrix4(M), n = c.attributes.position.count, a = new Float32Array(n * 3); C.set(col);
+    for (let k = 0; k < n; k++) a.set([C.r, C.g, C.b], k * 3); c.setAttribute('color', new THREE.BufferAttribute(a, 3)); c.deleteAttribute('uv'); L[wo].push(c);
+  };
+  const nadel = new THREE.ConeGeometry(0.0062, 0.062, 3, 1, true).translate(0, 0.031, 0), kugel = new THREE.SphereGeometry(1, 10, 8), tint = ['#2c6e46', '#347a4e', '#25623e', '#3f8a58', '#4c9764'];
+  put('gruen', new THREE.TorusGeometry(R, 0.042, 7, 28), 0, 0, 0, [0, 1, 0], 1, 1, 1, '#1d4a33');
+  for (let i = 0; i < 120; i++) {   // Zweige laufen im Uhrzeigersinn schräg nach außen, rundum und vorn; hinten liegt die Tür
+    const a = i / 120 * 6.283 + r() * 0.05, ph = -0.5 + ((i * 0.618) % 1) * 4.14, nx = Math.cos(ph), nz = Math.sin(ph), ox = Math.cos(a), oy = Math.sin(a), n = [ox * nx, oy * nx, nz], sd = new THREE.Vector3(oy + n[0] * 0.5, -ox + n[1] * 0.5, n[2] * 0.35).normalize(), side = new THREE.Vector3().crossVectors(sd, D.set(...n)).normalize();
+    const x = ox * (R + nx * 0.032), y = oy * (R + nx * 0.032), z = nz * 0.032, len = 0.1 + r() * 0.06, col = tint[(r() * tint.length) | 0];
+    for (let k = 0; k < 10; k++) { const t = k / 9 * len, h = 1 - k / 9 * 0.35; for (const s of [-1, 0, 1]) put('gruen', nadel, x + sd.x * t, y + sd.y * t, z + sd.z * t, [sd.x * 0.75 + side.x * s * 0.8 + n[0] * (0.25 + r() * 0.3), sd.y * 0.75 + side.y * s * 0.8 + n[1] * (0.25 + r() * 0.3), sd.z * 0.75 + side.z * s * 0.8 + n[2] * (0.25 + r() * 0.3)], 1, h * (0.8 + r() * 0.4), 1, col); }
+  }
+  const auf = (a, dr, z) => [Math.cos(a) * (R + dr), Math.sin(a) * (R + dr), z];
+  for (let i = 0; i < 7; i++) {   // rundum verteilt, unten bleibt Platz für die Schleife
+    const a = -1.05 + (i + 0.5) / 7 * 5.24;   // Winkel ab unten rechts gegen den Uhrzeigersinn
+    if (i % 2) { const [x, y, z] = auf(a, 0, 0.075), d = [Math.cos(a + 0.9), Math.sin(a + 0.9), 0.55];   // Zapfen mit Schuppenreihen
+      for (let k = 0; k < 5; k++) { const t = k * 0.017 - 0.034, w = [0.021, 0.03, 0.029, 0.022, 0.012][k], v = D.set(...d).normalize().clone(); put('gold', new THREE.ConeGeometry(1, 1, 8, 1), x + v.x * t, y + v.y * t, z + v.z * t, [-d[0], -d[1], -d[2]], w, 0.026, w, k % 2 ? '#8a5c38' : '#6e4629'); } }
+    else { const [x, y, z] = auf(a, -0.012, 0.082); put('gold', kugel, x, y, z, [0, 1, 0], 0.036, 0.036, 0.036, '#e0b04c'); }
+    for (let k = 0; k < 3; k++) { const [x, y, z] = auf(a + 0.27 + k * 0.075, k === 1 ? 0.028 : -0.016, 0.076 + (k === 1 ? 0.006 : 0)); put('rot', kugel, x, y, z, [0, 1, 0], 0.0165, 0.0165, 0.0165, '#e0303c'); }
+  }
+  for (let i = 0; i < 14; i++) { const a = -1.15 + (i + 0.5) / 14 * 5.44, [x, y, z] = auf(a, i % 2 ? 0.055 : -0.05, 0.062); put('licht', kugel, x, y, z, [0, 1, 0], 0.0085, 0.0085, 0.0085, '#ffffff'); }
+  // Schleife: Band als gewölbte Fläche entlang einer Linie, Breite quer dazu in der Tiefe und leicht gekippt
+  const band = (pts, w, kipp, col) => {
+    const kurve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), n = 18, pos = [], idx = [];
+    for (let i = 0; i <= n; i++) { const p = kurve.getPoint(i / n), t = kurve.getTangent(i / n), b = new THREE.Vector3(-t.y, t.x, 0).multiplyScalar(kipp).add(new THREE.Vector3(0, 0, 1 - Math.abs(kipp))).normalize(), ww = typeof w === 'function' ? w(i / n) : w; for (const s of [-0.5, 0, 0.5]) pos.push(p.x + b.x * s * ww, p.y + b.y * s * ww, p.z + b.z * s * ww + (s ? 0 : 0.006)); if (i) for (const j of [0, 1]) { const o = (i - 1) * 3 + j; idx.push(o, o + 1, o + 3, o + 1, o + 4, o + 3); } }
+    const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); f.setIndex(idx); f.computeVertexNormals(); f.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); put('rot', f, 0, -R - 0.005, 0.105, [0, 1, 0], 1, 1, 1, col);
+  };
+  for (const s of [-1, 1]) {
+    band([[0, 0, 0], [s * 0.07, 0.055, 0.012], [s * 0.14, 0.05, 0.004], [s * 0.15, 0.0, 0], [s * 0.1, -0.03, 0.014], [0, 0, 0.012]], 0.062, 0.62, '#c8222f');
+    band([[s * 0.006, 0, 0.004], [s * 0.035, -0.07, 0.014], [s * 0.05, -0.14, 0.002], [s * 0.085, -0.215, 0.012]], (t) => 0.03 + 0.034 * t, 0.9, '#b81d2a');
+  }
+  put('rot', kugel, 0, -R - 0.003, 0.122, [0, 1, 0], 0.025, 0.028, 0.02, '#d62a38');
+  const mat = { gruen: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0a2416 }), rot: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a060a, side: THREE.DoubleSide }), gold: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a1a08 }), licht: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd28a).multiplyScalar(1.5) }) };
+  for (const k in L) g.add(new THREE.Mesh(mergeGeometries(L[k].map((x) => (x.index ? x.toNonIndexed() : x))), mat[k]));
   return g;
 }

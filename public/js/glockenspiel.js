@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, softSnow, snowHeap, boxGeo } from './geom.js';
+import { goal as ziel } from './rekorde.js';
 
 // von tief nach hoch: c d e f g a (unten die tiefen Glocken, oben die hohen)
 export const BELLS = [
@@ -119,7 +120,7 @@ export function createGlockenspiel({ scene, camera, player, things, playerBlocke
     if (text !== undefined) status.textContent = text;
     btnHear.hidden = S.phase !== 'repeat' && S.phase !== 'listen'; btnHear.disabled = S.phase !== 'repeat' || S.again <= 0;
     btnNew.hidden = btnOk.hidden = S.phase !== 'fail';
-    recEl.textContent = '🏆 Rekord: ' + (rec.best ? rec.best + ' Töne' : '–');
+    recEl.textContent = '🏆 Rekord: ' + (rec.best ? rec.best + ' Töne' : '–') + ' · ' + ziel('glocken', true);
     hud.dataset.phase = S.phase;
     while (dots.children.length > S.len) dots.lastChild.remove();
     while (dots.children.length < S.len) dots.append(document.createElement('i'));
@@ -229,7 +230,7 @@ export function createGlockenspiel({ scene, camera, player, things, playerBlocke
   }
   // Tasten, solange gespielt wird; true = verbraucht
   function key(code, repeat) {
-    if (code === 'Escape' || code === 'KeyB') { stop(); return true; }
+    if (code === 'KeyX' || code === 'KeyB') { stop(); return true; }
     const m = /^(?:Digit|Numpad)([1-6])$/.exec(code);
     if (m) { if (!repeat) tap(+m[1] - 1); return true; }
     if (code === 'KeyR') { hearAgain(); return true; }

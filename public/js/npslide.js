@@ -1,9 +1,10 @@
 // Die große Rutsche selbst herunterrutschen: Der Korblift (nplift.js) bringt einen hinauf zum Haus des Weihnachtsmanns, dann geht es durch
 // die Schleifen, hinten durch die Klappe in den Geschenkkasten und vorn wieder hinaus. A/D lenken in der Rinne (Sterne einsammeln),
-// W macht schneller, S bremst, Maus/Wischen schaut umher, Esc bricht ab. Geführt wie die anderen Mitmach-Spiele von northpole.js.
+// W macht schneller, S bremst, Maus/Wischen schaut umher, X bricht ab. Geführt wie die anderen Mitmach-Spiele von northpole.js.
 import * as THREE from 'three';
 import { fmtTime } from './huskyrun.js';
 import { LIFT, SLIDEHOUSE as BOX } from './nplift.js';
+import { createGhost } from './wettkampf.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -34,7 +35,8 @@ export function makeGlide(camera, { to, yaw, pitch = 0, dur = 1.6, lift = 2, c1,
 export function createSlide(env) {
   const { scene, OX, player, camera, audio, say, onThing, glow, land, elf, touch } = env;
   let glide = null;
-  const S = { on: false, phase: null, t: 0, s: 0, v: 0, x: 0, time: 0, stars: 0, yaw: 0, snd: 0, record: false };
+  const ghost = createGhost(scene, camera);
+  const S = { on: false, phase: null, zoom: 0, t: 0, s: 0, v: 0, x: 0, time: 0, stars: 0, yaw: 0, snd: 0, record: false };
   const rd = () => { try { return JSON.parse(localStorage.getItem('npslide') || 'null') || {}; } catch { return {}; } };
   const wr = (o) => { try { localStorage.setItem('npslide', JSON.stringify(o)); } catch { /* egal */ } };
   const _p = new THREE.Vector3(), _t = new THREE.Vector3(), _r = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -69,7 +71,7 @@ export function createSlide(env) {
     const h = home(); player.x = h.x; player.z = h.z; player.y = 1.65; player.yaw = h.yaw; player.pitch = 0.02; player.vx = player.vz = 0;
     camera.position.set(player.x, player.y, player.z); camera.rotation.set(player.pitch, player.yaw, 0);
   }
-  // Abbrechen (Esc): aus Korb oder Rinne im Bogen hinunter vor den Kasten
+  // Abbrechen (X): aus Korb oder Rinne im Bogen hinunter vor den Kasten
   function hopOff() {
     const h = home(), to = new THREE.Vector3(h.x, 1.65, h.z), dist = camera.position.distanceTo(to), lift = Math.min(9, 3.4 + dist * 0.08);
     glide = makeGlide(camera, { to, yaw: h.yaw, pitch: 0.02, dur: clamp(1.5 + dist / 60, 1.7, 3.4), lift });
@@ -77,7 +79,7 @@ export function createSlide(env) {
   }
   function stop(quiet = false) {
     if (!S.on) return;
-    if (quiet) { S.on = false; S.phase = null; glide = null; restore(); return; }
+    ghost.drop(); if (quiet) { S.on = false; S.phase = null; glide = null; restore(); return; }
     if (S.phase === 'out' || S.phase === 'box') return;
     land.lift.leave(); next('out'); hopOff(); onThing?.('slide-quit');
   }
@@ -163,18 +165,19 @@ export function createSlide(env) {
       const best = S.best; S.on = false; S.phase = null; restore(); onThing?.('slide-end', { time: S.time, stars: S.stars, of: STARS, best, record: S.record });
       return;
     }
-    if (S.phase === 'count') { view(dt); if (t >= 2.2) { next('ride'); audio?.whoosh?.(); } return; }
+    if (S.phase === 'count') { view(dt); if (t >= 2.2) { ghost.begin('rutsche'); S.zoom = 0; next('ride'); audio?.whoosh?.(); } return; }
     if (S.phase === 'ride') {
       const kb = Math.hypot(kf, ks) > 0, gas = kb ? kf : joy.y, side = kb ? ks : joy.x;
       frame(S.s / len);
-      S.v = clamp(S.v + (-_t.y * 15 + (gas > 0.2 ? 3.5 : gas < -0.2 ? -6 : 0) + 0.9 - S.v * 0.24) * dt, 4, 17);
+      S.v = clamp(S.v + (-_t.y * 15 + (gas > 0.2 ? 3.5 : gas < -0.2 ? -6 : 0) + 0.9 - S.v * 0.24) * dt + S.zoom * dt, 4, 17 + S.zoom); S.zoom = Math.max(0, S.zoom - 0.9 * dt);
       S.s += S.v * dt; S.time += dt;
       S.x = clamp(S.x + side * dt * 1.9, -0.55, 0.55);
-      for (const s of stars) { if (s.got) continue; s.m.rotation.y += dt * 3; if (Math.abs(s.u * len - S.s) < 0.9 && Math.abs(s.x - S.x) < 0.33) { s.got = true; s.m.visible = false; S.stars++; audio?.pop?.(); } }
+      for (const s of stars) { if (s.got) continue; s.m.rotation.y += dt * 3; if (Math.abs(s.u * len - S.s) < 0.9 && Math.abs(s.x - S.x) < 0.33) { s.got = true; s.m.visible = false; S.stars++; S.zoom = Math.min(6, S.zoom + 1.5); audio?.pop?.(); } }   // jeder Stern gibt Schwung über das sonstige Höchsttempo hinaus
+      ghost.step(S.time, _p.x + _r.x * S.x, _p.y + _r.y * S.x, _p.z + _r.z * S.x);
       S.snd -= dt; if (S.snd <= 0) { S.snd = 0.45; audio?.skate?.(Math.min(1, S.v / 14)); }
       view(dt);
       if (S.s >= len - 0.4) {
-        const best = rd(); S.record = !best.time || S.time < best.time; S.best = S.record ? S.time : best.time;
+        ghost.end(S.time); const best = rd(); S.record = !best.time || S.time < best.time; S.best = S.record ? S.time : best.time;
         wr({ ...best, time: S.best, stars: Math.max(S.stars, best.stars | 0), n: (best.n | 0) + 1 });
         next('box'); intoBox();
       }
@@ -186,7 +189,7 @@ export function createSlide(env) {
     start, stop, update, tick,
     get on() { return S.on; }, get prompt() { return canSkip() ? S.act ||= { label: '⏩ Gleich nach oben', action: skip } : null; },
     key: (code) => { if (canSkip() && (code === 'KeyE' || code === 'Space' || code === 'KeyF')) { skip(); return true; } return false; },
-    hud: () => S.phase === 'go' ? '🧺 Einsteigen …' : S.phase === 'lift' ? '🧺 Mit dem Korblift hinauf' + (touch ? ' · wischen = umschauen · Joystick vor = schneller' : ' · Maus = umschauen · W schneller · Esc = abbrechen') : S.phase === 'hop' ? '🛝 Hinein in die Rutsche …' : S.phase === 'out' ? '🛝 Hopp – und raus!' : S.phase === 'box' ? '🎁 Durch den Geschenkkasten …' : '🛝 Rutsche · ⭐ ' + S.stars + '/' + STARS + ' · ' + fmtTime(S.time) + (S.phase === 'count' ? ' · Festhalten – ' + Math.max(1, Math.ceil(2.2 - S.t)) + ' …' : touch ? ' · Joystick: lenken, vor = schneller' : ' · A/D lenken, W schneller, S bremsen · Esc = abbrechen'),
-    info: () => ({ on: S.on, phase: S.phase, s: S.s, len, v: S.v, x: S.x, stars: S.stars, time: S.time, record: S.record, lift: land.lift.info() }),
+    hud: () => S.phase === 'go' ? '🧺 Einsteigen …' : S.phase === 'lift' ? '🧺 Mit dem Korblift hinauf' + (touch ? ' · wischen = umschauen · Joystick vor = schneller' : ' · Maus = umschauen · W schneller · X = abbrechen') : S.phase === 'hop' ? '🛝 Hinein in die Rutsche …' : S.phase === 'out' ? '🛝 Hopp – und raus!' : S.phase === 'box' ? '🎁 Durch den Geschenkkasten …' : '🛝 Rutsche · ⭐ ' + S.stars + '/' + STARS + ' · ' + fmtTime(S.time) + (S.phase === 'count' ? ' · Festhalten – ' + Math.max(1, Math.ceil(2.2 - S.t)) + ' …' : touch ? ' · Joystick: lenken, vor = schneller' : ' · A/D lenken, W schneller, S bremsen · X = abbrechen'),
+    info: () => ({ on: S.on, phase: S.phase, s: S.s, len, v: S.v, x: S.x, stars: S.stars, time: S.time, record: S.record, next: stars.find((o) => !o.got && o.u * len > S.s + 0.5)?.x ?? 0, zoom: S.zoom, ghost: ghost.info(), lift: land.lift.info() }),
   };
 }

@@ -111,10 +111,10 @@ export function createBookshop({ camera, player, audio, onThing, setPrompt, canS
     bookcase(1.96, 2.55, 0.4, -1.99, -2.28, 0); bookcase(1.96, 2.55, 0.4, 1.99, -2.28, 0);
     bookcase(3.15, 2.55, 0.38, -2.79, -0.475, Math.PI / 2, 6); bookcase(1.1, 2.55, 0.38, 2.79, -1.53, -Math.PI / 2, 6);
     bookcase(1.15, 1.6, 0.3, 2.83, 0.05, -Math.PI / 2, 4);   // hinter dem Ladentisch
-    // Leiter am linken Regal
-    { const g = new THREE.Group(); g.position.set(-2.32, 0, -0.35); g.rotation.z = -0.16; room.add(g);
+    // Leiter am linken Regal: Fuß im Raum, oben an die Regalkante gelehnt
+    { const g = new THREE.Group(); g.position.set(-2.1, 0, -0.35); g.rotation.z = 0.16; room.add(g);
       for (const z of [-0.22, 0.22]) box(0.05, 2.55, 0.05, wood, 0, 1.27, z, g); for (let i = 0; i < 7; i++) box(0.04, 0.035, 0.44, wood, 0, 0.25 + i * 0.33, 0, g);
-      circles.push({ x: -2.25, z: -0.35, r: 0.32 }); }
+      circles.push({ x: -2.2, z: -0.35, r: 0.32 }); }
     // Kamin aus Backstein mit Sims, darüber ein Winterbild; vorn ein Teppich
     const brick = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5a4a44'; g.fillRect(0, 0, w, h); for (let r = 0; r < 8; r++) for (let c = -1; c < 5; c++) { g.fillStyle = ['#8a4a36', '#7a3f2e', '#94523c', '#6e3a2c'][(r * 3 + c + 8) % 4]; g.fillRect(c * 64 + (r % 2) * 32 + 3, r * 32 + 3, 58, 26); } }, [2, 2]);
     const brickM = lam(0xffffff, { map: brick });
@@ -136,10 +136,10 @@ export function createBookshop({ camera, player, audio, onThing, setPrompt, canS
       const velvet = lam(0x8a2a2a), cush = lam(0x9e3632);
       for (const sx of [-0.3, 0.3]) for (const sz of [-0.28, 0.28]) box(0.06, 0.14, 0.06, dark, sx, 0.07, sz, g);
       box(0.78, 0.26, 0.72, velvet, 0, 0.27, 0, g); box(0.56, 0.12, 0.58, cush, 0, 0.45, -0.04, g);
-      const back = box(0.78, 0.78, 0.18, velvet, 0, 0.78, 0.3, g); back.rotation.x = -0.12;
+      const back = box(0.78, 0.78, 0.18, velvet, 0, 0.78, 0.31, g); back.rotation.x = 0.17;   // Lehne nach hinten geneigt (Blickrichtung ist -z)
       for (const s of [-1, 1]) { box(0.14, 0.34, 0.68, velvet, s * 0.33, 0.55, 0.02, g); add(new THREE.CylinderGeometry(0.08, 0.08, 0.68, 12), velvet, s * 0.33, 0.72, 0.02, g).rotation.x = Math.PI / 2; }
-      for (const s of [-1, 1]) box(0.1, 0.52, 0.36, velvet, s * 0.36, 0.98, 0.17, g);
-      const top = add(new THREE.CylinderGeometry(0.39, 0.39, 0.18, 16), velvet, 0, 1.15, 0.33, g); top.rotation.x = Math.PI / 2 - 0.12; top.scale.set(1, 1, 0.42);
+      for (const s of [-1, 1]) box(0.1, 0.52, 0.36, velvet, s * 0.36, 0.98, 0.2, g).rotation.x = 0.17;
+      const top = add(new THREE.CylinderGeometry(0.39, 0.39, 0.18, 16), velvet, 0, 1.15, 0.373, g); top.rotation.x = Math.PI / 2 + 0.17; top.scale.set(1, 1, 0.42);
       const pillow = add(new THREE.SphereGeometry(0.16, 12, 8), lam(0xd9b56a), 0.12, 0.62, 0.16, g); pillow.scale.set(1.1, 1, 0.45); pillow.rotation.z = 0.3;
       g.updateMatrixWorld(true);
       const at = (lx, lz) => g.localToWorld(new THREE.Vector3(lx, 0, lz));
@@ -368,7 +368,7 @@ export function createBookshop({ camera, player, audio, onThing, setPrompt, canS
     if (!inside) return;
     if (cam) { cam.t += dt; const k = Math.min(1, cam.t / cam.dur), e = ease(k); camera.position.lerpVectors(cam.p0, cam.to.pos, e); camera.quaternion.slerpQuaternions(cam.q0, cam.to.q, e); if (k >= 1) cam = null; setP(null); return; }
     if (fade) { eyeCam(); setP(null); return; }
-    if (seated) {   // im Sessel: umschauen und umblättern; Loslaufen oder Esc steht auf
+    if (seated) {   // im Sessel: umschauen und umblättern; Loslaufen oder X steht auf
       if (!blocked && (Math.abs(kf) > 0 || Math.abs(ks) > 0 || Math.hypot(joy.x, joy.y) > 0.35)) { standUp(); return; }
       camera.position.set(SEAT.x, SEAT.y + Math.sin(performance.now() / 1500) * 0.003, SEAT.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, 0);
       setP(blocked || flip ? null : acts.page); return;

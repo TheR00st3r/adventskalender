@@ -383,9 +383,11 @@ def liftbase():
     b.ell((0, 1.05, 0.24), (1.45, 0.3, 0.12), SNOWB, seg=16, rings=6); b.ell((-1.35, -0.2, 0.24), (0.2, 0.8, 0.09), SNOWB, seg=12, rings=6)
     for k in range(12): b.cyl((0, 0, 0.25 + (k + 0.5) * 0.28), 0.13, 0.285, RED if k % 2 else WH, seg=12)
     ring = [(math.cos(a) * LOFF, math.sin(a) * LOFF, CR) for a in [i / 28 * 2 * math.pi for i in range(29)]]
-    b.tube(ring, 0.07, GOLD, seg=8); b.tube([(x * 0.86, y * 0.86, z) for x, y, z in ring], 0.05, RED, seg=6)
-    for k in range(6): a = k * math.pi / 3; b.tube([(0, 0, CR), (math.cos(a) * 0.74, math.sin(a) * 0.74, CR)], 0.035, GOLD, seg=6)
-    b.ell((0, 0, CR), (0.2, 0.2, 0.14), GOLD, seg=12, rings=6)
+    w = B()   # Umlenkrad als eigener Knoten: nplift.js dreht es mit dem Seil
+    w.tube(ring, 0.07, GOLD, seg=8); w.tube([(x * 0.86, y * 0.86, z) for x, y, z in ring], 0.05, RED, seg=6)
+    for k in range(6): a = k * math.pi / 3; w.tube([(0, 0, CR), (math.cos(a) * 0.74, math.sin(a) * 0.74, CR)], 0.035, GOLD, seg=6)
+    w.ell((0, 0, CR), (0.2, 0.2, 0.14), GOLD, seg=12, rings=6)
+    w.obj('np_liftwheel_m', pivot=(0, 0, CR), parent=empty('np_liftwheel', (0, 0, CR), g))
     # achteckiges Dach mit Schnee
     n, R0 = 8, 1.35; rim = [(math.cos((i + 0.5) / n * 2 * math.pi) * R0, math.sin((i + 0.5) / n * 2 * math.pi) * R0, CR + 0.32) for i in range(n)]
     b.add(rim + [(0, 0, CR + 1.05), (0, 0, CR + 0.3)], [(i, (i + 1) % n, n) for i in range(n)] + [((i + 1) % n, i, n + 1) for i in range(n)], '#a8222a')

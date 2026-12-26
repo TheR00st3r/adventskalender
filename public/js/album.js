@@ -52,6 +52,7 @@ const LIST = [
   ['mobile', 'spass', '🏍️', 'Schneemobil', 'Brumm!', 'snowmobile-start'],
   ['race', 'spass', '🏁', 'Rennfahrer', 'Ein Rennen ins Ziel bringen.', 'race-end'],
   ['lift', 'spass', '🚡', 'Sessellift', 'Im Norden geht es bergauf.', 'lift-ride'],
+  ['gondel', 'spass', '🚠', 'Schanzenbahn', 'Vom Gipfel schwebt man zur Skisprungschanze.', 'gondel-ride'],
   ['piste', 'spass', '🎿', 'Pistenzauber', 'Auf Ski vom Gipfel ins Tal.', [['ski-down', kind('ski')]]],
   ['board', 'spass', '🏂', 'Brettlfahrer', 'Auf dem Snowboard ins Tal.', [['ski-down', kind('board')]]],
   ['trick', 'spass', '🤸', 'Trickkiste', 'Einen Trick im Funpark sauber stehen.', [['ski-trick', () => true]]],
@@ -60,6 +61,9 @@ const LIST = [
   ['slalom', 'spass', '⏱️', 'Torlauf', 'Alle zehn Tore erwischen.', [['ski-run', (v) => v?.missed === 0]]],
   ['gaudi', 'spass', '🎉', 'Hüttengaudi', 'Oben am Gipfel im Takt mittanzen.', [['apres-game', (v) => v?.hits >= 12]]],
   ['schunkel', 'spass', '🍻', 'Schunkelrunde', 'Die ganze Hütte wiegt sich im Walzertakt.', 'apres-schunkel'],
+  ['schmarrn', 'spass', '🥞', 'Kaiserschmarrn', 'In der Kuchl vom Berggasthof selbst gemacht.', 'gasthof-schmarrn'],
+  ['reifen', 'spass', '🛞', 'Reifenrutsche', 'Vom Söller des Berggasthofs in den Schneehaufen.', 'gasthof-rutsche'],
+  ['fernrohr', 'spass', '🔭', 'Weitblick', 'Alle vier Ziele durchs Fernrohr am Gipfel anschauen.', [['gasthof-fernrohr', (v) => v?.n >= 4]]],
   ['angel', 'spass', '👼', 'Schneeengel', 'Im frischen Schnee liegen.', 'angel'],
   ['skate', 'spass', '⛸️', 'Auf Kufen', 'Schlittschuhe vom Teich.', 'skate-start', 'skate'],
   ['fish', 'spass', '🎣', 'Fetter Fang', 'Etwas aus dem Eisloch ziehen.', 'fish', 'skate'],
@@ -132,9 +136,9 @@ export function createAlbum({ isOpen, days, onNew }) {
   }
 
   const day = (t) => { const d = new Date(t); return d.getDate() + '.' + (d.getMonth() + 1) + '.'; };
-  function html() {
+  function html(extra = '') {   // extra: Abschnitt unter dem Zähler (Rekorde)
     const n = count();
-    let out = '<div class="al-sum"><b>' + n + ' von ' + STICKERS.length + '</b> Stickern gesammelt<div class="al-bar"><i style="width:' + (n / STICKERS.length * 100).toFixed(1) + '%"></i></div></div>';
+    let out = '<div class="al-sum"><b>' + n + ' von ' + STICKERS.length + '</b> Stickern gesammelt<div class="al-bar"><i style="width:' + (n / STICKERS.length * 100).toFixed(1) + '%"></i></div></div>' + extra;
     for (const [key, title] of GROUPS) {
       const page = STICKERS.filter((s) => s.group === key), have = page.filter((s) => got[s.id]).length;
       out += '<h3 class="al-h">' + title + ' <small>' + have + '/' + page.length + (have === page.length ? ' ✔' : '') + '</small><i class="al-mini" style="--p:' + (have / page.length * 100).toFixed(0) + '%"></i></h3>';

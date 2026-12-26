@@ -247,7 +247,7 @@ export function createTrain(opts) {
       // Die Wege entstehen erst nach dem Zug: wo einer durch den Saum führt, weicht die Tanne samt Sperrkreis
       const gone = new THREE.Matrix4().makeScale(0, 0, 0);
       clearFirs = (hit) => { firs.forEach((f, i) => { const k = blockers.indexOf(f.block); if (k < 0 || !hit(f.x, f.z, 0.31 * f.h + 0.3)) return; blockers.splice(k, 1); im.setMatrixAt(i, gone); im.instanceMatrix.needsUpdate = true; }); };
-      im.computeBoundingSphere(); root.add(nearForest(im, fir(24)));
+      im.computeBoundingSphere(); root.add(nearForest(im, fir(24), fir(6)));
   }
 
   // ---------- Bahnhof, Viadukt, Tunnel, Signale, Laternen, Wald und Wölfe (Modelle werden nachgeladen) ----------
@@ -307,10 +307,18 @@ export function createTrain(opts) {
     // Viadukt: Bögen à 8 m (ARCHES) entlang der Geraden (als Instanzen: ein Zeichenaufruf je Material)
     if (T) {
       const src = part('viaduct'); src.updateMatrixWorld(true); const meshes = []; src.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      const o = new THREE.Object3D(), lay = (s) => { path.at(s, _p); o.position.set(_p.x, railY(s), _p.z); o.rotation.set(0, Math.atan2(_p.hx, _p.hz), 0); o.updateMatrix(); return o.matrix; };
+      const bent = (s) => { path.at(s - 4, _q); const a = _q.hx, b = _q.hz; path.at(s + 4, _q); return Math.abs(a * _q.hz - b * _q.hx) > 1e-4; }, even = ARCHES.filter((s) => !bent(s));
       for (const me of meshes) {
-        const im = new THREE.InstancedMesh(me.geometry, masonry(me.material), ARCHES.length), o = new THREE.Object3D();
-        ARCHES.forEach((s, i) => { path.at(s, _p); o.position.set(_p.x, railY(s), _p.z); o.rotation.set(0, Math.atan2(_p.hx, _p.hz), 0); o.updateMatrix(); im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(o.matrix, me.matrixWorld)); });
+        const mat = masonry(me.material), im = new THREE.InstancedMesh(me.geometry, mat, even.length);
+        even.forEach((s, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(lay(s), me.matrixWorld)));
         im.computeBoundingSphere(); root.add(im);
+        // Am Ende läuft das Gleis schon in die Kurve: dort Punkt für Punkt am Gleis entlang gebogen, gerade Stücke würden an der Fuge versetzt stehen
+        for (const s of ARCHES.filter(bent)) {
+          const g = me.geometry.clone().applyMatrix4(me.matrixWorld), P = g.attributes.position, back = lay(s).clone().invert(), m = new THREE.Mesh(g, mat);
+          for (let i = 0; i < P.count; i++) { path.at(s + P.getZ(i), _q); const x = P.getX(i); _v.set(_q.x + _q.hz * x, railY(s) + P.getY(i), _q.z - _q.hx * x).applyMatrix4(back); P.setXYZ(i, _v.x, _v.y, _v.z); }
+          m.matrixAutoUpdate = false; m.matrix.copy(lay(s)); g.computeBoundingSphere(); root.add(m);
+        }
       }
     } else {
       const stone = lam(0x8a8f9c);
@@ -977,7 +985,7 @@ export function createTrain(opts) {
   }
   function hideTicket() { if (tkEl) tkEl.hidden = true; ticketT = 0; }
 
-  // Esc: Fahrkarte zu, aufstehen, sonst aussteigen
+  // X: Fahrkarte zu, aufstehen, sonst aussteigen
   function escape() { if (tkEl && !tkEl.hidden) { hideTicket(); return true; } if (IN.bed) { getUp(); return true; } if (IN.seat) { standUp(); return true; } return getOff(); }
   function key(code) {
     if (!IN.on) return false;
@@ -1001,6 +1009,8 @@ export function createTrain(opts) {
     // für Routen zu einem anderen Ziel: umsteigen auf eine andere Route/Strecke (Tempo bleibt), an fremdem Halt halten, im Dorf ankommen, Szene wechseln
     transfer: (id, sL) => { const r = routes[id]; if (!r) return; R.route = r; R.sL = sL; R.u = 0; R.lastSight = -1; R.braked = false; placeTrain(R.sL); },
     halt: (stop) => { at = stop; R.state = 'arrived'; R.v = 0; R.idle = 0; placeTrain(R.sL); doors(true); audio?.from?.('lok', vehicles[0].g, () => audio.hiss(0.8)); paint(true); },
+    // leer an einen fremden Halt stellen (true = steht dort); solange das Modell noch lädt oder kein Zug fährt: false
+    callTo: (sc, id, sL, stop) => { if (!trainBuilt || U.locked || IN.on || !routes[id]) return false; clearMugs(); setBoardThings(false); trainG.visible = true; stageTo(sc); api.transfer(id, sL); api.halt(stop); crewOnPlatform(); return true; },
     arriveHome: (punchIt = false) => { at = villageStop; stageTo(null); R.sL = STOP; arrive(); if (punchIt) punch(); paint(true); },
     stage: (sc) => stageTo(sc), home: () => goHome(), say: (t) => say(conductorFig, t), crewOut: () => crewOnPlatform(),
     boardSpots: () => cars.map((c, ci) => { const p = doorWorld(ci); return { x: p.x, z: p.z }; }), board: (ci) => board(ci),

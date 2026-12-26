@@ -78,7 +78,7 @@ try {
     check(`${name}: Rekord 5 gemerkt`, (await info()).best === 5 && /5 Töne/.test(await p.locator('#gl-record').innerText()));
     await press('#gl-new');
     check(`${name}: sofort neu`, await poll(async () => { const i = await info(); return i.on && i.len === 3 && i.phase !== 'fail'; }, 4000));
-    if (touch) await press('#gl-exit'); else await p.keyboard.press('Escape');
+    if (touch) await press('#gl-exit'); else await p.keyboard.press('KeyX');
     i = await info(); check(`${name}: beendet, zurück zum Spaziergang`, !i.on && !(await W(() => document.body.classList.contains('chiming'))) && !(await p.locator('#gl-bells button').first().isVisible()));
     if (name === 'desktop') {
       await load(); i = await info(); check('Rekord nach dem Neuladen', i.best === 5, JSON.stringify(i.best));

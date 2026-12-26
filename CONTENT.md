@@ -95,7 +95,7 @@ Ein unbekannter Typ zählt als „gewonnen". Neue Spiele: in [public/js/minigame
 ## config.json
 
 - `title`, `intro`: Überschrift und Willkommenstext
-- `year`: `null` = aktuelles Jahr
+- `year`: `null` = aktuelles Jahr (bis Ende Juni gilt noch der letzte Dezember, alle Türchen bleiben offen)
 - `names`, `quotes`: Namen und Sprüche, die die Figuren beim Antippen sagen (gern persönlich machen: Insider!)
 - `music`: z. B. `"shared/musik.mp3"` (Hintergrundmusik mit Ein/Aus-Knopf)
 - `freischaltung`: ab welchem Dezembertag die Winteraktivitäten da sind, z. B. `{ "skate": 4, "bakery": 8 }` (0 = immer, fehlt = Standard; siehe README → Freischaltung)

@@ -2,7 +2,7 @@
 // steigen/sinken) über Dorf und Umland; am Rand dreht es sanft um. Hinten sprühen Funken, Geschenke lassen sich abwerfen (fallen, landen im Schnee).
 // Landen und Absteigen geht jederzeit (sanft, auf freiem Grund); danach fliegt das Rentier allein an seinen Platz zurück.
 // Welches Tier fliegt, liefert world.js als „Reittier“: { name, g, h0, parts: { head, legs }, neck?(v), home() -> { x, z, h }, release() }.
-// Rechner: W/S Tempo · A/D lenken · Leertaste steigen · Shift sinken · E/F Geschenk · Esc/L landen. Handy: Knüppel + Knöpfe ⬆️ ⬇️ 🎁 🛬 (#fl-pad).
+// Rechner: W/S Tempo · A/D lenken · Leertaste steigen · Shift sinken · E/F Geschenk · X/L landen. Handy: Knüppel + Knöpfe ⬆️ ⬇️ 🎁 🛬 (#fl-pad).
 import * as THREE from 'three';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -104,7 +104,7 @@ export function createDeerFly(env) {
   function paintHud() {
     if (!hudEl || !R.on) return;
     const alt = Math.max(0, Math.round(R.y - ground(R.x, R.z))), line = '🦌 ' + R.a.name + ' · ⛰ ' + alt + ' m · ' + Math.round(R.v * 3.6) + ' km/h · 🎁 ' + R.gifts;
-    const help = R.phase === 'land' ? 'Landeanflug …' : R.phase === 'fly' ? (touch ? '' : 'W/S Tempo · A/D lenken · Leertaste steigen · Shift sinken · E Geschenk · Esc/L landen') : 'Festhalten …';
+    const help = R.phase === 'land' ? 'Landeanflug …' : R.phase === 'fly' ? (touch ? '' : 'W/S Tempo · A/D lenken · Leertaste steigen · Shift sinken · E Geschenk · X/L landen') : 'Festhalten …';
     hudEl.innerHTML = '<b></b><small></small>'; hudEl.firstChild.textContent = line; hudEl.lastChild.textContent = help; hudEl.lastChild.hidden = !help;
   }
   if (padEl) {
@@ -269,7 +269,7 @@ export function createDeerFly(env) {
     if (!R.on) return false;
     if (HOLD.test(code)) return 'hold';
     if (code === 'KeyE' || code === 'KeyF' || code === 'Enter') { if (!repeat) drop(); return true; }
-    if (code === 'Escape' || code === 'KeyL') { land(); return true; }
+    if (code === 'KeyX' || code === 'KeyL') { land(); return true; }
     return true;   // alles andere (Schneeball, Hüpfen, Glöckchen …) ruht in der Luft
   }
 

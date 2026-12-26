@@ -3,6 +3,7 @@
 // hinten ein Winterzimmer mit Modellbahn. Der Grundriss steht in AREAS; überall, wo keine zwei Flächen aneinanderstoßen, steht eine Wand. Verkauft werden Weihnachtspyramiden, Räuchermännchen,
 // Nussknacker, Schwibbögen, Herrnhuter Sterne und Christbaumschmuck. Raumkoordinaten: Ursprung Bodenmitte, Eingang +z.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pickLooked } from './look.js';
 import { buildVillager } from './characters.js';
 import { nutcracker, smoker, tree as spanTree, gift, bauble, baubleNest, angel } from './ladenfiguren.js';
@@ -246,6 +247,56 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
   // Stellen ohne Regal [Fläche, Seite, von, bis]: Ladentür, Möbel an der Wand
   const BARE = [['stube', 's', -0.55, 0.85], ['stube', 'w', 4.2, 5.2], ['rauch', 's', -4.55, -3.6], ['rauch', 'e', 1.4, 2.1], ['rauch', 'w', -0.4, 1.3],
     ['baum', 'n', -6.4, -5.35], ['baum', 'w', -6.4, -5.35], ['dosen', 'n', -0.2, 1.1], ['dosen', 's', -0.7, 0.9], ['dosen', 'w', -1.85, -1.3], ['dach', 'w', -4.6, -4.0], ['dach', 'e', -4.6, -4.0]];
+  // Kachelofen in der Räucherkammer (steht in der Ecke, Feuertür nach -z): gemauerter Sockel mit Holzfach, darauf glasierte Schüsselkacheln,
+  // Gesims, schmaler Aufsatz mit Bekrönung, gusseiserne Tür mit Bogen und Glut hinter den Schlitzen
+  function kachelofen(raum) {
+    const g = new THREE.Group(); raum.add(g);
+    const glasur = (c) => new THREE.MeshPhongMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.1), specular: 0x56705f, shininess: 45 });
+    const gruen = [0x2f7355, 0x347c5c, 0x2a6a4e].map(glasur), sims = glasur(0x245c44), fuge = lam(0x1b3d2f), putz = plaster(0xd8cdb8), eisen = new THREE.MeshPhongMaterial({ color: 0x23232a, emissive: 0x08080a, specular: 0x666670, shininess: 30 }), messing = warm(0xc9973f, 0.2), glut = lit(0xff7a20, 1.5), holz = warm(0x8a5c36, 0.1), schnitt = warm(0xd9ab72, 0.12);
+    const X1 = -3.6, X0 = -4.44, Z0 = 1.53, Z1 = 2.1, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
+    const kachel = (w, h, rel = 0.02) => {   // erhabener Rand, innen eine runde Mulde mit Knopf
+      const geo = new THREE.PlaneGeometry(w, h, 12, 12), q = geo.attributes.position;
+      for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), rand = Math.min(w / 2 - Math.abs(x), h / 2 - Math.abs(y)), d = Math.hypot(x / w, y / h) * 2, m = clamp((0.8 - d) / 0.3, 0, 1); q.setZ(i, rel * Math.sqrt(clamp(rand / 0.016, 0, 1)) - rel * 0.85 * m * m * (3 - 2 * m) + rel * 0.7 * Math.max(0, 1 - (d / 0.26) ** 2)); }
+      geo.computeVertexNormals(); return geo;
+    };
+    let n = 0; const setze = (geo, x, y, z, ry) => { mesh(g, geo, gruen[(n++ * 5 + (n >> 2)) % 3], x, y, z).rotation.y = ry; };
+    // Kacheln auf der Vorderseite und links; frei = (Spalte, Reihe) bleibt offen
+    const mantel = (x0, x1, z0, z1, y0, y1, sp, ti, re, frei = () => false) => {
+      box(g, x1 - x0, y1 - y0, z1 - z0, fuge, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      const w = (x1 - x0) / sp, d = (z1 - z0) / ti, h = (y1 - y0) / re, V = kachel(w - 0.008, h - 0.008), L = kachel(d - 0.008, h - 0.008);
+      for (let j = 0; j < re; j++) { const y = y0 + h * (j + 0.5); for (let i = 0; i < sp; i++) if (!frei(i, j)) setze(V, x0 + w * (i + 0.5), y, z0 - 0.001, Math.PI); for (let i = 0; i < ti; i++) setze(L, x0 - 0.001, y, z0 + d * (i + 0.5), -Math.PI / 2); }
+    };
+    // Gesims aus Wulst und Platte, vorn und links überstehend
+    const gesims = (x0, z0, y, lagen) => { for (const [h, u, rund] of lagen) { const w = X1 - x0 + u, d = Z1 - z0 + u, bx = X1 - w / 2, bz = Z1 - d / 2; box(g, w, h, d, sims, bx, y + h / 2, bz);
+      if (rund) { mesh(g, new THREE.CylinderGeometry(h / 2, h / 2, w, 12).rotateZ(Math.PI / 2), sims, bx, y + h / 2, Z1 - d); mesh(g, new THREE.CylinderGeometry(h / 2, h / 2, d, 12).rotateX(Math.PI / 2), sims, X1 - w, y + h / 2, bz); mesh(g, new THREE.SphereGeometry(h / 2, 12, 8), sims, X1 - w, y + h / 2, Z1 - d); } y += h; } return y; };
+    // Bodenblech und Sockel mit Holzfach (Rundbogen)
+    box(g, 0.74, 0.012, 0.36, eisen, cx, 0.006, Z0 - 0.17);
+    { const w = X1 - X0, sh = new THREE.Shape([[0, 0], [w, 0], [w, 0.4], [0, 0.4]].map((p) => new THREE.Vector2(...p))), loch = new THREE.Path(), m = w / 2; loch.moveTo(m - 0.24, 0.05); loch.lineTo(m + 0.24, 0.05); loch.lineTo(m + 0.24, 0.17); loch.absellipse(m, 0.17, 0.24, 0.15, 0, Math.PI, false); loch.lineTo(m - 0.24, 0.05); sh.holes.push(loch);
+      mesh(g, new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false, curveSegments: 14 }), putz, X0, 0, Z0); box(g, w, 0.4, Z1 - Z0 - 0.3, lam(0x3a3028), cx, 0.2, Z0 + 0.3 + (Z1 - Z0 - 0.3) / 2);
+      for (const [x, y, q] of [[-0.17, 0.095, 0.045], [-0.075, 0.093, 0.043], [0.02, 0.096, 0.046], [0.115, 0.092, 0.042], [0.192, 0.088, 0.038], [-0.12, 0.172, 0.042], [-0.03, 0.174, 0.044], [0.066, 0.172, 0.043], [-0.07, 0.247, 0.038], [0.015, 0.248, 0.039]]) { const k = cyl(g, q, q, 0.24, holz, cx + x, y, Z0 + 0.15, 9); k.rotation.x = Math.PI / 2; const e = cyl(g, q * 0.86, q * 0.86, 0.004, schnitt, cx + x, y, Z0 + 0.029, 9); e.rotation.x = Math.PI / 2; } }
+    let y = gesims(X0, Z0, 0.4, [[0.05, 0.03, true]]);
+    const y1 = y + 0.8; mantel(X0 + 0.02, X1, Z0 + 0.02, Z1, y, y1, 4, 3, 4, (i, j) => (i === 1 || i === 2) && j < 2);
+    // Feuertür: Rahmen mit Bogen, Türblatt, glühende Schlitze, Bänder und Griff
+    { const tx = X0 + 0.02 + (X1 - X0 - 0.02) / 2, ty = y + 0.02, z = Z0 + 0.02, bogen = (hw, h0, hb, d, mat, zz) => { const sh = new THREE.Shape(); sh.moveTo(-hw, 0); sh.lineTo(hw, 0); sh.lineTo(hw, h0); sh.absellipse(0, h0, hw, hb, 0, Math.PI, false); sh.lineTo(-hw, 0); return mesh(g, new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2, curveSegments: 16 }), mat, tx, ty, zz); };
+      bogen(0.185, 0.25, 0.1, 0.02, sims, z - 0.022); bogen(0.155, 0.235, 0.085, 0.02, eisen, z - 0.038).position.y += 0.014;
+      for (let k = -2; k <= 2; k++) { const h = 0.17 - Math.abs(k) * 0.016; box(g, 0.022, h, 0.008, glut, tx + k * 0.046, ty + 0.13 + h / 2, z - 0.044); }
+      box(g, 0.22, 0.026, 0.008, glut, tx, ty + 0.062, z - 0.044); for (const h of [0.05, 0.25]) { box(g, 0.045, 0.024, 0.018, eisen, tx - 0.16, ty + h, z - 0.05); }
+      box(g, 0.016, 0.06, 0.016, messing, tx + 0.135, ty + 0.17, z - 0.054); ball(g, 0.017, messing, tx + 0.135, ty + 0.17, z - 0.07);
+      glow(I, 0xff7a30, 0.85, 0.32, tx, ty + 0.2, z - 0.09); }
+    y = gesims(X0, Z0, y1, [[0.03, 0.0, false], [0.05, 0.035, true], [0.022, 0.05, false]]);
+    // Aufsatz, Kranzgesims und Bekrönung
+    const ax = X0 + 0.16, az = Z0 + 0.13, y2 = y + 0.56; mantel(ax, X1, az, Z1, y, y2, 3, 2, 3);
+    y = gesims(ax, az, y2, [[0.03, 0.01, false], [0.05, 0.045, true], [0.025, 0.06, false]]);
+    { const sh = new THREE.Shape(), w = X1 - ax - 0.02; sh.moveTo(0, 0); sh.lineTo(w, 0); sh.lineTo(w, 0.05); sh.quadraticCurveTo(w * 0.86, 0.05, w * 0.78, 0.1); sh.quadraticCurveTo(w * 0.5, 0.25, w * 0.22, 0.1); sh.quadraticCurveTo(w * 0.14, 0.05, 0, 0.05); sh.lineTo(0, 0);
+      mesh(g, new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 12 }), gruen[0], ax + 0.02, y, az + 0.02); mstar(g, ax + 0.01 + w / 2, y + 0.095, az + 0.004, 0.05, messing); }
+    // auf dem Absatz: Kupferkessel, der warm bleibt
+    { const kupfer = warm(0x9a5232, 0.08), kx = X0 + 0.085, kz = Z0 + 0.36, ky = y1 + 0.102; mesh(g, new THREE.LatheGeometry([[0, 0], [0.058, 0], [0.066, 0.02], [0.062, 0.06], [0.036, 0.086], [0.03, 0.09], [0, 0.098]].map((p) => new THREE.Vector2(...p)), 18), kupfer, kx, ky, kz); ball(g, 0.01, messing, kx, ky + 0.105, kz);
+      mesh(g, new THREE.TorusGeometry(0.05, 0.005, 6, 16, Math.PI), eisen, kx, ky + 0.075, kz); const t = cyl(g, 0.008, 0.013, 0.07, kupfer, kx, ky + 0.06, kz - 0.078, 8); t.rotation.x = -0.8; }
+    // Glänzendes fasst mergeStatic nicht an: je Material selbst zu einem Netz verbinden
+    const je = new Map(); g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert();
+    g.traverse((o) => { if (o.isMesh && o.material.isMeshPhongMaterial) { if (!je.has(o.material)) je.set(o.material, []); je.get(o.material).push(o); } });
+    for (const [m, os] of je) { const geos = os.map((o) => { const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k); return q.applyMatrix4(inv.clone().multiply(o.matrixWorld)); }); for (const o of os) o.parent.remove(o); g.add(new THREE.Mesh(mergeGeometries(geos), m)); }
+  }
   function buildArea(a, ai) {
     const g = new THREE.Group(); I.add(g);
     const [x0, x1, z0, z1] = a.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
@@ -271,7 +322,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
       const sheet = (lo, hi, y0, y1) => { if (hi - lo < E || y1 - y0 < E) return; const n = onWall(g, a, e.side, (lo + hi) / 2, 0), geo = new THREE.PlaneGeometry(hi - lo, y1 - y0), uv = geo.attributes.uv;
         for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (hi - lo) / 1.1 + lo * 0.37, uv.getY(i) * (y1 - y0) / 1.1 + y0 * 0.29); mesh(n, geo, paint, 0, (y0 + y1) / 2, 0); };
       for (const o of e.open) {
-        if (o.ceil < o.mine - 0.01) sheet(o.lo, o.hi, o.ceil, o.mine);   // Sturz
+        if (o.ceil < o.mine - 0.01) place(o.lo, o.hi, o.ceil - 0.004, o.mine, 0.03, 0.015, paint);   // Sturz: steht 3 cm vor, sonst läge er in einer Ebene mit der Stirnseite der Nachbardecke und würde flackern
         const other = AREAS[o.i];   // der Türstock steht nur einmal (bei der zuerst gebauten ebenen Fläche)
         if (!a.axis && (other.axis || o.i > ai) && o.hi - o.lo < 1.5) { const t = Math.min(o.ceil, o.mine) - 0.006; place(o.lo, o.hi, t - 0.14, t, 0.12, 0, beam); for (const q of [o.lo + 0.03, o.hi - 0.03]) place(q - 0.05, q + 0.05, a.y, t - 0.14, 0.11, 0, beam); }
       }
@@ -320,9 +371,7 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
     g = groups.rauch; table(g, -6.6, -5.95, -0.3, 1.2, 0, 0.78);
     mouth = [];
     for (let i = 0; i < 6; i++) mouth.push(smoker(g, -6.34 + (i % 2) * 0.22, 0.78, -0.15 + i * 0.24, [0x2f6e4c, 0x8e2f3a, 0x2f5f8e, 0x7a4a8e, 0xa8782f, 0x4a4a5a][i], i % 2 ? 0x2a1a10 : 0x8e2f3a, 1.57 + (i % 3 - 1) * 0.3));
-    { const tile = warm(0x3f7a5e, 0.08), trim = warm(0x2d5c46, 0.08);
-      tbox(g, 0.85, 0.5, 0.6, plaster(0x9a8a78), -4.02, 0.25, 1.8); for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) box(g, 0.17, 0.22, 0.5, tile, -4.31 + c * 0.19, 0.64 + r * 0.24, 1.83);
-      box(g, 0.83, 0.07, 0.56, trim, -4.02, 1.56, 1.82); box(g, 0.5, 0.45, 0.4, tile, -4.02, 1.82, 1.88); box(g, 0.24, 0.2, 0.02, lit(0xff7a20, 1.6), -4.02, 0.68, 1.57); box(g, 0.3, 0.03, 0.04, lam(0x1a1210), -4.02, 0.79, 1.56); glow(I, 0xff7a30, 0.9, 0.35, -4.02, 0.7, 1.5); }
+    kachelofen(g);
     lanterns.push(new THREE.Vector3(-4.1, 0.8, 1.2));
     // Christbaumstube: Baum in der Ecke
     g = groups.baum;
