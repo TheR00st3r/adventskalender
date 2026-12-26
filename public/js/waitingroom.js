@@ -212,7 +212,7 @@ export function createWaitingRoom({ camera, player, audio, things, onDeck, onThi
   function walk(dt, kf, ks, run, joy, blocked) {
     if (!inside) return;
     if (fade) { eyeCam(); setP(null); return; }
-    if (seated) {   // auf der Bank: umschauen; Loslaufen oder Esc steht auf
+    if (seated) {   // auf der Bank: umschauen; Loslaufen oder X steht auf
       if (!blocked && (Math.abs(kf) > 0 || Math.abs(ks) > 0 || Math.hypot(joy.x, joy.y) > 0.35)) { standUp(); return; }
       eyeCam(SEAT.y, SEAT.x, SEAT.z); setP(blocked ? null : acts.stand); return;
     }

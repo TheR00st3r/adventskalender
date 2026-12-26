@@ -1,5 +1,5 @@
 // Elfenflug mit Trixi: etwas Elfenstaub, und man schwebt hinter ihr her eine Runde um die Glaskuppel – hoch genug, um in die Werkstatt,
-// auf die Startbahn und zum Haus des Weihnachtsmanns zu schauen. Maus/Wischen schaut umher, Esc schwebt hinab.
+// auf die Startbahn und zum Haus des Weihnachtsmanns zu schauen. Maus/Wischen schaut umher, X schwebt hinab.
 // Geführt wie die anderen Mitmach-Spiele von northpole.js. Lokale Koordinaten (x + OX in der Welt).
 import * as THREE from 'three';
 import { makeGlide } from './npslide.js';
@@ -44,7 +44,7 @@ export function createTrixiFlight(env) {
     camera.position.set(player.x, player.y, player.z); camera.rotation.set(player.pitch, player.yaw, 0);
     if (!quiet) onThing?.('trixi-end', { done: S.done });
   }
-  // Landen ist immer ein weiches Hinabschweben (auch nach Esc); Trixi schwebt mit an ihren Platz
+  // Landen ist immer ein weiches Hinabschweben (auch nach X); Trixi schwebt mit an ihren Platz
   function descend(done) {
     S.done = done; const to = new THREE.Vector3(S.home.x, 1.65, S.home.z), dist = camera.position.distanceTo(to), lift = done ? 0.4 : Math.min(3, dist * 0.12), dur = clamp(1.8 + dist / 18, 2.2, 3.6);
     const c = trixi(); down = { g: makeGlide(camera, { to, yaw: homeYaw(), pitch: 0.08, dur, lift }), t: 0, dur, from: c.g.position.clone(), rot: c.g.rotation.y };
@@ -90,7 +90,7 @@ export function createTrixiFlight(env) {
   return {
     build, tick, start, stop, update,
     get on() { return S.on; }, get prompt() { return null; },
-    hud: () => '✨ Elfenflug mit Trixi · ' + (touch ? 'wischen = umschauen' : 'Maus = umschauen · Esc = landen'),
+    hud: () => '✨ Elfenflug mit Trixi · ' + (touch ? 'wischen = umschauen' : 'Maus = umschauen · X = landen'),
     info: () => ({ on: S.on, t: S.t, landing: !!down, y: camera.position.y, x: camera.position.x - OX, z: camera.position.z }),
   };
 }

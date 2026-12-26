@@ -106,7 +106,7 @@ try {
   { const n = await np(), m = await act(); check('Abgestiegen am Nordpol (zu Fuß dort)', n.here && !m.on && m.away && n.pos.x > 0 && n.pos.x < 12, JSON.stringify(n.pos)); }
   await w('npAct', 'at', { x: 1.9, z: 1.0 }); await w('npAct', 'look', { x: 1.9, z: -1.7 }); await game(0.5);
   check('Weihnachtsmann ansprechbar', /Weihnachtsmann/.test(await label()), await label()); await shot('NS4-weihnachtsmann');
-  await w('npAct', 'talk'); await game(0.3); check('Ansprache beginnt', !!(await np()).cer); await p.keyboard.press('Escape'); await poll(async () => { await w('npAct', 'closeCard'); return !(await np()).cer; }, 30000); await game(0.3);
+  await w('npAct', 'talk'); await game(0.3); check('Ansprache beginnt', !!(await np()).cer); await p.keyboard.press('KeyX'); await poll(async () => { await w('npAct', 'closeCard'); return !(await np()).cer; }, 30000); await game(0.3);
   { const m = await act(); await w('npAct', 'at', { x: m.x - OX + 2.0, z: m.z }); await w('npAct', 'look', { x: m.x - OX, z: m.z, pitch: -0.3 }); await game(0.4);
     const n = await np(); check('Zu Fuß: am Mobil vorbei geht es nicht hindurch', Math.hypot(n.pos.x - (m.x - OX), n.pos.z - m.z) > 1.25);
     check('Knopf „Schneemobil fahren“ am Nordpol', /Schneemobil fahren/.test(await label()), await label()); await shot('NS5-mobil-am-nordpol');

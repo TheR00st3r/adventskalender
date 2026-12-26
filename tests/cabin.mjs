@@ -119,7 +119,7 @@ try {
     await W(() => window.__advent.world.cabinAct('bretle')); await p.waitForFunction(() => !window.__advent.world.cabinInfo().eating, null, { timeout: 20000 }); }
   await put(0.95, -0.9, 0.31, -0.84, -0.7); await sleep(300); check('Knopf: Bretle am Tischchen', (await p.locator('#interact').textContent()).includes('Bretle')); await shot('tischchen');
   await spot('Sofa', 1.8, 0.4, 0, 0.4, -0.3, 'Sofa'); await p.keyboard.press('KeyE'); await sleep(1400);
-  await p.keyboard.press('Escape'); await sleep(500); check('Esc steht auf', !(await info()).seated);
+  await p.keyboard.press('KeyX'); await sleep(500); check('X steht auf', !(await info()).seated);
   const album = await W(() => Object.keys(JSON.parse(localStorage.getItem('album') || '{}')));
   check('Sammelheft merkt sich Häuschen, Katze und Sofa', ['home', 'cat', 'sofa'].every((k) => album.includes(k)), album.join(', '));
   // Durch das Fenster: von innen nach draußen und von außen hinein

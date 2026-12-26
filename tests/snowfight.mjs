@@ -107,7 +107,7 @@ try {
   await p.click('#sf-again'); check('Nochmal per Knopf', await poll(async () => { const i = await info(); return i.phase !== 'done' && i.hits === 0 && i.hearts === 3 && i.left === 60; }, 10000)); check('Nochmal-Knopf wieder versteckt', !(await p.locator('#sf-again').isVisible()));
   await W(() => window.__advent.world.snowfightAI(false)); await W(() => window.__advent.world.snowfightLeft(1)); await speed(4); await phase('done', 60000); await speed(1); await wait(1.2);
   await p.keyboard.press('KeyE'); check('Nochmal mit E', await poll(async () => { const i = await info(); return i.phase !== 'done' && i.hits === 0 && i.hearts === 3 && i.left === 60; }, 10000));
-  await p.keyboard.press('Escape'); check('Esc beendet das Spiel', await poll(async () => !(await info()).on, 10000));
+  await p.keyboard.press('KeyX'); check('X beendet das Spiel', await poll(async () => !(await info()).on, 10000));
   await W(() => window.__advent.world.snowfightStart()); await phase('play', 30000); await p.keyboard.press('KeyB'); check('B beendet das Spiel', await poll(async () => !(await info()).on, 10000));
   const after = await getP(); check('Spieler steht wieder wie vorher', Math.hypot(after.x - before.x, after.z - before.z) < 0.1);
   check('Oberfläche wieder normal, Kinder weg', !(await p.locator('#sf-hud').isVisible()) && await p.locator('#minimap').isVisible() && !(await info()).kids.some((k) => k.visible));

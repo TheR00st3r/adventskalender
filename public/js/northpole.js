@@ -738,7 +738,7 @@ export function createNorthPole(opts) {
     if (cer) { if (!hudEl.hidden) hudEl.hidden = true; return; }   // während der Ansprache sprechen Blase und ▶-Knopf
     const A = activity(); if (A) { const h = A.hud(); if (h !== hudText || force) { hudText = h; hudEl.textContent = h; } hudEl.hidden = false; return; }
     const qh = quest?.hud(touch); if (qh) { if (qh !== hudText || force) { hudText = qh; hudEl.textContent = qh; } hudEl.hidden = false; return; }
-    const t = cer ? (cer.gift === 1 ? '🔔 Das Glöckchen schwebt zu dir herüber …' : '🎅 Der Weihnachtsmann spricht mit dir … ' + (touch ? '(▶ = weiter)' : '(E = weiter, Esc = vorspulen)')) : SL.state === 'parked' && santa?.state === 'wait' ? (hasBell() && V.cer ? '🎅 Der Weihnachtsmann sitzt auf seinem Thron in der Werkstatt. Schau dich um – ' + (bySled ? 'dein Schneemobil wartet auf dich.' : 'der Zug wartet am Bahnsteig.') : '🎅 Der Weihnachtsmann wartet am rot-weißen Nordpol mitten auf dem Platz!')
+    const t = cer ? (cer.gift === 1 ? '🔔 Das Glöckchen schwebt zu dir herüber …' : '🎅 Der Weihnachtsmann spricht mit dir … ' + (touch ? '(▶ = weiter)' : '(E = weiter, X = vorspulen)')) : SL.state === 'parked' && santa?.state === 'wait' ? (hasBell() && V.cer ? '🎅 Der Weihnachtsmann sitzt auf seinem Thron in der Werkstatt. Schau dich um – ' + (bySled ? 'dein Schneemobil wartet auf dich.' : 'der Zug wartet am Bahnsteig.') : '🎅 Der Weihnachtsmann wartet am rot-weißen Nordpol mitten auf dem Platz!')
       : bySled ? '🏍️ Heim geht es mit dem Schneemobil durch den Berg im Westen – so, wie du gekommen bist. Schau dich ruhig noch um!' : '🚂 Der PolarXpress wartet am Bahnsteig – einsteigen, wenn du heim willst. Schau dich ruhig noch um!';
     if (t !== hudText || force) { hudText = t; hudEl.textContent = t; } hudEl.hidden = false;
   }
@@ -851,7 +851,7 @@ export function createNorthPole(opts) {
       SL.curve.getPointAt(u, _v); sleighG.position.copy(_v); SL.curve.getTangentAt(Math.min(0.999, u + 0.002), _b);
       sleighG.rotation.set(0, Math.atan2(_b.x, _b.z), 0); sleighG.rotateX(-Math.asin(clamp(_b.y, -0.9, 0.9)) * 0.8);
       const fade1 = 1 - ss(k, 0.82, 1); for (const s of SL.trail) s.material.opacity = s.userData.o * Math.min(1, SL.t * 0.6) * fade1;
-      if (Math.random() < dt * 6) audio?.from?.('npschlitten', _v, () => audio.bells(Math.max(0, 1 - camera.position.distanceTo(_v) / 160)));
+      if (Math.random() < dt * 2.5) audio?.from?.('npschlitten', _v, () => audio.bells(Math.max(0, 1 - camera.position.distanceTo(_v) / 160)));
       if (k >= 1) { SL.state = 'gone'; SL.t = 0; sleighG.visible = false; }
     }
   }
@@ -892,7 +892,7 @@ export function createNorthPole(opts) {
     get active() { return active; }, get sledVisit() { return active && bySled; },
     get sledFade() { return fade?.kind.startsWith('sled') && fade.phase === 'out' ? (fade.k >= 1 ? 'black' : 'out') : null; }, get here() { return active && !train.on; }, get flying() { return active && !!flight?.on; }, get over() { return active && !!flight?.over; }, get aiming() { return active && !!packing?.on; }, get open() { return open; },
     gameKey: (code, repeat) => { const A = active && !train.on ? activity() : null; if (!A?.key) return false; if (repeat) return /^(Key[EF]|Space|Enter|Digit|Numpad)/.test(code); const used = A.key(code === 'Enter' ? 'KeyE' : code); if (used) paintHud(); return used; },
-    key: (code) => { if (code === 'KeyG') return ring(); if (code === 'Escape' && active && activity()) { activity().stop(); paintHud(true); return true; } if (code === 'Escape' && cardOpen) { closeCard(); return true; } if (code === 'Escape' && cer) { while (cer && cer.gift === 0) { cer.next = 0; cer.i = Math.max(cer.i, GIFT_LINE); tickCeremony(0); } return true; } return false; },
+    key: (code) => { if (code === 'KeyG') return ring(); if (code === 'KeyX' && active && activity()) { activity().stop(); paintHud(true); return true; } if (code === 'KeyX' && cardOpen) { closeCard(); return true; } if (code === 'KeyX' && cer) { while (cer && cer.gift === 0) { cer.next = 0; cer.i = Math.max(cer.i, GIFT_LINE); tickCeremony(0); } return true; } return false; },
     escape: () => { if (cardOpen) { closeCard(); return true; } return false; },
     sleighDist: () => (active && sleighG?.visible && SL.state === 'fly' ? camera.position.distanceTo(sleighG.position) : null),
     info: () => ({ open, active, lamps: lampL.filter((l) => l.visible).length, bySled, sledDir, sledFade: api.sledFade, land: land?.info(), cast: cast?.info() || null, slide: slide?.info() || null, trixi: trixi?.info() || null, quest: quest?.info() || null, throne: !!santa?.throne, here: active && !train.on, ready, models: hasModel('nordpol'), fade: fade ? fade.phase + ':' + fade.kind : null, cer: cer ? { i: cer.i, gift: cer.gift } : null, card: cardOpen, bell: hasBell(), rings: B.rings | 0, visits: V.visits | 0,

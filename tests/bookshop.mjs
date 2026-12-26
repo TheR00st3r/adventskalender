@@ -67,7 +67,7 @@ try {
   const pg = c.page, rd = c.read; await p.keyboard.press('KeyE'); await sleep(350); await p.screenshot({ path: path.join(out, 'books-umblaettern.png') }); await sleep(900);
   c = await info(); check('Umblättern: nächstes Gedicht', c.page === (pg + 1) % c.poems && c.read === rd + 1 && !c.flipping, `${pg} -> ${c.page} (${c.title})`);
   await p.screenshot({ path: path.join(out, 'books-lesen2.png') });
-  await p.keyboard.press('Escape'); await sleep(500); c = await info(); check('Esc steht auf, Buch zu', !c.seated && !c.book);
+  await p.keyboard.press('KeyX'); await sleep(500); c = await info(); check('X steht auf, Buch zu', !c.seated && !c.book);
   const album = await W(() => Object.keys(JSON.parse(localStorage.getItem('album') || '{}')));
   check('Sammelheft: Sticker „Wintergedicht“', album.includes('books'), album.join(', '));
 

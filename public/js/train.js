@@ -977,7 +977,7 @@ export function createTrain(opts) {
   }
   function hideTicket() { if (tkEl) tkEl.hidden = true; ticketT = 0; }
 
-  // Esc: Fahrkarte zu, aufstehen, sonst aussteigen
+  // X: Fahrkarte zu, aufstehen, sonst aussteigen
   function escape() { if (tkEl && !tkEl.hidden) { hideTicket(); return true; } if (IN.bed) { getUp(); return true; } if (IN.seat) { standUp(); return true; } return getOff(); }
   function key(code) {
     if (!IN.on) return false;

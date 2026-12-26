@@ -1,6 +1,6 @@
 // Mitfliegen im Schlitten: Man sitzt neben dem Weihnachtsmann, es geht eine Runde über den Nordpol, hinein ins Nordlicht,
 // tief über das eigene Dorf (dafür zieht der Schlitten kurz in die Dorfszene um) und zurück zur Landung neben dem Pfahl.
-// Maus/Wischen = umschauen, über dem Dorf wirft E Päckchen ab, Esc landet sofort. Geführt wie die anderen Mitmach-Spiele von northpole.js.
+// Maus/Wischen = umschauen, über dem Dorf wirft E Päckchen ab, X landet sofort. Geführt wie die anderen Mitmach-Spiele von northpole.js.
 import * as THREE from 'three';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -133,7 +133,7 @@ export function createFlight(env) {
     start, stop, update,
     get on() { return S.on; }, get over() { return S.on && S.over; },
     get prompt() { return S.on && S.phase === 'dorf' && S.t > 1.2 && S.t < DUR.dorf - 2.5 ? S.act ||= { label: '🎁 Päckchen abwerfen', action: drop } : null; },
-    hud: () => '🛷 Rundflug mit dem Weihnachtsmann' + (S.phase === 'dorf' ? ' · Päckchen: ' + S.drops : '') + (touch ? ' · wischen = umschauen' : ' · Maus = umschauen · Esc = landen'),
+    hud: () => '🛷 Rundflug mit dem Weihnachtsmann' + (S.phase === 'dorf' ? ' · Päckchen: ' + S.drops : '') + (touch ? ' · wischen = umschauen' : ' · Maus = umschauen · X = landen'),
     key: (code) => { if (code === 'KeyE' || code === 'Space' || code === 'KeyF') { drop(); return true; } return false; },
     skip: (sec) => { if (S.on) S.t += sec; },
     info: () => { const g = env.sleigh(); return { on: S.on, phase: S.phase, t: S.t, over: S.over, drops: S.drops, falling: drops.length, at: g ? { x: g.position.x - (S.over ? 0 : OX), y: g.position.y, z: g.position.z } : null }; },

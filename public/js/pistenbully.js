@@ -1,5 +1,5 @@
 // Pistenbully am Rand der Skipiste (Modell: assets/blender/pistenbully.py): zu Fuß einsteigen, mit W/S bzw. Knüppel vor/zurück fahren,
-// A/D bzw. Knüppel quer lenken (Kettenfahrzeug: dreht auch im Stand), Shift = etwas schneller, E/Esc oder Knopf = aussteigen.
+// A/D bzw. Knüppel quer lenken (Kettenfahrzeug: dreht auch im Stand), Shift = etwas schneller, E/X oder Knopf = aussteigen.
 // Hinter der Fräse bleiben frische Kordsamt-Rillen im Schnee liegen (Ringpuffer). Er bleibt im Skigebiet, stößt an Bäume, Felsen, Masten,
 // Hütten, Tore und Funpark-Elemente (alles, was der Skihang als Hindernis einträgt) und fährt nicht über Schanzen und Kicker.
 import * as THREE from 'three';
@@ -179,7 +179,6 @@ export function createPistenbully(env) {
   // ---- Fahren (jedes Bild, solange man drinsitzt) ----
   const _e = new THREE.Vector3();
   function drive(dt, keys) {
-    if (keys?.has('Escape')) { keys.delete('Escape'); exit(); return; }
     const inp = B.forced || input();
     const thr = Math.max(-1, Math.min(1, inp.f)), st = Math.max(-1, Math.min(1, inp.s)), vmax = inp.boost ? VTURBO : VMAX;
     if (thr > 0.05) B.v += thr * (B.v < 0 ? 7 : 2.4) * dt;          // Gas (aus der Rückwärtsfahrt erst bremsen)

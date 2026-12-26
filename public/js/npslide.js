@@ -1,6 +1,6 @@
 // Die große Rutsche selbst herunterrutschen: An der Treppe unten trägt einen ein Wichtelzauber hinauf zum Haus des Weihnachtsmanns,
 // dann geht es durch die Schleifen bis in den orangen Kasten neben der Werkstatt. A/D lenken in der Rinne (Sterne einsammeln),
-// W macht schneller, S bremst, Maus/Wischen schaut umher, Esc bricht ab. Geführt wie die anderen Mitmach-Spiele von northpole.js.
+// W macht schneller, S bremst, Maus/Wischen schaut umher, X bricht ab. Geführt wie die anderen Mitmach-Spiele von northpole.js.
 import * as THREE from 'three';
 import { fmtTime } from './huskyrun.js';
 
@@ -129,7 +129,7 @@ export function createSlide(env) {
   return {
     start, stop, update,
     get on() { return S.on; }, get prompt() { return null; },
-    hud: () => S.phase === 'go' ? '✨ Ein Wichtelzauber trägt dich hinauf …' : S.phase === 'out' ? '🛝 Hopp – und raus!' : '🛝 Rutsche · ⭐ ' + S.stars + '/' + STARS + ' · ' + fmtTime(S.time) + (S.phase === 'count' ? ' · Festhalten – ' + Math.max(1, Math.ceil(2.2 - S.t)) + ' …' : touch ? ' · Joystick: lenken, vor = schneller' : ' · A/D lenken, W schneller, S bremsen · Esc = abbrechen'),
+    hud: () => S.phase === 'go' ? '✨ Ein Wichtelzauber trägt dich hinauf …' : S.phase === 'out' ? '🛝 Hopp – und raus!' : '🛝 Rutsche · ⭐ ' + S.stars + '/' + STARS + ' · ' + fmtTime(S.time) + (S.phase === 'count' ? ' · Festhalten – ' + Math.max(1, Math.ceil(2.2 - S.t)) + ' …' : touch ? ' · Joystick: lenken, vor = schneller' : ' · A/D lenken, W schneller, S bremsen · X = abbrechen'),
     info: () => ({ on: S.on, phase: S.phase, s: S.s, len, v: S.v, x: S.x, stars: S.stars, time: S.time, record: S.record }),
   };
 }

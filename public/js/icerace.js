@@ -1,6 +1,6 @@
 // Pinguin-Eisbahn am Nordpol: Ein Wichtelzauber trägt einen auf den Eisberg östlich der Siedlung, dann geht es auf dem Bauch gegen die Pinguine
 // Pip und Fine hinunter: Kehren, Bogentunnel, Brücke über das Gleis, Zieleinlauf auf der Eisfläche, danach das Siegerpodest.
-// W / Joystick vor = anschieben · A/D = lenken (die Fliehkraft trägt nach außen) · Eistore und Fische geben Schwung · Esc bricht ab.
+// W / Joystick vor = anschieben · A/D = lenken (die Fliehkraft trägt nach außen) · Eistore und Fische geben Schwung · X bricht ab.
 // Lokale Koordinaten wie in northpole.js (x + OX in der Welt). Die Pinguine selbst gehören arctic.js (racers).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -247,7 +247,7 @@ export function createIceRace(env) {
   function hud() {
     const best = rd().bahn;
     if (S.phase === 'go') return '✨ Ein Wichtelzauber trägt dich auf den Eisberg …';
-    if (S.phase === 'count') return '🐧 Auf die Bäuche … ' + Math.max(1, Math.ceil(3 - S.t)) + (touch ? ' · Joystick vor = anschieben, zur Seite = lenken' : ' · W anschieben · A/D lenken · Esc = abbrechen');
+    if (S.phase === 'count') return '🐧 Auf die Bäuche … ' + Math.max(1, Math.ceil(3 - S.t)) + (touch ? ' · Joystick vor = anschieben, zur Seite = lenken' : ' · W anschieben · A/D lenken · X = abbrechen');
     if (S.done) return ['🥇 Gewonnen!', '🥈 Zweiter Platz!', '🥉 Dritter – die Pinguine feiern.'][S.rank - 1] + ' ' + fmtTime(S.done) + (S.record ? ' (neuer Rekord)' : ' · Rekord ' + fmtTime(best));
     if (S.phase === 'out') return '🐧 Zurück zum Eis …';
     return '🐧 Platz ' + (1 + S.p.filter((P) => P.s > S.s).length) + '/3 · ⏱ ' + fmtTime(S.time) + ' · Tore ' + S.gates + '/' + GATES.length + (S.fish ? ' · 🐟 ' + S.fish : '');

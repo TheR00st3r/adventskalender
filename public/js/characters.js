@@ -101,11 +101,20 @@ export function buildVillager(colors) {
   parts.body = g; mergeStatic(g); g.userData.parts = parts; return g;
 }
 
+// ---------- Arme heben mit „Daumen hoch“ ----------
+// Der Daumen am Fäustling zeigt am hängenden Arm nach innen/vorn (buildVillager und villager.py). Wird der Arm nur gehoben (rotation.x/z), zeigt er
+// dabei nach unten. Wie ein echter Arm dreht sich dieser hier beim Heben um die eigene Achse, sodass der Daumen oben liegt.
+// side: -1 = armL, 1 = armR; x/z wie bisher (x < 0 nach vorn, z vom Körper weg: links negativ, rechts positiv).
+export function raiseArm(arm, side, x, z) {
+  const kz = THREE.MathUtils.smoothstep(side * z, 0.2, 0.9), kx = THREE.MathUtils.smoothstep(-x, 0.3, 1.1);
+  arm.rotation.set(x, side * Math.PI * (0.92 * kz + 0.5 * kx * (1 - kz)), z, 'XZY');   // XZY: zuerst um die Armachse drehen, dann heben
+}
 // ---------- Schneemann ----------
 export function buildSnowman(scarf) {   // scarf = eigene Farbe für Schal und Hutband
   if (hasModel('snowman')) {   // in Blender modelliert (assets/blender/snowman.py)
     const g = new THREE.Group(), m = instance('snowman'); g.add(m); if (scarf !== undefined) for (const n of ['scarf', 'band']) recolor(m.getObjectByName(n), scarf);
     g.userData.snowman = true; g.userData.parts = { armL: m.getObjectByName('armL'), armR: m.getObjectByName('armR') };
+    g.userData.parts.armL.rotation.z = 1; g.userData.parts.armR.rotation.z = -1;   // im Modell zeigen die Astarme senkrecht nach oben: Grundhaltung schräg zur Seite
     return compactFigure(g, Object.values(g.userData.parts));
   }
   const g = new THREE.Group(), parts = {}, snow = lam(0xffffff), coal = lam(0x16161c), red = lam(0xe5484d);

@@ -336,7 +336,7 @@ export function createCafe({ camera, player, audio, onThing, setPrompt, canStart
     if (!inside) return;
     if (cam) { cam.t += dt; const k = Math.min(1, cam.t / cam.dur), e = ease(k); camera.position.lerpVectors(cam.p0, cam.to.pos, e); camera.quaternion.slerpQuaternions(cam.q0, cam.to.q, e); if (k >= 1) cam = null; setP(null); return; }
     if (fade) { eyeCam(); setP(null); return; }
-    if (seated) {   // am Fensterplatz: umschauen und trinken; Loslaufen oder Esc steht auf
+    if (seated) {   // am Fensterplatz: umschauen und trinken; Loslaufen oder X steht auf
       if (!blocked && (Math.abs(kf) > 0 || Math.abs(ks) > 0 || Math.hypot(joy.x, joy.y) > 0.35)) { standUp(); return; }
       const k = sipT > 0 ? Math.sin(Math.PI * (1 - sipT)) : 0;   // beim Trinken kurz zurücklehnen
       camera.position.set(SEAT.x, SEAT.y + Math.sin(performance.now() / 1500) * 0.003 + k * 0.02, SEAT.z); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch + k * 0.2, player.yaw, 0);

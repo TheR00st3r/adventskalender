@@ -333,7 +333,7 @@ export function createDosenwerfen({ scene, camera, canvas, player, things, playe
   }
   // Tasten, solange gespielt wird; true = verbraucht
   function key(code, repeat) {
-    if (code === 'Escape' || code === 'KeyB') { stop(); return true; }
+    if (code === 'KeyX' || code === 'KeyB') { stop(); return true; }
     if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(code)) { held.add(code); aim.show = true; return true; }
     if (code === 'Space' || code === 'Enter' || code === 'KeyE') {
       if (repeat) return true;

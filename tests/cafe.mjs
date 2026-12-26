@@ -91,7 +91,7 @@ try {
   check('Ein Schluck', c.left === 4 && c.sips === 1 && /☕/.test(await toast()), await toast());
   for (let i = 0; i < 4; i++) { await p.keyboard.press('KeyE'); await sleep(500); }
   c = await info(); check('Ausgetrunken: Becher weg, Hinweis auf Nachschub', !c.drink && !c.mug && /Leer/.test(c.prompt || ''), JSON.stringify({ drink: c.drink, prompt: c.prompt }));
-  await p.keyboard.press('Escape'); await sleep(500); check('Esc steht auf', !(await info()).seated);
+  await p.keyboard.press('KeyX'); await sleep(500); check('X steht auf', !(await info()).seated);
   const album = await W(() => Object.keys(JSON.parse(localStorage.getItem('album') || '{}')));
   check('Sammelheft: Café und Platz am Fenster', album.includes('cafe') && album.includes('cafesit'), album.join(', '));
 

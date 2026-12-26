@@ -229,7 +229,7 @@ export function createGlockenspiel({ scene, camera, player, things, playerBlocke
   }
   // Tasten, solange gespielt wird; true = verbraucht
   function key(code, repeat) {
-    if (code === 'Escape' || code === 'KeyB') { stop(); return true; }
+    if (code === 'KeyX' || code === 'KeyB') { stop(); return true; }
     const m = /^(?:Digit|Numpad)([1-6])$/.exec(code);
     if (m) { if (!repeat) tap(+m[1] - 1); return true; }
     if (code === 'KeyR') { hearAgain(); return true; }

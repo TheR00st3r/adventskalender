@@ -86,9 +86,9 @@ try {
   // --- Spur von außen anschauen, dann aussteigen ---
   await W(() => { const pl = window.__advent.world.skiPlan(), p = pl.W(60, pl.wc(60)); window.__advent.world.bully().put(p.x, p.z, 0.15); });
   await drive(1, 0); await drive(5, 1, 0.12); await drive(4, 1, -0.25);
-  await p.keyboard.press('Escape'); await poll(async () => !(await info()).on, 10000);
+  await p.keyboard.press('KeyX'); await poll(async () => !(await info()).on, 10000);
   const e1 = await info();
-  check('Aussteigen mit Esc: Bully steht, Knopf wieder an ihm', !e1.on && Math.hypot(e1.thing.x - e1.x, e1.thing.z - e1.z) < 0.01, J(e1.thing));
+  check('Aussteigen mit X: Bully steht, Knopf wieder an ihm', !e1.on && Math.hypot(e1.thing.x - e1.x, e1.thing.z - e1.z) < 0.01, J(e1.thing));
   await W(([x, z, h]) => { const fx = Math.sin(h), fz = Math.cos(h); window.__advent.world.setPlayer(x - fx * 15 + fz * 5, z - fz * 15 - fx * 5, Math.atan2(-(fx * 15 - fz * 5), -(fz * 15 + fx * 5)), -0.38); }, [e1.x, e1.z, e1.h]);
   await sleep(1500); await shot('PB3-pistenbully-kordsamt');
   check('Keine Fehler im Browser', !errs.length, errs.join(' | '));

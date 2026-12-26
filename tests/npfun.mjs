@@ -62,7 +62,7 @@ try {
   const k = (await np()).pack; check('Fünf Päckchen gepackt, Bedienfeld weg', !k.on && k.done === 1 && await p.locator('#np-pack').isHidden(), JSON.stringify({ on: k.on, n: k.n, done: k.done }));
 
   // ---- Mitfliegen ----
-  await at(1.9, 0.8, 1.9, -1.7, 0); await act('talk'); await sleep(600); await p.keyboard.press('Escape'); await sleep(4500); await act('closeCard');
+  await at(1.9, 0.8, 1.9, -1.7, 0); await act('talk'); await sleep(600); await p.keyboard.press('KeyX'); await sleep(4500); await act('closeCard');
   for (let i = 0; i < 40; i++) { if ((await np()).quest.step === 'trixi') break; await sleep(2000); }
   await act('streich', 'fertig');   // vor dem Start kommt Grantelbarts Streich (prüft streich.mjs)
   for (let i = 0; i < 40; i++) { if ((await np()).sleigh === 'ready') break; await sleep(2000); }
@@ -74,8 +74,8 @@ try {
   await act('rideSkip', 29); await p.waitForFunction(() => window.__advent.world.npInfo().flight.phase === 'home', null, { timeout: 60000 }); await act('rideSkip', 15);
   await p.waitForFunction(() => !window.__advent.world.npInfo().flight.on, null, { timeout: 60000 }); await sleep(800);
   const i = await np(); check('Gelandet: Schlitten geparkt, Weihnachtsmann am Pfahl', i.sleigh === 'parked' && i.santa === 'wait', i.sleigh + ' ' + i.santa);
-  await at(18.2, -3.4, 21, -6, -0.2); await p.locator('#interact').click(); await sleep(3000); await p.keyboard.press('Escape'); await sleep(500);
-  const j = await np(); check('Esc bricht den Flug ab', !j.flight.on && j.sleigh === 'parked', j.sleigh);
+  await at(18.2, -3.4, 21, -6, -0.2); await p.locator('#interact').click(); await sleep(3000); await p.keyboard.press('KeyX'); await sleep(500);
+  const j = await np(); check('X bricht den Flug ab', !j.flight.on && j.sleigh === 'parked', j.sleigh);
 
   // Glasschiebetür der Werkstatt
   { const door = async () => (await np()).land.door;
@@ -104,10 +104,10 @@ try {
   // ohne Ladebild: der Zauber trägt einen sichtbar hinauf, und auch das Aussteigen ist ein Flug
   check('Rutsche: keine Überblendung', await p.evaluate(() => document.getElementById('np-fade').hidden));
   await p.keyboard.press('KeyE'); await sleep(300); const y0 = (await np()).pos.y; await sleep(1500); { const i = await np(); check('Rutsche: Zauber trägt hinauf', i.slide.phase === 'go' && i.pos.y > y0 + 4, y0 + ' -> ' + JSON.stringify(i.pos)); await shot('rutsche-hinauf'); }
-  await p.waitForFunction(() => window.__advent.world.npInfo().slide.phase === 'ride', null, { timeout: 60000 }); await sleep(1200); await p.keyboard.press('Escape'); await sleep(250);
-  { const i = await np(); check('Esc: man schwebt zurück statt zu springen', i.slide.on && i.slide.phase === 'out' && i.pos.y > 3, i.slide.phase + ' ' + JSON.stringify(i.pos)); }
+  await p.waitForFunction(() => window.__advent.world.npInfo().slide.phase === 'ride', null, { timeout: 60000 }); await sleep(1200); await p.keyboard.press('KeyX'); await sleep(250);
+  { const i = await np(); check('X: man schwebt zurück statt zu springen', i.slide.on && i.slide.phase === 'out' && i.pos.y > 3, i.slide.phase + ' ' + JSON.stringify(i.pos)); }
   await p.waitForFunction(() => !window.__advent.world.npInfo().slide.on, null, { timeout: 60000 }); await sleep(400);
-  { const i = await np(); check('Esc bricht die Rutschfahrt ab', !i.slide.on && i.pos.y < 2.2, JSON.stringify(i.pos)); }
+  { const i = await np(); check('X bricht die Rutschfahrt ab', !i.slide.on && i.pos.y < 2.2, JSON.stringify(i.pos)); }
 
   const a = await album(); check('Sticker: Buch, Stempel, Packen, Flug', ['gold', 'stamp', 'packer', 'flyer'].every((s) => a.includes(s)), a.join());
   check('Keine JS-Fehler', !errs.length, errs.slice(0, 4).join(' | '));
