@@ -10,7 +10,7 @@ export const DEPOT = { x: -43, z: 23 };
 export const LOOP = [[-43, 23], [-45.5, 14], [-54, 8.5], [-64, 12], [-69, 21], [-64, 30], [-54, 33], [-45.5, 30.5]];
 // Tore der Reihe nach [x, z]; Start an der Station, Ziel kurz davor
 export const GATES = [[-47.5, 11], [-53, -4], [-64, -15], [-78, -14], [-92, -5], [-108, -8], [-123, -4], [-134, 7], [-137, 21], [-131, 33.5], [-117, 40.5], [-102, 41], [-88, 33.5], [-74, 40.5], [-61, 37], [-50, 34]];
-const START = { x: DEPOT.x - 0.5, z: DEPOT.z };
+export const START = { x: DEPOT.x - 0.5, z: DEPOT.z };
 /** Abstand zu den Schlittenspuren (npland.js lässt dort keine Tannen stehen) */
 export function nearSled(x, z) {
   let d = Infinity; const lines = [[...LOOP, LOOP[0]], [[START.x, START.z], ...GATES, [START.x, START.z]]];
