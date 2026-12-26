@@ -57,7 +57,7 @@ function modelVillager(colors) {
     const leg = N('leg' + s); leg.attach(N('leg' + s + '_boot')); leg.attach(N('leg' + s + '_cuff'));
     parts['arm' + s] = arm; parts['leg' + s] = leg;
   }
-  const breath = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xeaf1ff, transparent: true, opacity: 0, depthWrite: false })); breath.position.set(0, 1.02, 0.26); breath.visible = false; g.add(breath); parts.breath = breath;   // sichtbar erst beim Ausatmen (world.js)
+  const breath = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xeaf1ff, transparent: true, opacity: 0, depthWrite: false })); breath.userData.air = true; breath.position.set(0, 1.02, 0.26); breath.visible = false; g.add(breath); parts.breath = breath;   // sichtbar erst beim Ausatmen (world.js)
   if (colors.lantern) attachLantern(parts.armL);
   parts.body = g; g.userData.parts = parts;
   if (colors.noHat) N('hat').visible = N('hatTrim').visible = false;
@@ -96,7 +96,7 @@ export function buildVillager(colors) {
     cap(leg, 0.078, 0.1, dark, 0, -0.1, 0); sph(leg, 0.095, boot, 0, -0.265, 0.035, 1, 0.78, 1.5, 16); tor(leg, 0.088, 0.02, trim, 0, -0.19, 0);
     parts[s < 0 ? 'armL' : 'armR'] = dyn(arm); parts[s < 0 ? 'legL' : 'legR'] = dyn(leg);
   }
-  const breath = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xeaf1ff, transparent: true, opacity: 0, depthWrite: false })); breath.position.set(0, 1.02, 0.26); g.add(breath); parts.breath = breath;
+  const breath = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xeaf1ff, transparent: true, opacity: 0, depthWrite: false })); breath.userData.air = true; breath.position.set(0, 1.02, 0.26); g.add(breath); parts.breath = breath;
   if (colors.lantern) attachLantern(parts.armL);
   parts.body = g; mergeStatic(g); g.userData.parts = parts; return g;
 }

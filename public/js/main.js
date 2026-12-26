@@ -501,6 +501,7 @@ async function boot() {
   paintStars(world.getStars());
   { const seq = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA']; let pos = 0;
     addEventListener('keydown', (e) => { pos = e.code === seq[pos] ? pos + 1 : (e.code === seq[0] ? 1 : 0); if (pos === seq.length) { pos = 0; world.disco(14); ui.chime(); ui.toast('🎄 Weihnachts-Disco! 🪩', 5000); } }); }
+  world.setDoorStates(state.doors);   // vor dem ersten Bild: danach sind die Plaketten gebündelt (buendel.js)
   await world.ready;   // Shader übersetzt
   clearInterval(funTimer); progress(1, 'Fertig – Ho ho ho! 🎄'); await frame(); await frame(); await frame();
   requestAnimationFrame(() => { $('loading').classList.add('done'); setTimeout(() => $('loading').remove(), 1000); });
@@ -654,7 +655,6 @@ async function boot() {
   const sb = $('btn-sound'); const paintSound = () => { sb.textContent = audio.isMuted() ? '🔇' : '🔊'; sb.title = audio.isMuted() ? 'Ton an' : 'Ton aus'; }; paintSound();
   sb.addEventListener('click', () => { audio.start(); audio.setMuted(!audio.isMuted()); paintSound(); });
   for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, () => audio.start(), { once: true, capture: true });   // Hook für automatische Tests
-  world.setDoorStates(state.doors);
   if (state.admin) ui.showAdmin(state, { reload: refresh });
 
   $('interact').addEventListener('click', () => world.interact());
