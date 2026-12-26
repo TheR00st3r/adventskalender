@@ -15,7 +15,7 @@ const b = await chromium.launch({ args: GL }), p = await b.newPage({ viewport: {
 p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(BASE + '/?skipintro'); await p.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 }); await sleep(1200);
 await p.evaluate(() => { document.getElementById('admin')?.remove(); window.__advent.world.setMode('walk'); window.__advent.world.skiEquip('ski'); });
-await p.keyboard.press('Escape'); await sleep(500); await p.evaluate(() => window.__advent.world.skiEquip('ski'));
+await p.keyboard.press('KeyX'); await sleep(500); await p.evaluate(() => window.__advent.world.skiEquip('ski'));
 console.log('Start', JSON.stringify(await p.evaluate(() => { const i = window.__advent.world.skiInfo(); return { state: i.state, gear: i.gear }; })));
 const list = await p.evaluate(() => window.__advent.world.skiPlan().PARKEL.map((e) => ({ kind: e.kind, s0: e.s0, w: e.w, len: e.len })));
 // Anfahrt von oben; opt: fall = nicht gegenlenken, hop = auf halbem Weg abspringen

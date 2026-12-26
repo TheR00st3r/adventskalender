@@ -1,16 +1,16 @@
-// Après-Ski-Hütte „Gipfelgaudi“ oben auf dem Skihang: Blockhütte mit Sonnenterrasse, Schirmbar (Kakao und alkoholfreier Kinderpunsch),
+// Terrasse „Gipfelgaudi“ oben auf dem Skihang, vor dem Berggasthof (das Haus baut gasthof.js): Sonnenterrasse, Schirmbar (Kakao und alkoholfreier Kinderpunsch),
 // Bühne mit Akkordeon-Toni, Lichttraverse mit bunten Scheinwerfern, Discokugel, Leuchttanzfläche, Nebel, Lichterketten, Stehtische,
 // Liegestühle und Ski im Schnee. Dorfleute tanzen, schunkeln und feiern.
 // Mitmachen: Mittanzen (Takt-Spiel: 16 Klatscher im Takt, Marker laufen in das Klatschfeld; E/Leertaste/Antippen), Getränk bestellen, Musikwunsch, Applaus, Schunkelrunde.
 // Musik: eigene, bei jedem Lied neu erzeugte Melodien (Polka, Schunkelwalzer, Gipfel-Disco) über WebAudio – nah laut, fern leise, Ton-Schalter gilt (master).
 // Lage: skihang.js reserviert oben am Gipfel einen ebenen Platz plan.HUT = { s, w, yaw, halfW, halfD } (s/w = Hangkoordinaten, plan.W(s, w) -> Welt).
-// Lokale Koordinaten der Hütte: Ursprung = Mitte des Platzes, rotation.y = yaw, lokal +z = Vorderseite (Terrasse), lokal x = quer.
+// Lokale Koordinaten der Terrasse: Ursprung = Mitte des Platzes, rotation.y = yaw, lokal +z = Vorderseite (Terrasse), lokal x = quer.
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt.
 import * as THREE from 'three';
-import { mergeStatic, snowRoof, softSnow, snowBox } from './geom.js';
-import { buildVillager } from './characters.js';
+import { mergeStatic, softSnow, snowBox } from './geom.js';
+import { buildVillager, raiseArm } from './characters.js';
+import { createPartylicht } from './partylicht.js';
 import { gearGeo, RENTAL } from './skihang.js';
-import { woodMats } from './props.js';
 import { bumped, grain } from './detail.js';
 
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
@@ -126,7 +126,7 @@ export function createBand(audio) {
 
 // ======================================================================================================
 export function createApreSki(env) {
-  const { scene, camera, player, things, playerBlockers, audio, say, heightAt, glowTex, softTex, onThing, plan, clearArea, quiet = () => false } = env;   // env.equip: Ausrüstung nehmen (skihang.js)
+  const { scene, camera, player, things, playerBlockers, audio, say, heightAt, glowTex, softTex, onThing, plan, clearArea, quiet = () => false, leise = () => false } = env;   // env.equip: Ausrüstung nehmen (skihang.js)
   const HUT = plan.HUT || { s: 58, w: -8, yaw: 0, halfW: 7, halfD: 6 };   // ohne Platz vom Skihang (ältere skihang.js): Gipfelplateau links der Piste
   if (!plan.HUT) console.warn('Après-Ski: skihang.js liefert keinen Platz (plan.HUT) – Ersatzlage');
   const C = plan.W(HUT.s, HUT.w), yaw = HUT.yaw || 0, cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -141,7 +141,7 @@ export function createApreSki(env) {
   const add = (parent, geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); parent.add(o); return o; };
   const blk = (lx, lz, r) => { const p = toW(lx, lz); playerBlockers.push({ x: p.x, z: p.z, r }); };
 
-  // ---------------- Hütte (zusammengebacken) ----------------
+  // ---------------- Feste Teile (zusammengebacken) ----------------
   const plankTex = cvs(256, 256, (g, w, h) => { g.fillStyle = '#9a6a3e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? 'rgba(80,45,20,.25)' : 'rgba(255,220,170,.08)'; g.fillRect(0, i * 32, w, 32); g.fillStyle = 'rgba(40,20,8,.55)'; g.fillRect(0, i * 32, w, 2); for (let k = 0; k < 4; k++) { g.fillStyle = 'rgba(60,30,10,.25)'; g.fillRect(Math.random() * w, i * 32 + 6 + Math.random() * 20, 30 + Math.random() * 60, 1.2); } } });
   plankTex.wrapS = plankTex.wrapT = THREE.RepeatWrapping; plankTex.repeat.set(3, 3);
   const st = new THREE.Group(); site.add(st);
@@ -152,38 +152,10 @@ export function createApreSki(env) {
     for (let i = 0; i < 6; i++) { g.strokeStyle = 'rgba(90,80,70,.5)'; g.lineWidth = 2; g.beginPath(); g.ellipse(r() * s, r() * s, 9, 4, 0, 0, 7); g.stroke(); } });
   woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
   const wood = (c) => bumped(lam(c, { map: woodTex, emissive: 0x160b04 }), woodTex, 1.4);
-  const stoneTex = cvs(128, 256, (g, w, h) => { const r = mulberry(17); g.fillStyle = '#5c5c64'; g.fillRect(0, 0, w, h);
-    for (let row = 0; row < 10; row++) for (let c = -1; c < 3; c++) { const v = 170 + r() * 70; g.fillStyle = `rgb(${v},${v},${v + 6})`; g.fillRect(c * 56 + (row % 2) * 28 + 2, row * 25.6 + 2, 52, 22); } });
-  const logM = wood(0xa8713f), logM2 = wood(0x8c5a32), darkM = wood(0x6a4428), roofM = wood(0x6a4a36), snowM = softSnow(grain(lam(0xf4f8ff), { scale: 12, amount: 0.7 })), stoneM = bumped(lam(0xb4b4be, { map: stoneTex }), stoneTex, 2.0), redM = wood(0xc22a33), whiteM = lam(0xf3ead8);
-  const [barkM, endM] = woodMats(), cloth = (c, o = {}) => grain(lam(c, o), { scale: 45, amount: 0.5 });
-  const HX = 4.6, HZ0 = -6.0, HZ1 = -1.6, HH = 2.7, hzc = (HZ0 + HZ1) / 2, hd = HZ1 - HZ0;
-  // Blockwände aus liegenden Stämmen, an den Ecken überstehend
-  for (let i = 0; i < 10; i++) {
-    const y = 0.14 + i * 0.27;
-    for (const z of [HZ0, HZ1]) { add(st, new THREE.CylinderGeometry(0.15, 0.15, 2 * HX + 0.5, 12, 1, true), barkM, 0, y, z, 0, 0, Math.PI / 2); for (const s of [-1, 1]) add(st, new THREE.CircleGeometry(0.15, 12), endM, s * (HX + 0.25), y, z, 0, s * Math.PI / 2); }
-    for (const x of [-HX, HX]) { add(st, new THREE.CylinderGeometry(0.15, 0.15, hd + 0.5, 12, 1, true), barkM, x, y + 0.135, hzc, Math.PI / 2); for (const [z, ry] of [[HZ0 - 0.25, Math.PI], [HZ1 + 0.25, 0]]) add(st, new THREE.CircleGeometry(0.15, 12), endM, x, y + 0.135, z, 0, ry); }
-  }
-  // Giebel (Dach läuft quer, First entlang x) und Dachflächen mit Schnee
-  const pitch = 0.6, run = hd / 2 + 0.8, rise = Math.tan(pitch) * (hd / 2);
-  for (const x of [-HX, HX]) { const s = new THREE.Shape(); s.moveTo(-hd / 2 - 0.15, 0); s.lineTo(hd / 2 + 0.15, 0); s.lineTo(0, rise + 0.1); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: false }); add(st, g, logM2, x - 0.15, HH + 0.05, hzc, 0, Math.PI / 2, 0); }
-  for (const side of [-1, 1]) {
-    const len = run / Math.cos(pitch), r = add(st, new THREE.BoxGeometry(2 * HX + 1.4, 0.18, len), roofM, 0, HH + rise - Math.tan(pitch) * run / 2 + 0.2, hzc + side * (run / 2 - 0.05), side * pitch);
-    const sn = snowRoof(snowM, 2 * HX + 1.3, len - 0.1); sn.position.copy(r.position); sn.position.y += 0.1 * Math.cos(pitch); sn.position.z -= side * 0.1 * Math.sin(pitch) * -1; sn.rotation.x = side * pitch; st.add(sn);
-  }
-  // Kamin mit Rauch (Rauch weiter unten)
-  add(st, new THREE.BoxGeometry(0.7, 1.6, 0.7), stoneM, 2.6, HH + rise + 0.2, hzc - 0.9); add(st, snowBox(0.85, 0.12, 0.85), snowM, 2.6, HH + rise + 1.05, hzc - 0.9);
-  // Vorderseite: Tür, Fenster (warm erleuchtet) mit Läden und Blumenkästen, Schild
-  const winM = bas(0xffc870), shutM = lam(0x2f6b3a);
-  add(st, new THREE.BoxGeometry(1.1, 2.0, 0.12), darkM, -0.4, 1.0, HZ1 + 0.12); add(st, new THREE.BoxGeometry(0.9, 0.5, 0.05), winM, -0.4, 1.55, HZ1 + 0.2);
-  for (const x of [-2.9, 1.5, 3.4]) {
-    add(st, new THREE.BoxGeometry(1.1, 0.9, 0.06), winM, x, 1.5, HZ1 + 0.18); add(st, new THREE.BoxGeometry(1.25, 0.1, 0.1), darkM, x, 1.5, HZ1 + 0.22); add(st, new THREE.BoxGeometry(0.08, 1.0, 0.1), darkM, x, 1.5, HZ1 + 0.22);
-    for (const s of [-1, 1]) add(st, new THREE.BoxGeometry(0.5, 1.0, 0.06), shutM, x + s * 0.82, 1.5, HZ1 + 0.2);
-    add(st, new THREE.BoxGeometry(1.2, 0.2, 0.25), redM, x, 0.98, HZ1 + 0.3); for (let k = 0; k < 4; k++) add(st, new THREE.SphereGeometry(0.09, 6, 5), lam(k % 2 ? 0xff4a6a : 0xffffff), x - 0.45 + k * 0.3, 1.12, HZ1 + 0.3);
-  }
-  for (const x of [-2.9, 1.5, 3.4]) add(st, new THREE.BoxGeometry(1.1, 0.9, 0.06), winM, x, 1.5, HZ0 - 0.18);   // auch hinten Licht
-  // Schild über der Tür
-  const sign = cvs(512, 160, (c, w, h) => { c.fillStyle = '#3a2414'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd25a'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#ffeec2'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 66px Georgia, serif'; c.fillText('Gipfelgaudi', w / 2, 66); c.font = '30px system-ui, sans-serif'; c.fillStyle = '#ffd25a'; c.fillText('🎉 Après-Ski-Hütte · 2100 m 🎿', w / 2, 122); });
-  add(site, new THREE.PlaneGeometry(2.2, 0.69), bas(0xffffff, { map: sign }), -0.4, 2.52, HZ1 + 0.92);   // vor der Traufe, dahinter würde das Dach es verdecken
+  const logM = wood(0xa8713f), logM2 = wood(0x8c5a32), darkM = wood(0x6a4428), snowM = softSnow(grain(lam(0xf4f8ff), { scale: 12, amount: 0.7 })), redM = wood(0xc22a33), whiteM = lam(0xf3ead8);
+  const cloth = (c, o = {}) => grain(lam(c, o), { scale: 45, amount: 0.5 });
+  const HX = 4.6, HZ1 = -2.6, HH = 2.7;   // dort hängen die Lichterketten am Haus; HZ1 = Hauswand
+  // Das Haus dahinter ist der Berggasthof (gasthof.js); hier steht nur, was auf der Terrasse ist
   // Terrasse: Dielen, Rand, Geländer an den Seiten
   const deckM = bumped(lam(0xffffff, { map: plankTex, emissive: 0x140b05 }), plankTex, 1.2);
   add(st, new THREE.BoxGeometry(2 * HUT.halfW - 0.4, 0.9, HUT.halfD - HZ1 - 0.3), deckM, 0, DECK - 0.45, (HZ1 + HUT.halfD - 0.3) / 2);
@@ -198,21 +170,25 @@ export function createApreSki(env) {
   add(st, new THREE.CylinderGeometry(0.26, 0.22, 0.4, 12), lam(0xc47a3a, { emissive: 0x2a1608 }), BAR.x - 0.9, DECK + 1.38, BAR.z + 0.05);   // Kakaokessel (Kupfer)
   add(st, new THREE.CylinderGeometry(0.26, 0.22, 0.4, 12), lam(0x2a2e36), BAR.x + 0.8, DECK + 1.38, BAR.z + 0.05);   // Punschkessel
   for (let i = 0; i < 5; i++) add(st, new THREE.CylinderGeometry(0.05, 0.042, 0.11, 8), i % 2 ? redM : whiteM, BAR.x - 0.3 + i * 0.16, DECK + 1.24, BAR.z + 0.25);
-  const barSign = cvs(512, 128, (c, w, h) => { c.fillStyle = '#b3242c'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 46px system-ui, sans-serif'; c.fillText('☕ Kakao · 🍹 Kinderpunsch', w / 2, h / 2 + 2); });
+  const barSign = cvs(1024, 256, (c, w, h) => {   // Schrift so groß, dass sie samt Rand sicher auf die Theke passt (Breite hängt von der Systemschrift ab)
+    const text = '☕ Kakao · 🍹 Kinderpunsch', font = (px) => `bold ${px}px system-ui, sans-serif`;
+    c.fillStyle = '#b3242c'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = font(92); c.font = font(Math.floor(92 * Math.min(1, (w - 120) / c.measureText(text).width))); c.fillText(text, w / 2, h / 2 + 4);
+  });
   add(site, new THREE.PlaneGeometry(3.2, 0.8), bas(0xffffff, { map: barSign }), BAR.x, DECK + 0.6, BAR.z + 0.36);
   // Schirm: rot-weiße Bahnen, Schneehaube, Mast
   add(st, new THREE.CylinderGeometry(0.08, 0.1, 3.4, 8), darkM, BAR.x - 0.2, DECK + 1.7, BAR.z - 0.7);
-  { const cone = new THREE.ConeGeometry(3.0, 1.0, 12, 1, true).toNonIndexed(), p = cone.attributes.position, col = new Float32Array(p.count * 3), a = new THREE.Color(0xc8262e), b = new THREE.Color(0xf6f1e6);
+  { const cone = new THREE.ConeGeometry(2.1, 0.8, 12, 1, true).toNonIndexed(), p = cone.attributes.position, col = new Float32Array(p.count * 3), a = new THREE.Color(0xc8262e), b = new THREE.Color(0xf6f1e6);
     for (let i = 0; i < p.count; i += 3) { const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3, k = Math.floor(((Math.atan2(cx, cz) + Math.PI) / (2 * Math.PI)) * 12) % 2, c = k ? a : b; for (let j = 0; j < 3; j++) col.set([c.r, c.g, c.b], (i + j) * 3); }
     cone.setAttribute('color', new THREE.BufferAttribute(col, 3)); cone.deleteAttribute('uv');
     add(site, cone, cloth(0xffffff, { vertexColors: true, side: THREE.DoubleSide, emissive: 0x1c0d0d }), BAR.x - 0.2, DECK + 3.25, BAR.z - 0.7);
-    add(st, new THREE.ConeGeometry(2.4, 0.66, 12, 1, true), snowM, BAR.x - 0.2, DECK + 3.5, BAR.z - 0.7); }
+    add(st, new THREE.ConeGeometry(1.7, 0.54, 12, 1, true), snowM, BAR.x - 0.2, DECK + 3.5, BAR.z - 0.7); }
   blk(BAR.x - 1.2, BAR.z, 0.5); blk(BAR.x, BAR.z, 0.5); blk(BAR.x + 1.2, BAR.z, 0.5); blk(BAR.x - 1.45, BAR.z - 1.1, 0.55); blk(BAR.x + 0.2, BAR.z - 1.75, 0.4); blk(BAR.x + 1.2, BAR.z - 1.75, 0.4);
 
   // ---------------- Bühne mit Boxen und Lichttraverse (rechts) ----------------
   const STAGE = { x: 4.6, z: -0.2 };
   add(st, new THREE.BoxGeometry(3.4, 0.35, 2.2), darkM, STAGE.x, DECK + 0.17, STAGE.z); add(st, new THREE.BoxGeometry(3.5, 0.05, 2.3), cloth(0x8a2436), STAGE.x, DECK + 0.36, STAGE.z);
-  for (const s of [-1, 1]) { const x = STAGE.x + s * 1.45; add(st, new THREE.BoxGeometry(0.6, 1.2, 0.55), cloth(0x34343f), x, DECK + 0.95, STAGE.z + 0.6); for (const [y, r] of [[1.2, 0.2], [0.75, 0.13]]) add(st, new THREE.CylinderGeometry(r, r, 0.04, 14), cloth(0x6a6a7c), x, DECK + y, STAGE.z + 0.89, Math.PI / 2); }
+  for (const s of [-1, 1]) { const x = STAGE.x + s * 1.38; add(st, new THREE.BoxGeometry(0.6, 1.2, 0.55), cloth(0x34343f), x, DECK + 0.95, STAGE.z + 0.6); for (const [y, r] of [[1.2, 0.2], [0.75, 0.13]]) add(st, new THREE.CylinderGeometry(r, r, 0.04, 14), cloth(0x6a6a7c), x, DECK + y, STAGE.z + 0.89, Math.PI / 2); }
   blk(STAGE.x - 1, STAGE.z, 1.1); blk(STAGE.x + 0.8, STAGE.z, 1.1);
   const TR = { z: 5.3, y: 3.6, x0: -2.3, x1: 3.9 };   // Traverse vorn über der Tanzfläche
   for (const x of [TR.x0, TR.x1]) { add(st, new THREE.BoxGeometry(0.18, TR.y, 0.18), lam(0x8a93a8), x, DECK + TR.y / 2, TR.z); add(st, new THREE.BoxGeometry(0.5, 0.06, 0.5), darkM, x, DECK + 0.03, TR.z); blk(x, TR.z, 0.25); }
@@ -252,16 +228,16 @@ export function createApreSki(env) {
   };
   // Oben am Gipfel kann man Ski und Bretter nehmen wie unten am Verleih; beim Anschnallen schaut man von der Hütte weg schräg talwärts
   const away = () => { const l = toL(player.x, player.z); return toW((Math.sign(l.x) || 1) * 13, l.z + 14); };
-  [[-6.4, -2.2], [-6.5, -3.6], [-6.3, -5.0], [6.4, -2.6], [6.5, -4.2], [-5.6, -5.9], [5.8, -5.8]].forEach(([x, z], i) => {
+  [[-8.0, 3.2], [-8.4, 3.9], [-8.1, 4.7], [8.2, 4.6], [8.6, 5.2], [-8.3, 5.4], [8.1, 5.9]].forEach(([x, z], i) => {
     const board = i === 2 || i === 5, kind = board ? 'board' : 'ski';
     stick(x, z, kind, board ? RENTAL.board[i % 3] : RENTAL.ski[i % 3], (rnd() - 0.5) * 0.2); blk(x, z, 0.25);
     const p = toW(x, z); things.push({ x: p.x, z: p.z, r: 2.2, w: 0.9, label: (board ? '🏂 Snowboard' : '⛷️ Ski') + ' ausleihen', action: () => env.equip?.(kind, away()) });
   });
-  for (const [x, z] of [[-6.3, -1.4], [6.3, -1.6]]) for (const s of [-1, 1]) add(st, new THREE.CylinderGeometry(0.015, 0.015, 1.3, 5), lam(0x2a2e36), x + s * 0.1, 0.5, z, 0, 0, s * 0.15);   // Stöcke
-  // Ständer links und rechts der Hütte: hier stellt man Ski oder Brett ab (statt sie nur abzuschnallen) und nimmt sie später wieder
+  for (const [x, z] of [[-7.8, 2.6], [8.0, 5.3]]) for (const s of [-1, 1]) add(st, new THREE.CylinderGeometry(0.015, 0.015, 1.3, 5), lam(0x2a2e36), x + s * 0.1, 0.5, z, 0, 0, s * 0.15);   // Stöcke
+  // Ständer links und rechts der Terrasse: hier stellt man Ski oder Brett ab (statt sie nur abzuschnallen) und nimmt sie später wieder
   const NAME = { ski: '⛷️ Ski', board: '🏂 Snowboard' }, COL = { ski: [0xe5484d, 0xffffff, 0, 0x30343f], board: [0x2a62d6, 0xffc83d, 1, 0x20232c] };   // wie die Leihausrüstung an den Füßen
   for (const side of [-1, 1]) {
-    const x = side * 7.6, z = -3.6, snow = lam(0xf4f8ff);
+    const x = side * 8.4, z = 0.6, snow = lam(0xf4f8ff);
     for (const dz of [-1.1, 1.1]) add(st, new THREE.BoxGeometry(0.12, 1.3, 0.12), darkM, x, 0.6, z + dz);
     for (const y of [0.35, 1.15]) add(st, new THREE.BoxGeometry(0.09, 0.09, 2.4), logM, x, y, z);
     add(st, snowBox(0.13, 0.06, 2.4), snow, x, 1.23, z);
@@ -282,7 +258,6 @@ export function createApreSki(env) {
     } });
   }
   mergeStatic(st, true);
-  for (let x = -3.6; x <= 3.61; x += 1.2) { blk(x, -2.75, 1.25); blk(x, -4.85, 1.25); }   // Hütte (zwei Reihen Kreise)
 
   // ---------------- Leuchttanzfläche (Farben je Schlag) ----------------
   const FLOOR = { x: 0.6, z: 2.6, n: 6, m: 5, t: 0.62 };
@@ -300,21 +275,10 @@ export function createApreSki(env) {
     a.needsUpdate = true;
   }
 
-  // ---------------- Scheinwerfer an der Traverse: Lichtkegel und Lichtflecken (additiv, keine echten Lichter) ----------------
-  const st2 = new THREE.Group(); site.add(st2);   // weitere feste Teile (Scheinwerfergehäuse, Masten, Kabel): am Ende zusammengebacken
-  const beams = [];
-  { const cone = new THREE.ConeGeometry(0.55, 1, 16, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2);   // Spitze im Ursprung, öffnet nach +z
-    const spot = new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2);
-    for (let i = 0; i < 4; i++) {
-      const lx = TR.x0 + 0.8 + i * (TR.x1 - TR.x0 - 1.6) / 3, head = add(st2, new THREE.CylinderGeometry(0.14, 0.11, 0.3, 10), lam(0x1a1a22), lx, DECK + TR.y - 0.22, TR.z);
-      const m = new THREE.MeshBasicMaterial({ color: LIGHTS[i], transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-      const b = new THREE.Mesh(cone, m); b.position.set(lx, DECK + TR.y - 0.35, TR.z); site.add(b);
-      const sm = new THREE.MeshBasicMaterial({ color: LIGHTS[i], map: glowTex(), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }), s = new THREE.Mesh(spot, sm); s.position.y = DECK + 0.04; site.add(s);
-      const lens = add(site, new THREE.CircleGeometry(0.1, 10), bas(LIGHTS[i]), lx, DECK + TR.y - 0.38, TR.z, Math.PI / 2);
-      beams.push({ b, s, m, sm, head, lens, i, ph: i * 1.7 });
-    }
-  }
-  // Discokugel an einem Seil zwischen Hütte und Traverse, darunter wandernde Lichtpunkte
+  // ---------------- Scheinwerfer an der Traverse: eigenes Modul (partylicht.js), ein Lichtbild je Musikstil ----------------
+  const st2 = new THREE.Group(); site.add(st2);   // weitere feste Teile (Masten, Kabel): am Ende zusammengebacken
+  const licht = createPartylicht({ parent: site, traverse: TR, floor: FLOOR, deck: DECK, glowTex, camera, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches });
+  // Discokugel an einem Seil zwischen Haus und Traverse, darunter wandernde Lichtpunkte
   const ball = (() => { const g = new THREE.IcosahedronGeometry(0.3, 2).toNonIndexed(), col = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < col.length; i += 9) { const v = 0.55 + Math.random() * 0.45; for (let k = 0; k < 9; k++) col[i + k] = v; } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, lam(0xffffff, { vertexColors: true, flatShading: true, emissive: 0x444455 })); m.position.set(FLOOR.x, DECK + 3.0, FLOOR.z); site.add(m); return m; })();
   { const pts = [new THREE.Vector3(FLOOR.x, DECK + HH - 0.1, HZ1 + 0.2), new THREE.Vector3(FLOOR.x, DECK + 3.4, FLOOR.z), new THREE.Vector3(FLOOR.x, DECK + TR.y, TR.z)]; add(st2, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.012, 4), lam(0x2a2e36)); add(st2, new THREE.CylinderGeometry(0.008, 0.008, 0.4, 4), lam(0x2a2e36), FLOOR.x, DECK + 3.25, FLOOR.z); }
@@ -338,13 +302,12 @@ export function createApreSki(env) {
   const _bc = new THREE.Color();
   function paintBulbs(beat) { for (let i = 0; i < bulbs.n; i++) { _bc.setHex(LIGHTS[(i + beat) % LIGHTS.length]); bulbs.im.setColorAt(i, _bc); } bulbs.im.instanceColor.needsUpdate = true; }
   // warmer Schein der Fenster und über der Bar
-  { const pts = [[-2.9, 1.5, HZ1 + 0.6], [1.5, 1.5, HZ1 + 0.6], [3.4, 1.5, HZ1 + 0.6], [-0.4, 1.6, HZ1 + 0.6], [BAR.x, 2.2, BAR.z - 0.4]].flatMap(([x, y, z]) => [x, DECK + y, z]); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  { const pts = [[BAR.x, 2.2, BAR.z - 0.4]].flatMap(([x, y, z]) => [x, DECK + y, z]); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     site.add(new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex(), color: 0xffc070, size: 3.2, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }))); }
 
   // ---------------- Nebel von der Bühne und Rauch aus dem Kamin (Sprites) ----------------
-  const fog = [], smoke = [];
+  const fog = [];
   for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); s.visible = false; site.add(s); fog.push({ s, life: 0, v: new THREE.Vector3() }); }
-  for (let i = 0; i < 5; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xc8ccd6, transparent: true, opacity: 0, depthWrite: false })); site.add(s); smoke.push({ s, life: i / 5 }); }
   let fogT = 0;
 
   // ---------------- Leute: Wirtin, Akkordeon-Toni, Tänzer, Gäste an den Tischen ----------------
@@ -377,7 +340,7 @@ export function createApreSki(env) {
     const bel = add(acc, new THREE.BoxGeometry(0.3, 0.28, 0.2), lam(0xffffff, { map: fold }), 0, 0, 0); bel.userData.dyn = true;
     toni.acc = { acc, bel }; }
   const DANCE = [['Resi', 0xd8343c, 0xffc83d], ['Hias', 0x2f7de0, 0xffffff], ['Vroni', 0x7a4ad8, 0xff8ac0], ['Ferdl', 0xff8a3d, 0x2a3a6e], ['Kathi', 0x3fbf7f, 0xe5484d]];
-  const dancers = DANCE.map(([n, coat, hat], i) => { const a = i / DANCE.length * Math.PI * 2, f = fig(n, { coat, hat, scarf: 0xffffff, hair: [0x6a4a30, 0x3a2a20, 0xc9a45a][i % 3] }, FLOOR.x + Math.cos(a) * 1.3, FLOOR.z + Math.sin(a) * 1.0, 0, 'dance', LINES.dance); f.a = a; return f; });
+  const dancers = DANCE.map(([n, coat, hat], i) => { const a = i / DANCE.length * Math.PI * 2, f = fig(n, { coat, hat, scarf: 0xffffff, hair: [0x6a4a30, 0x3a2a20, 0xc9a45a][i % 3] }, FLOOR.x + Math.cos(a) * 1.3, FLOOR.z + Math.sin(a) * 1.0, 0, 'dance', LINES.dance); f.a = a; licht.treffe(f.g); return f; });
   const guests = [
     fig('Gitti', { coat: 0x7a4ad8, hat: 0xffffff, scarf: 0xe5484d }, BAR.x - 0.4, BAR.z + 0.75, Math.PI, 'bar', LINES.bar),
     fig('Franzl', { coat: 0x5a3a22, hat: 0x2f6b3a, scarf: 0xd9364a }, TABLES[1].x - 1.02, TABLES[1].z + 0.15, faceTo(-1.02, 0.15, 0, 0), 'table', LINES.table),
@@ -502,35 +465,27 @@ export function createApreSki(env) {
 
   // ---------------- je Frame ----------------
   let visible = true, showOverride = null, lastBeat = -1, t = 0, swayYaw = 0;
-  const _v = new THREE.Vector3();
   function update(dt, blocked) {
     t += dt;
     const cx = camera.position.x, cz = camera.position.z, dist = Math.hypot(cx - C.x, cz - C.z);
     const vis = showOverride ?? dist < (scene.fog ? scene.fog.far : 115) + 15; if (vis !== visible) { visible = vis; grp.visible = vis; }
     // Musik kommt von der Hütte: audio.feed legt sie an deren Platz (Lautstärke nach Abstand, Links/Rechts nach Blickrichtung, wie audio.at);
     // drinnen (andere Szene) und stumm: nichts planen. Ab HEAR ist sie ohnehin still.
-    const HEAR = 80, want = quiet() || audio?.isMuted?.() || dist > HEAR + 2 ? 0 : 0.85;
+    const HEAR = 80, want = quiet() || audio?.isMuted?.() || dist > HEAR + 2 ? 0 : leise() ? 0.3 : 0.85;   // leise: im Gasthof dringt die Musik nur gedämpft herein
     if (want > 0.004 && !band.ctx) band.ensure();
     if (band.ctx) { band.level(want); const out = audio?.feed?.('apres', C.x, C.z, HEAR); if (out) band.route(out); }
     M.vol = want; schedule(want > 0.004);
     if (!welcomed && dist < 16 && !blocked) { welcomed = true; onThing?.('apres-arrive', { style: STYLES[M.style].name }); }
     if (!visible) { if (game) endGame(true); return; }
     const bp = beatPos(), beat = Math.floor(bp), ph = bp - beat, pulse = Math.pow(1 - ph, 3), S = M.song.style, meter = sty().spb / sty().beat;
-    if (beat !== lastBeat) { lastBeat = beat; paintBulbs(beat); }
-    paintFloor(beat, 0.35 + 0.65 * pulse);
-    // Scheinwerfer schwenken, Farben wechseln je Takt
-    for (const B of beams) {
-      const a = t * 0.7 + B.ph + (S === 'disco' ? beat * 0.6 : 0), tx = FLOOR.x + Math.sin(a) * 2.2, tz = FLOOR.z + Math.cos(a * 1.3) * 1.6;
-      const c = LIGHTS[(B.i + Math.floor(beat / meter)) % LIGHTS.length]; B.m.color.setHex(c); B.sm.color.setHex(c); B.lens.material.color.setHex(c);
-      _v.set(tx - B.b.position.x, DECK - B.b.position.y, tz - B.b.position.z); const L = _v.length(); B.b.scale.set(1.1, 1.1, L); B.b.lookAt(site.localToWorld(_v.set(tx, DECK, tz)));
-      B.s.position.x = tx; B.s.position.z = tz; B.m.opacity = 0.09 + 0.1 * pulse; B.sm.opacity = 0.35 + 0.35 * pulse;
-    }
+    if (beat !== lastBeat) { lastBeat = beat; paintBulbs(Math.max(0, beat)); }
+    paintFloor(Math.max(0, beat), 0.35 + 0.65 * pulse);
+    licht.update(dt, { style: S, beat: bp, music: M.vol > 0 && band.ctx?.state === 'running' });
     ball.rotation.y += dt * 0.8;
     { const a = sparkle.pt.geometry.attributes.position; sparkle.seeds.forEach((s, i) => { const ang = s.a + t * 0.8; a.setXYZ(i, FLOOR.x + Math.cos(ang) * s.r, DECK + 0.05 + (s.r > 3 ? s.y * 2 : 0), FLOOR.z + Math.sin(ang) * s.r * 0.8); }); a.needsUpdate = true; sparkle.pt.material.opacity = 0.5 + 0.4 * pulse; }
     // Nebel und Rauch
     fogT -= dt; if (fogT <= 0) { fogT = 0.7; const f = fog.find((q) => q.life <= 0); if (f) { f.life = 1; f.s.visible = true; f.s.position.set(STAGE.x - 1.6, DECK + 0.4, STAGE.z + 1.0); f.v.set(-0.5 - Math.random() * 0.5, 0.08, 0.3 + Math.random() * 0.5); } }
     for (const f of fog) { if (f.life <= 0) continue; f.life -= dt / 6; if (f.life <= 0) { f.s.visible = false; continue; } f.s.position.addScaledVector(f.v, dt); const k = 1 - f.life; f.s.scale.setScalar(0.8 + k * 2.6); f.s.material.opacity = Math.sin(Math.PI * f.life) * 0.28; f.s.material.color.setHex(LIGHTS[(Math.floor(beat / meter) + 1) % LIGHTS.length]).lerp(_bc.setHex(0xffffff), 0.55); }
-    for (const s of smoke) { s.life += dt / 7; if (s.life > 1) s.life -= 1; s.s.position.set(2.6 + s.life * 1.2, DECK + HH + rise + 1.2 + s.life * 3.5, hzc - 0.9 + s.life * 0.4); s.s.scale.setScalar(0.5 + s.life * 1.8); s.s.material.opacity = Math.sin(Math.PI * s.life) * 0.35; }
     // Figuren
     const near2 = dist < 50;   // Figuren sind je ~20 Teile: nur aus der Nähe zeichnen
     for (const f of figs) {
@@ -557,7 +512,7 @@ export function createApreSki(env) {
         else if (f.kind === 'table' || f.kind === 'bar') fwdR = -1.1 + 0.15 * Math.sin(t * 1.3 + f.ph);
       }
       if (f.cheer > 0 && f !== toni) { const k = Math.min(1, f.cheer); aL = -2.6 * k + aL * (1 - k); aR = 2.6 * k + aR * (1 - k); fwdL *= 1 - k; fwdR *= 1 - k; hop = Math.max(hop, Math.abs(Math.sin(t * 9)) * 0.12 * k); }
-      if (P.armL) { P.armL.rotation.set(fwdL, 0, aL); P.armR.rotation.set(fwdR, 0, aR); }
+      if (P.armL) { raiseArm(P.armL, -1, fwdL, aL); raiseArm(P.armR, 1, fwdR, aR); }   // Daumen bleiben oben
       if (P.legL) { const k = f.kind === 'dance' && !sch ? Math.sin(bp * Math.PI) * 0.35 : 0; P.legL.rotation.x = k; P.legR.rotation.x = -k; }
       const p = toW(f.lx, f.lz); f.x = p.x; f.z = p.z; f.blk.x = p.x; f.blk.z = p.z;
       f.g.position.set(p.x, y0 + DECK + hop + (f === toni ? 0.37 : 0), p.z); f.g.rotation.set(rx, f.face + yaw, rz, 'YXZ');
@@ -584,7 +539,7 @@ export function createApreSki(env) {
   mergeStatic(st2); paintBulbs(0); paintFloor(0, 1); site.updateMatrixWorld(true);
   return {
     place, update, pick: figs.map((f) => f.g), figs,
-    info: () => ({ style: M.style, playing: M.song.style, songs: M.songs, vol: +M.vol.toFixed(3), audio: !!band.ctx, game: game && { hits: game.hits, b0: game.b0, beat: beatPos() }, last: last.game, sch: !!sch, drinks, visible, hut: { ...HUT, fallback: !plan.HUT }, y0, beatDur: beatDur(), beat: beatPos(),
+    info: () => ({ licht: licht.info(), style: M.style, playing: M.song.style, songs: M.songs, vol: +M.vol.toFixed(3), audio: !!band.ctx, game: game && { hits: game.hits, b0: game.b0, beat: beatPos() }, last: last.game, sch: !!sch, drinks, visible, hut: { ...HUT, fallback: !plan.HUT }, y0, beatDur: beatDur(), beat: beatPos(),
       figs: figs.map((f) => ({ name: f.name, x: +f.x.toFixed(2), z: +f.z.toFixed(2), y: +f.g.position.y.toFixed(2) })), labels: [tCocoa, tPunch, tWish, tClap, tSch, tDance].map((q) => q.label) }),
     show: (v) => { showOverride = v; grp.visible = v ?? visible; },
     stats: () => { let m = 0, f = 0; grp.traverseVisible((o) => { if (o.isMesh || o.isPoints || o.isSprite) { m++; if (o.userData.fig) f++; } }); return { all: m, figs: f }; },

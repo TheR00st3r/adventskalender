@@ -1,6 +1,6 @@
 // Die große Rutsche selbst herunterrutschen: Der Korblift (nplift.js) bringt einen hinauf zum Haus des Weihnachtsmanns, dann geht es durch
 // die Schleifen, hinten durch die Klappe in den Geschenkkasten und vorn wieder hinaus. A/D lenken in der Rinne (Sterne einsammeln),
-// W macht schneller, S bremst, Maus/Wischen schaut umher, Esc bricht ab. Geführt wie die anderen Mitmach-Spiele von northpole.js.
+// W macht schneller, S bremst, Maus/Wischen schaut umher, X bricht ab. Geführt wie die anderen Mitmach-Spiele von northpole.js.
 import * as THREE from 'three';
 import { fmtTime } from './huskyrun.js';
 import { LIFT, SLIDEHOUSE as BOX } from './nplift.js';
@@ -71,7 +71,7 @@ export function createSlide(env) {
     const h = home(); player.x = h.x; player.z = h.z; player.y = 1.65; player.yaw = h.yaw; player.pitch = 0.02; player.vx = player.vz = 0;
     camera.position.set(player.x, player.y, player.z); camera.rotation.set(player.pitch, player.yaw, 0);
   }
-  // Abbrechen (Esc): aus Korb oder Rinne im Bogen hinunter vor den Kasten
+  // Abbrechen (X): aus Korb oder Rinne im Bogen hinunter vor den Kasten
   function hopOff() {
     const h = home(), to = new THREE.Vector3(h.x, 1.65, h.z), dist = camera.position.distanceTo(to), lift = Math.min(9, 3.4 + dist * 0.08);
     glide = makeGlide(camera, { to, yaw: h.yaw, pitch: 0.02, dur: clamp(1.5 + dist / 60, 1.7, 3.4), lift });
@@ -189,7 +189,7 @@ export function createSlide(env) {
     start, stop, update, tick,
     get on() { return S.on; }, get prompt() { return canSkip() ? S.act ||= { label: '⏩ Gleich nach oben', action: skip } : null; },
     key: (code) => { if (canSkip() && (code === 'KeyE' || code === 'Space' || code === 'KeyF')) { skip(); return true; } return false; },
-    hud: () => S.phase === 'go' ? '🧺 Einsteigen …' : S.phase === 'lift' ? '🧺 Mit dem Korblift hinauf' + (touch ? ' · wischen = umschauen · Joystick vor = schneller' : ' · Maus = umschauen · W schneller · Esc = abbrechen') : S.phase === 'hop' ? '🛝 Hinein in die Rutsche …' : S.phase === 'out' ? '🛝 Hopp – und raus!' : S.phase === 'box' ? '🎁 Durch den Geschenkkasten …' : '🛝 Rutsche · ⭐ ' + S.stars + '/' + STARS + ' · ' + fmtTime(S.time) + (S.phase === 'count' ? ' · Festhalten – ' + Math.max(1, Math.ceil(2.2 - S.t)) + ' …' : touch ? ' · Joystick: lenken, vor = schneller' : ' · A/D lenken, W schneller, S bremsen · Esc = abbrechen'),
+    hud: () => S.phase === 'go' ? '🧺 Einsteigen …' : S.phase === 'lift' ? '🧺 Mit dem Korblift hinauf' + (touch ? ' · wischen = umschauen · Joystick vor = schneller' : ' · Maus = umschauen · W schneller · X = abbrechen') : S.phase === 'hop' ? '🛝 Hinein in die Rutsche …' : S.phase === 'out' ? '🛝 Hopp – und raus!' : S.phase === 'box' ? '🎁 Durch den Geschenkkasten …' : '🛝 Rutsche · ⭐ ' + S.stars + '/' + STARS + ' · ' + fmtTime(S.time) + (S.phase === 'count' ? ' · Festhalten – ' + Math.max(1, Math.ceil(2.2 - S.t)) + ' …' : touch ? ' · Joystick: lenken, vor = schneller' : ' · A/D lenken, W schneller, S bremsen · X = abbrechen'),
     info: () => ({ on: S.on, phase: S.phase, s: S.s, len, v: S.v, x: S.x, stars: S.stars, time: S.time, record: S.record, next: stars.find((o) => !o.got && o.u * len > S.s + 0.5)?.x ?? 0, zoom: S.zoom, ghost: ghost.info(), lift: land.lift.info() }),
   };
 }

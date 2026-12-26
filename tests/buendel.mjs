@@ -22,6 +22,14 @@ red[0].position.z = 30; frame(); assert.equal(bundle.getVisibleAt(0), false, 'hi
   B.show(true); scene.updateMatrixWorld(); scene.onBeforeRender(); assert.equal(bundle.intersectsFrustum(f), true); assert.equal(bundle.intersectsFrustum(f), true); assert.equal(bundle.getVisibleAt(0), true, 'wirft aber seinen Schatten ins Bild');
   bundle.onBeforeRender({}, scene, eye, bundle.geometry, bundle.material); assert.equal(bundle.getVisibleAt(0), false, 'danach gilt wieder der Blick der Kamera'); B.show(false); }
 
+// In eine andere Szene umgehängt (Schneemobil am Nordpol): dort sofort gezeichnet, im alten Bündel ausgetragen, zurück ebenso
+{ const da = new THREE.Scene(), weg = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, 0.1, 500); cam.updateMatrixWorld();
+  const paar = [da, weg].map((s) => ({ s, B: createBundles(s, cam) })), bild = ({ s, B }) => { B.show(true); s.updateMatrixWorld(); s.onBeforeRender(); const l = s.children.slice(); B.show(false); return l; };
+  const teile = [0, 1, 2, 3, 4].map((x) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial()); g.position.set(x, 0, -20); g.add(m); da.add(g); return m; }); bild(paar[0]);
+  const alt = da.children.find((o) => o.isBatchedMesh), sichtbar = (s, m) => { const l = bild(paar[s]), e = m.inBundle; return l.includes(m) || !!e && e.scene === paar[s].s && e.b.mesh.getVisibleAt(e.at); }, platz = teile[0].inBundle.at; assert.ok(sichtbar(0, teile[0]));
+  weg.add(teile[0].parent); assert.ok(sichtbar(1, teile[0]), 'in der neuen Szene gezeichnet'); bild(paar[0]); assert.ok(!paar[0].B.info().some((b) => b.meshes !== 4), 'im alten Bündel ausgetragen'); assert.throws(() => alt.getVisibleAt(platz));
+  da.add(teile[0].parent); assert.ok(sichtbar(0, teile[0]), 'und nach der Rückkehr wieder daheim'); }
+
 // Fernform: weit weg weniger Dreiecke, nah wieder die volle Form; größer aufgestellt entsprechend später
 { const { MeshoptSimplifier: S } = await import('three/addons/libs/meshopt_simplifier.module.js'); await S.ready; const { coarse } = await import('../public/js/fernform.js');
   globalThis.Worker = class { postMessage(m) { m = structuredClone(m); setTimeout(() => this.onmessage({ data: { id: m.id, r: coarse(S, m) } })); } };

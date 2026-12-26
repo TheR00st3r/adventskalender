@@ -130,7 +130,7 @@ export function createBundles(scene, camera) {
         if (t.index.count >= MIN_TRI * 3 && !sheet && hook !== 'sparkle-drifts-terrain' && typeof Worker !== 'undefined') wish.push({ b, g, t, id, n: t.index.count, k: o.matrixWorld.getMaxScaleOnAxis(), per: 1 / radius(o) });
       }
       const at = b.mesh.addInstance(id); b.mesh.setVisibleAt(at, false); b.mesh.setColorAt(at, WHITE);   // Farbe schon hier: sie bestimmt, welcher Shader vorab übersetzt wird
-      const e = { b, o, g: o.geometry, m: o.material, map: o.material.map, drawn: sheet ? o.material.map.version : -1, at, v: version(o.geometry), dirty: true, todo, put: false, fitAt: 0, pace: 9, c: new THREE.Vector4(-1), l: new THREE.Color(0), clear: o.material.transparent, low: b.low.get(g), far: false };
+      const e = { scene, leave: () => drop(e), b, o, g: o.geometry, m: o.material, map: o.material.map, drawn: sheet ? o.material.map.version : -1, at, v: version(o.geometry), dirty: true, todo, put: false, fitAt: 0, pace: 9, c: new THREE.Vector4(-1), l: new THREE.Color(0), clear: o.material.transparent, low: b.low.get(g), far: false };
       b.recs.push(e); b.by[at] = e; b.now[at] = b.main[at] = 0; todo.push(e); o.inBundle = e; wake(o);   // ab jetzt kein Kopf mehr
     }
     wish.sort((x, y) => x.n - y.n);
@@ -171,12 +171,13 @@ export function createBundles(scene, camera) {
     b.mesh.onBeforeRender = function (...a) { if (b.lent) { b.lent = false; for (let at = 0; at < b.by.length; at++) turn(b, at, b.main[at] & 1); } THREE.BatchedMesh.prototype.onBeforeRender.apply(this, a); };
   }
 
+  const drop = (e) => { const { b, at } = e; b.mesh.deleteInstance(at); b.recs.splice(b.recs.indexOf(e), 1); b.by[at] = null; b.S[at * 4 + 3] = -1; e.at = -1; e.o.inBundle = false; };   // austragen
   /** Liegt im Blickfeld: noch dasselbe Mesh wie beim Bündeln? Dann Lage, Form und Farbe nachziehen. Ergebnis: wird gezeichnet.
    *  Wer schon im Blickfeld war, stillsteht und seit einer Weile die Farbe hält (busy), kommt nur jedes vierte Bild dran. */
   function touch(e, k, F, reach) {
     const { o, m, b, at } = e, M = b.mesh;
     if (o.material !== m || o.geometry !== e.g || m.transparent !== e.clear || m.map !== e.map || (e.drawn >= 0 && m.map.version !== e.drawn) || (!((F + at) & 12) && (version(e.g) !== e.v || !whole(e.g)))) {   // hat sich verändert: ab jetzt einzeln
-      M.deleteInstance(at); b.recs.splice(b.recs.indexOf(e), 1); b.by[at] = null; b.S[k + 3] = -1; e.at = -1; o.inBundle = false; keys.set(o, null); wake(o); if (!o.rest.covered) walk.late(o); return false;
+      drop(e); keys.set(o, null); wake(o); if (!o.rest.covered) walk.late(o); return false;
     }
     if (!lit(e, b.S, k)) return false;
     const d = ball.center.distanceTo(eye); keep(e, d); if (e.put) put(e);

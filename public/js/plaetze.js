@@ -8,8 +8,9 @@ export const WELT = {
   gebiete: [
     // Skikessel und Ausläufer: Rand auf den Innenflanken der Kämme, man kommt nicht dahinter
     [[-2, -72], [-30, -76], [-142, -80], [-142, -252], [-44.5, -252], [-44.5, -316], [-22, -342], [3, -362], [56, -362], [80, -342], [142, -314], [142, -130], [112, -106], [101, -96], [101, -68], [94, -32], [90, -8], [60, -40], [30, -72]],
-    // Skisprung (skisprung.js) östlich außerhalb von Ostkamm und Umfahrung (Bahn x ≈ 195…213, Berg x ≈ 125…285): Zugang vom Dorfrand im Osten
-    [[88, 24], [102, -18], [146, -62], [176, -72], [176, -272], [232, -272], [232, -72], [206, -50], [160, -36], [128, 10], [106, 40]],
+    // Skisprung (skisprung.js) östlich außerhalb von Ostkamm und Umfahrung (Bahn x ≈ 195…213, Berg x ≈ 125…285): Zugang vom Dorfrand im Osten und auf dem Laternenweg (beidseits rund 6,5 m Platz neben dem Belag);
+    // hinter dem Turm eine Ausbuchtung für die Station der Transfer-Gondel
+    [[88, 24], [102, -18], [146, -61.5], [121, -59], [108.6, -57], [103.5, -55], [99.6, -52.4], [94.5, -47.5], [84, -50], [88, -65], [103.4, -73.5], [119, -76.3], [143, -79.3], [159, -81.7], [170, -85.5], [172, -90], [172, -101], [176, -105], [176, -236], [195.5, -241.5], [195.5, -269.3], [203.1, -270.3], [206.1, -276.2], [212.7, -272.8], [216, -271], [216, -254.5], [217, -251.2], [223.3, -251.2], [223.3, -244.8], [217, -244.8], [217, -241.5], [232, -236], [232, -66], [212, -48], [202, -46.5], [160, -36], [128, 10], [106, 40]],
   ],
 };
 
@@ -33,6 +34,30 @@ export const PLAETZE = {
     massiv: { x0: -138, x1: -48, zN: -100, zS: -228, y0: 3, y1: 58 },
     abgrund: [],
   },
+  // Transfer-Gondel (gondel.js) vom Gipfel zum Turmfuß der Skisprungschanze: y = Boden der Station, stuetzen mit Bodenhöhe y und Seilhöhe h; blick = dorthin schaut man
+  // nach dem Aussteigen am Turm (Schild und Startknopf des Skispringens)
+  gondel: {
+    gipfel: { x: 92, z: -330, y: 73.38 }, turm: { x: 207, z: -272, y: 55.7 },
+    stuetzen: [{ x: 113.4, z: -319.21, y: 71.73, h: 13 }, { x: 177.58, z: -286.84, y: 57.16, h: 12 }],
+    blick: { x: 211.5, z: -262 },
+  },
+  // Zaun oben an der Schanze um Turm, Gondelstation und Bergstation des Schrägaufzugs, 0,45 m außerhalb der Weltgrenze (WELT); quer zum Hang mit je einem Durchgang westlich und östlich der Bahn,
+  // an der Bergstation schließt er an deren Geländer an. Linienzüge [x, z]
+  schanzenzaun: [
+    [[196.3, -241.5], [195.05, -241.5], [195.05, -269.7], [202.4, -270.75]], [[212.9, -273.2], [216.45, -271.3], [216.45, -254.6], [216.9, -251.2]],
+    [[216.9, -245.1], [216.9, -241.5], [211.8, -241.5]], [[199.1, -241.5], [201, -241.5]], [[205, -241.5], [209, -241.5]],
+  ],
+  // Laternenweg zum Skisprung (schanzenweg.js): vom äußeren Ringweg geradeaus über das Gleis (weit vor dem Tunnel) und in einem weiten Bogen über den flachen Rücken im Osten zur
+  // Arena der Schanze (schanzenanlage.js). laterne = Abstand der Laternen. boden = Trasse, die wegBoden() ins Gelände legt: höchstens steil längs, quer eben bis eben Meter neben der Mitte,
+  // Böschung bis rand. platz = Abstellplatz fürs Schneemobil (Mitte, Breite b, Tiefe t), steg = Abzweig vor der Arena herum zur Talstation des Schrägaufzugs, frei = Rechtecke [x0, x1, z0, z1] der Arena, dort bleibt der Boden
+  schanzenweg: {
+    pts: [[27.3, -9.4], [34, -11.2], [40, -10.4], [46, -11.6], [50, -14.3], [52.9, -17.5], [56.7, -22.2], [60.5, -26.9], [64.3, -31.6], [68.8, -35.2], [74.3, -38.4], [79.5, -42.6], [84, -47.8], [88.5, -53.3], [93.5, -58.3], [99.5, -62.4], [106, -65], [113, -66.6], [120, -67.6], [128, -68.6], [136, -69.6], [144, -70.6], [152, -71.7], [160, -73], [167, -74.7], [173, -76.9], [177.6, -79.6], [180.6, -83.2], [181.9, -87.5], [182.1, -91.6], [183.2, -94.6], [185.8, -96], [189.6, -96]],
+    breite: 3.4, laterne: 12, boden: { steil: 0.27, eben: 6.4, rand: 13 },
+    // mobile = was dort parkt (alle fahrbar, z = Platz, lack = Umfärbung des roten Lacks); bei z -91.5 bleibt ein Platz frei
+    platz: { x: 176.9, z: -91.5, b: 6.6, t: 14, mobile: [{ z: -96.5, name: 'Gelbes Schneemobil', lack: [1.5, 0.95, 0.05] }, { z: -94, name: 'Grünes Schneemobil', lack: [0.05, 0.62, 0.2] }, { z: -89, name: 'Violettes Schneemobil', lack: [0.5, 0.1, 0.95] }, { z: -86.5, name: 'Snowbike', bike: true }] },
+    steg: [[181, -81.6], [184.6, -76.6], [190, -72.4], [197, -70.2], [204, -69.8], [211, -70.8], [217.6, -74], [222.4, -79.6], [225.2, -87], [226.2, -95], [226, -101.5], [224.8, -107.4], [221, -111.2], [218.8, -111.3], [217.9, -113.2]],
+    frei: [[182.2, 187.8, -126, -99.5], [189.5, 217, -142, -74.5]],
+  },
   // Feine Bodenstücke [x0, x1, z0, z1] (Vielfache von 3) um Bach mit Teich und um die Höhle des Gletscherpfads
   gletscherBoden: [[-99, -60, -216, -177], [-54, -15, -261, -216]],
   // Lebende Krippe (crib.js): Stall bei x / z (Abstand r und Winkel a zur Mitte), fx / fz = Platz davor, rot = Drehung
@@ -42,7 +67,7 @@ export const PLAETZE = {
   // Glockenspiel auf dem Weihnachtsmarkt; fx / fz = Blickrichtung der Front
   glockenspiel: { x: -12.9992, z: 5.3068, fx: -0.8843, fz: 0.4669 },
   // Zweites (blaues) Schneemobil am östlichen Dorfrand
-  blauesSchneemobil: { x: 43, z: -14 },
+  blauesSchneemobil: { x: 39, z: 5 },
   // Buckel zum Springen mit dem Schneemobil: Mitte, Radius R, Höhe H, lanes = Richtungen (rad) mit freiem Anlauf und Landung
   schneewellen: [
     { x: -60, z: -2, R: 6, H: 1.4, lanes: [0, 0.785, 1.571, 2.356, 3.142, 3.927, 4.712, 5.498] },

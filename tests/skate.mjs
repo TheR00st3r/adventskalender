@@ -100,8 +100,8 @@ try {
   await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [sa.x, sa.z + 4]); await p.keyboard.down('KeyW'); await gameWait(1.0); await p.keyboard.up('KeyW');
   const sb = await info(), vb = Math.hypot(sb.vx, sb.vz); await p.keyboard.down('KeyS'); await gameWait(0.35); await p.keyboard.up('KeyS'); const s3 = await info(), vs = Math.hypot(s3.vx, s3.vz);
   check('S bremst (viel stärker als Ausrollen)', vs < vb * 0.5, vb.toFixed(2) + ' → ' + vs.toFixed(2) + ' m/s in ' + (s3.t - sb.t).toFixed(2) + ' s');
-  const y0 = (await getP()).yaw; await p.keyboard.press('KeyX'); await gs(1400);
-  check('Pirouette mit X (eine volle Drehung)', (await info()).spins === 1 && Math.abs(Math.abs((await getP()).yaw - y0) - Math.PI * 2) < 0.4);
+  const y0 = (await getP()).yaw; await p.keyboard.press('KeyC'); await gs(1400);
+  check('Pirouette mit C (eine volle Drehung)', (await info()).spins === 1 && Math.abs(Math.abs((await getP()).yaw - y0) - Math.PI * 2) < 0.4);
   await p.keyboard.press('Space'); await gs(150); check('Sprung auf dem Eis', (await W(() => window.__advent.world.debug())).jy > 0.05); await gs(1000);
   await W(([x, z]) => window.__advent.world.setPlayer(x, z, 0), [sa.x - 2, sa.z]); await gs(300); await p.screenshot({ path: path.join(shots, 'S3-auf-dem-eis.png') });
   await W(() => window.__advent.world.stopSkate()); await gs(300); const pc = await getP();

@@ -15,7 +15,7 @@ Stand: umgesetzt. Code: `public/js/wettkampf.js` (Gegnerstufen, Schattenfahrt), 
 3. **Schattenfahrt.** Der eigene schnellste Lauf fährt durchscheinend mit; an den Toren steht der Abstand („🟢 −0,4 s“). Mit Schatten: Torlauf (Ski und Brett getrennt), beide Routen, Rennen, Huskys, Rutsche. Mit Zwischenzeiten: Torlauf, Rennen, Huskys.
 4. **Skispringen als Wettbewerb.** Zwei Durchgänge gegen Moni, Korbi und Monis Opa; Zwischen- und Endstand auf der Anzeigetafel.
 5. **Können zählt.** Schneeballschlacht: Treffer in Folge zählen doppelt (ab 3) und dreifach (ab 6). Dosenwerfen: alle Dosen mit einem Wurf verdoppeln den Bonus. Huskys: mitten durchs Tor gibt 1,6 s Schwung. Rutsche: Sterne geben Tempo. Packen: jeder Fehlgriff kostet 3 s.
-6. **Sofort nochmal.** Torlauf und Routen: 12 s lang Knopf zurück an den Start. Huskys und Wettrutschen: „Nochmal“ im Ziel (Esc bzw. zweiter Knopf beendet).
+6. **Sofort nochmal.** Torlauf und Routen: 12 s lang Knopf zurück an den Start. Huskys und Wettrutschen: „Nochmal“ im Ziel (X bzw. zweiter Knopf beendet).
 
 Eisstock hatte schon drei Gegner (jetzt die drei Medaillen), das Glockenspiel wird von selbst schwerer; beide haben nur Marken bekommen.
 

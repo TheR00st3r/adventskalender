@@ -21,7 +21,7 @@ function bake(parts) {
   return mergeGeometries(list, false);
 }
 
-/** keep(x, z, r): true, wo etwas frei bleiben muss (Weg, Bach, Teich, Wegschmuck). Gibt { trees, rocks } (Anzahl) und spots (Bäume: x, z, k) zurück. */
+/** keep(x, z, r): true, wo etwas frei bleiben muss (Weg, Bach, Teich, Wegschmuck). Gibt { trees, rocks } (Anzahl) und spots (Bäume: x, z, k) und felsen (x, z, r) zurück. */
 export function createTrailForest({ root, ground, playerBlockers, keep }) {
   const rnd = seeded(4242), lam = (o = {}) => foliage(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, ...o }));
   const shapes = (seg) => {   // seg: 6 = winzig (ganz weit weg), 12 = grob (Ferne), 24 = fein (Nähe)
@@ -78,5 +78,5 @@ export function createTrailForest({ root, ground, playerBlockers, keep }) {
   const rm = new THREE.InstancedMesh(rg, lam({ flatShading: true }), rocks.length);
   rocks.forEach((q, i) => { o.position.set(q.x, ground(q.x, q.z) + q.k * 0.1, q.z); o.rotation.set(q.b * 0.5, q.a, 0); o.scale.set(q.k, q.k * 0.7, q.k * 0.9); o.updateMatrix(); rm.setMatrixAt(i, o.matrix); if (q.k > 0.85) playerBlockers?.push({ x: q.x, z: q.z, r: q.k * 0.8 }); });
   rm.instanceMatrix.needsUpdate = true; rm.frustumCulled = false; root.add(rm);
-  return { trees: spots.length, rocks: rocks.length, spots };
+  return { trees: spots.length, rocks: rocks.length, felsen: rocks.map((q) => ({ x: q.x, z: q.z, r: q.k })), spots };
 }

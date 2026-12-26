@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { mergeStatic, perMaterial, softSnow, boxGeo } from './geom.js';
 import { bumped } from './detail.js';
 import { createOrgan } from './orgel.js';
+import { doorWreath } from './props.js';
 
 const SHOW = 25, COOL = 60;   // Dauer des Stücks und Pause danach (Sekunden)
 const FACE = 4.3;   // Turmfront (Ortskoordinate z)
@@ -221,8 +222,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     for (const s of [-1, 1]) { box(g, 0.05, 0.3, 0.05, wood, s * 1.0, 1.95, FACE + 0.15); box(g, 0.16, 0.24, 0.16, lit(0xffc66a, 1.3), s * 1.0, 1.72, FACE + 0.22); glow(g, 0xffb860, 0.4, 0.9, 0.9, s * 1.0, 1.72, FACE + 0.35); } }
   const DW = PO.w - 0.04, DR = DW / 2, DY = FLOOR + 0.02, DHS = PO.hs - DY;   // Türblatt: Breite, halbe Breite, Höhe bis zum Bogenansatz
   const portalTex = canvasTex(128, 256, (c, w, h) => { c.fillStyle = '#6a4326'; c.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 21) { c.fillStyle = `rgb(${100 + (x * 7) % 18},${64 + (x * 5) % 12},${36 + (x * 3) % 10})`; c.fillRect(x + 1, 0, 19, h); c.fillStyle = 'rgba(30,16,6,.5)'; c.fillRect(x, 0, 2, h); }
-    c.fillStyle = '#2c2620'; for (const y of [h * 0.22, h * 0.62]) { c.fillRect(0, y, w, 12); for (let x = 10; x < w; x += 26) { c.beginPath(); c.arc(x, y + 6, 3, 0, 7); c.fill(); } }
-    c.strokeStyle = '#d9a640'; c.lineWidth = 5; c.strokeRect(14, h * 0.32, w - 28, h * 0.22); });
+    c.fillStyle = '#2c2620'; for (const y of [h * 0.22, h * 0.62]) { c.fillRect(0, y, w, 12); for (let x = 10; x < w; x += 26) { c.beginPath(); c.arc(x, y + 6, 3, 0, 7); c.fill(); } } });
   const portalMat = new THREE.MeshLambertMaterial({ map: portalTex, side: THREE.DoubleSide });
   const doorPivot = new THREE.Group(); doorPivot.position.set(DR, DY, FACE - WT / 2); doorPivot.scale.x = -1; doorPivot.userData.dyn = true; g.add(doorPivot);   // Scharnier rechts (Blatt gespiegelt), schwingt nach innen an die rechte Wand, die Leiter steht links; Blatt liegt mittig in der Mauerstärke
   { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(DW, 0); sh.lineTo(DW, DHS); sh.absarc(DR, DHS, DR, 0, Math.PI, false); sh.lineTo(0, 0);
@@ -231,8 +231,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     { const o = new THREE.Mesh(geo, [portalMat, wood]); o.position.z = -0.025; doorPivot.add(perMaterial(o)); }
     for (const y of [0.45, 1.45]) box(doorPivot, 0.62, 0.07, 0.09, dark, 0.31, y, 0);   // Bänder am Scharnier
     for (const z of [-0.045, 0.045]) box(doorPivot, 0.05, 0.05, 0.05, gold, DW - 0.14, 1.0, z);   // Griffe beidseits
-    const k = add(doorPivot, new THREE.TorusGeometry(0.2, 0.06, 8, 20), lam(0x1f6a40, { emissive: 0x0a2414 }), DR, DHS - 0.1, 0.05); k.scale.y = 1;   // Kranz auf der Außenseite
-    box(doorPivot, 0.16, 0.09, 0.05, lam(0xd43a3f, { emissive: 0x3a0c0e }), DR, DHS - 0.29, 0.08); }
+    const kranz = doorWreath(); kranz.position.set(DR, DHS - 0.08, 0.07); doorPivot.add(kranz); }   // Türkranz auf der Außenseite
 
   // ---------- Figurenspiel vorn am Turm: Nische mit Rundbogen, zwei Türflügel, Balkon mit Geländer ----------
   // Umriss der Öffnung (Ortskoordinaten relativ zu Mitte/Boden der Nische): Rechteck bis zum Kämpfer, darüber Halbkreis

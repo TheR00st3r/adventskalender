@@ -3,13 +3,14 @@
 // Koordinaten wie dort: s = Meter hangaufwärts, q = Meter neben der Bahnmitte (+q = Osten). Gefahren wird in skisprung.js, hier stehen nur Lage und Bewegung der Kabinen.
 import * as THREE from 'three';
 import { compactFigure } from './figmerge.js';
+import { createZuschauer } from './zuschauer.js';
 
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const SNOW = 0xf2f6fc, STEEL = 0x8e97ab, DARK = 0x4a5168, RED = 0xc4262e, WOOD = 0x8a5a34, PLANK = 0xa8723e;
 // Maße: Turm hinter dem Startbalken, Schrägaufzug mit zwei Spuren, halbe Breite des Auslaufs, Lücke in der Bande zum Aufzug
 export const TURM = { s: 172.4, r: 1.8 };
 export const SCHRAEG = { s0: 25, s1: 156, q: [17, 19.4], T: 15 };
-export const AUSLAUF = { half: 13, s0: 5, s1: 46, gap: [20.5, 26] };
+export const AUSLAUF = { half: 13, s0: -13, s1: 46, gap: [20.5, 26], tor: [1.75, 6.25] };
 export const TOP = 5;   // Zeilen der Rekordtafel
 export const outHalf = (s, half) => half + 1.2 + (AUSLAUF.half - half - 1.2) * (1 - ss(30, 48, s));   // Bande: am Hang eng, im Auslauf weit
 
@@ -20,7 +21,8 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
   const rod = (r, h, s, y, q, c) => { const p = at(s, q); parts.push([new THREE.CylinderGeometry(r, r, h, 8).translate(p.x, y, p.z), c]); };
   const block = (s, q, r) => { const p = at(s, q); playerBlockers.push({ x: p.x, z: p.z, r }); };
   const bulb = (s, y, q) => { const p = at(s, q); halo.push(p.x, y, p.z); };
-  const sheet = (w, h, tex, s, y, q, ry = 0) => { const p = at(s, q), m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, fog: false })); m.position.set(p.x, y, p.z); m.rotation.y = ry; grp.add(m); return m; };
+  const sheet = (w, h, tex, s, y, q, ry = 0, fern = true) => { const p = at(s, q), m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial(fern ? { map: tex, fog: false } : { map: tex, color: 0xaab2c6 }));   // fern = leuchtet durch den Dunst; die Tafeln nicht, sie sollen von oben nicht herausstechen
+    m.position.set(p.x, y, p.z); m.rotation.y = ry; grp.add(m); return m; };
   const text = (w, h, bg, draw) => cvs(w, h, (c) => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle'; draw(c); });
 
   // ---------------- Turm: Stahlgerüst mit Glas um den Aufzug, oben das Starthaus ----------------
@@ -48,12 +50,12 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
   { const tex = text(512, 128, '#2a3a6e', (c) => { c.fillStyle = '#fff'; c.font = 'bold 58px system-ui, sans-serif'; c.fillText('🛗 Zum Start', 256, 68); }); sheet(2.6, 0.65, tex, T.s, base + 3.0, T.r + 0.14, Math.PI / 2); }
 
   // Kabine: Ursprung am Boden innen; zwei Glastüren nach Osten, zur Schanze hin offen
-  const cabin = (w, h, d, roof) => {
+  const cabin = (w, h, d, roof, tueren = false) => {   // tueren: Durchgänge im Geländer zum Bahnsteig (Westseite und beide Enden)
     const p = [], g = new THREE.Group(), add = (a, b, c, x, y, z, col) => p.push([new THREE.BoxGeometry(a, b, c).translate(x, y, z), col]);
     add(w, 0.12, d, 0, -0.06, 0, DARK); add(w, 0.1, d, 0, h, 0, roof); add(w + 0.1, 0.06, d + 0.1, 0, h + 0.08, 0, SNOW);
     for (const a of [-1, 1]) for (const b of [-1, 1]) add(0.09, h, 0.09, a * (w / 2 - 0.05), h / 2, b * (d / 2 - 0.05), STEEL);
-    for (const a of [-1, 1]) add(w, 0.06, 0.06, 0, 1.02, a * (d / 2 - 0.08), STEEL);
-    add(0.06, 0.06, d, -w / 2 + 0.08, 1.02, 0, STEEL);
+    if (tueren) { for (const o of [-1, 1]) { const l = (w - 0.9) / 2, m = (d - 1.1) / 2; for (const a of [-1, 1]) { add(l, 0.06, 0.06, o * (0.45 + l / 2), 1.02, a * (d / 2 - 0.08), STEEL); add(0.06, 1.02, 0.06, o * 0.45, 0.51, a * (d / 2 - 0.08), STEEL); } add(0.06, 0.06, m, -w / 2 + 0.08, 1.02, o * (0.55 + m / 2), STEEL); add(0.06, 1.02, 0.06, -w / 2 + 0.08, 0.51, o * 0.55, STEEL); } add(0.06, 0.06, d, w / 2 - 0.08, 1.02, 0, STEEL); }
+    else { for (const a of [-1, 1]) add(w, 0.06, 0.06, 0, 1.02, a * (d / 2 - 0.08), STEEL); add(0.06, 0.06, d, -w / 2 + 0.08, 1.02, 0, STEEL); }
     g.add(new THREE.Mesh(bake(p), solid)); const l = new THREE.Mesh(new THREE.BoxGeometry(w * 0.6, 0.03, d * 0.6), glowM); l.position.y = h - 0.07; g.add(l);
     grp.add(g); return g;
   };
@@ -78,25 +80,54 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
     if (Math.round((s - L.s0 + 3) / 2) % 4 === 0) { const p = at(sm, L.q[0] - 1.2); lit.push([new THREE.BoxGeometry(0.1, 0.1, 0.1).translate(p.x, (y0 + y1) / 2 + 0.05, p.z), 0xffe2a0]); }
   }
   for (let s = L.s0; s <= L.s1; s += 1.6) { block(s, L.q[0], 1.1); block(s, L.q[1], 1.1); }
-  const cars = L.q.map((q, i) => { const g = cabin(1.9, 2.3, 2.7, i ? 0x2f7de0 : RED); return { q, g }; });
+  // Fahrgestell: Rahmen mit Rädern liegt geneigt auf den Schienen, dazwischen ein Keil bis zum waagerechten Kabinenboden (so hoch, wie die Strecke dort steil ist)
+  const keilGeo = (() => { const a = 0.85, z = 1.35, V = [[-a, 0, -z], [a, 0, -z], [-a, 0, z], [a, 0, z], [-a, -1, z], [a, -1, z]], p = [0, 4, 2, 1, 3, 5, 2, 4, 5, 2, 5, 3, 0, 1, 5, 0, 5, 4].flatMap((i) => V[i]), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; })();
+  const gestell = (g) => {
+    const r = new THREE.Group(), teile = [-0.7, 0.7].flatMap((x) => [[new THREE.BoxGeometry(0.16, 0.12, 2.4).translate(x, 0.16, 0), STEEL], ...[-0.9, 0.9].map((z) => [new THREE.CylinderGeometry(0.1, 0.1, 0.2, 10).rotateZ(Math.PI / 2).translate(x, 0.1, z), 0x2c3140])]);
+    for (const z of [-0.9, 0, 0.9]) teile.push([new THREE.BoxGeometry(1.5, 0.08, 0.14).translate(0, 0.16, z), STEEL]);   // alles bleibt unter dem Kabinenboden (12 cm stark)
+    r.add(new THREE.Mesh(bake(teile), solid));
+    const keil = new THREE.Mesh(keilGeo, new THREE.MeshLambertMaterial({ color: 0x3a4158, side: THREE.DoubleSide })); keil.position.y = -0.1; g.add(r, keil); return (m) => { r.position.y = -0.32 - 1.3 * Math.abs(m); r.rotation.x = Math.atan(m); r.scale.z = Math.hypot(1, m); keil.scale.y = Math.max(0.01, 2.65 * m); };
+  };
+  const cars = L.q.map((q, i) => { const g = cabin(1.9, 2.3, 2.7, i ? 0x2f7de0 : RED, true); return { q, g, neige: gestell(g) }; });
   const carFloor = (s) => railY(s) + 0.32 + 1.3 * Math.abs(slope(s));   // steil: höher, sonst stieße die Bergkante des Bodens an die Schienen
   const incline = { p: 0, to: 0, car: 0 };   // p: 0 = rote Kabine unten, 1 = rote Kabine oben
   const carS = (i) => { const k = ss(0, 1, incline.p); return L.s0 + (L.s1 - L.s0) * (i ? 1 - k : k); };
-  // Stationen: Dach auf vier Pfosten hinter dem Gleisende, Schild zur Bahn hin
+  // Stationen: Bahnsteig in Höhe des Kabinenbodens, an der Seite zum Einsteigen in die rote, quer am Gleisende für die blaue Kabine; Stufen (oben nach Westen zum Turm, unten zum Tal), Geländer, Dach mit Schild
+  const steige = [], Q0 = 14, Q1 = 16, Q2 = 20.6;
   for (const [s, dir, label] of [[L.s0, -1, '🚠 Zur Schanze'], [L.s1, 1, '🚠 Ins Tal']]) {
-    const y = railY(s), qm = (L.q[0] + L.q[1]) / 2, roof = y + 3.7;
-    for (const a of [-1, 1]) for (const b of [-2.1, 2.1]) { const q = qm + a * 2.75, g = gy(s + b, q); box(0.2, roof - g + 0.3, 0.2, s + b, (roof + g) / 2 - 0.15, q, WOOD); block(s + b, q, 0.22); }
-    box(6.6, 0.22, 5.4, s, roof, qm, RED); box(6.8, 0.32, 5.6, s, roof + 0.27, qm, SNOW);
-    box(5.4, 0.5, 0.3, s + dir * 2.4, y + 0.25, qm, DARK); for (const o of [0, 1]) box(0.55, 0.22, 2.4, s, gy(s, L.q[0] - 1.6 - o * 0.5) + 0.3 - o * 0.2, L.q[0] - 1.35 - o * 0.5, PLANK);
-    const tex = text(512, 112, '#2a3a6e', (c) => { c.fillStyle = '#fff'; c.font = 'bold 60px system-ui, sans-serif'; c.fillText(label, 256, 60); }); sheet(4.0, 0.88, tex, s, roof - 0.55, qm - 2.9, -Math.PI / 2);
+    const y = carFloor(s) - 0.02, qm = (Q0 + Q2) / 2 + 0.1, roof = y + 3.4, ende = s + dir * 3.1, vorn = s - dir * 2.8, kopf = s + dir * 1.5, lo = Math.min(ende, vorn), hi = Math.max(ende, vorn), oben = dir > 0;
+    const brett = (s0, s1, q0, q1) => { const n = Math.max(1, Math.round(Math.abs(s1 - s0) / 0.3)); for (let i = 0; i < n; i++) box(q1 - q0, 0.09, Math.abs(s1 - s0) / n - 0.02, s0 + (s1 - s0) * (i + 0.5) / n, y - 0.045, (q0 + q1) / 2, i % 2 ? PLANK : WOOD); };
+    brett(vorn, kopf, Q0, Q1); brett(kopf, ende, Q0, Q2);
+    for (const [a, q] of [[vorn, Q0], [s, Q0], [ende, Q0], [vorn, Q1], [ende, 16.8], [ende, Q2], [kopf, Q2]]) { const p = a - Math.sign(a - s) * 0.12, r = q + (q < 17 && q !== Q0 ? -0.12 : q === Q0 ? 0.12 : -0.12), g = gy(p, r); box(0.2, y - g + 0.4, 0.2, p, (y + g) / 2 - 0.24, r, WOOD); }
+    box(0.12, 0.26, hi - lo, (lo + hi) / 2, y - 0.2, Q0 + 0.06, DARK); box(Q2 - Q0, 0.26, 0.12, ende - dir * 0.06, y - 0.2, (Q0 + Q2) / 2, DARK); box(Q1 - Q0, 0.26, 0.12, vorn + dir * 0.06, y - 0.2, (Q0 + Q1) / 2, DARK);
+    const zaun = (s0, q0, s1, q1) => {   // Geländer, hält auch fest
+      const len = Math.hypot(s1 - s0, q1 - q0), n = Math.max(1, Math.round(len / 1.3)), quer = Math.abs(q1 - q0) > 0.01; for (let i = 0; i <= n; i++) box(0.09, 1.05, 0.09, s0 + (s1 - s0) * i / n, y + 0.52, q0 + (q1 - q0) * i / n, WOOD);
+      for (const [h, d] of [[1.05, 0.1], [0.55, 0.07]]) box(quer ? len : d, 0.08, quer ? d : len, (s0 + s1) / 2, y + h, (q0 + q1) / 2, h > 1 ? RED : WOOD); for (let i = 0, m = Math.ceil(len / 0.4); i <= m; i++) block(s0 + (s1 - s0) * i / m, q0 + (q1 - q0) * i / m, 0.2);
+    };
+    if (oben) { zaun(vorn, Q0, s - 0.95, Q0); zaun(s + 0.95, Q0, ende, Q0); zaun(ende, Q0, ende, Q2); } else { zaun(vorn, Q0, ende, Q0); zaun(ende, Q1 + 0.1, ende, Q2); }
+    zaun(vorn, Q0, vorn, Q1); zaun(ende, Q2, kopf, Q2);
+    for (const c of L.q) block(s + dir * 0.9, c, 0.7);
+    // Stufen vom Schnee aufs Deck: f(s, q) = 0 außen … 1 an der Deckkante
+    const TIEF = 1.5, g0 = oben ? gy(s, Q0 - TIEF) : gy(ende + dir * TIEF, 15), h = y - g0, n = Math.max(2, Math.round(h / 0.2));
+    for (let i = 0; i < n - 1; i++) { const d = TIEF * (1 - (i + 0.5) / (n - 1)), top = g0 + h * (i + 1) / n, b = TIEF / (n - 1); if (oben) box(b + 0.02, top - g0 + 0.4, 1.8, s, (top + g0 - 0.4) / 2, Q0 - d, i % 2 ? PLANK : WOOD); else box(1.9, top - g0 + 0.4, b + 0.02, ende + dir * d, (top + g0 - 0.4) / 2, (Q0 + Q1) / 2 + 0.05, i % 2 ? PLANK : WOOD); }
+    steige.push({ y, lo, hi, kl: Math.min(kopf, ende), kh: Math.max(kopf, ende), stufe: oben ? (a, q) => (Math.abs(a - s) < 0.95 && q > Q0 - TIEF && q < Q0 ? 1 - (Q0 - q) / TIEF : -1) : (a, q) => (q > Q0 && q < Q1 + 0.1 && a < ende && a > ende - TIEF ? 1 - (ende - a) / TIEF : -1) });
+    for (const q of [Q0 + 0.1, Q2 + 0.1]) for (const a of [vorn + dir * 0.1, ende - dir * 0.1]) { const g = gy(a, q); box(0.18, roof - g + 0.3, 0.18, a, (roof + g) / 2 - 0.15, q, WOOD); block(a, q, 0.2); }
+    box(Q2 - Q0 + 0.9, 0.22, hi - lo + 0.7, (lo + hi) / 2, roof, qm, RED); box(Q2 - Q0 + 1.1, 0.3, hi - lo + 0.9, (lo + hi) / 2, roof + 0.26, qm, SNOW);
+    const tex = text(512, 112, '#2a3a6e', (c) => { c.fillStyle = '#fff'; c.font = 'bold 60px system-ui, sans-serif'; c.fillText(label, 256, 60); }); sheet(4.0, 0.88, tex, s, roof - 0.55, Q0 - 0.02, -Math.PI / 2); box(0.06, 0.96, 4.1, s, roof - 0.55, Q0 + 0.03, DARK);
     bulb(s, roof - 0.3, qm);
+  }
+  // Höhe von Bahnsteig und Stufen über dem Boden (für Spieler und Springer)
+  const O = at(0, 0); function floor(x, z) {
+    const s = O.z - z, q = x - O.x; if (q < 12 || q > Q2 + 0.1) return 0;
+    for (const p of steige) { if (s < p.lo - 1.6 || s > p.hi + 0.1) continue; const g = heightAt(x, z), k = p.stufe(s, q); if (k >= 0) return Math.max(0, (p.y - g) * Math.min(1, k * 1.05)); if (q >= Q0 && s >= p.lo - 0.05 && (q <= Q1 + 0.4 || (s >= p.kl && s <= p.kh))) return Math.max(0, p.y - g); }
+    return 0;
   }
 
   // ---------------- Auslauf: Bande, Sturzlinie mit Zieltor, Anzeigetafel ----------------
   const A = AUSLAUF, ADS = ['#c4262e', '#2a62d6', '#2f9e66', '#f0a020'], line = [];
   for (let s = A.s1; s > A.s0 + 4.7; s -= 1.5) line.push(s);
   { const seg = (s, q, ry, len, k) => { const y = gy(s, q), rise = ry ? 0 : gy(s + 0.75, q) - gy(s - 0.75, q), rx = Math.atan2(rise, 1.5), l = Math.hypot(len, rise); box(0.22, 1.1, l, s, y + 0.42, q, new THREE.Color(ADS[(k >> 2) % 4]).getHex(), parts, ry, rx); box(0.28, 0.1, l, s, y + 0.98, q, SNOW, parts, ry, rx); block(s, q, 0.75); };
-    line.forEach((s, k) => { for (const a of [-1, 1]) { if (a > 0 && s > A.gap[0] && s < A.gap[1]) continue; seg(s, a * outHalf(s, JUMP.half), 0, 1.55, k); } });
+    line.forEach((s, k) => { for (const a of [-1, 1]) { if (a > 0 ? s > A.gap[0] && s < A.gap[1] : s > A.tor[0] && s < A.tor[1]) continue; seg(s, a * outHalf(s, JUMP.half), 0, 1.55, k); } });
     const arc = (k) => [A.s0 + 4 - Math.sin(k / 14 * Math.PI) * 4, -Math.cos(k / 14 * Math.PI) * A.half];   // vorn im Bogen geschlossen
     for (let k = 0; k < 14; k++) { const [s0, q0] = arc(k), [s1, q1] = arc(k + 1); seg((s0 + s1) / 2, (q0 + q1) / 2, Math.atan2(q1 - q0, s0 - s1), Math.hypot(q1 - q0, s1 - s0) + 0.1, k * 2); } }
   { const s = 34, y = gy(s, 0), hw = outHalf(s, JUMP.half) - 0.5;   // Zieltor über der Sturzlinie
@@ -105,13 +136,19 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
     const tex = text(1024, 80, '#c4262e', (c) => { c.fillStyle = '#fff'; c.font = 'bold 56px system-ui, sans-serif'; c.fillText('❄  ADVENTSDORF · SKISPRUNG  ❄', 512, 43); });
     for (const f of [1, -1]) sheet(13, 1.0, tex, s - f * 0.27, y + 5.0, 0, f > 0 ? 0 : Math.PI);
     box(hw * 2, 0.05, 0.35, s, y + 0.05, 0, 0x2f9e66); }
-  // Anzeigetafel hinter der Bande, von der ganzen Bahn aus zu lesen; hinten der Gruß an alle, die vom Dorf kommen
-  const BS = -3, by = gy(BS, 0), cnv = document.createElement('canvas'); cnv.width = 1024; cnv.height = 512;
+  { const [t0, t1] = A.tor, q = -A.half, m = (t0 + t1) / 2, L = t1 - t0, y = Math.min(gy(t0, q), gy(t1, q)), h = 3, GRUEN = 0x1f5a41, CREME = 0xf6efe0;   // Eingangstor in der Westbande: hier kommt der Laternenweg an
+    for (const s of [t0, t1]) { box(0.3, h + 0.6, 0.3, s, y + h / 2 - 0.3, q, RED); box(0.4, 0.14, 0.4, s, y + h + 0.06, q, SNOW); for (const k of [0.6, h * 0.62]) box(0.36, 0.3, 0.36, s, y + k, q, CREME); block(s, q, 0.45); }
+    box(0.24, 0.24, L, m, y + h - 0.3, q, WOOD); box(0.3, 0.1, L, m, y + h - 0.13, q, SNOW); box(0.32, 0.18, L, m, y + h - 0.46, q, GRUEN);
+    for (let i = 0; i <= 10; i++) { const t = i / 10; for (const o of [-0.17, 0.17]) box(0.09, 0.09, 0.09, t0 + L * t, y + h - 0.55 - 1.2 * t * (1 - t), q + o, 0xffd98a, lit); }
+    const tex = text(1024, 160, '#2a3a6e', (c) => { c.strokeStyle = '#ffe9b0'; c.lineWidth = 9; c.strokeRect(8, 8, 1008, 144); c.fillStyle = '#fff'; c.font = 'bold 100px Georgia, serif'; c.fillText('Auslauf', 512, 86); });
+    box(0.1, 0.57, 2.76, m, y + h + 0.16, q, DARK); for (const o of [-1, 1]) sheet(2.6, 0.41, tex, m, y + h + 0.16, q + o * 0.06, o * Math.PI / 2, false); }
+  // Anzeigetafel hinter der Bande, vom Auslauf aus zu lesen, von oben verschwindet sie im Dunst; hinten der Gruß an alle, die vom Dorf kommen
+  const BS = -16, by = gy(BS, 0), cnv = document.createElement('canvas'); cnv.width = 1024; cnv.height = 512;
   const btex = new THREE.CanvasTexture(cnv); btex.colorSpace = THREE.SRGBColorSpace; btex.anisotropy = 4;
-  for (const a of [-1, 1]) { box(0.35, 7.6, 0.35, BS, by + 3.5, a * 4.3, STEEL); block(BS, a * 4.3, 0.4); bulb(BS + 0.6, by + 7.5, a * 4.3); }
-  box(9.6, 4.9, 0.3, BS, by + 5.0, 0, DARK); box(9.8, 0.22, 0.6, BS, by + 7.55, 0, SNOW);
-  sheet(9.2, 4.6, btex, BS + 0.17, by + 5.0, 0, Math.PI);
-  sheet(9.2, 4.6, text(1024, 512, '#2a3a6e', (c) => { c.fillStyle = '#fff'; c.font = 'bold 150px Georgia, serif'; c.fillText('Skisprung', 512, 190); c.font = '64px system-ui, sans-serif'; c.fillText('🚠 Aufzug zur Schanze →', 512, 360); }), BS - 0.17, by + 5.0, 0);
+  for (const a of [-1, 1]) { box(0.3, 5.9, 0.3, BS, by + 2.65, a * 3.6, STEEL); block(BS, a * 3.6, 0.4); }
+  box(8, 4.1, 0.3, BS, by + 3.6, 0, DARK); box(8.2, 0.2, 0.6, BS, by + 5.73, 0, SNOW);
+  sheet(7.7, 3.85, btex, BS + 0.17, by + 3.6, 0, Math.PI, false);
+  sheet(7.7, 3.85, text(1024, 512, '#2a3a6e', (c) => { c.fillStyle = '#fff'; c.font = 'bold 150px Georgia, serif'; c.fillText('Skisprung', 512, 190); c.font = '64px system-ui, sans-serif'; c.fillText('🚠 Aufzug zur Schanze →', 512, 360); }), BS - 0.17, by + 3.6, 0, 0, false);
   let shown = '';
   function board(big, sub = '', color = '#ffd25a') {
     if (shown === big + sub) return; shown = big + sub; const c = cnv.getContext('2d'); c.fillStyle = '#0a1024'; c.fillRect(0, 0, 1024, 512); c.fillStyle = '#c4262e'; c.fillRect(0, 0, 1024, 84);
@@ -132,9 +169,9 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
   const rcv = document.createElement('canvas'); rcv.width = 1024; rcv.height = 640;
   const rtex = new THREE.CanvasTexture(rcv); rtex.colorSpace = THREE.SRGBColorSpace; rtex.anisotropy = 4;
   { const s = 19.2, q = 18, ry = -2.21, y = gy(s, q) + 3.75, c = Math.cos(ry), n = Math.sin(ry);
-    for (const a of [-2.35, 2.35]) { const ps = s + n * a, pq = q + c * a, g = gy(ps, pq); box(0.22, y + 1.6 - g + 0.4, 0.22, ps, (y + 1.6 + g - 0.4) / 2, pq, STEEL, parts, ry); block(ps, pq, 0.3); bulb(ps, y + 1.7, pq); }
+    for (const a of [-2.35, 2.35]) { const ps = s + n * a, pq = q + c * a, g = gy(ps, pq); box(0.22, y + 1.6 - g + 0.4, 0.22, ps, (y + 1.6 + g - 0.4) / 2, pq, STEEL, parts, ry); block(ps, pq, 0.3); }
     box(4.6, 2.95, 0.2, s, y, q, DARK, parts, ry); box(4.9, 0.16, 0.45, s, y + 1.55, q, SNOW, parts, ry);
-    for (const f of [1, -1]) sheet(4.4, 2.75, rtex, s - f * c * 0.12, y, q + f * n * 0.12, f > 0 ? ry : ry + Math.PI); }
+    for (const f of [1, -1]) sheet(4.4, 2.75, rtex, s - f * c * 0.12, y, q + f * n * 0.12, f > 0 ? ry : ry + Math.PI, false); }
   let rows = [];
   function records(top) {   // top: [{ d: Meter, t: Zeitpunkt }], weitester zuerst
     rows = Array.from({ length: TOP }, (_, i) => { const r = top[i]; return r ? [fmtM(r.d), wann(r.t)] : ['–', '']; });
@@ -156,7 +193,7 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
     for (let r = 0; r < rows; r++) {
       const q = side * (q0 + r * 0.95), y = gy(mid, side * q0) + 0.35 + r * 0.42;
       box(0.95, 0.12, d, mid, y, q, r % 2 ? PLANK : WOOD); box(0.08, 0.42, d, mid, y - 0.24, q - side * 0.45, DARK);
-      for (let s = s0 + 0.5; s < s1 - 0.3; s += 0.82) if (Math.random() < 0.72) seats.push({ s: s + (Math.random() - 0.5) * 0.25, q, y: y + 0.06, side });
+      for (let s = s0 + 0.5; s < s1 - 0.3; s += 0.82) if (Math.random() < 0.5) seats.push({ s: s + (Math.random() - 0.5) * 0.25, q, y: y + 0.06, side });
     }
     const qe = side * (q0 + (rows - 0.5) * 0.95), ye = gy(mid, side * q0) + rows * 0.42;
     for (let s = s0; s <= s1 + 0.01; s += d / 6) { box(0.1, ye + 1.3 - g + 0.6, 0.1, s, (ye + 1.3 + g - 0.6) / 2, qe, STEEL); }
@@ -164,30 +201,14 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
     for (const e of [s0, s1]) box(rows * 0.95, ye - g + 0.4, 0.12, e, (ye + g - 0.4) / 2, side * (q0 + (rows - 1) * 0.475), WOOD);
     for (let s = s0; s <= s1; s += 1.6) for (let r = 0; r < 2; r++) block(s, side * (q0 + 0.6 + r * 2), 1.2);
   }
-  // Eine einfache Figur, je Farbe eingefärbt: Mantel, Mütze mit Schal, Rest und Arme sind je ein Zeichenaufruf für alle
-  const fan = (() => {
-    const cy = (a, b, h, y, seg = 8) => new THREE.CylinderGeometry(a, b, h, seg).translate(0, y, 0), one = (l) => bake(l.map((g) => [g, 0xffffff]));
-    const arm = (x) => new THREE.CapsuleGeometry(0.06, 0.34, 2, 6).translate(x, -0.2, 0);
-    return { coat: one([cy(0.15, 0.31, 0.66, 0.6)]), hat: one([new THREE.SphereGeometry(0.18, 8, 4, 0, 6.3, 0, 1.6).translate(0, 1.16, 0), cy(0.19, 0.19, 0.07, 1.15), new THREE.SphereGeometry(0.06, 6, 4).translate(0, 1.37, 0), cy(0.17, 0.2, 0.11, 0.94)]),
-      rest: bake([[new THREE.SphereGeometry(0.165, 8, 6).translate(0, 1.08, 0), 0xf3c9a5], [cy(0.07, 0.08, 0.3, 0.14).translate(-0.1, 0, 0), 0x2b3050], [cy(0.07, 0.08, 0.3, 0.14).translate(0.1, 0, 0), 0x2b3050]]), arms: one([arm(-0.25), arm(0.25)]) };
-  })();
-  const n = seats.length, white = () => new THREE.MeshLambertMaterial({ vertexColors: true });
-  const [coat, hat, rest, arms] = ['coat', 'hat', 'rest', 'arms'].map((k) => { const m = new THREE.InstancedMesh(fan[k], white(), n); m.userData.dyn = true; grp.add(m); return m; });
-  hat.instanceMatrix = rest.instanceMatrix = coat.instanceMatrix;   // gleiche Lage: nur einmal rechnen und hochladen
-  { const C = [0xd8343c, 0x2f7de0, 0x3fbf7f, 0xffc83d, 0x8a5ad6, 0xff8a3d, 0xe9edf6, 0x1d5a9e, 0xd96b9c], c = new THREE.Color(), any = () => c.set(C[(Math.random() * C.length) | 0]);
-    seats.forEach((p, i) => { const w = at(p.s, p.q); p.x = w.x; p.z = w.z; p.yaw = Math.atan2(at(0, 0).x - p.x, at(Math.max(p.s + 14, 30), 0).z - p.z); p.k = 0.82 + Math.random() * 0.3; p.ph = Math.random() * 6.283; p.v = 0.7 + Math.random() * 0.6; any(); coat.setColorAt(i, c); arms.setColorAt(i, c); hat.setColorAt(i, any()); }); }
-  const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _a = new THREE.Matrix4(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
+  for (const p of seats) { const w = at(p.s, p.q); p.x = w.x; p.z = w.z; p.yaw = Math.atan2(at(0, 0).x - p.x, at(Math.max(p.s + 14, 30), 0).z - p.z); }
+  const publikum = createZuschauer(grp, seats), n = publikum.n;
   const mood = { kind: 'ruhe', t: 0, up: 0 };   // ruhe | spannung (Flug: alle Arme hoch) | jubel | oh
   let clock = 0;
   function crowd(dt) {
     clock += dt; if (mood.t > 0 && (mood.t -= dt) <= 0) mood.kind = 'ruhe';
     const want = mood.kind === 'jubel' ? 1 : mood.kind === 'spannung' ? 0.8 : 0; mood.up += (want - mood.up) * Math.min(1, dt * 5);
-    seats.forEach((p, i) => {
-      const jump = mood.kind === 'jubel' ? Math.abs(Math.sin(clock * 6 * p.v + p.ph)) * 0.22 * mood.up : 0, sway = Math.sin(clock * 1.4 * p.v + p.ph);
-      _m.compose(_p.set(p.x, p.y + jump, p.z), _q.setFromEuler(_e.set(mood.kind === 'oh' ? 0.12 : 0, p.yaw + sway * 0.12, sway * 0.03)), _s.setScalar(p.k)); coat.setMatrixAt(i, _m);
-      _a.makeRotationX(-0.12 - mood.up * (2.5 + 0.35 * Math.sin(clock * 9 * p.v + p.ph))).setPosition(0, 0.88, 0); arms.setMatrixAt(i, _a.premultiply(_m));
-    });
-    coat.instanceMatrix.needsUpdate = arms.instanceMatrix.needsUpdate = true;
+    publikum.tick(dt, mood);
   }
   crowd(0);
   function react(kind, t = 4) { mood.kind = kind; mood.t = t; if (kind !== 'ruhe') audio?.crowd?.(kind); }
@@ -209,7 +230,7 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
   board('Bereit', 'Wer springt als Nächstes?');
 
   // ---------------- Bewegung ----------------
-  function placeCars() { cars.forEach((c, i) => { const s = carS(i), p = at(s, c.q); c.g.position.set(p.x, carFloor(s), p.z); }); }
+  function placeCars() { cars.forEach((c, i) => { const s = carS(i), p = at(s, c.q); c.g.position.set(p.x, carFloor(s), p.z); c.neige(slope(s)); }); }
   placeCars();
   function update(dt, cam) {
     if (tower.y !== tower.to) tower.y = tower.to > tower.y ? Math.min(tower.to, tower.y + dt / 7) : Math.max(tower.to, tower.y - dt / 7);
@@ -229,6 +250,7 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
     inclineSkip() { incline.p = incline.to; placeCars(); },
     inclineEye(out) { const c = cars[incline.car].g.position; return out.set(c.x, c.y + eye, c.z); },
     towerEye(out) { return out.set(lift.position.x, lift.position.y + eye, lift.position.z); },
-    stops: { tal: at(L.s0, L.q[0] - 2.6), berg: at(L.s1, L.q[0] - 2.6), turm: at(T.s, T.r + 1.8) },
+    floor,
+    stops: { tal: at(L.s0 - 1, 14.9), berg: at(L.s1, 14.9), turm: at(T.s, T.r + 1.8) },
   };
 }

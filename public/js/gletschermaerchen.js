@@ -184,7 +184,7 @@ export function createTales({ scene, player, ground, playerBlockers, clearArea, 
     act(st, 1.8, '👋 Der Schneemann-Familie zuwinken', () => { joy = 3.5; say(); audio?.giggle?.(0.8); });
     playerBlockers?.push({ x: st.x, z: st.z, r: 1.25 });
     st.tick = (t, dt) => { joy = Math.max(0, joy - dt);
-      all.forEach(({ armR }, k) => { const on = joy > 0 ? 1 : k === 2 ? 0.5 + 0.5 * Math.sin(t * 0.7) : 0; armR.rotation.z = on * (0.35 + 0.35 * Math.sin(t * 6 + k)); });
+      all.forEach(({ armR }, k) => { const on = joy > 0 ? 1 : k === 2 ? 0.5 + 0.5 * Math.sin(t * 0.7) : 0; armR.rotation.z = -1 + on * (0.5 + 0.35 * Math.sin(t * 6 + k)); });
       kid.position.y = joy > 0 ? Math.abs(Math.sin(t * 8)) * 0.18 : 0; };
   }
   function BUILD_hasen(st) {

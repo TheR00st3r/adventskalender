@@ -7,6 +7,7 @@ import { tierGeo, tierSnow } from './geom.js';
 import { nearForest } from './waldlod.js';
 import { buildVillager } from './characters.js';
 import { nearTrack } from './icerace.js';
+import { GATES, START, nearSled } from './huskyrun.js';
 import { createLift, SLIDEHOUSE, underLift } from './nplift.js';
 
 export const DOME = { x: 0, z: -27, r: 13.5, h: 10, floor: 13.05, y: 0.34, door: 3.4 };
@@ -211,7 +212,7 @@ export function createLand(env) {
     for (let i = 0; i < 70; i++) { const a = rnd() * 6.283, r = 19 + rnd() * 20, x = HILL.x + Math.cos(a) * r, z = HILL.z + Math.sin(a) * r; if (free(x, z) && !(z > HILL.z + 8 && x > HILL.x - 14 && x < HILL.x + 24)) spots.push([x, z, 0.8 + rnd() * 0.7]); }
     // Korridor vom Bergrücken zur Siedlung: dort fährt man mit dem Schneemobil querfeldein. Dichte Gruppen werden ausgedünnt (es bleiben Lücken zum
     // Durchfahren), jede Tanne, die stehen bleibt, bekommt Kollision (Radius etwa der unteren Zweige)
-    for (const sp of spots) if (nearTrack(sp[0], sp[1]) || underLift(sp[0], sp[1], hillAt(sp[0], sp[1]) + 5 * sp[2]) || outside(sp[0], sp[1], sp[2])) sp.drop = true;   // Platz für die Pinguin-Eisbahn, den Korblift, Teiche und Iglus
+    for (const sp of spots) if (nearTrack(sp[0], sp[1]) || nearSled(sp[0], sp[1]) < 2.8 + 1.1 * sp[2] || underLift(sp[0], sp[1], hillAt(sp[0], sp[1]) + 5 * sp[2]) || outside(sp[0], sp[1], sp[2])) sp.drop = true;   // Platz für die Pinguin-Eisbahn, die Hundeschlitten, den Korblift, Teiche und Iglus
     const lanes = [];
     for (const sp of spots) { const [x, z, s] = sp; if (sp.drop || !inCorridor(x, z)) continue;
       if (lanes.some(([a, b, t]) => Math.hypot(a - x, b - z) < 2.0 * (s + t))) { sp.drop = true; thinned++; continue; }
@@ -237,7 +238,8 @@ export function createLand(env) {
 
   // ---------- Was man vom Schlitten aus sieht: zugefrorene Teiche, Spuren mit Eislichtern und Iglus rund um die Siedlung (nur im flachen Teil) ----------
   const PONDS = [[57, -31, 9], [84, -34, 9.5], [18, -61, 7], [-88, -27, 12], [-101, 24, 14]], IGLOOS = [[60, -43.5, 2.6], [30, -62, 0.4], [92.5, -25, -2.4]];
-  const TRAILS = [[[47, -20], [51, -18.5], [58, -19.5], [65, -25], [66, -35], [61.5, -40.5]], [[-47, -8], [-62, -13], [-76, -11], [-95, -4], [-110, 3], [-126, 16], [-137, 33]]];
+  const TRAILS = [[[47, -20], [51, -18.5], [58, -19.5], [65, -25], [66, -35], [61.5, -40.5]], [[-47, -8], [-62, -13], [-76, -11], [-95, -4], [-110, 3], [-126, 16], [-137, 33]]];   // hier stehen keine Tannen
+  const RUTS = [{ at: TRAILS[0], side: 1.5 }, { at: [[START.x, START.z], ...GATES], side: 3.6, round: true }];   // Schlittenspuren mit Eislichtern: zu den Iglus und die Husky-Strecke von der Station durch alle Tore zurück (Lichter außerhalb der Fähnchen)
   const outside = (x, z, s) => PONDS.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + 1.2 * s) || IGLOOS.some(([a, b]) => Math.hypot(a - x, b - z) < 5) || TRAILS.some((t) => t.some(([a, b], i) => i && (() => { const [c, d] = t[i - 1], u = clamp(((x - c) * (a - c) + (z - d) * (b - d)) / ((a - c) ** 2 + (b - d) ** 2), 0, 1); return Math.hypot(c + (a - c) * u - x, d + (b - d) * u - z) < 1.6 + s; })()));
   function buildOutskirts() {
     const r = rand(431), decal = (map, k = -4) => lam(0xffffff, { map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: k, polygonOffsetUnits: k });
@@ -254,9 +256,10 @@ export function createLand(env) {
     for (const [x, z, R] of PONDS) put(new THREE.Mesh(new THREE.PlaneGeometry(R * 2.4, R * 2.4).rotateX(-Math.PI / 2), decal(ice)), x, dune(x, z) + 0.04, z, r() * 6);
     const spur = tex(64, 128, (g) => { g.fillStyle = 'rgba(120,146,202,.55)'; for (const x of [12, 40]) { g.fillRect(x, 0, 12, 128); } g.fillStyle = 'rgba(104,130,190,.4)'; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(26 + (i % 2) * 12, 14 + i * 25, 4, 6, 0, 0, 7); g.fill(); } }); spur.wrapT = THREE.RepeatWrapping;
     const lights = [];
-    for (const t of TRAILS) {
-      const c = new THREE.CatmullRomCurve3(t.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'), len = c.getLength(), n = Math.ceil(len), pos = [], uv = [], idx = [], T = new THREE.Vector3(), P = new THREE.Vector3();
-      for (let i = 0; i <= n; i++) { c.getPointAt(i / n, P); c.getTangentAt(i / n, T); for (const s of [-1, 1]) { pos.push(OX + P.x - T.z * s * 0.8, 0.035, P.z + T.x * s * 0.8); uv.push((s + 1) / 2, i / n * len / 3); } if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); if (i % 9 === 4) lights.push([P.x - T.z * 1.5 * (i % 2 ? 1 : -1), P.z + T.x * 1.5 * (i % 2 ? 1 : -1)]); }
+    for (const { at, side, round = false } of RUTS) {
+      const c = new THREE.CatmullRomCurve3(at.map(([x, z]) => new THREE.Vector3(x, 0, z)), round, 'centripetal'), len = c.getLength(), n = Math.ceil(len), pos = [], uv = [], idx = [], T = new THREE.Vector3(), P = new THREE.Vector3();
+      for (let i = 0; i <= n; i++) { c.getPointAt(i / n, P); c.getTangentAt(i / n, T); for (const s of [-1, 1]) { pos.push(OX + P.x - T.z * s * 0.8, 0.035, P.z + T.x * s * 0.8); uv.push((s + 1) / 2, i / n * len / 3); } if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); if (i % 9 === 4) { let k = side * (i % 2 ? 1 : -1); if (Math.abs(P.z + T.x * k - 46) < 3) k = -k; lights.push([P.x - T.z * k, P.z + T.x * k]); }   // abwechselnd links und rechts, nicht aufs Gleis
+      }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, decal(spur, -3)); m.material.side = THREE.DoubleSide; scene.add(m);
     }
     const lamp = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.2, 0.34, 8).translate(0, 0.17, 0), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), lights.length), o = new THREE.Object3D();   // Eislichter

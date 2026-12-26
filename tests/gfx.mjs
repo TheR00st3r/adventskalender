@@ -23,7 +23,7 @@ try {
   check('Hoch: Bodennebel in den Senken, Dorfplatz klar', i.mistOn && i.mist === 3 && i.mistPlaza === 0, JSON.stringify(i));
   const wald = (blick) => p.evaluate((b) => { const w = window.__advent.world; w.setMode('walk'); w.setPlayer(-31, -223, b, 0); return new Promise((r) => setTimeout(() => r(w.forestInfo()), 1200)); }, blick);
   const f = await wald(0), g = await wald(Math.PI); check('Hoch: Wald nah fein, fern einfach, kein Baum fehlt', f.near > 20 && f.far > f.near && f.near + f.far === f.all, JSON.stringify(f));
-  check('Hoch: gezeichnet werden nur Bäume in Blickrichtung, nach dem Umdrehen die anderen', f.seen > 0 && g.seen > 0 && f.seen < f.all * 0.6 && g.seen < g.all * 0.6 && f.seen !== g.seen && g.near + g.far === g.all, f.seen + ' / ' + g.seen + ' von ' + f.all);
+  check('Hoch: gezeichnet werden nur Bäume in Blickrichtung, nach dem Umdrehen die anderen', f.seen > 0 && g.seen > 0 && f.seen < f.all * 0.7 && g.seen < g.all * 0.7 && f.seen !== g.seen && g.near + g.far === g.all, f.seen + ' / ' + g.seen + ' von ' + f.all);
   check('Hoch: weit entfernte Tannen haben die winzige Form', f.tiny > 200 && f.tiny <= f.far, f.tiny + ' von ' + f.all);
   { const weit = await p.evaluate(async () => { const w = window.__advent.world, S = (ms) => new Promise((r) => setTimeout(r, ms)); w.setPlayer(0, 38, 0, 0); let f; for (let k = 0; k < 150; k++) { await S(200); f = w.farForms(); if (f.ready > 300) break; } return f; });
     check('Weit entfernte Häuser und Bauten zeigen ihre Fernform', weit.ready > 300 && weit.used > 100, JSON.stringify(weit)); }

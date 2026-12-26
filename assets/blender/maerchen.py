@@ -296,11 +296,10 @@ for k in range(3):
     stein(b, (0.3, -0.12, 0.03), 0.09, 1.2, 0.9, 0.6, STONE[k], k + 40, 30); stein(b, (-0.24, 0.2, 0.02), 0.07, 1.1, 1, 0.6, STONE[k + 1], k + 50, 80)
     heap(b, (0, 0, z - 0.02), r * 1.25, r * 1.1, 0.05, k, n=18, m=5); heap(b, (0.05, 0.12, -0.02), 0.4, 0.33, 0.07, k + 2, n=26, m=5); b.obj('steinmann%d' % k)
 
-b = B(0.12)   # Gipfelkreuz: gezimmerte Balken, mit Seil gebunden, Schnee auf den Armen
+b = B(0.12)   # Gipfelkreuz: gezimmerte Balken, Schnee auf den Armen
 b.box((0, 0, 1.75), (0.2, 0.2, 3.9), WOOD[0], ch=0.03, rough=0.006); b.box((0, -0.03, 2.75), (1.5, 0.17, 0.18), WOOD[1], ch=0.028, rough=0.006)
 for s in (-1, 1):
     b.tube([(s * 0.42, 0, 2.7), (0, 0, 2.28)], 0.035, WOOD[2], seg=8)
-    for i in range(5): d = (i - 2) * 0.034; b.tube([(s * -0.13 + d * 0.7, -0.135, 2.62 + d), (s * 0.13 + d * 0.7, -0.135, 2.88 + d)], 0.017, '#c2a674', seg=6)
 snow_strip(b, -0.77, -0.12, -0.03, 2.835, 0.085, 0.075, 3); snow_strip(b, 0.12, 0.76, -0.03, 2.835, 0.085, 0.065, 8); heap(b, (0, 0, 3.69), 0.125, 0.125, 0.12, 2, n=22, m=6); b.obj('gipfelkreuz')
 
 # ---------- Wichtel: Glockenmantel, Rauschebart, geknickte Zipfelmütze; Arm und Stiefel beweglich ----------

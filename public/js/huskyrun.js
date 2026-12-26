@@ -1,12 +1,22 @@
 // Husky-Schlitten selbst lenken: Am Gespann übergibt der Schlittenwichtel die Leinen, dann geht es auf eine Runde durch Fähnchentore
-// rund um die Siedlung am Nordpol. Lenken A/D bzw. Joystick, W = „Mush!“ (schneller), S = bremsen. Wer will, fährt danach einfach weiter.
+// draußen vor der Siedlung am Nordpol: an den Eislichtern entlang nach Westen, um den zugefrorenen Teich und zurück – durchs Dorf und über die Wege führt nichts. Lenken A/D bzw. Joystick, W = „Mush!“ (schneller), S = bremsen. Wer will, fährt danach einfach weiter.
 // Lokale Koordinaten wie in northpole.js (x + OX in der Welt). Die Hunde, den Schlitten und den Wichtel stellt arctic.js (rig).
 import * as THREE from 'three';
 import { createGhost, delta } from './wettkampf.js';
 
-// Tore der Reihe nach [x, z]; Start beim Gespann südwestlich des Platzes, Ziel kurz davor
-export const GATES = [[-12.5, 22], [-13, 10], [-23, 2], [-23, -16], [-14, -37.5], [0, -43.3], [18, -37.5], [27, -29], [14, -17.5], [12, 2], [32, 4], [38, 18], [36, 35], [19, 35.5], [8, 30], [-9, 30.5]];
-const START = { x: -16, z: 25.5 };
+// Husky-Station am Westrand der Siedlung: dort wartet das Gespann, dort beginnt und endet jede Fahrt
+export const DEPOT = { x: -43, z: 23 };
+// Runde des Wichtels über das Feld vor der Station (geschlossen, beginnt an der Station)
+export const LOOP = [[-43, 23], [-45.5, 14], [-54, 8.5], [-64, 12], [-69, 21], [-64, 30], [-54, 33], [-45.5, 30.5]];
+// Tore der Reihe nach [x, z]; Start an der Station, Ziel kurz davor
+export const GATES = [[-47.5, 11], [-53, -4], [-64, -15], [-78, -14], [-92, -5], [-108, -8], [-123, -4], [-134, 7], [-137, 21], [-131, 33.5], [-117, 40.5], [-102, 41], [-88, 33.5], [-74, 40.5], [-61, 37], [-50, 34]];
+export const START = { x: DEPOT.x - 0.5, z: DEPOT.z };
+/** Abstand zu den Schlittenspuren (npland.js lässt dort keine Tannen stehen) */
+export function nearSled(x, z) {
+  let d = Infinity; const lines = [[...LOOP, LOOP[0]], [[START.x, START.z], ...GATES, [START.x, START.z]]];
+  for (const l of lines) for (let i = 1; i < l.length; i++) { const [a, b] = l[i - 1], [c, e] = l[i], u = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (e - b)) / ((c - a) ** 2 + (e - b) ** 2))); d = Math.min(d, Math.hypot(a + (c - a) * u - x, b + (e - b) * u - z)); }
+  return d;
+}
 const GATE_R = 3.2, MID = 0.7;
 export const fmtTime = (s) => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -59,7 +69,7 @@ export function createHuskyRun(env) {
   function stop(quiet = false) {
     if (!S.on) return;
     S.on = false; root.visible = false; ghost.drop(); rig.manual(false);
-    player.x = OX - 13.5; player.z = 25; player.yaw = Math.PI / 2; player.pitch = -0.08; player.vx = player.vz = 0;
+    player.x = OX + DEPOT.x + 2.6; player.z = DEPOT.z; player.yaw = Math.PI / 2; player.pitch = -0.08; player.vx = player.vz = 0;
     camera.rotation.z = 0;
     if (!quiet) onThing?.('husky-quit', { done: S.done });
   }
@@ -131,7 +141,7 @@ export function createHuskyRun(env) {
   function hud() {
     const o = rd(), best = o.best ? ' · Rekord ' + fmtTime(o.best) : '';
     if (S.count > 0) return '🛷 Gleich geht es los … ' + Math.ceil(S.count) + (touch ? ' · Joystick: lenken, vor = schneller' : ' · A/D lenken · W Mush · S bremsen · E beenden');
-    if (S.done) return '🏁 Im Ziel: ' + fmtTime(S.done) + (S.record ? ' – neuer Rekord! 🏆' : best) + (touch ? ' · Fahr ruhig weiter.' : ' · E = nochmal · Esc = beenden');
+    if (S.done) return '🏁 Im Ziel: ' + fmtTime(S.done) + (S.record ? ' – neuer Rekord! 🏆' : best) + (touch ? ' · Fahr ruhig weiter.' : ' · E = nochmal · X = beenden');
     const G = S.gates[S.i], rel = angDiff(S.h, Math.atan2(G.x - S.x, G.z - S.z)), arrow = ['⬆️', '↖️', '⬅️', '↙️', '⬇️', '↘️', '➡️', '↗️'][(Math.round(rel / (Math.PI / 4)) + 8) % 8];
     return '🛷 Tor ' + (S.i + 1) + '/' + S.gates.length + ' ' + arrow + ' · ⏱ ' + fmtTime(S.t) + (S.note || best);
   }

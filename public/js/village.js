@@ -191,7 +191,7 @@ export function createVillage(env) {
     const w = (x, y, z) => g.localToWorld(new THREE.Vector3(x, y, z));
     const mug = new THREE.Group(); mug.visible = false; scene.add(mug);
     { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.12, 16), lam(0xd43a3f, { emissive: 0x3a0c0e })); c.position.y = 0.06; mug.add(c);
-      const cocoa = new THREE.Mesh(new THREE.CircleGeometry(0.055, 16).rotateX(-Math.PI / 2), lam(0x5a3320, { emissive: 0x1a0c06 })); cocoa.position.y = 0.121; mug.add(cocoa);
+      const cocoa = new THREE.Mesh(new THREE.CircleGeometry(0.055, 16).rotateX(-Math.PI / 2), lam(0x5a3320, { emissive: 0x1a0c06 })); cocoa.position.y = 0.124; mug.add(cocoa);
       const cream = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), lam(0xfffaf0, { emissive: 0x4a4640 })); cream.position.set(0.012, 0.125, -0.008); cream.scale.y = 0.7; mug.add(cream);
       const h = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.011, 8, 14), lam(0xd43a3f, { emissive: 0x3a0c0e })); h.position.set(0.07, 0.06, 0); mug.add(h);
       const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.085, 0.015, 18), lam(0xf4f1e8, { emissive: 0x33312c })); plate.position.set(-0.17, 0.008, 0.03); mug.add(plate);
@@ -234,7 +234,7 @@ export function createVillage(env) {
     things.push(thing); camp.benches.push(p);
   }
   function sip() { if (!seat.on) return; seat.sips++; audio?.sip?.(); seat.t = Math.max(seat.t, 0.001); seat.lift = 1; onThing?.('cafe-sip', { n: seat.sips, text: SIPS[(seat.sips - 1) % SIPS.length] }); }
-  // statt Gehen: sitzen und umschauen; loslaufen (oder Esc) steht auf
+  // statt Gehen: sitzen und umschauen; loslaufen (oder X) steht auf
   function sitView(dt, move) {
     seat.t += dt;
     if (!cur) return;

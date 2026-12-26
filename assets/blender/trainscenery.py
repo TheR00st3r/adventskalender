@@ -25,33 +25,6 @@ def star(r, ri):
     return [(math.cos(math.radians(90 + i * 36)) * (r if i % 2 == 0 else ri), math.sin(math.radians(90 + i * 36)) * (r if i % 2 == 0 else ri)) for i in range(10)]
 
 
-def fir(b, x, y, z, h, snow=True, seg=8):
-    """Tanne wie im Dorf: gezackte Astetagen, darauf eine unregelmäßige Schneedecke, die auf den Zweigspitzen weiter herabreicht (kein Ring)."""
-    b.cyl((x, y, z + h * 0.08), h * 0.05, h * 0.18, '#5a3a22', seg=5)
-    n = seg * 2
-    for k in range(3):
-        r = h * (0.32 - 0.068 * k)
-        top = z + h * (0.46 + 0.22 * k)
-        drop = h * 0.32
-        turn = k * 1.9 + x * 3.1 + y * 1.7     # jede Etage und jeder Baum anders verdreht, ohne Zufall zu verbrauchen
-        def ring(reach):    # Punkte in Anteilen reach[i] der Kante, von der Spitze aus gemessen
-            out = []
-            for i in range(n):
-                a = turn + 2 * math.pi * i / n
-                tip = 1.0 if i % 2 == 0 else 0.74    # Zweigspitze / dazwischen
-                f = reach[i]
-                out.append((x + math.cos(a) * r * tip * f, y + math.sin(a) * r * tip * f, top - drop * f * (1.12 if i % 2 == 0 else 0.9)))
-            return out
-        edge = ring([1.0] * n)
-        under = (x, y, top - drop * 0.72)
-        b.add([(x, y, top)] + edge + [under], [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)] + [[n + 1, 1 + (i + 1) % n, 1 + i] for i in range(n)], '#1d4f36', 'paint', False)
-        if snow:
-            reach = [(0.74 if i % 2 == 0 else 0.42) + 0.1 * math.sin(i * 2.3 + turn) for i in range(n)]
-            lift = h * 0.014
-            cap = [(px, py, pz + lift) for px, py, pz in ring(reach)]
-            b.add([(x, y, top + lift * 1.6)] + cap, [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)], SNOW, 'paint', False)
-
-
 # =====================================================================================================================
 #  Bahnhof
 # =====================================================================================================================

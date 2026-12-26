@@ -9,7 +9,7 @@ const O = THREE.Object3D.prototype, BASE = O.updateMatrixWorld, EMPTY = [];
 const CALM = 60, NEAR = 8;
 const LAZY = 8;   // Unsichtbares nur in jedem achten Bild: reicht zum Antippen unsichtbarer Trefferflächen
 // Letzte Lage je Objekt: Ort, Drehung, Größe. shortcut: Plätze entfernter Objekte bleiben belegt (80 Byte je Funke oder Schneeball), erst nach Hunderttausenden der Rede wert
-let last = new Float64Array(10 * 12000), used = 0, F = 0, fresh = 0;
+let last = new Float64Array(10 * 12000), used = 0, F = 0, fresh = 0, root = null;   // root: Szene, durch die gerade gegangen wird
 export const frame = () => F, freshAt = () => fresh;   // freshAt: Bild, in dem zuletzt etwas Neues in der Szene auftauchte
 
 /** Der Zweig bis hinauf zur Szene wird im nächsten Bild wieder ganz angesehen (steht F schon da, dann auch darüber) */
@@ -48,6 +48,7 @@ function visit(o, force, seen, covered, heads, mask, turn) {
     else if (seen && r.quiet < F - CALM * 2) r.quiet = F - CALM * 2;   // bewegt sich ungesehen: ruht, bleibt aber bei jedem vierten Bild
   }
   if (r.shown !== seen) { r.shown = seen; r.quiet = F; note(o); }
+  if (seen && o.inBundle && o.inBundle.scene !== root) { o.inBundle.leave(); fresh = F; }   // aus einer anderen Szene gekommen (Schneemobil und Zug am Nordpol): dort austragen, hier neu einsortieren
   const from = heads.length; r.covered = covered;
   if (seen && !covered && !o.inBundle && (r.draws ? o.layers.mask & mask : o.renderOrder && o.isGroup)) { heads.push(o); covered = true; }   // zeichnet three.js samt seinen Kindern
   let quiet = r.quiet; const c = o.children; for (let k = 0; k < c.length; k++) { const n = visit(c[k], force, seen, covered, heads, mask, turn); if (n > quiet) quiet = n; }
@@ -62,7 +63,7 @@ export function walkOf(scene, camera) {
   const heads = []; let kids = null, mask = 0;
   scene.updateMatrixWorld = function (force) {
     if (force === true) return BASE.call(this, true);
-    F++; heads.length = 0; this.updateMatrix(); this.matrixWorld.copy(this.matrix);
+    F++; root = scene; heads.length = 0; this.updateMatrix(); this.matrixWorld.copy(this.matrix);
     const c = this.children, m = camera.layers.mask, all = m !== mask; mask = m;   // andere Ebenen: gemerkte Köpfe gelten nicht mehr
     for (let k = 0; k < c.length; k++) visit(c[k], false, this.visible, false, heads, m, all);
   };

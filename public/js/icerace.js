@@ -1,6 +1,6 @@
 // Pinguin-Eisbahn am Nordpol: Ein Wichtelzauber trägt einen auf den Eisberg östlich der Siedlung, dann geht es auf dem Bauch gegen die Pinguine
 // Pip und Fine hinunter: Kehren, Bogentunnel, Brücke über das Gleis, Zieleinlauf auf der Eisfläche, danach das Siegerpodest.
-// W / Joystick vor = anschieben · A/D = lenken (die Fliehkraft trägt nach außen) · Eistore und Fische geben Schwung · Esc bricht ab.
+// W / Joystick vor = anschieben · A/D = lenken (die Fliehkraft trägt nach außen) · Eistore und Fische geben Schwung · X bricht ab.
 // Lokale Koordinaten wie in northpole.js (x + OX in der Welt). Die Pinguine selbst gehören arctic.js (racers).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -10,9 +10,10 @@ import { makeGlide } from './npslide.js';
 import { levelOf, rate } from './wettkampf.js';
 
 const A0 = 3.9;   // Zugang zur Eisfläche vom Platz her
+const SIGN = { x: ICE.x + Math.cos(A0 + 0.34) * 7.15, z: ICE.z + Math.sin(A0 + 0.34) * 7.15 };   // Schild „Wettrutschen“
 export const ENTRY = { x: ICE.x + Math.cos(A0) * 7.0, z: ICE.z + Math.sin(A0) * 7.0 };
 const PODIUM = { x: ICE.x - 7.7, z: ICE.z + 3.2 };
-// Bahn von oben nach unten [x, Höhe, z]: über dem Gleis (x = 70) und der Husky-Strecke (x = 35–40) hoch genug, um darunter durchzufahren
+// Bahn von oben nach unten [x, Höhe, z]: über dem Gleis (x = 70) hoch genug, um darunter durchzufahren
 const COURSE = [[118, 23.4, 40], [108, 22.6, 40.6], [96, 21.6, 39.4], [86, 20.5, 40], [80.5, 19.5, 34], [85, 18.6, 27.4], [97, 17.4, 26.4], [109, 16.2, 27.4], [115, 15.2, 21], [110, 14.2, 14.2], [98, 13, 13.4], [86, 12, 14.4],
   [76, 11, 13.6], [66, 9.6, 17], [60, 8.4, 25], [53, 7.2, 27.5], [48.5, 6, 23.5], [44, 4.9, 20], [38.5, 3.75, 22.6], [33.6, 1.9, 23.5], [29.4, 0.2, 23.5], [26, 0.04, 23.5], [18.6, 0.04, 23.6]];
 const N = 520, HALF = 2.05, LANE = 1.65, V_TOP = 11;
@@ -133,7 +134,7 @@ export function createIceRace(env) {
     g.scale.setScalar(1.35); g.visible = false; scene.add(g); return g;
   }
   function buildSign() {   // Schild am Zugang
-    const g = new THREE.Group(), a = A0 + 0.34, q = { x: ICE.x + Math.cos(a) * 7.15, z: ICE.z + Math.sin(a) * 7.15 }; g.position.set(OX + q.x, 0, q.z); g.rotation.y = Math.atan2(-q.x, -q.z); scene.add(g); CIRC.push([q.x, q.z, 0.2]);
+    const g = new THREE.Group(), q = SIGN; g.position.set(OX + q.x, 0, q.z); g.rotation.y = Math.atan2(-q.x, -q.z); scene.add(g); CIRC.push([q.x, q.z, 0.2]);
     const wood = lam(0x6a4527), post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.3, 0.1), wood); post.position.y = 0.65; g.add(post);
     const b = board(1.2, 0.6, (c) => { frame(c, 384, 192); c.font = 'bold 50px Georgia, serif'; c.fillText('Wettrutschen', 192, 66); c.font = '40px Georgia, serif'; c.fillText('🐧 vom Eisberg', 192, 130); }); b.position.set(0, 1.45, 0.06); g.add(b);
     const rear = b.clone(); rear.position.z = -0.06; rear.rotation.y = Math.PI; g.add(rear);
@@ -248,8 +249,8 @@ export function createIceRace(env) {
   function hud() {
     const best = rd().bahn;
     if (S.phase === 'go') return '✨ Ein Wichtelzauber trägt dich auf den Eisberg …';
-    if (S.phase === 'count') return '🐧 Stufe ' + S.level + ' · Auf die Bäuche … ' + Math.max(1, Math.ceil(3 - S.t)) + (touch ? ' · Joystick vor = anschieben, zur Seite = lenken' : ' · W anschieben · A/D lenken · Esc = abbrechen');
-    if (S.done) return ['🥇 Gewonnen!', '🥈 Zweiter Platz!', '🥉 Dritter – die Pinguine feiern.'][S.rank - 1] + ' ' + fmtTime(S.done) + (S.record ? ' (neuer Rekord)' : ' · Rekord ' + fmtTime(best)) + (S.phase === 'podium' && !touch ? ' · E = nochmal · Esc = zurück' : '');
+    if (S.phase === 'count') return '🐧 Stufe ' + S.level + ' · Auf die Bäuche … ' + Math.max(1, Math.ceil(3 - S.t)) + (touch ? ' · Joystick vor = anschieben, zur Seite = lenken' : ' · W anschieben · A/D lenken · X = abbrechen');
+    if (S.done) return ['🥇 Gewonnen!', '🥈 Zweiter Platz!', '🥉 Dritter – die Pinguine feiern.'][S.rank - 1] + ' ' + fmtTime(S.done) + (S.record ? ' (neuer Rekord)' : ' · Rekord ' + fmtTime(best)) + (S.phase === 'podium' && !touch ? ' · E = nochmal · X = zurück' : '');
     if (S.phase === 'out') return '🐧 Zurück zum Eis …';
     return '🐧 Platz ' + (1 + S.p.filter((P) => P.s > S.s).length) + '/3 · ⏱ ' + fmtTime(S.time) + ' · Tore ' + S.gates + '/' + GATES.length + (S.fish ? ' · 🐟 ' + S.fish : '');
   }
@@ -259,9 +260,9 @@ export function createIceRace(env) {
     start, stop, update, hud,
     get on() { return S.on; },
     get prompt() { return S.phase === 'podium' ? off : S.phase === 'out' || S.phase === 'go' ? null : quit; },
-    targets: () => (!S.on && Math.hypot(player.x - OX - ENTRY.x, player.z - ENTRY.z) < 2.1 ? [[startAct, ENTRY.x, ENTRY.z, 1.4]] : []),
-    entry: ENTRY,
-    info: () => ({ on: S.on, phase: S.phase, level: S.level, s: S.s, len: TRACK.finish, x: S.x, v: S.v, k: S.on ? at(S.s + 2).k : 0, t: S.time, done: S.done, rank: S.rank, fish: S.fish, gates: S.gates, entry: ENTRY,
+    targets: () => (S.on ? [] : [[ENTRY, 2.6, 1.4], [SIGN, 3.6, 1.0]].filter(([q, r]) => Math.hypot(player.x - OX - q.x, player.z - q.z) < r).map(([q, , w]) => [startAct, q.x, q.z, w])),   // am Zugang und rund um das Schild
+    entry: ENTRY, sign: SIGN,
+    info: () => ({ on: S.on, phase: S.phase, level: S.level, s: S.s, len: TRACK.finish, x: S.x, v: S.v, k: S.on ? at(S.s + 2).k : 0, t: S.time, done: S.done, rank: S.rank, fish: S.fish, gates: S.gates, entry: ENTRY, sign: SIGN,
       next: things.filter((o) => !o.got && o.s > S.s).sort((a, b) => a.s - b.s)[0]?.x ?? 0, pinguine: S.p.map((P) => ({ s: P.s, x: P.x, done: P.done })) }),
   };
 }

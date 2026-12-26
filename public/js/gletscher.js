@@ -32,10 +32,11 @@ const halfW = (t, g = 0) => { const d = (HR + g) * bump(t, g); return t < TC ? M
 const high = (t, g = 0) => { const d = (HH + 1.2 * g) * bump(t, g); return t < TC ? Math.max(3 + 1.2 * g, d) : d; };
 const floorY = (y0, t) => y0 + C.rise * Math.min(1, t / (TC - RT));   // der Gang steigt, die Halle ist eben
 const SAMP = Array.from({ length: 41 }, (_, i) => ({ t: i / 40, ...cen(i / 40) }));
-function nearest(x, z) {   // nächster Punkt der Mittellinie (feiner um das beste Stück herum)
+function nearest(x, z) {   // nächster Punkt der Mittellinie; t ist stetig (Scheitel der Parabel durch drei Abstände, zweimal), sonst stiege der Boden im Gang in Stufen
   let b = SAMP[0], d = 1e9; for (const p of SAMP) { const q = Math.hypot(p.x - x, p.z - z); if (q < d) { d = q; b = p; } }
-  let t = b.t; for (const k of [0.02, 0.005]) for (const u of [t - k, t + k]) { const c = cen(Math.max(0, Math.min(1, u))), q = Math.hypot(c.x - x, c.z - z); if (q < d) { d = q; t = Math.max(0, Math.min(1, u)); } }
-  return { t, d };
+  const q2 = (t) => { const c = cen(t); return (c.x - x) ** 2 + (c.z - z) ** 2; }; let t = b.t;
+  for (const k of [0.02, 0.006, 0.002]) { const m = Math.max(k, Math.min(1 - k, t)), q0 = q2(m - k), q1 = q2(m), q3 = q2(m + k), n = q0 - 2 * q1 + q3; if (n > 1e-9) t = Math.max(0, Math.min(1, m + Math.max(-0.03, Math.min(0.03, k * (q0 - q3) / (2 * n))))); }
+  return { t, d: Math.sqrt(q2(t)) };
 }
 const ABG = S.abgrund;   // Abgründe außen neben den Kehren: das größte Absenken der Kapseln gilt
 function abgrund(x, z, h) {
@@ -311,6 +312,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const hw = (i) => (1.15 + 1.75 * Math.exp(-(((i - sc) * 1.2) ** 2) / 14)) * (0.1 + 0.9 * ss(0, 9, i)) * (1 - 0.5 * ss(N - 8, N, i));   // am Anfang schmal (Quelle), unten mündet er in den Teich
   const tan = (i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: (b.x - a.x) / l, z: (b.z - a.z) / l }; };
   const stoneM = rockSkin(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x161c28 })); let _st = 0;   // Findlinge am Bach und vor dem Portal
+  const steine = [], stein = (x, z, r) => { steine.push({ x, z, r }); return r; };   // alle Findlinge neben dem Wasser (Prüfung: keiner liegt auf einem Weg)
   const wy = (x, z) => ground(x, z) + 0.07, steep = (x, z) => Math.hypot(ground(x + 0.5, z) - ground(x - 0.5, z), ground(x, z + 0.5) - ground(x, z - 0.5)) > 0.9;   // an der Felswand sitzt kein Stein im Bach
   // Fein abgetastete Mittellinie: das Band liegt entlang der Geländenormalen über dem Boden, an der Felswand weiter davor – so taucht es nirgends im Fels unter
   const flen = cv.getLength(), FN2 = Math.ceil(flen / 0.12), fpts = cv.getSpacedPoints(FN2);
@@ -346,8 +348,8 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   sheet([-1.05, -0.8, -0.55], rimMat, 0.05, 0.1); sheet([0.55, 0.8, 1.05], rimMat, 0.05, 0.1);   // Eisrand: matt-weißer Raureif
   sheet([-0.75, -0.55, -0.35, -0.15, 0, 0.15, 0.35, 0.55, 0.75], waterMat, 0.08, 0.16).renderOrder = 1;
   for (let i = 4; i < N; i += 3) for (const s of [-1, 1]) {   // Felsen und Schneehauben am Ufer
-    const t = tan(i), x = pts[i].x - t.z * s * (hw(i) + 0.9 + rnd()), z = pts[i].z + t.x * s * (hw(i) + 0.9 + rnd()), r = 0.35 + rnd() * 0.5;
-    const rk = add(boulder(60 + _st++ % 6), stoneM, x, ground(x, z) + r * 0.3, z); rk.scale.set(r * 1.15, r * 1.25 * (0.7), r); rk.rotation.y = rnd() * 6; clearArea?.(x, z, r + 0.2);
+    const t = tan(i), x = pts[i].x - t.z * s * (hw(i) + 0.9 + rnd()), z = pts[i].z + t.x * s * (hw(i) + 0.9 + rnd()), r = 0.35 + rnd() * 0.5; if ([wayA2, wayB].some((w) => w.pts.some((p) => Math.hypot(p.x - x, p.z - z) < r * 1.15 + 1.6))) { _st++; rnd(); continue; }   // wo der Weg den Bach quert, bleibt er frei
+    stein(x, z, r * 1.15); const rk = add(boulder(60 + _st++ % 6), stoneM, x, ground(x, z) + r * 0.3, z); rk.scale.set(r * 1.15, r * 1.25 * (0.7), r); rk.rotation.y = rnd() * 6; clearArea?.(x, z, r + 0.2);
   }
   // Felsen mitten im Wasser (Strömung bricht sich) und Eiskristalle am Ufer
   for (let i = 3; i < N - 2; i += 3) { const t = tan(i), o = (rnd() - 0.5) * hw(i) * 1.1, x = pts[i].x - t.z * o, z = pts[i].z + t.x * o, r = 0.22 + rnd() * 0.3; if (steep(x, z)) continue;
@@ -360,7 +362,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   { // Quelle: Felsen und Eiszapfen am Anfang, am Ende ein paar Steine im Schnee
     const q = pts[0], t0 = tan(0), e = pts[N], t1 = tan(N);
     for (let k = 0; k < 7; k++) { const a = k / 6 * Math.PI - Math.PI / 2, r = 0.9 + rnd() * 0.9, d = 1.3 + rnd() * 0.8, x = q.x - t0.x * d * Math.cos(a) * 1.1 - t0.z * d * Math.sin(a) * 1.6, z = q.z - t0.z * d * Math.cos(a) * 1.1 + t0.x * d * Math.sin(a) * 1.6;
-      const rk = add(boulder(60 + _st++ % 6), stoneM, x, ground(x, z) + r * 0.45, z); rk.scale.set(r * 1.15, r * 1.25 * (0.85 + rnd() * 0.5), r); rk.rotation.y = rnd() * 6;
+      stein(x, z, r * 1.15); const rk = add(boulder(60 + _st++ % 6), stoneM, x, ground(x, z) + r * 0.45, z); rk.scale.set(r * 1.15, r * 1.25 * (0.85 + rnd() * 0.5), r); rk.rotation.y = rnd() * 6;
       if (k % 2) { const h = 0.6 + rnd() * 0.7; add(new THREE.ConeGeometry(0.12, h, 5), iceMat, x + t0.x * r * 0.7, ground(x, z) + r * 0.7 - h / 2, z + t0.z * r * 0.7).rotation.x = Math.PI; } }
     clearArea?.(q.x, q.z, 3.4);
     { // zugefrorener Teich am Ende: Eisscheibe in der Mulde, Felsen und Schnee am Ufer
@@ -369,7 +371,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
       const rim = cvs(64, 64, (c, w, h) => { const gr = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(0.86, '#fff'); gr.addColorStop(1, '#000'); c.fillStyle = gr; c.fillRect(0, 0, w, h); }); rim.colorSpace = THREE.NoColorSpace;   // Eisscheibe läuft weich aus
       const m = add(g, new THREE.MeshLambertMaterial({ map: iceTex(), color: 0xeef4fa, emissive: 0x10263a, transparent: true, depthWrite: false, alphaMap: rim, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), P.x, P.y + 0.06, P.z); m.rotation.x = -Math.PI / 2; m.material.map.repeat.set(3, 3);
       for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + rnd() * 0.3, d = P.r * (1.12 + rnd() * 0.25), x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d, r = 0.3 + rnd() * 0.45;
-        const rk = add(boulder(60 + _st++ % 6), stoneM, x, ground(x, z) + r * 0.3, z); rk.scale.set(r * 1.15, r * 1.25 * (0.7), r); rk.rotation.y = rnd() * 6; }
+        stein(x, z, r * 1.15); const rk = add(boulder(60 + _st++ % 6), stoneM, x, ground(x, z) + r * 0.3, z); rk.scale.set(r * 1.15, r * 1.25 * (0.7), r); rk.rotation.y = rnd() * 6; }
       clearArea?.(P.x, P.z, P.r + 2.5);
     }
   }
@@ -418,8 +420,10 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     add(snowCap(g, [0.42, 0.72, 0.92], [0.15, 0.5], (x, y) => 0.75 + 0.25 * ss(fy, fy + hh0, y)), iceSkin(new THREE.MeshPhongMaterial({ vertexColors: true, emissive: 0x0b1f36, shininess: 40, specular: 0x355570 })), 0, 0, 0, cave);
     // Findlinge an den Flanken und vor dem Eingang, halb im Schnee
     [[-1, 1.2, -0.4, 1.25], [-1, 2.6, 0.9, 0.85], [-1, 1.6, -2.6, 0.6], [1, 1.3, -0.2, 1.1], [1, 2.9, -1.4, 0.75], [1, 1.9, 1.3, 0.95], [-1, 4.2, -4.5, 0.5], [1, 3.8, -5.2, 0.45]].forEach(([sd, ro, ax, r], k) => {
+      const ort = (o, v) => [c.x + RX * sd * (hw0 + o) + FX * v, c.z + RZ * sd * (hw0 + o) + FZ * v], frei = (o, v) => { const [x, z] = ort(o, v); return ![wayB, wayC].some((w) => { for (let d = 0; d <= w.len; d += 0.5) { const p = w.at(d); if (Math.hypot(p.x - x, p.z - z) < r * 1.35 + 1.9) return true; } return false; }); };
+      if (!frei(ro, ax)) { let best = 1e9, no = ro, nv = ax; for (let o = 1; o <= 9; o += 0.25) for (let v = -10; v <= 4; v += 0.25) { const q = Math.hypot(o - ro, v - ax); if (q < best && frei(o, v)) { best = q; no = o; nv = v; } } ro = no; ax = nv; }   // keiner liegt auf dem Weg, der hier quer vor dem Eingang ankommt: er rückt an die nächste freie Stelle
       const x = c.x + RX * sd * (hw0 + ro) + FX * ax, z = c.z + RZ * sd * (hw0 + ro) + FZ * ax, m = add(boulder(400 + k * 17), stoneM, x, ground(x, z) - r * 0.12, z, cave);
-      m.scale.set(r * 1.35, r, r * 1.05); m.rotation.y = k * 1.9; playerBlockers.push({ x, z, r: r * 1.1 }); clearArea?.(x, z, r * 1.4); });
+      m.scale.set(r * 1.35, r, r * 1.05); m.rotation.y = k * 1.9; playerBlockers.push({ x, z, r: r * 1.1 }); stein(x, z, r * 1.35); clearArea?.(x, z, r * 1.4); });
   }
   // Eisboden: folgt dem gerenderten Gelände (ground), damit nichts durchschaut
   { const M = 128, K = 10, M0 = 12, P = [], I = [], Cc = []; for (let i = -M0; i <= M; i++) { const t = i / M, c = cen(t), w = halfW(Math.max(0, t)) + 1.0 + (t < 0 ? 1.2 * (1 + t * M / M0) : 0); for (let k = 0; k <= K; k++) { const o = (-1 + 2 * k / K) * w, x = c.x + RX * o, z = c.z + RZ * o; P.push(x, ground(x, z) + (t < 0.1 ? 0.14 : 0.09), z);   // folgt dem Gelände (das ist bis 4,5 m hinter der Wand eben)
@@ -548,11 +552,11 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
   const E = S.top.at(-1), TOPEND = { x: E[0], z: E[1] }, E1 = S.top.at(-4), SUMYAW = Math.atan2(E1[0] - E[0], E1[1] - E[1]);   // Gipfelschild schaut dem Ankommenden entgegen
   { const g = new THREE.Group(); g.position.set(E[0] + 2.5, ground(E[0] + 2.5, E[1] - 1.5), E[1] - 1.5); root.add(g); const stone = rockL(0x7d8795), cap = powder(lam(0xf2f6ff));
     for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28, r = 0.5 + rnd() * 0.4, m = add(blob(r), stone, Math.cos(a) * 1.1, r * 0.35, Math.sin(a) * 1.1, g); m.scale.y = 0.75; m.rotation.y = rnd() * 6; if (k % 2) add(new THREE.SphereGeometry(r * 0.8, 8, 5), cap, Math.cos(a) * 1.1, r * 0.78, Math.sin(a) * 1.1, g).scale.set(1, 0.35, 1); }
-    { const k = modelPart('maerchen', 'gipfelkreuz'); k.rotation.y = SUMYAW; g.add(k); } playerBlockers.push({ x: g.position.x, z: g.position.z, r: 1.5 });
+    { const k = modelPart('maerchen', 'gipfelkreuz'); k.rotation.y = SUMYAW + Math.PI / 2; g.add(k); } playerBlockers.push({ x: g.position.x, z: g.position.z, r: 1.5 });
     for (const sd of [-1, 1]) { const x = E[0] + 2.5 + sd * 4.2, z = E[1] - 1.5 + 1.2, b = new THREE.Group(); b.position.set(x, ground(x, z), z); b.rotation.y = -sd * 0.35; root.add(b); b.add(modelPart('maerchen', 'wegbank')); playerBlockers.push({ x, z, r: 0.7 }); clearArea?.(x, z, 1.2); }
     for (let k = 0; k < 7; k++) { const x = E[0] + 2.5 + (rnd() - 0.5) * 11, z = E[1] - 4 - rnd() * 3, r = 0.5 + rnd() * 0.8, m = add(blob(r), stone, x, ground(x, z) + r * 0.3, z); m.scale.y = 0.7; add(new THREE.SphereGeometry(r * 0.8, 8, 5), cap, x, ground(x, z) + r * 0.62, z).scale.set(1, 0.4, 1); }
     clearArea?.(g.position.x, g.position.z, 5);
-    sign('🏔 Gipfelplatz – Gletscherpfad geschafft!', E[0] + 0.2, E[1] + 1.4, SUMYAW, 2.2); }
+    sign('🏔 Gipfelplatz – Gletscherpfad geschafft!', E[0] - 6.6, E[1] - 5, SUMYAW, 2.2); }   // links am Weg: rechts stünde es vor dem Wegweiser zu Umfahrung, Kammweg und Gondel
 
   // ---- Abgründe: dunkle Felsbrocken an der Kante, Pfosten mit Seil davor, Warnschild am ersten ----
   { const darkRock = rockL(0x6c7584), post = woodL(0x6a4326), rope = lam(0xcfc3a0), lipRock = new THREE.DodecahedronGeometry(1, 0);
@@ -594,7 +598,7 @@ export function createGlacier({ scene, player, playerBlockers, ground, clearArea
     lastGood = { x: player.x, z: player.z };
   }
   return {
-    wayA, wayA2, wayB, wayC, tales, forest: { trees: forest.trees, rocks: forest.rocks }, tick, rec, life, atmo, troll, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), hall, cave,
+    steine, wayA, wayA2, wayB, wayC, tales, forest: { trees: forest.trees, rocks: forest.rocks, felsen: forest.felsen }, tick, rec, life, atmo, troll, place: { x: C.x, z: C.z }, cross: { x: cc.x, z: cc.z }, caveAt: (t) => ({ ...cen(t), y: floorY(y0, t) }), hall, cave,
     collide, bankAt: (sd) => pcu(sd * (BL + 2.2)), blocked: glacierKeep, get lift() { return Math.max(bridgeLift(player.x, player.z), creekLift(player.x, player.z)) + life.lift; }, bridge: { ...Bg, top },
     free: (x, z, r) => !inTunnel(x, z, r) && !taleKeep(x, z, r, false) && !nearWater(x, z) && Math.hypot(x - cc.x, z - cc.z) > 6 + r && nearest(x, z).d > halfW(nearest(x, z).t) + 3 + r,
     info: () => ({ ...rec, wetHits, creekLift: +creekLift(player.x, player.z).toFixed(2), cu: (({ u, v }) => ({ u: +u.toFixed(2), v: +v.toFixed(2) }))(creekUV(player.x, player.z)), bridgeCreek: { x: cp.x, z: cp.z, len: +(2 * BL).toFixed(1) }, inCave: inCave(player.x, player.z), west: westSign, lift: +bridgeLift(player.x, player.z).toFixed(2) }),
