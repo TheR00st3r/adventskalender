@@ -978,7 +978,7 @@ export function createWorld(canvas, opts) {
   // Nordlicht
   // Gruppe folgt der Kamera (= unendlich weit weg); „Norden“ des Nordlichts liegt in Weltnorden (siehe sky.north)
   const auroraSky = new THREE.Group(); scene.add(auroraSky);
-  const aurora = createAurora(auroraSky, { north: 0.349 + 0.85 });   // Weltnorden + 0,85 rad (≈ 50°): nach Westnordwest, wo der Horizont niedrig und frei ist (genau im Norden verdeckt der hohe Kamm die Bänder)
+  const aurora = createAurora(auroraSky, { north: 0.349 + 1.9 });   // Weltnorden + 1,9 rad: 90° links vom Mond, damit nicht beide an derselben Stelle stehen; dort ist der Horizont niedrig und der Himmel frei (rechts hängt „Für dich“)
 
   // Licht
   scene.add(new THREE.HemisphereLight(0x8aa4f0, 0x3b3f66, 0.95));
@@ -4401,13 +4401,13 @@ function takeTool(t) {
   const applyDpr = () => { renderer.setPixelRatio(perf.dpr); resize(); };
   // ---- Grafikstufen: 0 Notbetrieb, 1 niedrig, 2 mittel (gutes Handy), 3 gut (Rechner), 4 hoch (starker Rechner). 'auto' beginnt nach Gerät, misst die Bildrate und wechselt von selbst ----
   // tiny: was kleiner erscheint (Radius als Anteil der halben Bildhöhe), wird nicht gezeichnet (sicht.js)
-  // moon: Mondschatten [halbe Fensterbreite in m, Kartengröße, jedes n-te Bild] · lamps: echte Laternenlichter · point: Schatten von Feuer und Laterne · room: Lampenschatten in Innenräumen
+  // moon: Mondschatten [halbe Fensterbreite in m, Kartengröße, jedes n-te Bild] · lamps: echte Laternenlichter · point: Schatten von Feuer und Laterne · room: Lampenschatten in Innenräumen · aurora: Güte der Nordlichter
   const LEVELS = [
-    { detail: false, msaa: 0, bloom: 0, cap: 1, tiny: 0.008, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 0 },
-    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, tiny: 0.006, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 20 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.004, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false, mist: 1, fir: 40 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.003, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false, mist: 3, fir: 65 },
-    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.002, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true, mist: 3, fir: 110 },
+    { detail: false, msaa: 0, bloom: 0, cap: 1, tiny: 0.008, flakes: 900, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 0, aurora: 0 },
+    { detail: false, msaa: 2, bloom: 0.3, cap: 1.25, tiny: 0.006, flakes: SNOW, near: false, moon: null, lamps: 0, point: false, room: false, ao: false, mist: 0, fir: 20, aurora: 0 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.004, flakes: SNOW, near: true, moon: [14, 1024, 3], lamps: 2, point: false, room: false, ao: false, mist: 1, fir: 40, aurora: 1 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.003, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: false, room: true, ao: false, mist: 3, fir: 65, aurora: 2 },
+    { detail: true, msaa: 4, bloom: 0.45, cap: 2, tiny: 0.002, flakes: SNOW, near: true, moon: [30, 2048, 2], lamps: 4, point: true, room: true, ao: true, mist: 3, fir: 110, aurora: 2 },
   ];
   let lv = LEVELS[2];
   // Kontaktschatten (contact.js): weiche Flecken unter allem, was fest steht; sammelt 3,5 s nach dem Start und nach dem Freischalten neu
@@ -4503,14 +4503,14 @@ function takeTool(t) {
     moon.target.position.set(x, 0, z); moon.position.set(x + dir.x, dir.y, z + dir.z); moon.target.updateMatrixWorld(); moon.updateMatrixWorld();
     if (pole && ++shFrame % lv.moon[2] === 0) moon.shadow.needsUpdate = true;
   }
-  const levelOf = (n) => (navigator.webdriver && gfx === 'auto' && !/[?&]shadows\b/.test(location.search) ? { ...LEVELS[n], moon: null, lamps: 0, room: false } : LEVELS[n]);   // Testbrowser: ohne Schatten und Laternenlicht
+  const levelOf = (n) => (navigator.webdriver && gfx === 'auto' && !/[?&]shadows\b/.test(location.search) ? { ...LEVELS[n], moon: null, lamps: 0, room: false, aurora: 0 } : LEVELS[n]);   // Testbrowser: ohne Schatten und Laternenlicht
   // Was die Shader der Stufe unterscheidet: Zahl der Lichter und Schatten
   const litAs = (l) => { moonLight.castShadow = !!l.moon; fire.light.castShadow = lampLights[0].castShadow = l.point; lampLights.forEach((s, i) => { s.visible = i < l.lamps; }); };
   function setLevel(n, ready = false) {   // ready: Shader sind schon übersetzt
     prep.cancel(); if (n === perf.level) return; perf.level = n; lv = levelOf(n);
     const lowUrl = /[?&]low\b/.test(location.search);
     setDetail(lv.detail && !lowUrl); setMsaa(Math.min(lv.msaa, msaa0)); bloom.enabled = lv.bloom > 0; bloom.strength = lv.bloom; snowGeo.setDrawRange(0, lv.flakes);
-    setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); mist.setLayers(lv.mist); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; }); np.lampCount(Math.min(3, lv.lamps));
+    setShadows(lv.moon); setPointShadows(lv.point); setAO(lv.ao); mist.setLayers(lv.mist); lampLights.forEach((l, i) => { l.visible = i < lv.lamps; }); np.lampCount(Math.min(3, lv.lamps)); aurora.setQuality(lv.aurora); np.auroraQuality(lv.aurora);
     if (!lv.moon) { const m = npMoon(); if (m) m.castShadow = false; }
     perf.cap = Math.min(dpr0, lv.cap); perf.dpr = Math.min(Math.max(perf.dpr, Math.min(1, perf.cap)), perf.cap); applyDpr();
     if (!ready) warmAt = 1;   // im nächsten Bild
@@ -4561,7 +4561,7 @@ function takeTool(t) {
     sc.traverse((o) => { const m = o.material; if (m && m.transparent && m.side === THREE.DoubleSide && (!m.isShaderMaterial || m.blending === THREE.AdditiveBlending)) m.forceSinglePass = true; });
   }
   const bundles = new Map(), bundleOf = (sc) => { if (sc !== scene && sc !== np.scene) return null; let b = bundles.get(sc); if (!b) bundles.set(sc, (b = createBundles(sc, camera))); return b; };   // Dorf und Nordpol; Innenräume sind klein genug
-  const draw = () => !noDraw && drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; const B = bundleOf(sc); startCull(sc, camera, lv.tiny); B?.show(true); composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; try { composer.render(); } finally { B?.show(false); endCull(); } } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
+  const draw = () => !noDraw && drunk.render(() => { const sc = indoor.inside ? indoor.interior : np.active && !np.over ? np.scene : scene; if (sc === scene) aurora.render(renderer); else if (sc === np.scene) np.auroraRender(renderer); singlePass(sc); if (sc !== scene) camera.updateMatrixWorld(); camera.layers[sc === scene ? 'disable' : 'enable'](31); if (plain) { renderer.setRenderTarget(null); renderer.render(sc, camera); } else { renderPass.scene = gtao.scene = sc; bloom.threshold = bake.inside || cafeIn?.inside ? 1.3 : 1.0; const B = bundleOf(sc); startCull(sc, camera, lv.tiny); B?.show(true); composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; try { composer.render(); } finally { B?.show(false); endCull(); } } });   // drinnen: nur die Backstube (helles Mehl und Teig unter der Lampe sollen nicht überstrahlen; die Kamera hängt in der Dorfszene und wird drinnen selbst nachgeführt)
   // Nur für Tests (window.__warp = n): je Bild n Zeitschritte rechnen (je window.__warpMs, sonst 50 ms) und nur den letzten zeichnen. Der Test stellt dazu performance.now() auf eine Uhr mit Vorlauf (window.__skew).
   let noDraw = false;
   function frame() {
