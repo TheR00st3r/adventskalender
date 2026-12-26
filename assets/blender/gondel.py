@@ -208,8 +208,8 @@ hx, hy = -2.35, 3.45
 st.box((hx, hy, DK + 1.12), (1.55, 1.7, 2.2), WOOD); st.box((hx, hy, DK + 2.28), (1.85, 2.0, 0.12), ROOF); st.box((hx, hy, DK + 2.42), (1.75, 1.9, 0.16), SNOW)
 for i in range(1, 6): st.box((hx, hy, DK + 0.02 + i * 0.36), (1.58, 1.73, 0.03), DWOOD)
 st.box((hx + 0.79, hy - 0.2, DK + 1.45), (0.03, 0.95, 0.75), WARM, 2); st.box((hx + 0.8, hy - 0.2, DK + 1.03), (0.12, 1.1, 0.06), CREAM); st.box((hx + 0.8, hy - 0.2, DK + 1.45), (0.05, 0.05, 0.78), CREAM); st.box((hx + 0.8, hy - 0.2, DK + 1.86), (0.06, 1.1, 0.06), CREAM)
-for y in (-2.6, 0.9): st.rod((0, y, HK if y < 0 else HE + 0.1), (0, y, 3.62), 0.012, DARK, 4); st.box((0, y, 3.48), (0.2, 0.2, 0.28), WARM, 2); st.rod((0, y, 3.62), (0, y, 3.8), 0.19, DARK, 6, 0.03)
-st.box((0, 0.9, HE + 0.1), (2 * HB, 0.12, 0.14), DWOOD)
+for y in (-2.6, -0.4): st.rod((0, y, HK if y < -1 else HE + 0.1), (0, y, 3.62), 0.012, DARK, 4); st.box((0, y, 3.48), (0.2, 0.2, 0.28), WARM, 2); st.rod((0, y, 3.62), (0, y, 3.8), 0.19, DARK, 6, 0.03)
+st.box((0, -0.4, HE + 0.1), (2 * HB, 0.12, 0.14), DWOOD)   # trägt die Laterne vor dem Seilrad (das reicht bis y 0,1)
 for x, y in ((-0.5, -2.9), (0.5, -2.9), (-0.5, -0.9), (0.5, -0.9), (-1.6, 4.4), (0, 4.4), (1.6, 4.4), (-3.1, 4.4), (3.1, 4.4), (-1.6, 1.9), (0, 1.9), (1.6, 1.9)): st.box((x, y, -1.15), (0.2, 0.2, 2.5), DWOOD)   # Pfähle bis in den Hang
 
 # Seilrad: Kranz mit Rille (Seil liegt bei Radius 1,7), sechs Speichen, Nabe; helle Felder am Kranz machen die Drehung sichtbar
@@ -224,7 +224,7 @@ seilrad = rad.fertig('seilrad', RC, 30)
 
 # Schild auch hinten: dort kommt man an
 st.box((0, YO - 0.12, HE - 0.32), (2.4, 0.08, 0.56), BLUE); st.box((0, YO - 0.15, HE - 0.32), (2.54, 0.06, 0.7), GOLD)
-for s in (-1, 1): st.box((s * 0.95, YO - 0.2, HE + 0.1), (0.06, 0.3, 0.06), DARK); st.box((s * 0.95, YO - 0.2, HE - 0.02), (0.05, 0.05, 0.3), DARK)
+for s in (-1, 1): st.box((s * 0.95, HL + 0.33, HE + 0.1), (0.06, 0.78, 0.06), DARK); st.box((s * 0.95, YO - 0.2, HE - 0.02), (0.05, 0.05, 0.3), DARK)
 station = st.fertig('station', smooth=30)
 tal = Teil(); tal.v = [Vector((-p.x, p.y, p.z)) for p in st.v]; tal.f = [f[::-1] for f in st.f]; tal.c, tal.s, tal.m, tal.mats = st.c, st.s, st.m, st.mats
 tal.fertig('station_tal', smooth=30)

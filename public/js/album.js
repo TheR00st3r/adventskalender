@@ -136,9 +136,9 @@ export function createAlbum({ isOpen, days, onNew }) {
   }
 
   const day = (t) => { const d = new Date(t); return d.getDate() + '.' + (d.getMonth() + 1) + '.'; };
-  function html() {
+  function html(extra = '') {   // extra: Abschnitt unter dem Zähler (Rekorde)
     const n = count();
-    let out = '<div class="al-sum"><b>' + n + ' von ' + STICKERS.length + '</b> Stickern gesammelt<div class="al-bar"><i style="width:' + (n / STICKERS.length * 100).toFixed(1) + '%"></i></div></div>';
+    let out = '<div class="al-sum"><b>' + n + ' von ' + STICKERS.length + '</b> Stickern gesammelt<div class="al-bar"><i style="width:' + (n / STICKERS.length * 100).toFixed(1) + '%"></i></div></div>' + extra;
     for (const [key, title] of GROUPS) {
       const page = STICKERS.filter((s) => s.group === key), have = page.filter((s) => got[s.id]).length;
       out += '<h3 class="al-h">' + title + ' <small>' + have + '/' + page.length + (have === page.length ? ' ✔' : '') + '</small><i class="al-mini" style="--p:' + (have / page.length * 100).toFixed(0) + '%"></i></h3>';

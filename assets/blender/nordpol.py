@@ -746,8 +746,8 @@ SGREEN, SGREEN_D = '#1f7d46', '#145230'   # Schlitten wie in der Serie: grün mi
 
 def sleigh():
     sl = root('np_sleigh'); b = B(); ip = lambda kn, y: spline([(k, v) for k, v in kn], y)
-    TOP = [(-1.85, 1.62), (-1.6, 1.28), (-1.25, 1.02), (-0.7, 0.92), (-0.1, 0.98), (0.4, 1.22), (0.9, 1.66), (1.35, 1.98), (1.7, 2.05)]
-    BOT = [(-1.85, 1.2), (-1.6, 0.78), (-1.25, 0.56), (-0.7, 0.47), (-0.1, 0.45), (0.4, 0.45), (0.9, 0.46), (1.35, 0.54), (1.7, 0.78)]
+    TOP = [(-1.85, 1.2), (-1.6, 1.04), (-1.25, 0.94), (-0.7, 0.92), (-0.1, 0.98), (0.4, 1.22), (0.9, 1.66), (1.35, 1.98), (1.7, 2.05)]
+    BOT = [(-1.85, 0.82), (-1.6, 0.62), (-1.25, 0.51), (-0.7, 0.47), (-0.1, 0.45), (0.4, 0.45), (0.9, 0.46), (1.35, 0.54), (1.7, 0.78)]
     HW = [(-1.85, 0.42), (-1.6, 0.56), (-1.25, 0.67), (-0.7, 0.75), (-0.1, 0.78), (0.4, 0.8), (0.9, 0.8), (1.35, 0.76), (1.7, 0.68)]
     NY, NZ = 28, 8; Y = [-1.85 + 3.55 * i / NY for i in range(NY + 1)]
     pt = lambda y, t, off=0.0: ((ip(HW, y) - off) * (0.7 + 0.42 * math.sin(math.pi * (0.12 + 0.6 * t))), y, ip(BOT, y) + (ip(TOP, y) - ip(BOT, y)) * t)
@@ -760,7 +760,7 @@ def sleigh():
         b.tube([(s * (pt(y, 0.02)[0]), y, pt(y, 0.02)[2]) for y in Y], 0.04, GOLD, seg=8)
         b.tube([(s * (pt(y, 0.72)[0] + 0.012), y, pt(y, 0.72)[2]) for y in [-1.2 + 2.65 * i / 18 for i in range(19)]], 0.016, GOLD, seg=5)
         # Schnecke vorn, Schnörkel auf der Seite
-        x = s * (pt(-1.85, 1)[0] - 0.035); swirl(b, (x, -1.85 - 0.02, 1.62 - 0.2), 0.2, 1.4, 0.05, GOLD, start=math.pi / 2, flip=1)
+        x = s * (pt(-1.85, 1)[0] - 0.035); swirl(b, (x, -1.85 - 0.02, 1.2 - 0.2), 0.2, 1.4, 0.05, GOLD, start=math.pi / 2, flip=1)
         for (cy, cz, r, st, fl_) in ((0.75, 1.02, 0.2, 0.3, 1), (0.28, 0.86, 0.13, 2.6, -1), (1.25, 1.3, 0.17, 2.4, 1)):
             swirl(b, (s * (pt(cy, 0.55)[0] + 0.02), cy, cz), r, 1.3, 0.022, GOLD, start=st, flip=fl_)
         for i in range(5): b.ell((s * (pt(-1.0 + i * 0.3, 0.42)[0] + 0.012), -1.0 + i * 0.3, pt(-1.0 + i * 0.3, 0.42)[2]), (0.02, 0.035, 0.035), GOLD, seg=8, rings=5)
@@ -777,7 +777,7 @@ def sleigh():
     panel(-1.85, SGREEN, -1); panel(-1.8, '#8e1d26', 1, 0.05); panel(1.7, SGREEN, 1); panel(1.64, '#8e1d26', -1, 0.05)
     b.tube([(u * pt(1.7, 1)[0], 1.7 + 0.12 * (1 - u * u), pt(1.7, 1)[2] + 0.14 * (1 - u * u)) for u in [-1 + i / 8 for i in range(17)]], 0.055, GOLD, seg=8)
     b.tube([(u * pt(-1.85, 1)[0], -1.85 - 0.12 * (1 - u * u), pt(-1.85, 1)[2] + 0.14 * (1 - u * u)) for u in [-1 + i / 8 for i in range(17)]], 0.05, GOLD, seg=8)
-    b.prism(star(0.24, 0.1), 0, 0.04, GOLD, M=T(0, 1.88, 1.5) @ R(180, 'Z') @ XZ); b.prism(star(0.17, 0.07), 0, 0.03, GOLD, M=T(0, -1.97, 1.45) @ XZ)
+    b.prism(star(0.24, 0.1), 0, 0.04, GOLD, M=T(0, 1.88, 1.5) @ R(180, 'Z') @ XZ); b.prism(star(0.17, 0.07), 0, 0.03, GOLD, M=T(0, -1.97, 1.02) @ XZ)
     vs = [(s * pt(y, 0)[0], y, pt(y, 0)[2]) for y in Y for s in (-1, 1)]; b.add(vs, [f for i in range(NY) for f in ((i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2), (i * 2, i * 2 + 2, i * 2 + 3, i * 2 + 1))], SGREEN_D)
     span_box(b, -0.6, 0.6, -1.4, 0.2, 0.5, 0.56, '#6a4326')
     # Sitzbank aus gepolstertem Samt, Lehne mit Knöpfen, weißer Pelz an der Kante

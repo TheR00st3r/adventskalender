@@ -59,9 +59,10 @@ try {
   await act('off'); await wait(0.3);
   // ---- Admin setzt 24.12. (Knopf „24.12.“): erscheint sofort, ohne Neuladen ----
   const loads0 = await W(() => performance.getEntriesByType('navigation').length + ':' + performance.timeOrigin);
+  await W(() => new MutationObserver(() => { if (/Nordpol/.test(document.getElementById('toast').textContent)) window.__npHinweis = true; }).observe(document.getElementById('toast'), { childList: true }));   // im Zeitraffer steht der Hinweis nur Sekundenbruchteile da
   await p.locator('#adm-all').click();
   check('24.12. per Admin-Knopf: Nordpol sofort verfügbar (ohne Neuladen)', await poll(async () => (await np()).open, 20000));
-  check('Hinweis „Heiligabend … Nordpol“', await poll(async () => /Nordpol/.test(await p.locator('#toast').innerText().catch(() => '')), 15000));
+  check('Hinweis „Heiligabend … Nordpol“', await poll(() => W(() => !!window.__npHinweis), 15000));
   await boardNow(0); await wait(0.4);
   check('Im Zug: Zielwahl „Rund ums Dorf“ / „Zum Nordpol“, Nordpol vorgewählt', (await routeBtns()) === 2 && (await info()).next === 'nordpol' && /Nordpol/.test(await p.locator('#tr-status').innerText()), (await routeBtns()) + ' ' + (await info()).next);
   await shot('NP1-zielwahl');
@@ -78,6 +79,8 @@ try {
   { const i = await np(); check('Nordpol-Szene aufgebaut (Modell geladen)', i.ready && i.models, JSON.stringify({ ready: i.ready, models: i.models })); }
   await poll(async () => (await np()).fade === null, 30000);
   await act('sit', 9); await act('look', { yaw: 1.2, pitch: 0.12 }); await wait(0.6); await shot('NP3-fahrt-nordlicht');
+  // Im Dezember 2026 war hier alles schwarz, ohne Fehlermeldung (sicht.js): mittlere Helligkeit des Bildes prüfen
+  { const q = await p.context().newPage(), u = (await p.screenshot()).toString('base64'), hell = await q.evaluate(async (u) => { const im = new Image(); im.src = 'data:image/png;base64,' + u; await im.decode(); const k = document.createElement('canvas'); k.width = 60; k.height = 40; const g = k.getContext('2d'); g.drawImage(im, 0, 0, 60, 40); const d = g.getImageData(12, 10, 36, 20).data, l = []; for (let i = 0; i < d.length; i += 4) l.push((d[i] + d[i + 1] + d[i + 2]) / 3); return l.sort((a, b) => a - b)[l.length >> 1]; }, u); await q.close(); check('Der Nordpol ist zu sehen (Bild nicht schwarz)', hell > 8, 'Helligkeit ' + hell.toFixed(0)); }
   // auf der Nordpolstrecke über die offenen Bühnen in den Kakaowagen und zurück
   { await act('stand'); await act('at', { car: 0, x: 0, z: -3.5 }); await act('look', 0); await p.keyboard.down('KeyW'); const there = await poll(async () => (await info()).car === 1, 30000); await p.keyboard.up('KeyW');
     await act('at', { car: 1, x: 0, z: 5.0 }); await act('look', { yaw: 1.4, pitch: 0.1 }); await wait(0.4); await shot('PY13-nordpol-buehne');
@@ -134,9 +137,9 @@ try {
     { const run = (steer) => W((steer) => { const w = window.__advent.world, R = () => w.npInfo().race; w.npAct('stopActivity'); w.npAct('race');
         for (let i = 0; i < 900 && R().on && !R().done; i++) { const r = R(); w.npAct('simulate', { sec: 0.1, kf: 1, ks: steer ? Math.max(-1, Math.min(1, (r.next - r.x) * 2 + r.k * r.v * r.v * 0.05)) : 0 }); } return R(); }, steer);
       const good = await run(true); check('Wettrutschen: gut gelenkt gewinnt man', good.done > 12 && good.done < 30 && good.rank === 1 && good.gates >= 4 && good.fish >= 4, JSON.stringify(good));
-      await npAct('simulate', { sec: 5 }); await wait(0.3); check('Wettrutschen: danach das Siegerpodest', (await np()).race.phase === 'podium' && /Podest/.test(await label()), await label()); await shot('NP24-wettrutschen');
+      await npAct('simulate', { sec: 5 }); await wait(0.3); check('Wettrutschen: danach das Siegerpodest', (await np()).race.phase === 'podium' && /Nochmal/.test(await label()), await label()); await shot('NP24-wettrutschen');
       check('Wettrutschen: Bestzeit gespeichert', await W(() => JSON.parse(localStorage.getItem('icerace')).bahn > 12));
-      await p.keyboard.press('KeyE'); await npAct('simulate', { sec: 4 }); { const i = await np(); check('Wettrutschen: vom Podest zurück ans Eis', !i.race.on && Math.hypot(i.pos.x - i.race.entry.x, i.pos.z - i.race.entry.z) < 1, JSON.stringify(i.pos)); }
+      await p.keyboard.press('KeyX'); await npAct('simulate', { sec: 4 }); { const i = await np(); check('Wettrutschen: vom Podest zurück ans Eis', !i.race.on && Math.hypot(i.pos.x - i.race.entry.x, i.pos.z - i.race.entry.z) < 1, JSON.stringify(i.pos)); }
       const lazy = await run(false); check('Wettrutschen: ohne Lenken gewinnen die Pinguine', lazy.done > 0 && lazy.rank === 3, JSON.stringify(lazy));
       await npAct('stopActivity'); await wait(0.4); check('Wettrutschen: beendet', !(await np()).race.on); }
     // Bahn im Weg? Tannen, Husky-Strecke und Rampe
@@ -147,6 +150,8 @@ try {
         for (const [x, z, s] of w.npAct('trees')) if (o.some((q, i) => seg(x, z, q, o[(i + 1) % o.length]) < 0.9 * s)) out.push([x, z]);
         const lamps = {}; for (const g of ['niedrig', 'hoch']) { w.setGraphics(g); lamps[g] = w.npInfo().lamps; } w.setGraphics('auto'); return { out, lamps }; });
       check('Startbahn: keine Tanne ragt hinein', !r.out.length, JSON.stringify(r.out)); check('Laternen: echtes Licht je Grafikstufe (niedrig keins, höchstens drei)', r.lamps.niedrig === 0 && r.lamps.hoch === 3, JSON.stringify(r.lamps)); }
+    { const r = await W(async () => { const { underLift } = await import('/js/nplift.js'), w = window.__advent.world; return w.npAct('trees').filter(([x, z, s]) => underLift(x, z, 4.5 * s)); });
+      check('Korblift: keine Tanne ragt in die Fahrt', !r.length, JSON.stringify(r)); }
     await npAct('animals', 90);
     { const B2 = (await np()).arctic.animals.filter((a) => a.area); check('Eisbären und Pinguine bleiben in ihrem Gebiet', B2.every((a) => Math.hypot(a.x - a.area.x, a.z - a.area.z) < a.area.r + 0.2), JSON.stringify(B2.map((a) => [a.kind, +a.x.toFixed(1), +a.z.toFixed(1)]))); }
     const h0 = (await np()).arctic.herd; await npAct('at', { x: 0, z: 14 }); await wait(2); const h = (await np()).arctic.herd; check('Fliegende Rentiere kreisen hoch am Himmel', h.y > 15 && Math.hypot(h.x - h0.x, h.z - h0.z) > 5, JSON.stringify(h));

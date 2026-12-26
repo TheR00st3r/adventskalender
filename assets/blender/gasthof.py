@@ -253,7 +253,7 @@ def schein(L, rx, rz, kraft=.35, oben=1.0, farbe='#ff9a3c'):
         for i in range(n): t = i / n * math.tau; f = j / m; vs.append((math.cos(t) * rx * f, 0, math.sin(t) * rz * f * (oben if math.sin(t) > 0 else 1))); cs.append(kraft * (1 - f) ** 1.7)
     P = [L @ Vector(v) for v in vs]; co = C(farbe); ix = {tuple(p): c for p, c in zip(P, cs)}
     s.add(P, [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)] + [(1 + j * n + i, 1 + (j + 1) * n + i, 1 + (j + 1) * n + (i + 1) % n, 1 + j * n + (i + 1) % n) for j in range(m - 1) for i in range(n)], lambda p: tuple(q * ix.get(tuple(p), 0) for q in co), 'schein', noise=0)
-V = lambda a, z, b=0: T(a, b - .012, z)
+V = lambda a, z, b=0: T(a, b - .032, z)   # vor der Malerei (bis 2,4 cm), sonst flackert beides
 for a in (-6.8, 6.0): schein(V(a, 2.3), 1.7, 2.0, .5, .3)
 schein(V(-.2, 1.9), 1.5, 1.8, .5, .5)
 for a in (12.05, 16.6): schein(V(a, 2.3, -1), 1.9, 2.1, .5, .3)

@@ -6,7 +6,8 @@ Maße in three.js: Y oben, +Z vorne (Blender: vorne -Y, oben Z). Wurzelknoten:
   np_domecap    – Schneehaube mit Eiszapfen (gleicher Ursprung).
   np_dish       – gestreifte Schüssel mit roten Kugeln, Ursprung am Fuß.
   np_santahouse – Haus mit drei goldenen Zwiebeltürmen; Knoten sh_smoke, sh_slide (Beginn der Rutsche).
-  np_slidehouse – orangefarbener Kasten mit Treppe, in dem die Rutsche endet; Knoten slide_end.
+  np_slidehouse – Geschenkkasten, in den die Rutsche hinten mündet und den man vorn verlässt; Knoten slide_end.
+  np_liftbase, np_lift_1, np_lift_2, np_basket – Korblift zum Haus: Station (Ursprung am Boden), zwei Stützen und Korb (Ursprung am Seil).
   np_biggift    – Riesengeschenk mit Schneedeckel.
 Aufruf: blender --background --python npdome.py"""
 import sys, os
@@ -318,33 +319,121 @@ def santahouse():
 
 
 def slidehouse():
-    """Kasten am Ende der Rutsche: oranges Paket mit goldgesäumtem Band, Schneehaube und Stufen; Ursprung und Rutschenende wie zuvor."""
-    s = root('np_slidehouse'); b = B(); OR, RIB = '#e87a1e', '#c4262e'; rng = random.Random(12)
+    """Geschenkkasten am Ende der Rutsche: hinten rutscht man durch eine Klappe hinein, innen liegen Päckchen, vorn geht es durch die Streifen hinaus
+    (die Streifenvorhänge hängt npslide.js ein, damit sie schwingen). Knoten slide_end = Boden der Rinne an der Rückwand."""
+    s = root('np_slidehouse'); b = B(); OR, RIB, IN = '#e87a1e', '#c4262e', '#4a3a86'; rng = random.Random(12)
     st = [(math.cos(math.radians(90 + i * 36)) * (1 if i % 2 == 0 else 0.45), math.sin(math.radians(90 + i * 36)) * (1 if i % 2 == 0 else 0.45)) for i in range(10)]
-    sbox(b, (0, 0, 0.78), (3.8, 2.8, 1.56), OR, ch=0.1, puff=0.04)
-    for w, col, e in ((0.52, '#e9c46a', 0.0), (0.42, RIB, 0.02)):
-        sbox(b, (0, 0, 0.72), (3.9 + e, 2.9 + e, w * 0.75), col, ch=0.05); sbox(b, (-0.62, 0, 0.78), (w, 2.9 + e, 1.58), col, ch=0.05)
-    for fc, half, y in ((0, 1.9, 1.43), (180, 1.9, 1.43), (90, 1.4, 1.93), (270, 1.4, 1.93)):
-        for r, z in enumerate((0.28, 1.2)):
+    H = 2.95
+    # Wände: außen Geschenkpapier, innen dunkles Futter; vorn und hinten offen
+    for x0, x1, y0, y1, z0, z1 in ((-1.9, -0.95, -1.4, -1.24, 0, H), (0.95, 1.9, -1.4, -1.24, 0, H), (-0.95, 0.95, -1.4, -1.24, 2.35, H),
+                                   (-1.9, -1.1, 1.24, 1.4, 0, H), (1.1, 1.9, 1.24, 1.4, 0, H), (-1.1, 1.1, 1.24, 1.4, 2.5, H), (-1.1, 1.1, 1.24, 1.4, 0, 0.72),
+                                   (-1.9, -1.74, -1.24, 1.24, 0, H), (1.74, 1.9, -1.24, 1.24, 0, H)):
+        span_box(b, x0, x1, y0, y1, z0, z1, OR)
+        sy = 0.05 if y1 < 0 else -0.05
+        if y1 - y0 < 1: span_box(b, max(x0, -1.74), min(x1, 1.74), y0 + sy, y1 + sy, z0, z1, IN)
+        else: span_box(b, x0 + (0.03 if x0 < 0 else -0.03), x1 + (0.03 if x0 < 0 else -0.03), y0, y1, z0, z1, IN)
+    span_box(b, -1.74, 1.74, -1.24, 1.24, 0, 0.1, '#7a5230'); span_box(b, -1.74, 1.74, -1.24, 1.24, H - 0.06, H, IN)
+    # Bänder über die Seiten und um den Kasten, Rahmen um die Öffnungen
+    for x in (-1, 1):
+        for w, col, e in ((0.52, '#e9c46a', 0.02), (0.42, RIB, 0.035)): b.box((x * (1.9 + e / 2), 0, H / 2), (e, w, H), col); b.box((x * (1.9 + e / 2), 0, 1.3), (e, 2.84, w * 0.75), col)
+    for (hw, z0, z1, y) in ((0.95, 0.05, 2.35, -1.42), (1.1, 0.72, 2.5, 1.42)):
+        path = curve([(-hw, y, z0), (-hw, y, (z0 + z1) / 2), (-hw, y, z1 - 0.2), (-hw + 0.2, y, z1), (0, y, z1), (hw - 0.2, y, z1), (hw, y, z1 - 0.2), (hw, y, (z0 + z1) / 2), (hw, y, z0)], 6)
+        for k in range(0, len(path) - 1, 3): b.tube(path[k:k + 4], 0.075, '#fbf6ee' if (k // 3) % 2 else RIB, seg=8)
+    for fc, half, y in ((0, 1.9, 1.4), (180, 1.9, 1.4), (90, 1.4, 1.9), (270, 1.4, 1.9)):
+        for r, z in enumerate((0.35, 0.85, 1.85, 2.4, 2.75)):
             for k in range(7):
-                x = -half + 0.3 + (k + 0.5 * r) * 0.6
-                if x < half - 0.15 and not (fc % 180 == 0 and abs(x + (0.62 if fc == 0 else -0.62)) < 0.4): b.prism([(p * 0.12, q * 0.12) for p, q in st], 0, 0.03, '#ffd25a' if (k + r) % 2 else '#fff3dc', M=R(fc, 'Z') @ T(x, -y, z) @ R(rng.uniform(-20, 20), 'Y') @ XZ)
-    vs, fs = [], []   # weiche Schneehaube
+                x = -half + 0.3 + (k + 0.5 * (r % 2)) * 0.6
+                if x < half - 0.15 and (abs(x) > 0.42 if fc % 180 else abs(x) > 1.32 or z > 2.65): b.prism([(p * 0.12, q * 0.12) for p, q in st], 0, 0.03, '#ffd25a' if (k + r) % 2 else '#fff3dc', M=R(fc, 'Z') @ T(x, -y, z) @ R(rng.uniform(-20, 20), 'Y') @ XZ)
+    # Deckel mit weicher Schneehaube und großer Schleife
+    sbox(b, (0, 0, H + 0.12), (4.0, 3.0, 0.36), OR, ch=0.08, puff=0.0); sbox(b, (0, 0, H + 0.1), (0.52, 3.06, 0.36), RIB, ch=0.05, puff=0.0); sbox(b, (0, 0, H + 0.1), (4.06, 0.52, 0.36), RIB, ch=0.05)
+    vs, fs = [], []
     for i in range(25):
         for j in range(19):
-            u, v = -1 + i / 12, -1 + j / 9; e = max(0, 1 - abs(u) ** 8) ** 0.5 * max(0, 1 - abs(v) ** 8) ** 0.5; x, y = u * 2.06, v * 1.56
-            vs.append((x * (1 + 0.03 * math.sin(y * 5)), y * (1 + 0.04 * math.sin(x * 4.4)), 1.5 + e * (0.27 + 0.05 * math.sin(x * 2.3 + y * 1.7)) - 0.1 * (max(abs(u), abs(v)) > 0.99)))
+            u, v = -1 + i / 12, -1 + j / 9; e = max(0, 1 - abs(u) ** 8) ** 0.5 * max(0, 1 - abs(v) ** 8) ** 0.5; x, y = u * 2.16, v * 1.66
+            vs.append((x * (1 + 0.03 * math.sin(y * 5)), y * (1 + 0.04 * math.sin(x * 4.4)), H + 0.25 + e * (0.27 + 0.05 * math.sin(x * 2.3 + y * 1.7)) - 0.16 * (max(abs(u), abs(v)) > 0.99)))
     for i in range(24):
         for j in range(18): a = i * 19 + j; fs.append((a, a + 19, a + 20, a + 1))
     b.add(vs, fs, SNOWB, smooth=True)
-    for k in range(3):
-        y = -1.55 - 0.42 * (2.5 - k); h = 0.42 * (k + 1)
-        sbox(b, (1.1, y, h / 2), (1.16, 0.44, h), '#f0a032', ch=0.05); sbox(b, (1.1, y, h + 0.03), (1.12, 0.4, 0.1), SNOWB, ch=0.045)
-        for s_ in (-1, 1): b.cyl((1.1 + s_ * 0.62, y, h + 0.35), 0.03, 0.74, '#f6f2ea' if k % 2 else '#c4262e', seg=8)
-    for s_ in (-1, 1): b.tube([(1.1 + s_ * 0.62, -1.55 - 0.42 * 2.7, 0.42 + 0.68), (1.1 + s_ * 0.62, -1.55 - 0.42 * 0.3, 1.26 + 0.74)], 0.035, GOLD, seg=7)
-    fir_garland(b, [(-1.95 + i * 0.24, -1.56, 1.42 - 0.12 * abs(math.sin(i * math.pi / 5))) for i in range(11)], 0.075, 0.26, 7)
-    empty('slide_end', (-0.5, 0.1, 1.95), s)
+    bow(b, (0, 0, H + 0.55), 1.0, RIB, 0, 2); bow(b, (0, 0, H + 0.6), 0.65, '#e9c46a', 45, 1, False)
+    fir_garland(b, [(-1.95 + i * 0.2438, -1.52, H - 0.1 - 0.1 * abs(math.sin(i * math.pi / 4))) for i in range(17)], 0.075, 0.26, 7)
+    # Auslauf der Rinne: von der Rückwand durch den Kasten bis vor die Streifen
+    ramp = lambda t: (1.32 - 3.2 * t, 0.93 * (1 - t) ** 1.6 + 0.06)
+    prof = [(-0.86, 0.34), (-0.74, 0.08), (-0.38, 0.0), (0.38, 0.0), (0.74, 0.08), (0.86, 0.34)]; n = 14
+    vs = [(x, ramp(i / n)[0], ramp(i / n)[1] + h * (1 - 0.55 * i / n)) for i in range(n + 1) for x, h in prof]
+    b.add(vs, [f for i in range(n) for k in range(5) for a in (i * 6 + k,) for f in ((a, a + 6, a + 7, a + 1), (a, a + 1, a + 7, a + 6))], '#f2b32a', smooth=False)
+    for s_ in (0, 5): b.tube([vs[i * 6 + s_] for i in range(n + 1)], 0.06, '#f07a16', seg=6)
+    # innen: Päckchen an den Seiten, Lichterkette unter der Decke
+    for x, y, z, w in ((-1.42, 0.8, 0.1, 0.5), (-1.4, 0.15, 0.1, 0.56), (-1.42, -0.55, 0.1, 0.48), (-1.42, 0.45, 0.62, 0.42), (-1.44, -0.2, 0.62, 0.38), (1.42, 0.75, 0.1, 0.52), (1.4, 0.05, 0.1, 0.5), (1.42, -0.6, 0.1, 0.54), (1.43, 0.4, 0.6, 0.44), (1.44, -0.3, 0.6, 0.36)):
+        gift(b, (x, y, z), (w, w, w * 0.9), turn=rng.uniform(-15, 15))
+    for k in range(9):
+        for x in (-1.6, 1.6): b.ell((x, -1.1 + k * 0.275, 2.7 - 0.12 * abs(math.sin(k * math.pi / 4))), (0.05, 0.05, 0.06), BULBS[k % 5], m='fairy', seg=6, rings=4)
+    empty('slide_end', (0, 1.36, 0.95), s)
     b.obj('np_slidehouse_m', parent=s)
+
+
+star = lambda r, ri, n=5: [(math.cos(math.pi / 2 + i * math.pi / n) * (r if i % 2 == 0 else ri), math.sin(math.pi / 2 + i * math.pi / n) * (r if i % 2 == 0 else ri)) for i in range(n * 2)]
+LOFF = 0.8   # Abstand der beiden Seile von der Mitte (auch in nplift.js)
+
+
+def liftbase():
+    """Station des Korblifts: Holzdeck, Zuckerstangenmast, liegendes Umlenkrad in Seilhöhe (3,3), verschneites Dach mit Schild. Einstieg vorn, Seil läuft nach hinten."""
+    g = root('np_liftbase'); b = B(); CR = 3.3; RED, WH = '#c4262e', '#fbf6ee'
+    for i in range(6): span_box(b, -1.5 + i * 0.5, -1.02 + i * 0.5, -1.2, 1.2, 0.08, 0.25, ('#8a5a32', '#7c4f2b', '#946238')[i % 3])
+    for x in (-1.25, 0, 1.25): span_box(b, x - 0.1, x + 0.1, -1.15, 1.15, -0.4, 0.1, '#5e3c22')
+    b.ell((0, 1.05, 0.24), (1.45, 0.3, 0.12), SNOWB, seg=16, rings=6); b.ell((-1.35, -0.2, 0.24), (0.2, 0.8, 0.09), SNOWB, seg=12, rings=6)
+    for k in range(12): b.cyl((0, 0, 0.25 + (k + 0.5) * 0.28), 0.13, 0.285, RED if k % 2 else WH, seg=12)
+    ring = [(math.cos(a) * LOFF, math.sin(a) * LOFF, CR) for a in [i / 28 * 2 * math.pi for i in range(29)]]
+    b.tube(ring, 0.07, GOLD, seg=8); b.tube([(x * 0.86, y * 0.86, z) for x, y, z in ring], 0.05, RED, seg=6)
+    for k in range(6): a = k * math.pi / 3; b.tube([(0, 0, CR), (math.cos(a) * 0.74, math.sin(a) * 0.74, CR)], 0.035, GOLD, seg=6)
+    b.ell((0, 0, CR), (0.2, 0.2, 0.14), GOLD, seg=12, rings=6)
+    # achteckiges Dach mit Schnee
+    n, R0 = 8, 1.35; rim = [(math.cos((i + 0.5) / n * 2 * math.pi) * R0, math.sin((i + 0.5) / n * 2 * math.pi) * R0, CR + 0.32) for i in range(n)]
+    b.add(rim + [(0, 0, CR + 1.05), (0, 0, CR + 0.3)], [(i, (i + 1) % n, n) for i in range(n)] + [((i + 1) % n, i, n + 1) for i in range(n)], '#a8222a')
+    vs, fs = [], []
+    for j in range(9):
+        for i in range(32):
+            a = i / 32 * 2 * math.pi; t = j / 8; r = 1.5 * t * (1 + (0.05 * math.sin(a * 5 + 1) if j > 5 else 0)); vs.append((math.cos(a) * r, math.sin(a) * r, CR + 1.2 - 0.76 * t ** 1.15 - (0.13 if j == 8 else 0)))
+    for j in range(8):
+        for i in range(32): a, c = j * 32 + i, j * 32 + (i + 1) % 32; fs.append((a, a + 32, c + 32, c))
+    b.add(vs, fs, SNOWB, smooth=True); b.ell((0, 0, CR + 1.32), (0.15, 0.15, 0.15), GOLD, seg=12, rings=8)
+    for i in range(16): a = i / 16 * 2 * math.pi; b.ell((math.cos(a) * 1.36, math.sin(a) * 1.36, CR + 0.24), (0.055, 0.055, 0.065), BULBS[i % 5], m='fairy', seg=6, rings=4)
+    b.box((0, -1.42, CR + 0.5), (1.9, 0.07, 0.42), GOLD, ch=0.03); b.box((0, -1.45, CR + 0.5), (1.8, 0.07, 0.34), '#1d5a3c', ch=0.02); text(b, 'ZUR RUTSCHE', 0.2, (0, -1.49, CR + 0.5), '#fbf6ee', maxw=1.6)
+    for x in (-1.42, 1.42):
+        for y in (-1.1, 0.0, 1.1): b.cyl((x, y, 0.7), 0.04, 0.95, RED if y else WH, seg=8); b.ell((x, y, 1.2), (0.07, 0.07, 0.07), GOLD, seg=8, rings=6)
+        b.tube([(x, -1.1, 1.1), (x, 0, 1.1), (x, 1.1, 1.1)], 0.035, GOLD, seg=6)
+    b.obj('np_liftbase_m', parent=g)
+
+
+def lifttower(name, h):
+    """Stütze des Korblifts, Ursprung in Seilhöhe: geringelter Mast nach unten, Querarm mit Rollen, Schnee und Stern."""
+    g = root(name); b = B(); n = round(h / 0.8)
+    for k in range(n): t = (k + 0.5) / n; b.cyl((0, 0, 0.3 - h * t), 0.12 + 0.012 * h * t, h / n + 0.01, '#c4262e' if k % 2 else '#fbf6ee', seg=10)
+    b.tube([(-1.05, 0, 0.3), (0, 0, 0.42), (1.05, 0, 0.3)], 0.08, GOLD, seg=8); b.ell((0, 0, 0.52), (1.0, 0.16, 0.09), SNOWB, seg=14, rings=6)
+    for s_ in (-1, 1):
+        b.tube([(s_ * LOFF, -0.3, 0.12), (s_ * LOFF, 0.3, 0.12)], 0.035, GOLD, seg=6); b.cyl((s_ * LOFF, 0, 0.22), 0.03, 0.22, GOLD, seg=6)
+        for y in (-0.28, 0.28): b.cyl((s_ * LOFF, y, 0.09), 0.09, 0.07, '#3a3f55', seg=12, rot=R(90, 'Y'))
+    b.prism(star(0.34, 0.15), -0.04, 0.04, '#ffd25a', m='shine', M=T(0, 0, 0.95) @ XZ)
+    b.obj(name + '_m', parent=g)
+
+
+def basket():
+    """Korb des Lifts, Ursprung an der Seilklemme, Boden 2,9 darunter: Flechtkorb mit gepolstertem Rand, Schleife und Lichterkette."""
+    g = root('np_basket'); b = B(); Z0, HB = -2.9, 0.92; N_ = 28
+    rad = lambda t: 0.44 + 0.16 * math.sin(t * math.pi * 0.62)
+    P = lambda a, t, o=0.0: (math.cos(a) * (rad(t) + o), math.sin(a) * (rad(t) + o) * 1.12, Z0 + HB * t)
+    for off, col in ((0.0, '#a8703a'), (-0.05, '#7a4c26')):
+        vs = [P(i / N_ * 2 * math.pi, j / 6, off) for j in range(7) for i in range(N_)]
+        b.add(vs, [((a, c, c + N_, a + N_) if off == 0 else (a, a + N_, c + N_, c)) for j in range(6) for i in range(N_) for a, c in ((j * N_ + i, j * N_ + (i + 1) % N_),)], col, smooth=True)
+    b.cyl((0, 0, Z0 + 0.03), 0.46, 0.06, '#6a4326', seg=20)
+    for j in range(1, 9):   # Flechtwerk
+        t = j / 9; b.tube([P(i / 56 * 2 * math.pi, t, 0.02 + 0.016 * (1 if (i + j) % 2 else -1)) for i in range(57)], 0.024, ('#c08a4a', '#8e5c2e')[j % 2], seg=4)
+    rim = [P(i / 24 * 2 * math.pi, 1.0, 0.0) for i in range(25)]
+    for i in range(24): b.tube([rim[i], rim[i + 1]], 0.062, '#c4262e' if i % 4 < 2 else '#fbf6ee', seg=8)
+    for i in range(12): p = P(i / 12 * 2 * math.pi + 0.1, 0.84, 0.075); b.ell(p, (0.035, 0.035, 0.045), BULBS[i % 5], m='fairy', seg=6, rings=4)
+    for a in (0.25, 0.75, 1.25, 1.75): p = P(a * math.pi, 1.0); b.tube([p, (p[0] * 1.02, p[1] * 1.02, -1.3), (0, 0, -0.62)], 0.011, '#e9c46a', seg=5)
+    b.tube([(0, 0, -0.6), (0, 0, 0.02)], 0.032, GOLD, seg=8); b.ell((0, 0, -0.62), (0.07, 0.07, 0.07), GOLD, seg=8, rings=6); b.box((0, 0, 0.03), (0.09, 0.26, 0.1), '#3a3f55', ch=0.02)
+    bow(b, (0, -0.72, Z0 + 0.62), 0.42, '#c4262e', 0, 1)
+    b.obj('np_basket_m', parent=g)
 
 
 def biggift():
@@ -374,6 +463,7 @@ def biggift():
 
 
 dome(); cap(); dish(); santahouse(); slidehouse(); biggift()
+liftbase(); lifttower('np_lift_1', 16.5); lifttower('np_lift_2', 23.0); basket()
 report('npdome')
 export_q('npdome')
 if os.environ.get('PREVIEW'):   # nur Vorschau (nach dem Export)

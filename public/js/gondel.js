@@ -58,7 +58,7 @@ export function createGondel(env) {
     const g = part(i ? 'station_tal' : 'station') || kasten(6.4, 0.3, 8, 0x8a5a34, 0, 0.15, -0.8); g.position.set(e.x, e.y, e.z); g.rotation.y = e.yaw; show(g, e.x, e.z, 9);
     const vorn = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.44), tafel('🚠 Schanzenbahn')); vorn.position.set(0, 5.98, 3.71); g.add(vorn);
     const hinten = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.5), tafel(i ? '🚠 Zum Gipfel' : '🚠 Zum Skisprung')); hinten.position.set(0, 5.18, -4.18); hinten.rotation.y = Math.PI; g.add(hinten);
-    for (const z of [2.6, -0.9]) glow(g, 0, 3.48, z, 1.7, 0.34);
+    for (const z of [2.6, 0.4]) glow(g, 0, 3.48, z, 1.7, 0.34);
     glow(g, i ? 1.5 : -1.5, 1.75, -3.3, 1.5, 0.22);
     g.add(new THREE.Mesh(fleck, poolMat));
     const rad = part('seilrad'); if (rad) { rad.position.set(0, SEIL, RAD_Z); g.add(rad); raeder.push(rad); }

@@ -22,7 +22,7 @@ export function createFlight(env) {
   function makeCurves() {
     const P = env.park_spot, C = village.cabin() || { x: -14, z: -40 };
     return {
-      np: curve([[P.x, 0, P.z], [P.x + 12, 0.15, P.z], [P.x + 23, 3.5, P.z - 3], [46, 11, -26], [30, 18, -45], [0, 21, -47], [-29, 20, -31], [-34, 20, 2], [-16, 18, 25], [14, 18, 29], [37, 22, 10], [28, 31, -30], [2, 44, -80], [-22, 62, -150]], OX),
+      np: curve([[P.x, 0, P.z], [P.x + 12, 0.15, P.z], [P.x + 23, 3.5, P.z - 3], [47, 11, -24], [39, 18, -45], [16, 23, -56], [-12, 26, -52], [-32, 25, -36], [-33, 22, -14], [-17, 19, 3], [4, 17.5, 8], [25, 18, 5], [37, 22, -10], [30, 31, -36], [4, 44, -82], [-22, 62, -150]], OX),   // hinten um die Kuppel herum, dann quer über Baum und Platz
       // über dem Dorf: von Südosten herein, am großen Baum vorbei, eine Schleife ums Häuschen, noch einmal über den Platz und nach Westen davon
       dorf: curve([[78, 40, 62], [46, 27, 38], [22, 20, 27], [-4, 18, 26], [-23, 18, 9], [-22, 17, -13], [C.x - 13, 14.5, C.z + 9], [C.x - 9, 13.5, C.z - 8], [C.x + 8, 14, C.z - 10], [C.x + 18, 16, C.z + 4], [24, 18, -13], [24, 19, 11], [3, 20, 25], [-30, 27, 31], [-82, 44, 52]]),
       home: curve([[-120, 55, -52], [-74, 34, -22], [-42, 22, -6], [-18, 15.5, -6.5], [-5, 8, -6.2], [5, 2.6, -6], [12.5, 0.4, -6], [P.x, 0, P.z]], OX),

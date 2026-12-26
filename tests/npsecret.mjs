@@ -153,7 +153,7 @@ try {
   await fetch(BASE + '/api/door/24/open', { method: 'POST' });   // sonst startet man nach dem Neuladen am heutigen Türchen
   await load();
   { const pl = await w('getPlayer'), all = await sms(), m = all.find((x) => Math.hypot(x.home.x - homeAt.x, x.home.z - homeAt.z) < 0.1);
-    check('Neu geladen: im Dorf neben dem Mobil, beide Mobile da', !(await np()).active && all.length === 2 && all.every((x) => !x.away) && Math.hypot(pl.x - m.x, pl.z - m.z) < 3.5, f1(Math.hypot(pl.x - m.x, pl.z - m.z)) + ' m'); }
+    check('Neu geladen: im Dorf neben dem Mobil, beide Mobile da', !(await np()).active && all.length >= 2 && all.every((x) => !x.away) && Math.hypot(pl.x - m.x, pl.z - m.z) < 3.5, f1(Math.hypot(pl.x - m.x, pl.z - m.z)) + ' m'); }
 
   // ---- laufendes Rennen: im Tunnel endet es, man kommt trotzdem an ----
   { const start = await W(() => window.__advent.world.features.race.start), all = await sms(), first = all[0];

@@ -247,7 +247,7 @@ export function createTrain(opts) {
       // Die Wege entstehen erst nach dem Zug: wo einer durch den Saum führt, weicht die Tanne samt Sperrkreis
       const gone = new THREE.Matrix4().makeScale(0, 0, 0);
       clearFirs = (hit) => { firs.forEach((f, i) => { const k = blockers.indexOf(f.block); if (k < 0 || !hit(f.x, f.z, 0.31 * f.h + 0.3)) return; blockers.splice(k, 1); im.setMatrixAt(i, gone); im.instanceMatrix.needsUpdate = true; }); };
-      im.computeBoundingSphere(); root.add(nearForest(im, fir(24)));
+      im.computeBoundingSphere(); root.add(nearForest(im, fir(24), fir(6)));
   }
 
   // ---------- Bahnhof, Viadukt, Tunnel, Signale, Laternen, Wald und Wölfe (Modelle werden nachgeladen) ----------

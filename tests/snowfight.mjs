@@ -85,7 +85,7 @@ try {
   check('Eigener Ball trifft und zählt', await poll(async () => (await info()).hits === 1, 30000)); await wait(0.15); await shot('SF6-treffer');
   check('Kind quietscht', await poll(() => W(() => [...document.querySelectorAll('.bubble')].some((e) => /Lilly/.test(e.textContent))), 5000));
   await wait(2); await lookAt(1); const h0 = (await info()).hits;
-  await p.keyboard.press('KeyF'); await wait(1.5); check('Geducktes Kind ist sicher', (await info()).hits === h0);
+  await p.keyboard.press('KeyF'); await wait(1.5); { const i = await info(); check('Geducktes Kind ist sicher, der Fehlwurf beendet die Serie', i.hits === h0 && i.row === 0, 'Serie ' + i.row); }
   await W(() => window.__advent.world.snowfightForce(0, 'after')); await put(-4.6, -1.2, 2.2, -3.9); await lookAt(0); await p.keyboard.press('KeyE');
   check('Werfen auch mit E', await poll(async () => (await info()).hits === h0 + 1, 30000));
   // Klick auf ein Kind
@@ -95,14 +95,16 @@ try {
     const c = Math.cos(q.pitch), s = Math.sin(q.pitch), depth = fwd * c + dy * s, up = dy * c - fwd * s;
     await p.mouse.click(550 + right / depth * cam.f, 380 - up / depth * cam.f); }
   check('Klick auf ein Kind wirft dorthin', await poll(async () => (await info()).hits === h0 + 2, 30000));
+  const vor = await info(); await put(-4.6, 0, 5, 0); await wait(0.5); await W(() => window.__advent.world.snowfightForce(2, 'after')); await lookAt(2); await p.keyboard.press('KeyF'); await poll(async () => (await info()).hits === h0 + 3, 30000);
+  const nach = await info(); check('Der dritte Treffer in Folge zählt doppelt', vor.row === 2 && nach.row === 3 && nach.points === vor.points + 2, JSON.stringify([vor.points, nach.points, nach.row])); await shot('SF6b-serie');
 
   // Runde zu Ende, Rekord
   await W(() => window.__advent.world.snowfightAI(false)); await W(() => window.__advent.world.snowfightLeft(1)); await speed(4);
   check('Runde endet nach Ablauf der Zeit', await phase('done', 60000)); await speed(1);
   const end = await info();
-  check('Ergebnis: gewonnen mit Treffern', end.result?.won === true && end.result.hits === h0 + 2 && end.result.hearts === 2, JSON.stringify(end.result));
+  check('Ergebnis: gewonnen mit Treffern', end.result?.won === true && end.result.hits === h0 + 3 && end.result.points === nach.points && end.result.hearts === 2, JSON.stringify(end.result));
   const rec = await W(() => JSON.parse(localStorage.getItem('snowfight')));
-  check('Rekord im Browser gespeichert', rec && rec.games === 1 && rec.wins === 1 && rec.best === h0 + 2, JSON.stringify(rec));
+  check('Rekord im Browser gespeichert', rec && rec.games === 1 && rec.wins === 1 && rec.best === nach.points, JSON.stringify(rec));
   await wait(1.2); check('Knopf „Nochmal“ und „Verlassen“ sichtbar', /Nochmal/.test(await p.locator('#sf-again').innerText()) && await p.locator('#sf-again').isVisible() && await p.locator('#sf-exit').isVisible()); await shot('SF7-ergebnis');
   await p.click('#sf-again'); check('Nochmal per Knopf', await poll(async () => { const i = await info(); return i.phase !== 'done' && i.hits === 0 && i.hearts === 3 && i.left === 60; }, 10000)); check('Nochmal-Knopf wieder versteckt', !(await p.locator('#sf-again').isVisible()));
   await W(() => window.__advent.world.snowfightAI(false)); await W(() => window.__advent.world.snowfightLeft(1)); await speed(4); await phase('done', 60000); await speed(1); await wait(1.2);

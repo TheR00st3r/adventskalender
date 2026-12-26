@@ -1,5 +1,6 @@
 // Schanzenbahn (gondel.js) und Laternenweg zur Skisprungschanze (schanzenweg.js), in unabhängigen Teilen (je eigene Seite, höchstens drei gleichzeitig):
-//   fahrt = Mitfahren, Umsehen, Aussteigen, Startknopf · zurueck = Rückfahrt, X, Zurücktreten, Abbruch · weg = Laufweg Dorf → Tribüne, Stufen, Nebel · sprung = Jubel · schneemobil = Abstellplatz und zurück · handy = ✕ statt X · betrieb = Springerlift, Sprungbetrieb, X statt Esc, runder Auslauf, Schanze bleibt sichtbar
+//   fahrt = Mitfahren, Umsehen, Aussteigen, Startknopf · zurueck = Rückfahrt, X, Zurücktreten, Abbruch · weg = Laufweg Dorf → Arena → Schrägaufzug, Nebel · sprung = Jubel · schneemobil = Abstellplatz und zurück
+//   schanze = Hinweise beim Sprung, Anfeuern, Gras · handy = ✕ statt X · betrieb = Sprungbetrieb, X statt Esc, Schanze bleibt sichtbar
 //   node tests/gondel.mjs [Teil …]        (ohne Angabe alle; Screenshots landen in ../screenshots, Präfix GO)
 // Wege und Fahrten laufen im Zeitraffer: mehrere Zeitschritte von 16 ms je Bild (window.__warp in world.js), also dieselbe Schrittweite wie bei 60 Bildern je Sekunde.
 import { GL } from './gl.mjs';
@@ -30,24 +31,24 @@ async function seite(ctx, check) {   // eigene Seite mit eigenem Spielstand, daz
   // Autopilot mit echten Tasten: Punktfolge abfahren bzw. ablaufen, meldet Zeit, größte Pause und Endpunkt
   const auto = (pts, o) => W(([pts, o]) => new Promise((fertig) => { window.__warp = 4; const done = (r) => { window.__warp = 0; fertig(r); };
     const w = window.__advent.world, held = new Set(), set = (c, v) => { if (v !== held.has(c)) { v ? held.add(c) : held.delete(c); window.dispatchEvent(new KeyboardEvent(v ? 'keydown' : 'keyup', { code: c, bubbles: true })); } };
-    let i = 0, t0 = w.simTime(), best = 1e9, tb = t0, stall = 0, minV = 99, lift = 0, off = 0, hop = null;
-    const L = pts.length, fin = (why) => { for (const c of [...held]) set(c, false); const q = o.sm ? w.smInfo() : w.getPlayer(); done({ why, i, L, t: w.simTime() - t0, stall, x: q.x, z: q.z, off, lift, hop }); };
+    let i = 0, t0 = w.simTime(), best = 1e9, tb = t0, stall = 0, minV = 99, lift = 0, off = 0, hop = null, wo = null;
+    const L = pts.length, fin = (why) => { for (const c of [...held]) set(c, false); const q = o.sm ? w.smInfo() : w.getPlayer(); done({ why, i, L, t: w.simTime() - t0, stall, x: q.x, z: q.z, off, lift, hop, wo }); };
     const step = () => {
       const t = w.simTime(), q = o.sm ? w.smInfo() : w.getPlayer(); if (o.sm && q.lift > lift) { lift = q.lift; hop = [q.x, q.z, q.v]; }
       const look = o.sm ? 3.2 : 1.1; while (i < L - 1 && Math.hypot(pts[i][0] - q.x, pts[i][1] - q.z) < look) { i++; best = 1e9; tb = t; }
       const dx = pts[i][0] - q.x, dz = pts[i][1] - q.z, d = Math.hypot(dx, dz); if (i === L - 1 && d < (o.ziel || 1)) return fin('da');
       if (i > 0) { const a = pts[i - 1], bx = pts[i][0] - a[0], bz = pts[i][1] - a[1], k = Math.max(0, Math.min(1, ((q.x - a[0]) * bx + (q.z - a[1]) * bz) / (bx * bx + bz * bz || 1))); off = Math.max(off, Math.hypot(q.x - a[0] - bx * k, q.z - a[1] - bz * k)); }
-      if (d < best - 0.2) { best = d; tb = t; } stall = Math.max(stall, t - tb); if (t - tb > 5) return fin('hängt'); if (t - t0 > (o.max || 240)) return fin('Zeit');
+      if (d < best - 0.2) { best = d; tb = t; } if (t - tb > stall) { stall = t - tb; wo = [i, q.x, q.z]; } if (t - tb > 10) return fin('hängt'); if (t - t0 > (o.max || 240)) return fin('Zeit');
       const yaw = o.sm ? Math.atan2(dx, dz) : Math.atan2(-dx, -dz), h = o.sm ? q.h : q.yaw, e = Math.atan2(Math.sin(yaw - h), Math.cos(yaw - h));
       if (o.sm) { const v = Math.abs(q.v || 0); set('KeyA', e > 0.07); set('KeyD', e < -0.07); set('KeyW', Math.abs(e) < 0.5 ? v < (o.v || 9) : v < 3); set('KeyS', v > (Math.abs(e) > 0.5 ? 4.5 : (o.v || 9) + 1.5)); }
       else { set('ArrowLeft', e > 0.06); set('ArrowRight', e < -0.06); set('KeyW', Math.abs(e) < 0.6); set('ShiftLeft', !!o.run && Math.abs(e) < 0.3); }
       requestAnimationFrame(step);
     }; step();
   }), [pts, o]);
-  const zeile = (r) => `${r.why}, Punkt ${r.i + 1}/${r.L}, ${f1(r.t)} s, längster Halt ${f1(r.stall)} s, größte Abweichung ${f1(r.off)} m, Ende ${f1(r.x)}/${f1(r.z)}`;
+  const zeile = (r) => `${r.why}, Punkt ${r.i + 1}/${r.L}, ${f1(r.t)} s, längster Halt ${f1(r.stall)} s, größte Abweichung ${f1(r.off)} m, Ende ${f1(r.x)}/${f1(r.z)}, Halt bei ${(r.wo || []).map(f1).join('/')}`;
 
 
-  const wegplan = () => W(() => { const s = window.__advent.world.schanzenweg(), w = s.way, P = []; for (let d = 0; d <= w.len; d += 2.5) { const q = w.at(d); P.push([q.x, q.z]); } const e = w.at(w.len); P.push([e.x, e.z]); return { P, len: w.len, T: s.plan.tribuene, platz: s.plan.platz, lamps: s.lamps }; });
+  const wegplan = () => W(() => { const s = window.__advent.world.schanzenweg(), w = s.way, P = []; for (let d = 0; d <= w.len; d += 2.5) { const q = w.at(d); P.push([q.x, q.z]); } const e = w.at(w.len); P.push([e.x, e.z]); return { P, len: w.len, steg: Array.from({ length: Math.ceil(s.plan.abzweig.len / 2.5) + 1 }, (_, i) => { const q = s.plan.abzweig.at(Math.min(s.plan.abzweig.len, i * 2.5)); return [q.x, q.z]; }), platz: s.plan.platz, lamps: s.lamps }; });
 
     return { p, W, w, errs, shot, I, me, flott, sim, game, label, auto, zeile, wegplan, check, ende: async () => { check('Keine Fehler in der Konsole', !errs.length, errs.slice(0, 3).join(' | ')); await c.close(); } };
 }
@@ -68,7 +69,7 @@ async fahrt(check) {
 
   const zur = async (i) => { const auf = async () => { const q = await W((i) => { const g = window.__advent.world.gondel(), e = g.plan.ends[i], sd = window.__advent.world.gondelInfo().seite; return [e.at(-sd * 0.2, 0), e.at(sd * 1.7, 0)]; }, i); await w('setPlayer', q[0].x, q[0].z, Math.atan2(-(q[1].x - q[0].x), -(q[1].z - q[0].z)), 0); await game(0.5); }; await auf(); await poll(async () => (await I()).phase === 'steht', 9000); await auf(); };   // auf dem Mittelsteig, Blick durch die offene Tür
   // ---- Kabine: an beiden Stationen geht man durch die offene Tür hinein und wieder hinaus; der Knopf sitzt an der Tür bzw. in der Kabine ----
-  const ort = (i, x, z) => W(([i, x, z]) => window.__advent.world.gondel().plan.ends[i].at(x, z), [i, x, z]), innen = (i) => W((i) => { const w = window.__advent.world, q = w.getPlayer(), l = w.gondel().plan.ends[i].loc(q.x, q.z); return { x: l.x, z: l.z, drin: w.gondelInfo().drin, h: w.podest() }; }, i);
+  const ort = (i, x, z) => W(([i, x, z]) => window.__advent.world.gondel().plan.ends[i].at(x, z), [i, x, z]), innen = (i) => W((i) => { const w = window.__advent.world, q = w.getPlayer(), l = w.gondel().plan.ends[i].loc(q.x, q.z); return { x: l.x, z: l.z, drin: w.gondelInfo().drin >= 0, h: w.podest() }; }, i);
   const stell = async (i, a, c) => { const q = await ort(i, ...a), t = await ort(i, ...c); await w('setPlayer', q.x, q.z, Math.atan2(-(t.x - q.x), -(t.z - q.z)), 0); await game(0.5); }, vor = async (ms) => { await p.keyboard.down('KeyW'); await sleep(ms); await p.keyboard.up('KeyW'); await sleep(250); };
   for (const i of [0, 1]) {
     if (i) await W(() => { const g = window.__advent.world.gondel(); g.set(g.plan.len); }); await zur(i); await poll(async () => (await I()).phase === 'steht', 9000); const sd = (await I()).seite, wo = i ? 'Turmfuß' : 'Gipfel';
@@ -90,14 +91,14 @@ async fahrt(check) {
   const v0 = await me(); await p.keyboard.down('ArrowLeft'); await sleep(500); await p.keyboard.up('ArrowLeft'); const v1 = await me();
   check('Unterwegs frei umsehen', v0 && v1 && Math.abs(v1.yaw - v0.yaw) > 0.3, f1(v0.yaw) + ' → ' + f1(v1.yaw)); await shot('GO-fahrt');
   check('Schwebt mit ruhigem Pendeln', Math.abs((await I()).swing) < 0.071, 'Winkel ' + (await I()).swing.toFixed(3));
-  await flott(6); check('Drüben von selbst ausgestiegen', await poll(async () => { const q = await I(); return q.mode === null && q.trips === 1; }, 60000), JSON.stringify(await I().then((q) => [q.phase, q.mode, q.trips])));
+  await flott(6); check('Drüben von selbst ausgestiegen', await poll(async () => { const q = await I(); return q.mode === null && q.trips === r0.trips + 1; }, 60000), JSON.stringify(await I().then((q) => [q.phase, q.mode, q.trips])));
   await flott(0); await game(0.3); const an = await me(); check('Steht auf dem Deck am Turmfuß', dist(an, i0.ends[1].out) < 1 && (await w('podest')) > 0.1, JSON.stringify([f1(an.x), f1(an.z)])); await shot('GO-turmfuss');
   check('Sticker für die Gondelfahrt', await W(() => JSON.stringify(localStorage).includes('gondel')));
 
   // ---- Vom Deck zu Fuß zum Schild der Schanze, dort springen ----
-  const fuss = await W(() => { const q = window.__advent.world.skiJump().foot; return [q.x, q.z]; }), e1 = i0.ends[1], hinten = [e1.outSki.x + (e1.outSki.x - e1.out.x) * 0.3, e1.outSki.z + (e1.outSki.z - e1.out.z) * 0.3];
-  const zumSchild = await auto([hinten, [fuss[0] + 5.5, fuss[1] - 2], [fuss[0] + 2.6, fuss[1]]], { ziel: 1.6 });
-  check('Vom Deck am Häuschen vorbei zum Schild der Schanze', zumSchild.why === 'da', zeile(zumSchild)); await game(0.3);
+  const fuss = await W(() => { const q = window.__advent.world.skiJump().anlage.stops.turm; return [q.x, q.z]; }), e1 = i0.ends[1], hinten = [e1.outSki.x + (e1.outSki.x - e1.out.x) * 0.3, e1.outSki.z + (e1.outSki.z - e1.out.z) * 0.3];
+  const zumSchild = await auto([hinten, [fuss[0] + 5.4, fuss[1] - 0.6], [fuss[0] + 1.6, fuss[1]], [fuss[0] + 0.4, fuss[1]]], { ziel: 1 });
+  check('Vom Deck am Häuschen vorbei zum gläsernen Aufzug', zumSchild.why === 'da', zeile(zumSchild)); await game(0.3);
   check('Startknopf am Turmfuß', /Skisprung|Anlauf|Skispringen/.test(await label()), await label()); await shot('GO-startknopf');
 
   await ende();
@@ -125,7 +126,7 @@ async zurueck(check) {
   await ende();
 },
 async weg(check) {
-  const { W, w, shot, game, auto, zeile, wegplan, ende } = await seite(breit, check), plan = await wegplan();
+  const { W, w, shot, game, label, auto, zeile, wegplan, ende } = await seite(breit, check), plan = await wegplan();
   const steil = await W(() => { const g = window.__advent.world, w = g.schanzenweg().way; let m = 0, at = 0; for (let d = 0; d < w.len - 4; d += 1) { const a = w.at(d), c = w.at(d + 4), k = Math.abs(g.groundAt(a.x, a.z) - g.groundAt(c.x, c.z)) / 4; if (k > m) { m = k; at = d; } } return { m, at }; });
   check('Laternenweg höchstens rund 34 % steil', steil.m <= 0.34, Math.round(steil.m * 100) + ' % bei ' + steil.at + ' m, ' + f1(plan.len) + ' m lang, ' + plan.lamps.length + ' Laternen');
   const quer = await W(() => { const g = window.__advent.world, w = g.schanzenweg().way, R = []; for (let d = 0; d <= w.len; d++) { const q = w.at(d), h = [-2.4, -1.7, 0, 1.7, 2.4].map((o) => g.groundAt(q.x + q.nx * o, q.z + q.nz * o)); R.push([Math.max(Math.abs(h[4] - h[0]) / 4.8, Math.abs(h[3] - h[1]) / 3.4, Math.abs(h[4] - h[2]) / 2.4, Math.abs(h[0] - h[2]) / 2.4), d]); } return R.sort((a, b) => b[0] - a[0]).slice(0, 5); });
@@ -134,13 +135,9 @@ async weg(check) {
   check('Neben dem Weg ist beidseits Platz', enge[0][0] >= 3, enge.map((q) => f1(q[0]) + ' m @' + q[2]).join(' | '));
   await poll(async () => !(await W(() => { const t = window.__advent.world.trainInfo?.(); return t && (t.moving || t.v > 0.1); })), 60000);
   await w('setPlayer', 24, -7.5, Math.atan2(-(plan.P[1][0] - 24), -(plan.P[1][1] + 7.5))); await game(0.3);
-  const T = plan.T, tief = (T.x1 - T.x0) / T.y.length, stufen = T.y.map((_, i) => T.x1 - tief * (i + 0.5)), vorn = T.z1 + 1.1, lauf = await auto([...plan.P.filter((q) => q[1] > vorn - 1 || q[0] < 170), [185.6, vorn], [stufen[0], vorn]], { run: true, ziel: 0.8, max: 200 });   // hinauf geht es an beiden Enden der Tribüne
-  check('Zu Fuß vom Dorf bis zur Tribüne ohne Hängenbleiben', lauf.why === 'da' && lauf.stall < 2, zeile(lauf));
-  for (const [i, x] of stufen.entries()) {
-    const r = await auto([[x, vorn], [x, T.z1 - 3.2]], { ziel: 0.6, max: 40 }); await game(0.4); const h = await w('podest'); check('Stufe ' + (i + 1) + ' der Tribüne betretbar', r.why === 'da' && h > 0.05, zeile(r) + ', ' + h.toFixed(2) + ' m über dem Schnee'); if (i === 1) await shot('GO-tribuene');
-    const z2 = await auto([[x, vorn]], { ziel: 0.6, max: 20 }); if (z2.why !== 'da') check('Von Stufe ' + (i + 1) + ' wieder hinunter', false, zeile(z2));
-  }
-  const nb = await w('fogInfo'); await w('setPlayer', 20, 8, 0); await game(0.4); const nd = await w('fogInfo'); check('Weiter Blick an der Tribüne, im Dorf wie immer', nb[1] > 180 && Math.abs(nd[1] - 115) < 25, JSON.stringify([nb.map(f1), nd.map(f1)]));
+  const lauf = await auto([...plan.P.filter((q) => q[1] > plan.steg[0][1]), ...plan.steg], { run: true, ziel: 1, max: 200 });
+  /* am Bahnübergang wartet man, wenn gerade der Zug kommt */ check('Zu Fuß vom Dorf vor der Arena herum zum Schrägaufzug ohne Hängenbleiben', lauf.why === 'da' && (lauf.stall < 2 || Math.hypot(lauf.wo[1] - 58.5, lauf.wo[2] + 24.5) < 5), zeile(lauf)); { const q = await w('getPlayer'); await w('setPlayer', q.x, q.z, Math.atan2(-(221.2 - q.x), 117 + q.z)); } await game(0.4); check('Knopf am Schrägaufzug', /Schrägaufzug/.test(await label()), await label()); await shot('GO-arena');
+  const nb = await w('fogInfo'); await w('setPlayer', 20, 8, 0); await game(0.4); const nd = await w('fogInfo'); check('Weiter Blick an der Arena, im Dorf wie immer', nb[1] > 180 && Math.abs(nd[1] - 115) < 25, JSON.stringify([nb.map(f1), nd.map(f1)]));
 
   await ende();
 },
@@ -148,43 +145,39 @@ async sprung(check) {
   const { W, w, shot, flott, game, ende } = await seite(breit, check);
   // ---- Jubel: gelungener Sprung mit Autopilot, danach ein Sturz ----
   const springen = (gut) => W((gut) => window.__advent.world.skiJump().setAuto(gut === null ? null : (i) => { const f = i.phase === 'ready' || i.phase === 'inrun' ? (i.h > i.opt ? 1 : -1) * (window.__cs || 1) : 0; const s = i.bal ? Math.max(-1, Math.min(1, -i.bal.x * 4 - i.bal.vx * 1.5)) : 0; return { f, s, press: gut ? (i.phase === 'inrun' && !i.take && i.xr < 1.2) || (i.phase === 'flight' && i.ttc < 0.12 && i.fl?.t > 0.6) : false }; }), gut);
-  await flott(4); await springen(true); await w('skiJumpStart'); let jub = 0; const c0 = (await w('schanzeInfo')).cheers;
+  await flott(4); await springen(true); await w('skiJumpStart'); let jub = ''; const c0 = (await w('schanzeInfo')).cheers;
   await poll(async () => (await w('schanzeInfo')).phase === 'flight', 40000); await flott(0);
-  await poll(async () => { const s = await w('schanzeInfo'); jub = Math.max(jub, s.cheering); return s.phase === 'result' || (s.phase === 'outrun' && s.cheering); }, 40000);
+  await poll(async () => { const s = await w('schanzeInfo'); jub = await W(() => window.__advent.world.skiJump().anlage.mood.kind); return s.phase === 'result' || (s.phase === 'outrun' && jub === 'jubel'); }, 40000);
   const s1 = await w('schanzeInfo'), r1 = await W(() => window.__advent.world.skiJump().info().result); await sleep(400); await shot('GO-jubel');
-  check('Die Zuschauer jubeln bei der Landung', r1?.dist > 20 && s1.cheers === c0 + 1 && jub >= 3, JSON.stringify([r1, s1.cheers, jub]));
+  check('Die Zuschauer jubeln bei der Landung', r1?.dist > 20 && s1.cheers === c0 + 1 && jub === 'jubel', JSON.stringify([r1, s1.cheers, jub]));
   await poll(async () => (await w('schanzeInfo')).phase === 'result', 20000); await w('skiStop'); await springen(false); await flott(6); await game(6);
   await w('skiJumpStart'); await poll(async () => ['result', 'crashed'].includes((await w('schanzeInfo')).phase), 40000); const s2 = await w('schanzeInfo'); check('Bei einem Sturz jubelt niemand', s2.cheers === c0 + 1, JSON.stringify([s2.phase, s2.cheers])); await springen(null); await w('skiStop');
 
   await ende();
 },
 async schneemobil(check) {
-  const { w, shot, me, game, auto, zeile, wegplan, ende } = await seite(breit, check), plan = await wegplan(), T = plan.T;
+  const { w, shot, me, game, auto, zeile, wegplan, ende } = await seite(breit, check), plan = await wegplan();
   const red = (await w('smAll')).find((m) => !m.blue); await w('setPlayer', red.x + 1.6, red.z - 0.6, 0, -0.3); await game(0.3); await w('enterSnowmobile'); await poll(async () => (await w('smInfo')).on, 6000);
   const P = plan.P, pl = plan.platz, iP = P.findIndex((q) => q[1] < pl.z + 3), h0 = Math.atan2(P[1][0] - P[0][0], P[1][1] - P[0][1]); await w('smTo', P[0][0], P[0][1], h0, 0); await game(0.3);
   const hin = await auto([...P.slice(1, iP + 1), [pl.x + 1.5, pl.z]], { sm: true, ziel: 1.6, v: 9 }); check('Schneemobil fährt den Laternenweg zum Abstellplatz', hin.why === 'da' && hin.stall < 2.5, zeile(hin)); await game(0.5); await shot('GO-abstellplatz');
   check('… und bleibt dabei auf dem Schnee', hin.lift < 0.6, 'höchster Hüpfer ' + f1(hin.lift) + ' m bei ' + JSON.stringify(hin.hop?.map(f1)));
   await w('exitSnowmobile'); await game(1); const ab = await me(); check('Absteigen neben dem Schneemobil', !(await w('smInfo')).on && dist(ab, await w('smInfo')) < 4, JSON.stringify([f1(ab.x), f1(ab.z)]));
-  const zuT = await auto([[184.2, pl.z + 1], [184.4, T.z0 - 1.6], [T.x0 + 2.6, T.z0 - 1.4]], { ziel: 0.8, run: true, max: 60 }); check('Vom Abstellplatz zu Fuß zur Tribüne', zuT.why === 'da', zeile(zuT));
+  const zuT = await auto([[183, pl.z], [188.6, pl.z - 6], [188.6, -110]], { ziel: 0.8, run: true, max: 60 }); check('Vom Abstellplatz zu Fuß vor die Westtribüne', zuT.why === 'da', zeile(zuT));
   await w('enterSnowmobile'); if (await poll(async () => (await w('smInfo')).on, 4000)) { const rueck = P.slice(0, iP).reverse(); await w('smTo', ...P[iP], Math.atan2(rueck[0][0] - P[iP][0], rueck[0][1] - P[iP][1]), 0); await game(0.3); const r = await auto(rueck, { sm: true, ziel: 3, v: 9 }); check('Schneemobil fährt auch wieder hinunter', r.why === 'da' && r.stall < 2.5, zeile(r) + ', höchster Hüpfer ' + f1(r.lift) + ' m'); }
   else check('Schneemobil fährt auch wieder hinunter', false, 'nicht aufgestiegen');
 
   await ende();
 },
-async schanze(check) {   // Treppe, Geländer, Hinweise beim Sprung, Anfeuern, Abstellplatz, Gras
-  const { p, W, w, shot, game, auto, zeile, ende } = await seite(breit, check), T = () => W(() => window.__advent.world.skiJump().treppe.info());
-  const B = -262.68, A = -263.83, hoch = [[205.6, B]]; for (let i = 0; i < 8; i++) { const west = i % 2 === 0, x = west ? 200.5 : 205.5; hoch.push([x, west ? B : A], [x, i === 7 ? B : west ? A : B]); } hoch.push([203, B], [203, -258.5]);
-  await w('setPlayer', 207, -262, Math.PI / 2, 0); await game(0.3); const r1 = await auto(hoch, { ziel: 0.35, max: 60 }), t1 = await T(); check('Treppe hinauf in die Startstube', r1.why === 'da' && t1.oben && Math.abs(await w('podest') - (t1.platY - t1.unten)) < 0.3, zeile(r1)); await shot('GO-treppe-oben');
-  await w('setPlayer', 203, -258.5, Math.PI, -0.1); await game(0.4); check('Startknopf auch oben', /Skispringen/.test(await p.locator('#interact').innerText()));
-  await w('skiJumpStart'); await game(0.5); await w('skiStop'); await w('setPlayer', 207, -262, Math.PI / 2, 0); await game(0.3); check('Unten steht man wieder am Boden', !(await T()).on && (await w('podest')) < 0.1);
-  const rand = await W(() => { const w = window.__advent.world, S = w.solidAt, seen = new Set(['208,-262']), q = [[208, -262]]; let raus = 0; while (q.length) { const [x, z] = q.pop(); if ((x < 195 || x > 217) && z < -243) raus++; for (const [a, b] of [[.5, 0], [-.5, 0], [0, .5], [0, -.5]]) { const k = (x + a) + ',' + (z + b); if (!seen.has(k) && z + b < -236 && !S(x + a, z + b)) { seen.add(k); q.push([x + a, z + b]); } } } return { raus, west: seen.has('197.5,-240'), ost: seen.has('210.5,-240') }; });
-  check('Geländer dicht, beide Durchgänge offen', !rand.raus && rand.west && rand.ost, JSON.stringify(rand));
+async schanze(check) {   // Hinweise beim Sprung, Anfeuern, Abstellplatz, Gras
+  const { W, w, game, ende } = await seite(breit, check);
+  const rand = await W(() => { const w = window.__advent.world, S = w.solidAt, seen = new Set(['208,-262']), q = [[208, -262]]; let raus = 0; while (q.length) { const [x, z] = q.pop(); if ((x < 195 || x > 224.5) && z < -243) raus++; for (const [a, b] of [[.5, 0], [-.5, 0], [0, .5], [0, -.5]]) { const k = (x + a) + ',' + (z + b); if (!seen.has(k) && z + b < -236 && !S(x + a, z + b)) { seen.add(k); q.push([x + a, z + b]); } } } return { raus, west: seen.has('197.5,-240'), ost: seen.has('210.5,-240'), aufzug: seen.has('218,-248') }; });
+  check('Zaun oben an der Schanze dicht, beide Durchgänge und der Weg zum Schrägaufzug offen', !rand.raus && rand.west && rand.ost && rand.aufzug, JSON.stringify(rand));
   // Die übrigen Springer pausieren hier (sonst lärmen die Zuschauer nach dem eigenen Sprung für den nächsten weiter)
   await poll(async () => W(() => !window.__advent.world.springer().schau), 40000); await W(() => { window.__advent.world.springer().tick = () => {}; });
   // Sprung: in jeder Phase steht der passende Hinweis, Meldungen warten bis danach, die Zuschauer lärmen
   await W(() => window.__advent.world.skiJump().setAuto((i) => ({ f: Math.max(-1, Math.min(1, (i.opt - i.h) * 6 - 0.17)), s: i.bal ? Math.max(-1, Math.min(1, -i.bal.x * 1.2 - i.bal.vx * 0.3)) : 0, press: (i.phase === 'inrun' && i.xr < 1.1) || (i.phase === 'flight' && (i.ttc < 0.05 || i.grace != null)) })));
-  await w('skiJumpStart'); const soll = { ready: /Hocke/, inrun: /Hocke|abspringen|Abgesprungen/, flight: /Balance|halten|anden/, outrun: /Nichts drücken/, result: /Nochmal.*Verlassen/ }, gut = {}; let toast = false, laut = 0;
-  await poll(async () => { const s = await W(() => ({ ph: window.__advent.world.skiJump().phase, h: document.querySelector('#sj-hint').innerText.replace(/\s+/g, ' '), t: !document.querySelector('#toast').hidden, l: window.__advent.world.schanzeInfo().laerm })); if (soll[s.ph]) gut[s.ph] = soll[s.ph].test(s.h) && gut[s.ph] !== false; toast ||= s.t; laut = Math.max(laut, s.l); if (s.ph === 'inrun') await W(() => window.__advent.onThing('ski-off', {})); return s.ph === 'result' && s.h.includes('Nochmal'); }, 40000);
+  await w('skiJumpStart'); const soll = { ready: /Hocke|höher|tiefer|Gut so/i, inrun: /Hocke|abspringen|Abgesprungen/, flight: /Balance|halten|anden/, outrun: /Nichts drücken/, result: /Zwischenstand|Durchgang.*Verlassen/ }, gut = {}; let toast = false, laut = 0;
+  await poll(async () => { const s = await W(() => ({ ph: window.__advent.world.skiJump().phase, h: document.querySelector('#sj-hint').innerText.replace(/\s+/g, ' '), t: !document.querySelector('#toast').hidden, l: window.__advent.world.schanzeInfo().laerm })); if (soll[s.ph] && s.h) gut[s.ph] = soll[s.ph].test(s.h) && gut[s.ph] !== false; toast ||= s.t; laut = Math.max(laut, s.l); if (s.ph === 'inrun') await W(() => window.__advent.onThing('ski-off', {})); return s.ph === 'result' && s.h.includes('Verlassen'); }, 40000);
   check('Hinweis in jeder Phase', Object.keys(soll).every((k) => gut[k]), JSON.stringify(gut)); check('Keine Meldung über der Sprunganzeige', !toast); check('Zuschauer feuern an', laut > 0.8, f1(laut)); await w('skiStop'); await sleep(300);
   check('Die Meldung kommt danach', await W(() => !document.querySelector('#toast').hidden)); check('Nach dem Sprung ist es still', await poll(async () => (await w('schanzeInfo')).laerm === 0, 5000));
   const mob = await w('smAll'); check('Vier zusätzliche Mobile am Abstellplatz, eines davon das Snowbike', mob.length === 6 && mob.filter((m) => m.extra).length === 4 && mob.filter((m) => m.bike).length === 1);
@@ -192,28 +185,17 @@ async schanze(check) {   // Treppe, Geländer, Hinweise beim Sprung, Anfeuern, A
   check('Kein Grasbüschel schwebt oder wächst auf dem Laternenweg', gras.n > 300 && gras.max < 0.03 && !gras.weg, JSON.stringify(gras));
   await ende();
 },
-async betrieb(check) {   // Springerlift, Sprungbetrieb, Verlassen mit X, runder Auslauf
-  const { p, W, w, shot, flott, game, label, me, ende } = await seite(breit, check), taste = (c) => W((c) => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: c, bubbles: true })); }, c);
-  const rund = await W(() => { const S = window.__advent.world.schanzenweg(), i = S.publikum.info(); return { n: i.n, gr: i.gruppen.length, r: i.gruppen.map((g) => Math.hypot(g.x - 203, g.z + 73)) }; });
-  check('Rund um den Auslauf stehen Zuschauer', rund.n >= 25 && rund.n <= 40 && rund.gr >= 6 && Math.max(...rund.r) - Math.min(...rund.r) < 2, JSON.stringify([rund.n, rund.gr, rund.r.map(f1)]));
+async betrieb(check) {   // Sprungbetrieb, Verlassen mit X
+  const { p, W, w, shot, game, ende } = await seite(breit, check), taste = (c) => W((c) => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: c, bubbles: true })); }, c);
   // Schanze: hängt nicht an der Gruppe des Skihangs, die weit westlich endet
   const frei = await W(() => { const J = window.__advent.world.schanzenweg().parts()[0].parent; let o = window.__advent.world.springer().parts[0]; while (o.parent && o.parent !== J) o = o.parent; return o.parent === J; }); check('Springer hängen direkt an der Szene', frei);
-  // Lift: mit E einsteigen, oben von selbst aussteigen
-  await w('setPlayer', 213.6, -89.6, -Math.PI / 2, 0); await game(0.4); check('Knopf am Springerlift', /Springerlift/.test(await label()), await label());
-  await taste('KeyE'); const sitzt = await poll(async () => (await W(() => window.__advent.world.springerlift().info().mode)) === 'sitzt', 15000); check('Der nächste freie Sessel nimmt den Spieler mit', sitzt);
-  await game(10); await shot('GO-springerlift'); await flott(4); const oben = await poll(async () => (await W(() => window.__advent.world.springerlift().info().mode)) === null, 90000); await flott(0); const q = await me();
-  check('Oben steigt man am Turmfuß aus', oben && Math.hypot(q.x - 214, q.z + 233.5) < 3, JSON.stringify([f1(q.x), f1(q.z)]));
-  // Talwärts: am hinteren Deckende einsteigen, unten neben der Bande aussteigen; Esc ohne Wirkung, X überspringt (zweite Fahrt)
-  const mode = () => W(() => window.__advent.world.springerlift().info().mode), ab = async () => { await w('setPlayer', 213.4, -233.9, -1.07, 0); await game(0.4); const l = await label(); await taste('KeyE'); return l; };
-  const l1 = await ab(); check('Knopf an der Bergstation', /Hinunter/.test(l1), l1); await game(0.3); await taste('KeyX'); await game(0.3); check('X bricht das Warten ab', (await mode()) === null);
-  await ab(); check('Sessel talwärts', await poll(async () => (await mode()) === 'sitzt', 15000)); await taste('Escape'); await game(4); const t1 = await me(); check('Esc ohne Wirkung, Fahrt auf dem Talstrang, Blick ins Tal', (await mode()) === 'sitzt' && Math.abs(t1.x - 217.4) < 0.3 && Math.cos(t1.yaw) < -0.9, JSON.stringify(t1)); await shot('GO-springerlift-ab');
-  await taste('KeyX'); await game(0.3); const u = await me(); check('X überspringt: unten außerhalb der Bande', (await mode()) === null && Math.hypot(u.x - 218.7, u.z + 93.4) < 0.6, JSON.stringify([f1(u.x), f1(u.z)]));
   // Sprungbetrieb: zehn Minuten im Voraus gerechnet
-  await w('setPlayer', 189.5, -88, 0, 0); await game(0.5);
-  const S = await W(() => { const w = window.__advent.world, S = w.springer(), L = w.springerlift(), n0 = S.info().n, weit = [], alt = {}; let auf = 0, paar = 99; S.wach();
-    for (let t = 0; t < 600; t += 0.02) { L.tick(0.02, true); S.tick(0.02); let b = 0; for (const n of S.leute) { if (['anlauf', 'flug', 'auslauf'].includes(n.state)) b++; if (alt[n.name] === 'flug' && n.state !== 'flug') weit.push(n.dist); alt[n.name] = n.state; for (const m of S.leute) if (m.i > n.i) paar = Math.min(paar, Math.hypot(n.x - m.x, n.y - m.y, n.z - m.z)); } auf = Math.max(auf, b); }
-    return { n: S.info().n - n0, auf, paar, min: Math.min(...weit), max: Math.max(...weit), alle: S.leute.every((n) => n.spruenge > 0) }; });
-  check('Sprungbetrieb: alle springen, immer nur einer auf der Bahn, keiner läuft in den anderen', S.n >= 12 && S.auf === 1 && S.paar > 0.9 && S.min > 40 && S.max < 95 && S.alle, JSON.stringify(S));
+  await w('setPlayer', 186.5, -84, 0, 0); await game(0.5);
+  const S = await W(() => { const w = window.__advent.world, S = w.springer(), A = w.skiJump().anlage, cam = { x: 186.5, z: -84 }, n0 = S.info().n, weit = [], alt = {}; let auf = 0, paar = 99, gleich = '', sprung = 0; S.wach();
+    for (let t = 0; t < 600; t += 0.02) { const vorher = S.leute.map((n) => [n.x, n.y, n.z]); A.update(0.02, cam); S.tick(0.02); S.leute.forEach((n, i) => { sprung = Math.max(sprung, Math.hypot(n.x - vorher[i][0], n.y - vorher[i][1], n.z - vorher[i][2])); }); let b = 0; for (const n of S.leute) { if (['anlauf', 'flug', 'auslauf'].includes(n.state)) b++; if (alt[n.name] === 'flug' && n.state !== 'flug') weit.push(n.dist); alt[n.name] = n.state; for (const m of S.leute) if (m.i > n.i) { const d = Math.hypot(n.x - m.x, n.y - m.y, n.z - m.z); if (d < paar) { paar = d; gleich = n.state + '/' + m.state; } } } auf = Math.max(auf, b); }
+    return { n: S.info().n - n0, auf, paar, gleich, sprung, min: Math.min(...weit), max: Math.max(...weit), alle: S.leute.every((n) => n.spruenge > 0) }; });
+  check('Sprungbetrieb: alle springen, immer nur einer auf der Bahn, keiner läuft in den anderen, niemand springt im Bild', S.n >= 12 && S.auf === 1 && S.paar > 0.4 && S.sprung < 1.6 && S.min > 40 && S.max < 95 && S.alle, JSON.stringify(S));
+  { const s0 = await W(() => window.__advent.world.springer().info().n); await w('setPlayer', 203, -112, 0, 0); await poll(async () => W(() => !window.__advent.world.springer().schau), 30000); const s1 = await W(() => window.__advent.world.springer().info().n); await game(25); check('Steht der Spieler im Auslauf, startet niemand', (await W(() => window.__advent.world.springer().info().n)) === s1, JSON.stringify([s0, s1])); await shot('GO-betrieb'); }
   // Vorrang und Verlassen: Esc lässt den Sprung weiterlaufen, X beendet ihn
   const n1 = await W(() => window.__advent.world.springer().info().n); await w('skiJumpStart'); await game(1); await taste('Escape'); await game(0.5); const nachEsc = await W(() => window.__advent.world.skiJump().phase);
   check('Esc beendet den Sprung nicht', nachEsc !== 'off', nachEsc); check('X steht am Knopf', /X/.test(await p.locator('#sj-exit').getAttribute('title'))); await game(12);

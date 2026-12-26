@@ -41,7 +41,8 @@ const PATHS = [
   [1.8, false, [10.5, 9], [20, 13], [30.4, 14.8]],
   [2.4, true, [12.6, -3], [16.5, -5], [19, -6]],                 // zum Schlitten
   [2.0, false, [-12, -5], [-14.5, -3.5], [-16, -2]],             // zum Baum
-  [1.7, false, [-10, -9], [-12.5, -11], [-15.1, -12.6]],         // zur Rutsche
+  [1.7, false, [-10, -9], [-11.6, -10.6], [-13.3, -12.2]],       // zum Rutschenkasten
+  [1.6, false, [-7.6, -8.6], [-8.8, -9.8], [-9.6, -11]],         // zum Korblift
   [1.8, false, [19, -6], [22, -11], [23.6, -13.4]],              // zur Krippe
   [1.6, false, [13, 1], [24, 0], [33, 3], [37.6, 4.6]],          // zu Grantelbart
 ];
@@ -175,6 +176,7 @@ export function buildNpGround({ scene, OX, CIRC, houses, runway }) {
   inst(null, null, canes.map(([x, , z]) => [x, -0.015, z, 0.42, 0.12, 0.42, x + z]), heapField(2, canes.length));
 
   // kleine verschneite Tannen und Grasbüschel abseits der Wege
+  const onRun = (x, z) => runway.reduce((c, [x0, z0], i) => { const [x1, z1] = runway[(i + 1) % runway.length]; return (z0 > z) !== (z1 > z) && x < (x1 - x0) * (z - z0) / (z1 - z0) + x0 ? !c : c; }, false);   // die Startbahn bleibt frei
   const firs = [], tufts = [];
   for (const [x, z] of [[-6.5, 31], [6.2, 30.5], [-11.5, 27], [12, 25.5], [-16, 17], [15.5, 33], [-19.5, 9], [17, 6], [-21, -13], [15, -17], [-12, 34], [22, 8], [-20, 31], [24, 27], [-33, 2], [31, -6], [8.5, 34.5], [-7, 13.8], [13, 12.5], [-27, -6]]) {
     if (near(x, z, 0.6) || taken(x, z, 0.7)) continue;
@@ -183,14 +185,14 @@ export function buildNpGround({ scene, OX, CIRC, houses, runway }) {
       for (const [r, h, y] of [[0.55, 0.8, 0.5], [0.42, 0.7, 0.95], [0.28, 0.6, 1.36]]) { firs.push([px, y * s, pz, r * s, h * s, r * s, rnd()]); }
     }
   }
-  inst(tierGeo(1, 1, 7, 24), lam(0x1f5c42, { emissive: 0x06140e, vertexColors: true }), firs); inst(tierSnow(1, 1, 7, 1, 24), powder(lam(0xffffff)), firs);
+  inst(tierGeo(1, 1, 7, 24), lam(0x1f5c42, { emissive: 0x06140e, vertexColors: true }), firs.filter((f) => !onRun(f[0], f[2]))); inst(tierSnow(1, 1, 7, 1, 24), powder(lam(0xffffff)), firs.filter((f) => !onRun(f[0], f[2])));
   for (let i = 0; i < 900 && tufts.length < 260; i++) { const x = -36 + rnd() * 74, z = -16 + rnd() * 54; if (near(x, z, 0.5) || taken(x, z, 0.4)) continue; for (let k = 0; k < 3; k++) tufts.push([x + (rnd() - 0.5) * 0.3, 0.07, z + (rnd() - 0.5) * 0.3, 0.018, 0.12 + rnd() * 0.16, 0.018, rnd() * 6]); }
-  inst(new THREE.ConeGeometry(1, 1, 4), lam(0x8d8a76, { emissive: 0x141410 }), tufts);
+  inst(new THREE.ConeGeometry(1, 1, 4), lam(0x8d8a76, { emissive: 0x141410 }), tufts.filter((f) => !onRun(f[0], f[2])));
   // sanfte Buckel auf der freien Fläche
   const hump = [];
   for (let i = 0; i < 400 && hump.length < 90; i++) { const x = -40 + rnd() * 84, z = -20 + rnd() * 58, s = 0.7 + rnd() * 1.4; if (!near(x, z, s * 1.2) && !taken(x, z, s)) hump.push([x, -0.04, z, s * 1.4, s * 0.16, s, rnd() * 6]); }
   const dome = new THREE.RingGeometry(0.001, 1, 28, 7).rotateX(-Math.PI / 2), D = dome.attributes.position, alpha = [];   // flache Kuppe, läuft durchsichtig in den Boden aus
   for (let i = 0; i < D.count; i++) { const x = D.getX(i), z = D.getZ(i), r = Math.hypot(x, z), a = Math.atan2(z, x), k = 1 + 0.1 * Math.sin(a * 3 + 1) + 0.06 * Math.sin(a * 5); D.setXYZ(i, x * k, 0.45 + 0.5 * Math.cos(Math.PI * r) * (1 - 0.1 * r), z * k); alpha.push(1, 1, 1, Math.min(1, (1 - r) * 2)); }
   dome.setAttribute('color', new THREE.Float32BufferAttribute(alpha, 4)); dome.computeVertexNormals();
-  inst(dome, powder(lam(0xffffff, { vertexColors: true, transparent: true, depthWrite: false })), hump.map(([x, , ...v]) => [x, 0.02, ...v]));
+  inst(dome, powder(lam(0xffffff, { vertexColors: true, transparent: true, depthWrite: false })), hump.filter((f) => !onRun(f[0], f[2])).map(([x, , ...v]) => [x, 0.02, ...v]));
 }
