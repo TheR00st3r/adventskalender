@@ -274,6 +274,14 @@ export function farMesh(root, parts, material, minR = 0.08) {
   const mesh = new THREE.Mesh(mergeGeometries(geos, false), material); mesh.userData.dyn = true; mesh.visible = false; return mesh;
 }
 
+/** Mesh mit Materialliste (Kasten mit beschrifteter Front, Scheit mit Schnittflächen) als Gruppe mit einem Mesh je Material: three.js zeichnet sonst jede Fläche einzeln, sechs Aufrufe je Kasten */
+export function perMaterial(mesh) {
+  const g = new THREE.Group(), src = mesh.geometry, ix = src.index?.array, by = new Map(); g.name = mesh.name; g.position.copy(mesh.position); g.quaternion.copy(mesh.quaternion); g.scale.copy(mesh.scale);
+  for (const { start, count, materialIndex } of src.groups) { const m = mesh.material[materialIndex]; let l = by.get(m); if (!l) by.set(m, (l = [])); for (let i = start; i < start + count; i++) l.push(ix ? ix[i] : i); }
+  for (const [m, l] of by) { const p = new THREE.BufferGeometry(); for (const k in src.attributes) p.setAttribute(k, src.attributes[k]); p.setIndex(l); g.add(new THREE.Mesh(p, m)); }
+  return g;
+}
+
 const _sc = new THREE.Vector3();
 export function mergeStatic(root, build = false) {   // build: Gebautes im Freien – Holz und Schnee bekommen ihre Oberfläche aus bau() (detail.js), nicht für Figuren
   root.updateMatrixWorld(true);

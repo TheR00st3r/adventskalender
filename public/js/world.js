@@ -11,7 +11,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox, solidParts, farMesh } from './geom.js';
+import { mergeStatic, perMaterial, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox, solidParts, farMesh } from './geom.js';
 import { createMist } from './nebel.js';
 import { updateForests, forestInfo } from './waldlod.js';
 import { frame as frameNo, freshAt, walkOf } from './lauf.js';
@@ -348,7 +348,7 @@ const paperTex = (v) => _paper[v % 3] ||= canvasTex(128, (g, s) => {
 function plaqueTexture(n, state) {
   return canvasTex(256, (g) => {
     const [fill, edge, ink] = state === 'opened' ? ['#4fbf85', '#2a7a52', '#ffffff'] : state === 'available' ? ['#ffd25a', '#b9801f', '#4a2c00'] : ['#566083', '#343c58', '#a9b3d3'];
-    g.fillStyle = edge; g.beginPath(); g.arc(128, 128, 124, 0, Math.PI * 2); g.fill();
+    g.fillStyle = edge; g.fillRect(0, 0, 256, 256);   // rund ist die Scheibe selbst; deckend, damit sich alle 24 bündeln lassen
     g.fillStyle = fill; g.beginPath(); g.arc(128, 128, 108, 0, Math.PI * 2); g.fill();
     g.strokeStyle = '#ffffff55'; g.lineWidth = 5; g.beginPath(); g.arc(128, 128, 96, 0, Math.PI * 2); g.stroke();
     g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -530,14 +530,13 @@ function buildHouse(n) {
       x += 0.1 + r2() * 0.3;
     }
   }
-  // Lichterkette an der Dachkante (13 Lämpchen als ein InstancedMesh, Farbe je Lämpchen)
-  { const inst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), 13), bo = new THREE.Object3D();
+  // Lichterkette an der Dachkante (13 Lämpchen; gezeichnet werden die aller Häuser zusammen, siehe houses)
+  { const bo = new THREE.Object3D();
     for (let i = 0; i < 13; i++) {
       const t = i / 12, col = BULB_COLORS[i % BULB_COLORS.length];
-      bo.position.set(-ex * 0.95 + t * ex * 1.9, h - 0.07 - Math.abs(Math.sin(t * Math.PI * 3)) * 0.07, ez * 1.0 + 0.03); bo.updateMatrix(); inst.setMatrixAt(i, bo.matrix); inst.setColorAt(i, BULB_OFF);
-      u.bulbs.push({ on: hot(col, 2.0) });
-    }
-    inst.instanceColor.needsUpdate = true; H.add(inst); u.bulbInst = inst; }
+      bo.position.set(-ex * 0.95 + t * ex * 1.9, h - 0.07 - Math.abs(Math.sin(t * Math.PI * 3)) * 0.07, ez * 1.0 + 0.03); bo.updateMatrix();
+      u.bulbs.push({ on: hot(col, 2.0), at: bo.matrix.clone() });
+    } }
 
   // Schornstein mit Rauch
   const chx = ex * 0.45, chz = -d * 0.1, chTop = roofY(chx, chz) + 0.5;   // Schneehaube sitzt direkt auf dem Schornstein (früher schwebte sie je nach Dachhöhe 25-35 cm darüber)
@@ -596,7 +595,7 @@ function buildHouse(n) {
   wreathG.add(new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.085, 8, 28), lambert(0x2d7a4a)));
   for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + 0.3, b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), basic(0xe5484d)); b.position.set(Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0.06); wreathG.add(b); }
   for (const k of [-1, 1]) { const bow = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 4), lambert(0xd43a3f)); bow.position.set(k * 0.07, -0.4, 0.07); bow.rotation.z = k * -1.9; wreathG.add(bow); }
-  const plaque = new THREE.Mesh(new THREE.CircleGeometry(0.33, 32), new THREE.MeshBasicMaterial({ map: plaqueTexture(n, 'locked'), transparent: true })); plaque.position.z = 0.05; plaque.userData.dyn = true; wreathG.add(plaque);
+  const plaque = new THREE.Mesh(new THREE.CircleGeometry(0.33, 32), new THREE.MeshBasicMaterial({ map: plaqueTexture(n, 'locked') })); plaque.position.z = 0.05; plaque.userData.dyn = true; wreathG.add(plaque);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd25a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   halo.scale.set(2.0, 2.0, 1); halo.position.z = 0.04; wreathG.add(halo);
   const rays = new THREE.Mesh(fadeCone(new THREE.ConeGeometry(0.95, 2.2, 18, 1, true)), softCone(new THREE.MeshBasicMaterial({ vertexColors: true, color: hot(0xffcf80, 1.3), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })));
@@ -826,6 +825,8 @@ export function createWorld(canvas, opts) {
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());   // Handy hat den Grafikspeicher zurückgefordert: nach Rückkehr neu aufbauen
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   { const an = Math.min(4, renderer.capabilities.getMaxAnisotropy()); for (const t of [cobbleTex(), trodTex(), plankTex()]) t.anisotropy = an; }   // Pflaster und Wege wirken im flachen Blickwinkel (Augenhöhe!) sonst verwaschen
+  // Festes nach Programm sortiert statt nur nach Material: ein Programmwechsel lädt Kamera und Lichter neu hoch, das kostete im Dorf 160 Wechsel je Bild
+  { const prog = (m) => m.prog ?? (m.prog = renderer.properties.get(m).currentProgram?.id) ?? 0; renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || prog(a.material) - prog(b.material) || a.material.id - b.material.id || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id); }
   renderer.debug.checkShaderErrors = !!navigator.webdriver;   // die Rückfrage nach jedem Shader hält das Bild an; Fehler darin finden die Tests
   setModelEnv(renderer);
   const scene = new THREE.Scene();
@@ -1142,6 +1143,9 @@ export function createWorld(canvas, opts) {
   // Häuser
   const houses = {};
   for (let n = 1; n <= 24; n++) { const h = buildHouse(n); h.position.copy(doorPosition(n)); h.lookAt(0, 0, 0); scene.add(h); houses[n] = h; }
+  const chain = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), 24 * 13);   // Lichterketten aller Häuser: ein Zeichenaufruf statt 24, je Lämpchen eine Farbe
+  for (let n = 1; n <= 24; n++) { const u = houses[n].userData; houses[n].updateMatrixWorld(true); u.bulbs.forEach((b, i) => { b.i = (n - 1) * 13 + i; chain.setMatrixAt(b.i, b.at.premultiply(u.inner.matrixWorld)); chain.setColorAt(b.i, BULB_OFF); }); }
+  scene.add(chain);
   const houseObstacles = Object.values(houses).map((h) => h.position);
 
   // Schneewehen (snowDrift): Mesh, Tiefe und warmer Schein. driftGlow rechnet den Schein neu, wenn ein Haus sein Licht ändert oder neue Lichtflächen (userData.onDrift) dazukommen
@@ -1565,7 +1569,7 @@ export function createWorld(canvas, opts) {
     }
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const faceMat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.5 });   // Vorder- und Rückseite beschriftet; leicht selbstleuchtend, damit man es nachts lesen kann
-    const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 0.07), [dark, dark, dark, dark, faceMat, faceMat]); board.position.set(0, 1.72, 0); sg.add(board);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 0.07), [dark, dark, dark, dark, faceMat, faceMat]); board.position.set(0, 1.72, 0); sg.add(perMaterial(board));
     for (const y of [1.72 + 0.5, 1.72 - 0.5]) sg.add(box(2.0, 0.07, 0.11, dark, 0, y, 0));            // Rahmen oben/unten
     for (const k of [-1, 1]) sg.add(box(0.07, 1.07, 0.11, dark, k * 0.985, 1.72, 0));                 // Rahmen links/rechts
     sg.add(box(2.3, 0.1, 0.2, dark, 0, 2.36, 0)); sg.add(box(2.36, 0.08, 0.26, snowW, 0, 2.45, 0));   // Dachleiste mit Schnee
@@ -1938,7 +1942,7 @@ export function createWorld(canvas, opts) {
       fir(105, 330, 110); fir(919, 330, 110);
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
       const face = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.45 }), dark = lambert(0x4a2c14);
-      const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 0.06), [dark, dark, dark, dark, face, face]); board.position.y = 1.45; sg.add(board);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 0.06), [dark, dark, dark, dark, face, face]); board.position.y = 1.45; sg.add(perMaterial(board));
       for (const k of [-1, 1]) { sg.add(box(0.12, 1.95, 0.12, dark, k * 0.72, 0.97, -0.07)); sg.add(box(0.16, 0.06, 0.16, POWDER, k * 0.72, 1.97, -0.07)); }
       sg.add(box(1.72, 0.07, 0.18, POWDER, 0, 1.88, 0));
       extraBlockers.push({ x: sp.x, z: sp.z, r: 0.75, lock: 'grove' }); }
@@ -2502,7 +2506,7 @@ export function createWorld(canvas, opts) {
       }
       u.on = on;
       u.windows.forEach((m) => m.color.copy(on ? WIN_ON : WIN_OFF));
-      u.bulbs.forEach((b, i) => u.bulbInst.setColorAt(i, on ? b.on : BULB_OFF)); u.bulbInst.instanceColor.needsUpdate = true;
+      u.bulbs.forEach((b) => chain.setColorAt(b.i, on ? b.on : BULB_OFF)); chain.instanceColor.needsUpdate = true;
       u.lantern.material.color.copy(on ? hot(0xffc66a, 2.0) : BULB_OFF);
       u.glowSprites.forEach((s) => { s.material.opacity = on ? s.userData.onOpacity : 0; s.visible = on; });   // Deckkraft 0 = unsichtbar: gar nicht erst zeichnen
       u.groundGlow.material.opacity = d.opened ? 0.7 : on ? 0.45 : 0; u.groundGlow.visible = on; driftGlow();
@@ -4723,7 +4727,7 @@ function takeTool(t) {
         const sc = 0.3 + ph * 1.0; s.scale.set(sc, sc, 1); s.material.opacity = u.on ? (1 - ph) * Math.min(1, ph * 6) * 0.4 : 0;
       }
       if (u.gift.visible) { u.gift.position.y = 0.1 + Math.abs(Math.sin(t * 2 + n)) * 0.06; u.gift.rotation.y = Math.sin(t + n) * 0.25; }
-      if (u.on && bulbTick) { for (let i = 0; i < u.bulbs.length; i++) { _bc.copy(u.bulbs[i].on).multiplyScalar(0.72 + 0.28 * Math.sin(t * 3 + i * 0.9 + n)); u.bulbInst.setColorAt(i, _bc); } u.bulbInst.instanceColor.needsUpdate = true; }
+      if (u.on && bulbTick) { for (let i = 0; i < u.bulbs.length; i++) { _bc.copy(u.bulbs[i].on).multiplyScalar(0.72 + 0.28 * Math.sin(t * 3 + i * 0.9 + n)); chain.setColorAt(u.bulbs[i].i, _bc); } chain.instanceColor.needsUpdate = true; }
       if (u.catEyes) { const bl = Math.sin(t * 0.9 + n * 3) > 0.985 ? 0.1 : 1; u.catEyes.forEach((e) => { e.scale.y = bl; }); }
       if (u.vane) u.vane.rotation.y = Math.sin(t * 0.5 + n) * 1.2 + t * 0.15;
       if (u.deco) u.deco.rotation.y = Math.sin(t * 0.9 + n) * 0.5;

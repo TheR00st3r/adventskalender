@@ -15,7 +15,9 @@ function canvas(w, h, draw) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 // Belag, längs kachelbar (u = quer über den Weg, v = 2,4 m je Kachel); weiche, unregelmäßige Ränder
+const surfaces = {}; let discTex = null;   // gleiche Kacheln für alle Wege
 function surface(kind) {
+  if (surfaces[kind]) return surfaces[kind];
   const rnd = seeded(kind === 'cobble' ? 71 : 23);
   const t = canvas(256, 384, (g, w, h) => {
     const wrap = (y, r, fn) => { for (const dy of [-h, 0, h]) if (y + dy > -r && y + dy < h + r) fn(y + dy); };
@@ -39,7 +41,7 @@ function surface(kind) {
     g.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < 70; i++) blot(rnd() < 0.5 ? rnd() * 52 : w - rnd() * 52, rnd() * h, 7 + rnd() * 17, 'rgba(0,0,0,0.9)');
   });
-  t.wrapT = THREE.RepeatWrapping; return t;
+  t.wrapT = THREE.RepeatWrapping; return (surfaces[kind] = t);
 }
 
 /** Verlauf von a (Ringweg) nach b: gerade Verbindung plus seitlicher Schwung (s = S-Kurve, bow = Bauch, in Metern); beide Enden laufen gerade ein. */
@@ -99,7 +101,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       if (i < n) for (const c of [i * 3, i * 3 + 1]) idx.push(c, c + 1, c + 3, c + 1, c + 4, c + 3);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
-    const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; root.add(band);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
+    const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; band.userData.flat = true; root.add(band);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
   }
   const UP = new THREE.Vector3(0, 1, 0);
   const lean = (o, x, z, e = 0.2) => o.quaternion.setFromUnitVectors(UP, new THREE.Vector3(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize());   // schräg am Hang wie der Boden darunter
@@ -107,7 +109,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     const steps = new THREE.Group(); root.add(steps);   // eigene Gruppe: das Wegband zieht per polygonOffset nach vorn und würde die Scheiben aus der Ferne überdecken (sie "poppten" erst nah auf); deshalb bekommen sie einen stärkeren Offset
     const po = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
     const disc = new THREE.CylinderGeometry(1, 1.06, 1, 11), top = new THREE.CircleGeometry(0.8, 22).rotateX(-Math.PI / 2), bark = lam(0x4d3524, po), snowS = lam(0xdbe5fb, po);
-    const face = lam(0xffffff, { ...po, map: canvas(128, 128, (g) => {
+    const face = lam(0xffffff, { ...po, map: discTex ||= canvas(128, 128, (g) => {
       let s = 41; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
       g.fillStyle = '#8c6b47'; g.fillRect(0, 0, 128, 128);
       for (let k = 58; k > 4; k -= 13) { g.fillStyle = '#62462c'; g.beginPath(); g.arc(66, 62, k, 0, 6.2832); g.fill(); g.fillStyle = '#9a7750'; g.beginPath(); g.arc(66, 62, k - 5, 0, 6.2832); g.fill(); }
@@ -331,7 +333,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       put(geo, mat, q.x, q.y + 0.01, q.z, 0.052 * size, 1, 0.098 * size, prints).rotation.y = Math.atan2(q.p.tx, q.p.tz);
     }
     mergeStatic(prints);   // gut 200 Abdrücke: ein Zeichenaufruf statt je einer
-    prints.children.forEach((o) => { o.renderOrder = 3; });   // nach dem Belag (2), sonst übermalt er sie
+    prints.children.forEach((o) => { o.renderOrder = 3; o.userData.flat = true; });   // nach dem Belag (2), sonst übermalt er sie
     if (pools.length) root.add(new THREE.Mesh(mergeGeometries(pools), poolMat));
   }
 

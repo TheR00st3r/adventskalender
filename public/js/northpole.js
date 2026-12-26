@@ -486,7 +486,7 @@ export function createNorthPole(opts) {
   const FAR = CORRIDOR.x0, ZONES = [[-45, 48, -44, PLAT.z1 - 0.35], [FAR, -14, 41.6, CORRIDOR.z1], [FAR, 48, CORRIDOR.z0, -42], [FAR, CORRIDOR.x1, CORRIDOR.z0, CORRIDOR.z1]], BORES = [46, -50], FACE = -144.3, DEEP = -146.8;
   const boreAt = (z) => BORES.find((zt) => Math.abs(z - zt) < 1.9);
   function bounds(q, sled) {
-    if (!(bySled || husky?.on || SM?.parked())) { q.x = clamp(q.x, -45, 48); q.z = clamp(q.z, -44, PLAT.z1 - 0.35); return; }
+    if (!(bySled || husky?.on || SM?.parked())) { q.x = clamp(q.x, FACE, 48); q.z = clamp(q.z, -44, PLAT.z1 - 0.35); return; }   // mit dem Zug gekommen: das Feld mit der Husky-Strecke bis an den Bergrücken, nur nicht aufs Gleis
     let bx = q.x, bz = q.z, bd = Infinity; for (const [x0, x1, z0, z1] of ZONES) { const x = clamp(q.x, x0, x1), z = clamp(q.z, z0, z1), d = (x - q.x) ** 2 + (z - q.z) ** 2; if (d < bd) { bd = d; bx = x; bz = z; } }
     q.x = bx; q.z = bz;
     if (q.x < FACE) { const zt = boreAt(q.z); if (sled && zt !== undefined) q.z = clamp(q.z, zt - 1.45, zt + 1.45); else q.x = FACE; }   // Bergrücken: nur das Mobil passt in die Röhren
@@ -862,11 +862,11 @@ export function createNorthPole(opts) {
   }
 
   // ---------- Verlassen / Unterbrechen ----------
-  function exit() {
+  function exit(closed = false) {   // closed: der Nordpol schließt, dann kommt auch ein abgestelltes Schneemobil mit heim
     if (fade && !active) { cancelFade(); return; }
     if (!active && !fade) return;
     stopActivity(); cancelFade(); closeCard(); cer = null; active = false; document.body.classList.remove('nordpol'); setP(null);
-    if (SM?.driving()?.away) { bySled = false; if (train.ride().stop === 'nordpol') train.home(); SM.home(); paintHud(true); return; }   // im Sattel: Mobil wieder an seinem Platz im Dorf, man selbst daneben. Ein abgestelltes bleibt stehen
+    if (SM?.driving()?.away || (closed === true && bySled)) { bySled = false; if (train.ride().stop === 'nordpol') train.home(); SM.home(); paintHud(true); return; }   // im Sattel: Mobil wieder an seinem Platz im Dorf, man selbst daneben. Ein abgestelltes bleibt stehen
     bySled = false;
     const inTrain = train.on; train.home();   // Zug zurück ins Dorf (wer drin sitzt, steht danach auf dem Dorfbahnsteig)
     if (!inTrain) { const p = train.safePose(); player.x = p.x; player.z = p.z; player.yaw = p.yaw; player.pitch = p.pitch; player.vx = player.vz = 0; }
@@ -885,10 +885,9 @@ export function createNorthPole(opts) {
   function setOpen(o, isXmas = true) {
     xmas = isXmas; const was = open; open = !!o;
     if (open === was) return;
-    if (!open) SM?.homeAll();   // kein Weg mehr hin: abgestellte Mobile stehen wieder im Dorf
-    if (!open && (bySled || fade?.kind.startsWith('sled'))) exit();   // Schneemobil: der Dorfzug fährt unberührt weiter
+    if (!open && (bySled || fade?.kind.startsWith('sled'))) exit(true);   // Schneemobil: der Dorfzug fährt unberührt weiter
     else if (!open && (active || fade || train.ride().route === 'nordpol' || train.ride().stop === 'nordpol')) { exit(); if (train.on || train.ride().route) train.home(); }
-    if (!open) train.chooseRoute('dorf');
+    if (!open) { SM?.homeAll(); train.chooseRoute('dorf'); }   // kein Weg mehr hin: auch früher abgestellte Mobile stehen wieder im Dorf
     if (open && !hasBell() && train.ride().state === 'boarding' && train.ride().stop === 'dorf') train.chooseRoute('nordpol');
     onThing?.(open ? 'np-open' : 'np-closed', { bell: hasBell() });
   }

@@ -1,7 +1,7 @@
 // Kleine Dekoration mit echtem Material statt glatter Zylinder und Kugeln: Holzstapel (Rinde, Jahresringe) und buschige Sträucher.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { snowMound } from './geom.js';
+import { snowMound, perMaterial } from './geom.js';
 import { bumped } from './detail.js';
 
 const tex = (s, fn) => { const c = document.createElement('canvas'); c.width = c.height = s; fn(c.getContext('2d'), s); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
@@ -175,11 +175,11 @@ export function campfire(snowMat) {
     cracks.repeat.set(2, 1); burnt[0].emissiveMap = cracks; burnt[0].emissive.set(0xffffff); }
   for (let i = 0; i < 6; i++) {   // verkohlte Scheite im Tipi
     const a = (i / 6) * 6.283 + 0.4, pv = new THREE.Group(); pv.position.set(Math.cos(a) * 0.5, 0.06, Math.sin(a) * 0.5); pv.rotation.y = -(a + Math.PI);
-    const l = new THREE.Mesh(logGeometry(), burnt); l.scale.set(1.5 + r() * 0.3, 0.8, 0.8); const t = 0.95 + r() * 0.2; l.rotation.z = t; l.position.set(Math.cos(t) * 0.45, Math.sin(t) * 0.45, 0); pv.add(l); g.add(pv);
+    const l = new THREE.Mesh(logGeometry(), burnt); l.scale.set(1.5 + r() * 0.3, 0.8, 0.8); const t = 0.95 + r() * 0.2; l.rotation.z = t; l.position.set(Math.cos(t) * 0.45, Math.sin(t) * 0.45, 0); pv.add(perMaterial(l)); g.add(pv);
   }
   for (let k = 0; k < 3; k++) {   // Sitzstämme: dicker Stamm mit Rinde, Stirnseiten mit Jahresringen, leicht eingegraben, Schneehaube
     const a = 0.5 + k * 2.09, bench = new THREE.Group(); bench.position.set(Math.cos(a) * 2.7, 0, Math.sin(a) * 2.7); bench.rotation.y = -a + Math.PI / 2 + (r() - 0.5) * 0.15;
-    const seat = new THREE.Mesh(logGeometry(), mats); seat.scale.set(2.5, 1.85, 1.85); seat.position.y = 0.2; seat.rotation.x = (r() - 0.5) * 0.05; bench.add(seat);
+    const seat = new THREE.Mesh(logGeometry(), mats); seat.scale.set(2.5, 1.85, 1.85); seat.position.y = 0.2; seat.rotation.x = (r() - 0.5) * 0.05; bench.add(perMaterial(seat));
     for (const sx of [-1, 1]) { const w = new THREE.Mesh(smooth(noisy(new THREE.IcosahedronGeometry(1, 1), 0.2, 90 + k * 2 + sx)), rm); w.scale.set(0.13, 0.1, 0.16); w.position.set(sx * 0.55, 0.05, 0.1); bench.add(w); }   // Keilsteine unter dem Stamm
     const sn = snowMound(snowMat, 1.3, 0.3, 0.09); sn.position.y = 0.36; bench.add(sn); g.add(bench);
   }

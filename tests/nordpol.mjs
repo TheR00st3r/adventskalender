@@ -118,7 +118,7 @@ try {
     await npAct('at', { x: 14, z: 17 }); await npAct('look', { x: 23, z: 26, pitch: -0.18 }); await wait(0.6); await shot('NP20-eisflaeche');
     await npAct('at', { x: -7, z: 12 }); await npAct('sledRest', 0); await wait(0.5); const s0 = (await np()).arctic.team.s; await wait(2.5); check('Husky-Gespann läuft', (await np()).arctic.team.s > s0 + 2, JSON.stringify((await np()).arctic.team));
     { const T = (await np()).arctic.team; await npAct('look', { x: T.x, z: T.z, pitch: -0.1 }); } await wait(0.4); await shot('NP21-gespann');
-    { const T = (await np()).arctic.team; await npAct('at', { x: T.x + 1.6, z: T.z }); await wait(2); const T2 = (await np()).arctic.team; check('Gespann hält an, wenn man nah steht', T2.speed < 0.05, JSON.stringify(T2)); }
+    { await W(() => { const w = window.__advent.world, T = w.npInfo().arctic.team; w.npAct('at', { x: T.x + 1.6, z: T.z }); }); await wait(2); const T2 = (await np()).arctic.team; check('Gespann hält an, wenn man nah steht', T2.speed < 0.05, JSON.stringify(T2)); }
     await visit('husky', 1.1, 'NP22-husky');
     { const q = (await np()).arctic.animals.find((x) => x.kind === 'walrus'), c = await npAct('collideAt', { x: q.x + 0.05, z: q.z }); check('Kollision: Walross', Math.hypot(c.x - q.x, c.z - q.z) > 0.6, JSON.stringify(c)); }
     { await npAct('sledRest', 40); await wait(2.5); const { x: ex, z: ez } = (await np()).arctic.team.elf; await npAct('at', { x: ex + 1.5, z: ez }); await npAct('look', { x: ex, z: ez, pitch: -0.25 }); await wait(0.6);

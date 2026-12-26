@@ -11,7 +11,7 @@
 // Der Zufallsstrom `rng` der Welt wird nie benutzt; Bäume und Felsen auf dem Bauplatz werden weggeräumt (env.clearArea).
 // Ortskoordinaten: Ursprung Mitte Grundriss, +z = Turmseite zum Dorf, Turm vorn (z 1.7..4.3), Schiff dahinter, Apsis hinten.
 import * as THREE from 'three';
-import { mergeStatic, softSnow, boxGeo } from './geom.js';
+import { mergeStatic, perMaterial, softSnow, boxGeo } from './geom.js';
 import { bumped } from './detail.js';
 import { createOrgan } from './orgel.js';
 import { doorWreath } from './props.js';
@@ -228,7 +228,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
   { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(DW, 0); sh.lineTo(DW, DHS); sh.absarc(DR, DHS, DR, 0, Math.PI, false); sh.lineTo(0, 0);
     const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false, curveSegments: 10 }), p = geo.attributes.position, uv = geo.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / DW, p.getY(i) / (DHS + DR));
-    add(doorPivot, geo, [portalMat, wood], 0, 0, -0.025);
+    { const o = new THREE.Mesh(geo, [portalMat, wood]); o.position.z = -0.025; doorPivot.add(perMaterial(o)); }
     for (const y of [0.45, 1.45]) box(doorPivot, 0.62, 0.07, 0.09, dark, 0.31, y, 0);   // Bänder am Scharnier
     for (const z of [-0.045, 0.045]) box(doorPivot, 0.05, 0.05, 0.05, gold, DW - 0.14, 1.0, z);   // Griffe beidseits
     const kranz = doorWreath(); kranz.position.set(DR, DHS - 0.08, 0.07); doorPivot.add(kranz); }   // Türkranz auf der Außenseite
@@ -276,7 +276,7 @@ export function createChurch({ scene, player, things, playerBlockers, figBlocker
     const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(-s * LW, 0); sh.lineTo(-s * LW, NH); sh.absarc(-s * LW, SPR, LW, Math.PI / 2, s < 0 ? Math.PI : 0, s > 0); sh.lineTo(0, 0);
     // Scharnier an der Vorderseite des geschlossenen Flügels: aufgeklappt liegt er dann vor dem Rahmen statt darin
     const pv = new THREE.Group(); pv.position.set(s * LW, NY0, FACE + ND + 0.045); pv.userData.dyn = true; g.add(pv);
-    add(pv, fitUV(new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false, curveSegments: 10 }), 0, LW, NH, s > 0), [doorMat, wood], 0, 0, -0.04);
+    { const o = new THREE.Mesh(fitUV(new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false, curveSegments: 10 }), 0, LW, NH, s > 0), [doorMat, wood]); o.position.z = -0.04; pv.add(perMaterial(o)); }
     for (const y of [0.22, SPR - 0.1]) box(pv, 0.12, 0.04, 0.05, gold, -s * 0.06, y, -0.01);   // Scharnierbänder
     box(pv, 0.03, 0.12, 0.03, gold, -s * (LW - 0.06), SPR * 0.6, 0.02);   // Griff
     return { pv, s };
