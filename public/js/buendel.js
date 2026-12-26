@@ -66,7 +66,7 @@ export function createBundles(scene, camera) {
   function sweep() {   // neu Dazugekommenes einsortieren
     const fresh = new Map();
     scene.traverse((o) => {
-      if (!o.isMesh || o.inBundle) return;
+      if (!o.isMesh || o.inBundle === scene) return;
       let k = keys.get(o); if (k === undefined) keys.set(o, (k = kindOf(o)));
       if (k) { let l = fresh.get(k.key); if (!l) fresh.set(k.key, (l = [])); l.push(o); }
     });
@@ -99,7 +99,7 @@ export function createBundles(scene, camera) {
         t.setIndex(g.index ?? [...Array(g.attributes.position.count).keys()]); b.ids.set(g, (id = b.mesh.addGeometry(t)));
         if (t.index.count >= MIN_TRI * 3 && typeof Worker !== 'undefined') wish.push({ b, g, t, id, n: t.index.count, k: o.matrixWorld.getMaxScaleOnAxis(), per: 1 / radius(o) });
       }
-      const at = b.mesh.addInstance(id); b.mesh.setVisibleAt(at, false); b.mesh.setColorAt(at, WHITE); o.inBundle = true;   // Farbe schon hier: sie bestimmt, welcher Shader vorab übersetzt wird
+      const at = b.mesh.addInstance(id); b.mesh.setVisibleAt(at, false); b.mesh.setColorAt(at, WHITE); o.inBundle = scene;   // Farbe schon hier: sie bestimmt, welcher Shader vorab übersetzt wird
       b.recs.push({ o, g, m: o.material, map: o.material.map, at, v: version(g), moved: -1, put: false, on: false, main: false, now: false, c: new THREE.Vector4(-1), l: new THREE.Color(0), clear: o.material.transparent, s: new THREE.Sphere(), low: b.low.get(g), far: false });
     }
     wish.sort((x, y) => x.n - y.n);
@@ -132,6 +132,7 @@ export function createBundles(scene, camera) {
       const M = b.mesh; let gone = false; b.asked = b.lent = b.any = false;
       for (const r of b.recs) {
         const { o, m } = r, w = o.rest; let on = w !== null && w.seen === F;
+        if (o.inBundle !== scene) { M.deleteInstance(r.at); r.at = -1; gone = true; sweptAt = -1; continue; }   // war inzwischen in einer anderen Szene und gehört dort in ein Bündel
         if (on && o.material === m) {
           if (r.moved !== w.moved) { r.moved = w.moved; r.put = true; r.s.copy(r.g.boundingSphere).applyMatrix4(o.matrixWorld); }
           on = !hidden(r.s, m) && m.opacity > 0.004 && o.layers.mask === 1;

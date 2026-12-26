@@ -104,6 +104,7 @@ try {
   // ---- in der Siedlung absteigen, Weihnachtsmann, wieder aufsteigen ----
   await w('smTo', OX + 7, 9, Math.PI, 0); await game(0.3); await p.keyboard.press('KeyE'); await game(0.4);
   { const n = await np(), m = await act(); check('Abgestiegen am Nordpol (zu Fuß dort)', n.here && !m.on && m.away && n.pos.x > 0 && n.pos.x < 12, JSON.stringify(n.pos)); }
+  check('Ein Zug für den Heimweg fährt vor', await poll(async () => { const t = await w('trainInfo'); return t.stop === 'nordpol' && /arrived|waiting/.test(t.state); }, 30000));
   await w('npAct', 'at', { x: 1.9, z: 1.0 }); await w('npAct', 'look', { x: 1.9, z: -1.7 }); await game(0.5);
   check('Weihnachtsmann ansprechbar', /Weihnachtsmann/.test(await label()), await label()); await shot('NS4-weihnachtsmann');
   await w('npAct', 'talk'); await game(0.3); check('Ansprache beginnt', !!(await np()).cer); await p.keyboard.press('KeyX'); await poll(async () => { await w('npAct', 'closeCard'); return !(await np()).cer; }, 30000); await game(0.3);

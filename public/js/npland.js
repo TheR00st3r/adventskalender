@@ -7,6 +7,7 @@ import { tierGeo, tierSnow } from './geom.js';
 import { nearForest } from './waldlod.js';
 import { buildVillager } from './characters.js';
 import { nearTrack } from './icerace.js';
+import { nearSled } from './huskyrun.js';
 import { createLift, SLIDEHOUSE, underLift } from './nplift.js';
 
 export const DOME = { x: 0, z: -27, r: 13.5, h: 10, floor: 13.05, y: 0.34, door: 3.4 };
@@ -211,7 +212,7 @@ export function createLand(env) {
     for (let i = 0; i < 70; i++) { const a = rnd() * 6.283, r = 19 + rnd() * 20, x = HILL.x + Math.cos(a) * r, z = HILL.z + Math.sin(a) * r; if (free(x, z) && !(z > HILL.z + 8 && x > HILL.x - 14 && x < HILL.x + 24)) spots.push([x, z, 0.8 + rnd() * 0.7]); }
     // Korridor vom Bergrücken zur Siedlung: dort fährt man mit dem Schneemobil querfeldein. Dichte Gruppen werden ausgedünnt (es bleiben Lücken zum
     // Durchfahren), jede Tanne, die stehen bleibt, bekommt Kollision (Radius etwa der unteren Zweige)
-    for (const sp of spots) if (nearTrack(sp[0], sp[1]) || underLift(sp[0], sp[1], hillAt(sp[0], sp[1]) + 5 * sp[2]) || outside(sp[0], sp[1], sp[2])) sp.drop = true;   // Platz für die Pinguin-Eisbahn, den Korblift, Teiche und Iglus
+    for (const sp of spots) if (nearTrack(sp[0], sp[1]) || nearSled(sp[0], sp[1]) < 2.8 + 1.1 * sp[2] || underLift(sp[0], sp[1], hillAt(sp[0], sp[1]) + 5 * sp[2]) || outside(sp[0], sp[1], sp[2])) sp.drop = true;   // Platz für die Pinguin-Eisbahn, die Hundeschlitten, den Korblift, Teiche und Iglus
     const lanes = [];
     for (const sp of spots) { const [x, z, s] = sp; if (sp.drop || !inCorridor(x, z)) continue;
       if (lanes.some(([a, b, t]) => Math.hypot(a - x, b - z) < 2.0 * (s + t))) { sp.drop = true; thinned++; continue; }

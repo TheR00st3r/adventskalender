@@ -61,6 +61,7 @@ function modelVillager(colors) {
   if (colors.lantern) attachLantern(parts.armL);
   parts.body = g; g.userData.parts = parts;
   if (colors.noHat) N('hat').visible = N('hatTrim').visible = false;
+  if (colors.noHair) N('hair').visible = false;   // unter dem Helm
   return colors.raw ? g : compactFigure(g, [head, parts.tail, parts.armL, parts.armR, parts.legL, parts.legR]);
 }
 

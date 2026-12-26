@@ -8,7 +8,7 @@ const CALM = 120;   // wer sich so viele Bilder nicht gerührt hat, wird nur noc
 const LAZY = 8;   // Unsichtbares nur in jedem achten Bild: reicht zum Antippen unsichtbarer Trefferflächen
 O.rest = null;
 // Letzte Lage je Objekt: Ort, Drehung, Größe. shortcut: Plätze entfernter Objekte bleiben belegt (80 Byte je Funke oder Schneeball), erst nach Hunderttausenden der Rede wert
-let last = new Float64Array(10 * 12000), used = 0, F = 0, fresh = 0;
+let last = new Float64Array(10 * 12000), used = 0, F = 0, fresh = 0, root = null;   // root: Szene, durch die gerade gegangen wird
 export const frame = () => F, freshAt = () => fresh;   // freshAt: Bild, in dem zuletzt etwas Neues in der Szene auftauchte
 
 function enter(o) {
@@ -25,6 +25,7 @@ function visit(o, force, seen, covered, heads, mask) {
     l[i] = p.x; l[i + 1] = p.y; l[i + 2] = p.z; l[i + 3] = q.x; l[i + 4] = q.y; l[i + 5] = q.z; l[i + 6] = q.w; l[i + 7] = s.x; l[i + 8] = s.y; l[i + 9] = s.z;
     if (o.updateMatrixWorld === BASE) { if (o.matrixAutoUpdate) o.updateMatrix(); o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); o.matrixWorldNeedsUpdate = false; }
     else { const kids = o.children; o.children = EMPTY; try { o.updateMatrixWorld(true); } finally { o.children = kids; } }   // Kamera und Ähnliches rechnen selbst mehr aus; die Kinder kommen gleich
+    if (r.parent && r.parent !== o.parent) fresh = F;   // umgehängt, vielleicht aus einer anderen Szene (Schneemobil und Zug am Nordpol): neu einsortieren
     r.parent = o.parent; r.stale = false; r.moved = F; force = true;
   }
   below(o, r, force, seen, covered, heads, mask);
@@ -32,7 +33,7 @@ function visit(o, force, seen, covered, heads, mask) {
 function below(o, r, force, seen, covered, heads, mask) {
   if (seen) {
     r.seen = F; r.covered = covered;
-    if (!covered && !o.inBundle && (r.draws ? o.layers.mask & mask : o.renderOrder && o.isGroup)) { heads.push(o); covered = true; }   // zeichnet three.js samt seinen Kindern
+    if (!covered && o.inBundle !== root && (r.draws ? o.layers.mask & mask : o.renderOrder && o.isGroup)) { heads.push(o); covered = true; }   // zeichnet three.js samt seinen Kindern
   }
   const c = o.children; for (let k = 0; k < c.length; k++) visit(c[k], force, seen, covered, heads, mask);
 }
@@ -44,7 +45,7 @@ export function walkOf(scene, camera) {
   const heads = []; let kids = null;
   scene.updateMatrixWorld = function (force) {
     if (force === true) return BASE.call(this, true);
-    F++; heads.length = 0; this.updateMatrix(); this.matrixWorld.copy(this.matrix);
+    F++; root = scene; heads.length = 0; this.updateMatrix(); this.matrixWorld.copy(this.matrix);
     const c = this.children; for (let k = 0; k < c.length; k++) visit(c[k], false, this.visible, false, heads, camera.layers.mask);
   };
   walks.set(scene, (w = {

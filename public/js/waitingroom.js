@@ -11,10 +11,11 @@ import { sonnwendNews } from './sonnwend.js';
 const EYE = 1.62, R = 0.28, FADE = 0.35;
 const DOOR = { lx: -2.16, lz: -3.0 };   // Tür des Stationshauses in Bahnhofskoordinaten (siehe assets/blender/trainscenery.py)
 const DOOR_X = 1.5, WIN_X = -1.2;
-const CLERK = { x: -2.5, z: -0.7 }, STOVE = { x: 2.3, z: -1.7 }, BOARD_X = 0.45;
+const TX = 0.45;   // so weit steht der Tresen von der Wand ab in den Raum: dahinter hat der Beamte Platz
+const CLERK = { x: -2.32, z: -0.7 }, STOVE = { x: 2.3, z: -1.7 }, BOARD_X = 0.45;
 const SEAT = { x: -0.85, y: 1.12, z: -1.92, yaw: Math.PI };
 // Hindernisse [x0, x1, z0, z1]: Schalter samt Raum dahinter, Bank hinten, Bank rechts, Gepäckwagen
-const BOXES = [[-3, -1.85, -1.65, 0.45], [-1.85, 0.15, -2.3, -1.72], [2.45, 3, -0.3, 1.2], [-2.95, -1.95, 1.55, 2.3]];
+const BOXES = [[-3, -1.85 + TX, -1.65, 0.45], [-1.85, 0.15, -2.3, -1.72], [2.45, 3, -0.3, 1.2], [-2.95, -1.95, 1.55, 2.3]];
 const DORF = { wall: 0xd8c39a, panel: 0x2f5a45, door: 0x2f6e52, clerk: { coat: 0x1f2f5a, hat: 0x1f2f5a, scarf: 0xd9364a, hair: 0x8a8a92 }, clerkScale: 1.15, sign: 'Fahrkarten',
   board: [['Rund ums Dorf', 'laufend'], ['Nordpol', 'ab 24.12.']], enterText: '🚉 Die Tür knarrt …', id: 'station' };
 const CLERK_LINES = ['🎫 Grüß Gott! Die Fahrkarte gibt’s beim Schaffner im Zug – und gelocht wird sie auch dort.', '🎫 Der PolarXpress hält, sobald jemand am Bahnsteig wartet. Pünktlich ist er fast immer.', '🎫 Eine Runde ums Dorf? Links sitzen, dann duftet die Backstube herein.', '🎫 Nordpol? Nur an Heiligabend, und nur für gute Nerven.'];
@@ -75,17 +76,17 @@ export function createWaitingRoom({ camera, player, audio, things, onDeck, onThi
     for (const z of [-1.5, 0, 1.5]) box(6, 0.16, 0.18, dark, 0, 2.82, z);
 
     // Fahrkartenschalter: Tresen mit Messinggitter und Schild, dahinter der Beamte und ein Fächerregal
-    box(0.55, 1.05, 2.1, wood, -2.12, 0.525, -0.6); box(0.68, 0.06, 2.2, dark, -2.08, 1.08, -0.6);
-    for (let i = 0; i < 4; i++) box(0.02, 0.7, 0.4, dark, -1.84, 0.52, -1.38 + i * 0.52);
-    for (const z of [-1.65, 0.45]) box(0.1, 1.2, 0.1, dark, -2.0, 1.7, z);
-    box(0.1, 0.1, 2.2, dark, -2.0, 2.3, -0.6);
-    for (const z of [-1.45, -1.25, -1.05, -0.15, 0.05, 0.25]) cyl(0.012, 0.012, 1.15, brass, -2.0, 1.7, z, 6);
+    box(0.5, 1.05, 2.1, wood, -2.1 + TX, 0.525, -0.6); box(0.62, 0.06, 2.2, dark, -2.05 + TX, 1.08, -0.6);
+    for (let i = 0; i < 4; i++) box(0.02, 0.7, 0.4, dark, -1.84 + TX, 0.52, -1.38 + i * 0.52);
+    for (const z of [-1.65, 0.45]) box(0.1, 1.2, 0.1, dark, -2.0 + TX, 1.7, z);
+    box(0.1, 0.1, 2.2, dark, -2.0 + TX, 2.3, -0.6);
+    for (const z of [-1.45, -1.25, -1.05, -0.15, 0.05, 0.25]) cyl(0.012, 0.012, 1.15, brass, -2.0 + TX, 1.7, z, 6);
     const sign = (text, w, h, x, y, z, ry, bg = '#1e3a2a') => { const t = canvasTex(512, Math.round(512 * h / w), (g, cw, ch) => { g.fillStyle = bg; g.fillRect(0, 0, cw, ch); g.strokeStyle = '#d9b56a'; g.lineWidth = 10; g.strokeRect(5, 5, cw - 10, ch - 10); g.fillStyle = '#f4e4b0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold ' + Math.round(ch * 0.5) + 'px Georgia, serif'; g.fillText(text, cw / 2, ch / 2 + 2, cw - 40); }); add(new THREE.PlaneGeometry(w, h), bas(0xffffff), x, y, z).rotation.y = ry; room.children.at(-1).material.map = t; };
-    sign(T.sign, 1.3, 0.3, -1.94, 2.45, -0.6, Math.PI / 2);
-    box(0.24, 1.6, 1.5, dark, -2.88, 1.35, -0.7);
-    for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) box(0.02, 0.22, 0.18, lam([0xf4ecd8, 0xe0a0a0, 0xa0c0e0, 0xd8d0a0][(r + k) % 4]), -2.75, 0.85 + r * 0.34, -1.3 + k * 0.24);
-    cyl(0.07, 0.09, 0.05, brass, -2.05, 1.14, -0.1); add(new THREE.SphereGeometry(0.05, 10, 8), brass, -2.05, 1.2, -0.1);   // Klingel
-    box(0.3, 0.1, 0.22, red, -2.05, 1.16, -1.3);
+    sign(T.sign, 1.3, 0.3, -1.94 + TX, 2.45, -0.6, Math.PI / 2);
+    box(0.1, 1.6, 1.5, dark, -2.95, 1.35, -0.7);
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) box(0.02, 0.22, 0.18, lam([0xf4ecd8, 0xe0a0a0, 0xa0c0e0, 0xd8d0a0][(r + k) % 4]), -2.89, 0.85 + r * 0.34, -1.3 + k * 0.24);
+    cyl(0.07, 0.09, 0.05, brass, -2.05 + TX, 1.14, -0.1); add(new THREE.SphereGeometry(0.05, 10, 8), brass, -2.05 + TX, 1.2, -0.1);   // Klingel
+    box(0.3, 0.1, 0.22, red, -2.05 + TX, 1.16, -1.3);
     { const g = buildVillager(T.clerk); g.position.set(CLERK.x, 0.12, CLERK.z); g.rotation.y = Math.PI / 2; g.scale.setScalar(T.clerkScale); I.add(g); K.clerk = g; }
 
     // Bänke: hinten an der Wand (zum Hinsetzen) und rechts
@@ -154,7 +155,7 @@ export function createWaitingRoom({ camera, player, audio, things, onDeck, onThi
     const { x, z } = P, d = (px, pz) => Math.hypot(x - px, z - pz);
     return pickLooked(me(), [
       [z > 1.35 && Math.abs(x - DOOR_X) < 0.85 && acts.exit, DOOR_X, 2.6, 0.6],
-      [x < -0.8 && d(-2.0, clamp(z, -1.3, 0.2)) < 1.1 && acts.clerk, CLERK.x, CLERK.z, 0.7],
+      [x < -0.8 + TX && d(-2.0 + TX, clamp(z, -1.3, 0.2)) < 1.1 && acts.clerk, CLERK.x, CLERK.z, 0.7],
       [d(BOARD_X, -2.0) < 1.2 && acts.board, BOARD_X, -2.5, 0.6],
       [d(clamp(x, -1.6, -0.1), -1.8) < 0.8 && acts.bench, -0.85, -2.1, 0.8],
       [d(STOVE.x, STOVE.z) < 1.3 && acts.stove, STOVE.x, STOVE.z, 0.5],

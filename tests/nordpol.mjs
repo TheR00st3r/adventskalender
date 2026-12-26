@@ -117,11 +117,11 @@ try {
     await visit('bear', 2.1, 'NP17-eisbaer'); await visit('walrus', 2.2, 'NP18-walross'); await visit('penguin', 1.2, 'NP19-pinguin');
     await npAct('at', { x: 14, z: 17 }); await npAct('look', { x: 23, z: 26, pitch: -0.18 }); await wait(0.6); await shot('NP20-eisflaeche');
     await npAct('at', { x: -7, z: 12 }); await npAct('sledRest', 0); await wait(0.5); const s0 = (await np()).arctic.team.s; await wait(2.5); check('Husky-Gespann läuft', (await np()).arctic.team.s > s0 + 2, JSON.stringify((await np()).arctic.team));
-    await npAct('look', { x: -24, z: 25, pitch: -0.1 }); await wait(0.4); await shot('NP21-gespann');
-    { const T = (await np()).arctic.team; await npAct('at', { x: T.x + (-24 - T.x) * 0.2, z: T.z + (25 - T.z) * 0.2 }); await wait(2); const T2 = (await np()).arctic.team; check('Gespann hält an, wenn man nah steht', T2.speed < 0.05, JSON.stringify(T2)); }
+    { const T = (await np()).arctic.team; await npAct('look', { x: T.x, z: T.z, pitch: -0.1 }); } await wait(0.4); await shot('NP21-gespann');
+    { const T = (await np()).arctic.team; await npAct('at', { x: T.x + 1.6, z: T.z }); await wait(2); const T2 = (await np()).arctic.team; check('Gespann hält an, wenn man nah steht', T2.speed < 0.05, JSON.stringify(T2)); }
     await visit('husky', 1.1, 'NP22-husky');
     { const q = (await np()).arctic.animals.find((x) => x.kind === 'walrus'), c = await npAct('collideAt', { x: q.x + 0.05, z: q.z }); check('Kollision: Walross', Math.hypot(c.x - q.x, c.z - q.z) > 0.6, JSON.stringify(c)); }
-    { await npAct('sledRest', 40); await wait(2.5); const T = (await np()).arctic.team, a = T.s / 8, ex = -24 + Math.cos((T.s - 0.95) / 8) * 8, ez = 25 + Math.sin((T.s - 0.95) / 8) * 8; await npAct('at', { x: ex + Math.cos(a) * 1.5, z: ez + Math.sin(a) * 1.5 }); await npAct('look', { x: ex, z: ez, pitch: -0.25 }); await wait(0.6);
+    { await npAct('sledRest', 40); await wait(2.5); const { x: ex, z: ez } = (await np()).arctic.team.elf; await npAct('at', { x: ex + 1.5, z: ez }); await npAct('look', { x: ex, z: ez, pitch: -0.25 }); await wait(0.6);
       const l = await label(); check('Schlittenwichtel ansprechbar', /Schlittenwichtel|Husky/.test(l), l); }
     { const a = (await np()).arctic.animals.find((x) => x.kind === 'walrus'), L = Math.hypot(a.x, a.z); await npAct('at', { x: a.x - a.x / L * 3.2, z: a.z - a.z / L * 3.2 }); await npAct('look', { x: a.x, z: a.z, pitch: -0.28 }); await wait(0.6);
       const n0 = (await np()).arctic.animals.find((x) => x.kind === 'walrus').pets; await p.mouse.click(500, 330); await wait(0.5); const n1 = (await np()).arctic.animals.find((x) => x.kind === 'walrus').pets; check('Walross antippen', n1 === n0 + 1, n0 + ' -> ' + n1); }
@@ -133,6 +133,9 @@ try {
       check('Husky-Schlitten: alle Tore fahrbar', r.done > 20 && r.done < 150 && r.gate === r.gates, JSON.stringify(r));
       check('Husky-Schlitten: Rekord gespeichert', await W(() => JSON.parse(localStorage.getItem('huskyrun')).best > 0));
       await npAct('stopActivity'); await wait(0.4); check('Husky-Schlitten: danach wieder zu Fuß', !(await np()).husky.on); }
+    // Der Knopf erscheint auch rund um das Schild, nicht nur am Zugang zum Eis
+    { const q = (await np()).race.sign, ohne = []; for (const a of [0.3, 1.5, 2.7, 3.9, 5.1]) { await npAct('at', { x: q.x + Math.cos(a) * 2.6, z: q.z + Math.sin(a) * 2.6 }); await npAct('look', { x: q.x, z: q.z, pitch: -0.05 }); await wait(0.3); const l = await label(); if (!/Wettrutschen/.test(l)) ohne.push(a + ': ' + l); }
+      check('Wettrutschen: Knopf rund um das Schild', !ohne.length, ohne.join(' · ')); }
     // ---- Wettrutschen mit den Pinguinen: vom Eisberg durch die Eisbahn bis aufs Podest ----
     { const run = (steer) => W((steer) => { const w = window.__advent.world, R = () => w.npInfo().race; w.npAct('stopActivity'); w.npAct('race');
         for (let i = 0; i < 900 && R().on && !R().done; i++) { const r = R(); w.npAct('simulate', { sec: 0.1, kf: 1, ks: steer ? Math.max(-1, Math.min(1, (r.next - r.x) * 2 + r.k * r.v * r.v * 0.05)) : 0 }); } return R(); }, steer);
