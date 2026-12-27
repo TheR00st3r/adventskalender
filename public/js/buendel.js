@@ -35,7 +35,7 @@ const radius = (o) => { const g = o.geometry; if (!g.boundingSphere) g.computeBo
 
 /** In welches Bündel passt ein Mesh? null = einzeln zeichnen */
 function kindOf(o) {
-  const m = o.material, g = o.geometry;
+  const m = o.material, g = o.geometry; if (o.userData.solo) return null;   // soll einzeln bleiben (raumkamera.js)
   if (o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || Array.isArray(m) || !(m.isMeshBasicMaterial || m.isMeshLambertMaterial) || !o.frustumCulled || o.onBeforeRender !== NOHOOK || o.layers.mask !== 1) return null;
   const hook = hookOf(m); if (hook === null || (m.transparent ? !layered(o, m) || hook === 'grain' : m.blending !== THREE.NormalBlending || !m.depthWrite || o.renderOrder)) return null;
   if (!m.visible || !m.depthTest || !m.colorWrite || m.alphaTest || m.wireframe || MAPS.some((k) => m[k])) return null;
@@ -176,7 +176,7 @@ export function createBundles(scene, camera) {
    *  Wer schon im Blickfeld war, stillsteht und seit einer Weile die Farbe hält (busy), kommt nur jedes vierte Bild dran. */
   function touch(e, k, F, reach) {
     const { o, m, b, at } = e, M = b.mesh;
-    if (o.material !== m || o.geometry !== e.g || m.transparent !== e.clear || m.map !== e.map || (e.drawn >= 0 && m.map.version !== e.drawn) || (!((F + at) & 12) && (version(e.g) !== e.v || !whole(e.g)))) {   // hat sich verändert: ab jetzt einzeln
+    if (o.userData.solo || o.material !== m || o.geometry !== e.g || m.transparent !== e.clear || m.map !== e.map || (e.drawn >= 0 && m.map.version !== e.drawn) || (!((F + at) & 12) && (version(e.g) !== e.v || !whole(e.g)))) {   // hat sich verändert: ab jetzt einzeln
       drop(e); keys.set(o, null); wake(o); if (!o.rest.covered) walk.late(o); return false;
     }
     if (!lit(e, b.S, k)) return false;

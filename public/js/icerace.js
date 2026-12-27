@@ -258,7 +258,7 @@ export function createIceRace(env) {
   const startAct = { label: '🐧 Wettrutschen mit den Pinguinen', action: () => start() }, quit = { label: '🛑 Wettrutschen beenden', action: () => stop() }, off = { label: '🔁 Nochmal hinunter', action: () => { S.on = false; start(); }, alt: { label: '👋 Vom Podest zurück', action: () => stop() } };
   return {
     start, stop, update, hud,
-    get on() { return S.on; },
+    get on() { return S.on; }, get tp() { return { kind: 'race', phase: S.phase, yaw: S.yaw + Math.PI, steer: S.vx, v: S.v }; },
     get prompt() { return S.phase === 'podium' ? off : S.phase === 'out' || S.phase === 'go' ? null : quit; },
     targets: () => (S.on ? [] : [[ENTRY, 2.6, 1.4], [SIGN, 3.6, 1.0]].filter(([q, r]) => Math.hypot(player.x - OX - q.x, player.z - q.z) < r).map(([q, , w]) => [startAct, q.x, q.z, w])),   // am Zugang und rund um das Schild
     entry: ENTRY, sign: SIGN,

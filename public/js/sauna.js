@@ -5,6 +5,7 @@
 // Spuren in den Dunst. Draußen verfliegt alles wieder. „Bewegung reduzieren“: nur ein leichter, ruhender Dunst. Kein localStorage.
 // Lokale Koordinaten: Fassachse entlang z, Tür vorn (+z), lx quer, lz zur Tür hin (wie igloo.js).
 import * as THREE from 'three';
+import { houseBox } from './raumkamera.js';
 import { mergeStatic, snowSheet, softSnow, boxGeo } from './geom.js';
 
 const R = 1.1, RI = 1.04, HALF = 1.5, AY = 1.18, FY = 0.26;   // Außen-/Innenradius, halbe Länge (Wand zu Wand), Achshöhe, Boden innen
@@ -267,6 +268,8 @@ export function createSauna({ scene, site, things, figBlockers, player, audio, g
   const ctl = {
     place: { x: X, z: Z, y: Y, rot: site.rot, fx: dx, fz: dz, door: toWorld(0, HALF + 0.3), start: site.start, stove: stoneW },
     dip: 0, inside: false, thing,
+    camBox: () => houseBox({ id: 'sauna', root, stamp: int.children.length, x: X, y: Y, z: Z, rot: site.rot, r: [-1.2, 1.2, 0, 2.4, -1.7, 1.7], cut: [-0.8, 0.8, FY + 0.1, 1.7, -HALF + 0.12, HALF - 0.12] }),
+    inRoom: (x, y, z) => { const { lx, lz } = toLocal(x, z); return Math.hypot(lx, y - Y - AY) < RI - 0.08 && Math.abs(lz) < HALF - 0.08; },
     collide() {
       if (Math.abs(player.x - X) > 3.2 || Math.abs(player.z - Z) > 3.2) return;
       const { lx, lz } = toLocal(player.x, player.z), q = saunaPush(lx, lz);

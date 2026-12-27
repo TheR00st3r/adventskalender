@@ -275,6 +275,7 @@ export function createDeerFly(env) {
 
   return {
     start, stop, land, drop, update, tick, key, pad,
+    get tp() { return { phase: R.phase, g: R.a?.g || null, h: R.h, v: R.v, steer: R.steer, roll: R.roll, pitch: R.pitch }; },   // für die Ansicht von hinten (thirdperson.js)
     get on() { return R.on; }, get riding() { return R.on && R.phase !== 'drink'; },
     busy: (g) => (R.on && R.a?.g === g) || homing.some((m) => m.a.g === g),
     safePose: () => (R.takeoff ? { ...R.takeoff } : null),

@@ -10,6 +10,7 @@ import { hasModel, instance } from './models.js';
 import { buildVillager, buildSnowman } from './characters.js';
 import { FN, U, powder } from './detail.js';
 import { mergeStatic, drapeOnGrid } from './geom.js';
+import { houseBox } from './raumkamera.js';
 
 export const GASTHOF = { x: 24, z: -326.6, y: 73.4 };   // Ursprung: Mitte der Haustürwand
 const { x: X0, z: Z0 } = GASTHOF, EYE = 1.65, MG = 0.26, OG = 3.0;   // MG: Abstand der Kamera zu Wänden und Möbeln
@@ -318,9 +319,18 @@ export function createGasthof({ scene, camera, player, things, audio, onThing, s
       if (f.hebt && P.armR) { const k = Math.max(0, Math.sin(q * 0.35) - 0.82) / 0.18; P.armR.rotation.x = -1.1 - k * 0.8; } else if (f.id === 'koechin' && P.armR) { P.armR.rotation.x = -1.0 + Math.sin(q * 3.2) * 0.12; P.armL.rotation.x = -0.5; } else if (f.id === 'wirt' && P.armR) { P.armR.rotation.x = -0.85 + Math.sin(q * 2.1) * 0.12; P.armL.rotation.x = -0.75; } else if (f.sitzt && P.armR) { P.armR.rotation.x = P.armL.rotation.x = -0.75 + Math.sin(q * 0.7) * 0.04; } }
   }
 
+  // ---------- Ansicht von hinten (raumkamera.js) ----------
+  // Räume je Stockwerk [a0, a1, b0, b1]: nur darin dürfen sich Möbel und Leute vor dem Wichtel auflösen, Wände und Decken nicht
+  const STUBEN = [[[-2.1, 8.5, 0.5, 10.5], [-8.5, -2.4, 0.5, 6.5], [-8.5, -2.4, 6.8, 10.5], [9.4, 14, 4.4, 8.6], [9.4, 18.6, -0.6, 4.1], [14.3, 18.6, 4.1, 8.6]], [[-8.7, 8.7, 4.6, 6.1], [9.1, 18.7, 0, 7.9], [-8.7, -3.3, 6.3, 10.5]]];
+  const amTreppenhaus = (a, b) => a < -2.4 && b > 6.3; let beide = false;   // beide: Stube und Obergeschoss waren schon einmal zusammen sichtbar, erst dann ist die Raumkarte vollständig
+  const camBox = () => { beide ||= eg.visible && og.visible; const { a, b } = lok(), [a0, a1, b0, b1] = STUBEN[stock].find((q) => drin(a, b, q)) || [a, a, b, b], h = stock ? OG : 0.36; return houseBox({ id: 'gasthof', root: G, stamp: geladen + (beide ? 10 : 0), x: X0, y: Y0, z: Z0, rot: 0, r: [-10.4, 19, -0.15, 5.9, -11.4, 1.4], cut: [a0, a1, h + 0.1, h + 1.9, -b1, -b0] }); };
+  const inRoom = (x, y, z) => { const a = x - X0, b = Z0 - z, h = y - Y0, t = amTreppenhaus(a, b); return h > (stock && !t ? OG + 0.05 : 0.1) && h < (stock || t ? 5.8 : 2.85) && (stock ? RAEUME.slice(0, 2) : RAEUME).some((q) => drin(a, b, q)); };
+
   const tuerV = wx(-0.2, -1.2), kamin = [[16.5, 7.6], [-1.9, 5.4]];
   return {
-    get on() { return !!M; }, get here() { return hier; }, get level() { return stock; }, get eng() { return hier || stock === 1 || !!M; }, walk, update, collide, lift, covers, escape,
+    get on() { return !!M; }, get here() { return hier; }, get level() { return stock; }, get eng() { return hier || stock === 1 || !!M; }, walk, update, collide, lift, covers, escape, camBox, inRoom,
+    /** Ofenbank und Reifenrutsche für die Ansicht von hinten; sonst null: am Herd, am Fernrohr und im Matratzenlager unter der Dachschräge schaut man selbst */
+    get tp() { return M?.art !== 'sitzt' && M?.art !== 'rutscht' ? null : { art: M.art, at: M.pos, yaw: M.platz ? blick(M.platz.a, M.platz.b, M.platz.zu) + Math.PI : Math.atan2(_t.x, _t.z), v: M.v || 0, reifen }; },
     /** auf Holz (Stube, Söller, Balkon)? für Schrittgeräusch und Fußspuren */
     get dielen() { return hier || stock === 1; },
     /** Abstand zum Kamin oder Kachelofen (Feuerknistern) */

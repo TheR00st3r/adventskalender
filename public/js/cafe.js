@@ -4,6 +4,7 @@
 // die Spieluhr aufziehen, die Schneekugel schütteln, mit den Gästen plaudern, sich am Ofen wärmen.
 // Raumkoordinaten innen: Ursprung Bodenmitte, Eingang +z (Tür rechts, Schaufenster links), Tresen -z. Modell: assets/blender/cafe.py (erst beim ersten Betreten geladen).
 import * as THREE from 'three';
+import { roomBox } from './raumkamera.js';
 import { pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { buildVillager } from './characters.js';
@@ -414,7 +415,8 @@ export function createCafe({ camera, player, audio, onThing, setPrompt, canStart
     for (let i = fx.length - 1; i >= 0; i--) { const s = fx[i]; s.userData.life -= dt; s.position.y += dt * 0.25; s.material.opacity = Math.min(1, s.userData.life); if (s.userData.life <= 0) { I.remove(s); s.material.dispose(); fx.splice(i, 1); } }
   }
   const api = {
-    on: false, get inside() { return inside; }, interior: I, enter, exit, walk, update, collide: () => {}, escape: () => standUp(), tap: () => false, station: () => null,
+    get tp() { return { seat: seated ? { at: SEAT, yaw: SEAT.yaw + Math.PI } : null, mug: S.drink >= 0, sip: sipT > 0 ? Math.sin(Math.PI * (1 - sipT)) : 0 }; },   // für die Ansicht von hinten (thirdperson.js)
+    on: false, get inside() { return inside; }, camBox: roomBox(I.uuid, 3.5, 3), inRoom: (x, y, z) => Math.abs(x) < 3.36 && Math.abs(z) < 2.86 && y < 2.72, interior: I, enter, exit, walk, update, collide: () => {}, escape: () => standUp(), tap: () => false, station: () => null,
     place: { x: site.x, z: site.z, door: { ...site.door } },
     outsidePose: () => ({ x: OUT.x, z: OUT.z, yaw: OUT.yaw, pitch: -0.05 }),
     fireDist: () => (inside ? Math.hypot(camera.position.x - STOVE.x, camera.position.z - STOVE.z) * 2.6 : 99),

@@ -290,7 +290,7 @@ export function createIceCarving({ scene, camera, player, things, playerBlockers
     if (S.phase === 'carve' && (code === 'KeyE' || code === 'Space' || code === 'Enter')) { if (!repeat) hit(); return true; }
     return code === 'KeyE' || code === 'Space';
   }
-  return {
+  return { get tp() { const p = at(1.15, 0.75); return { ...p, y: heightAt(p.x, p.z), yaw: Math.atan2(SX - p.x, SZ - p.z), k: S.cool > 0 ? 1 - Math.min(1, S.cool / 0.16) : 1, done: S.phase === 'done' }; },
     get on() { return S.on; }, start, stop, update, tick, key,
     place: { x: SX, z: SZ, fx, fz },
     info: () => ({ on: S.on, phase: S.phase, motif: S.motif, hits: S.hits, spots: SPOTS.length, saved: saved ? { ...saved } : null, figure: fig.visible, block: block.visible, x: SX, z: SZ, fx, fz, view: at(0, 2.3), face, label: thing.label }),
