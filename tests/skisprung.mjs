@@ -24,13 +24,14 @@ const open = async (b, opt) => {
 };
 // Bot: hält Hocke und Balance, springt take Meter vor der Kante, landet land Sekunden vor dem Boden
 const setBot = (o) => { const w = window.__advent.world, j = w.skiJump(); if (j.phase !== 'ready') { if (j.on) j.start(); else w.skiJumpStart(); }
-  j.setAuto((i) => { const a = {}, c = (v) => Math.max(-1, Math.min(1, v)); if (i.phase === 'ready' || i.phase === 'inrun') { a.f = c((10 * (i.opt - i.h) - 0.3) / 1.7); if (i.phase === 'inrun' && !i.take && i.xr < o.take) a.press = true; }
+  j.setAuto((i) => { const a = {}, c = (v) => Math.max(-1, Math.min(1, v)); if (i.phase === 'ready' || i.phase === 'inrun') { a.f = o.hocke === false ? 0 : c((10 * (i.opt - i.h) - 0.3) / 1.7); if (i.phase === 'inrun' && !i.take && i.xr < o.take) a.press = true; }
     if (i.phase === 'flight') { a.s = o.bal ? c(-(3 * i.bal.x + 1.2 * i.bal.vx)) : 0; if (i.ttc < o.land) a.press = true; } return a; }); };
 const until = async (g, phases, max = 25) => { for (let t = 0; t < max; t += 0.25) { const s = await g.st(); if (phases.includes(s.phase)) return s; await g.sim(0.25); } return g.st(); };
 
 const b = await chromium.launch({ args: GL });
 const desktop = async () => {
   const g = await open(b, { viewport: { width: 1100, height: 700 } }), { p, W, shot, sim, st, label } = g;
+  const prot = []; p.on('console', (m) => m.text().startsWith('[Skisprung]') && prot.push(m.text()));
   const stops = await W(() => window.__advent.world.skiJump().anlage.stops), at = (q, tx, tz) => W(([x, z, yaw]) => window.__advent.world.setPlayer(x, z, yaw, 0), [q.x, q.z, Math.atan2(q.x - tx, q.z - tz)]);
 
   // ---- keine Fernberge in Hang, Auslauf und Fußweg; Auslauf fast eben ----
@@ -55,9 +56,9 @@ const desktop = async () => {
   await W(setBot, { take: 1, bal: true, land: 0.05 }); s = await until(g, ['flight', 'flare']); await sim(1); await sleep(200); s = await st(); check('Im Flug: Zieeeh!', s.mood === 'spannung' && s.tafel.startsWith('Zieeeh!'), J(s)); await shot('flug');
   s = await until(g, ['outrun']); await sim(0.6); await sleep(200); s = await st(); check('Landung: Jubel, Weite auf der Tafel', s.mood === 'jubel' && /^8\d,\d m/.test(s.tafel), J(s)); await shot('landung');
   s = await until(g, ['result']); check('Auslauf endet in der Arena vor der Bande', s.z < -82 && s.z > -92 && Math.abs(s.x - 203) < 1, J(s)); await sleep(300); await shot('ergebnis');
-  const jump = async (o) => { await W(setBot, o); await until(g, ['inrun', 'flight']); await until(g, ['result'], 40); return W(() => { const j = window.__advent.world.skiJump(); return { d: j.info().result.dist, tafel: j.anlage.tafel }; }); };
+  const jump = async (o) => { await W(setBot, o); await until(g, ['inrun', 'flight']); await until(g, ['result'], 40); return W(() => { const j = window.__advent.world.skiJump(); return { d: j.info().result.dist, tafel: j.anlage.tafel, b: j.info().bilanz }; }); };
   const perfekt = (await W(() => window.__advent.world.skiJump().info().result)).dist, ohne = await jump({ take: 1, bal: false, land: 0.05 }), frueh = await jump({ take: 6, bal: true, land: 0.05 }), kurz = await jump({ take: 1, bal: true, land: 0.9 }), sturz = await jump({ take: 1, bal: true, land: -1 }), kante = await jump({ take: -9, bal: true, land: 0.05 });
-  check('Weiten: perfekt > früher Absprung, frühe Landung > ohne Balance', perfekt > 80 && perfekt < 95 && frueh.d < perfekt - 4 && kurz.d < perfekt - 4 && ohne.d < 60 && ohne.d > 30, J({ perfekt, frueh: frueh.d, kurz: kurz.d, ohne: ohne.d }));
+  check('Weiten: perfekt > früher Absprung, frühe Landung > ohne Balance', perfekt > 80 && perfekt < 95 && frueh.d < perfekt - 4 && kurz.d < perfekt - 4 && ohne.d < 74 && ohne.d > 30, J({ perfekt, frueh: frueh.d, kurz: kurz.d, ohne: ohne.d }));
   check('Landung oder Kante verpasst: Sturz', sturz.d === 0 && kante.d === 0 && sturz.tafel.startsWith('Sturz'), J({ sturz, kante }));
   check('Bestweite gemerkt', Math.abs(await W(() => JSON.parse(localStorage.getItem('skisprung')).best) - perfekt) < 0.06);
 
@@ -68,6 +69,28 @@ const desktop = async () => {
   const wieder = await jump({ take: 1, bal: true, land: 0.05 }); check('Neue Bestweite nur, wenn die angezeigte Weite größer ist', Math.round(wieder.d * 10) / 10 > m[0] === /Neue/.test(wieder.tafel), J(wieder));
   { const c = await p.context().newPage(); await c.goto(BASE + '/health'); await c.evaluate(() => localStorage.setItem('skisprung', '{"best":71.3,"jumps":9}')); await c.goto(BASE + '/?skipintro'); await c.waitForFunction(() => window.__advent && !document.getElementById('loading'), null, { timeout: 120000 });
     const r = await c.evaluate(() => window.__advent.world.skiJump().anlage.rekorde); check('Alte Bestweite steht ohne Datum auf der Tafel', r[0].join() === '71,3 m,ohne Datum' && r[1][0] === '–', J(r)); await c.close(); }
+
+  // ---- Hocke endet rund eine Sekunde vor der Kante: danach ändert Hoch/Runter nichts mehr, die Anzeige ist weg und es geht nur noch um den Absprung ----
+  { await W(setBot, { take: 1, bal: true, land: 0.05 }); await W(() => { const j = window.__advent.world.skiJump(), L = window.__hocke = []; j.setAuto((i) => { if (i.phase === 'inrun') L.push([i.xr, i.h, i.t, document.getElementById('sj-crouch').hidden, document.getElementById('sj-hint').innerText]); return { f: i.phase === 'inrun' && i.xr < 15.5 ? 1 : Math.max(-1, Math.min(1, (10 * (i.opt - i.h) - 0.3) / 1.7)), press: i.phase === 'inrun' && !i.take && i.xr < 1 }; }); });
+    await until(g, ['flight']); const L = await W(() => window.__hocke), vor = L.filter((l) => l[0] > 16.5), nach = L.filter((l) => l[0] < 15.2), dauer = L.at(-1)[2] - nach[0][2];
+    check('Hocke: vorher steuerbar und angezeigt', vor.length > 20 && Math.max(...vor.map((l) => l[1])) - Math.min(...vor.map((l) => l[1])) > 0.05 && vor.slice(1).every((l) => !l[3] && !/abspringen/.test(l[4])), J([vor[0], vor.at(-1)]));
+    check('Hocke: letzte Sekunde fest, Anzeige weg, nur noch Absprung', nach.length > 20 && nach.every((l) => l[1] === nach[0][1] && l[3] && /bspringen|Abgesprungen/.test(l[4])) && dauer > 0.75 && dauer < 1.3, J([dauer, nach[0], nach.at(-1)]));
+    await until(g, ['result'], 40); prot.pop(); }
+
+  // ---- Flugbeginn: genau in der Mitte und erst ruhig, dann Böen, die von Sprung zu Sprung anders sind ----
+  { const flug = async () => { await W(setBot, { take: 6, bal: false, land: 0.05 }); await W(() => { const j = window.__advent.world.skiJump(), L = window.__flug = []; j.setAuto((i) => { if (i.phase === 'flight') L.push([i.bal.t, i.bal.x]); return { f: Math.max(-1, Math.min(1, (10 * (i.opt - i.h) - 0.3) / 1.7)), press: i.phase === 'inrun' ? !i.take && i.xr < 6 : i.phase === 'flight' && i.ttc < 0.05 }; }); }); await until(g, ['result'], 40); prot.pop(); return W(() => window.__flug); };
+    const F = [await flug(), await flug()], ab = F.map((L) => L.find((l) => Math.abs(l[1]) > 0.18)?.[0]);
+    check('Flug: beginnt auch nach mäßigem Absprung genau in der Mitte und bleibt erst ruhig', F.every((L) => L.length > 60 && L.filter((l) => l[0] <= 0.3).every((l) => l[1] === 0)), J(F.map((L) => L.slice(0, 3))));
+    check('Flug: kippt erst nach gut 0,8 bis 1,7 s sichtbar weg', ab.every((t) => t > 0.8 && t < 1.7), J(ab));
+    check('Flug: Böen jedes Mal anders', Math.abs(F[0].at(-1)[1] - F[1].at(-1)[1]) > 1e-4 || ab[0] !== ab[1], J(F.map((L) => L.at(-1))));
+    const links = await W(async () => { const { neueBoen } = await import('/js/skisprung.js'); let n = 0; for (let i = 0; i < 400; i++) if (neueBoen().s < 0) n++; return n; }); check('Flug: erste Böe mal links, mal rechts', links > 140 && links < 260, String(links)); }
+
+  // ---- Sprung-Protokoll in der Browser-Konsole: der Verlust steht bei der richtigen Phase, alle vier ergeben die Lücke zur möglichen Weite ----
+  { const auf = await jump({ take: 1, bal: true, land: 0.05, hocke: false }), alle = { hocke: auf, absprung: frueh, balance: ohne, landung: kurz }, summe = (b) => b.hocke + b.absprung + b.balance + b.landung;
+    for (const [k, r] of Object.entries(alle)) check('Protokoll: Fehler bei ' + k + ' erkannt', ['hocke', 'absprung', 'balance', 'landung'].every((n) => n === k ? r.b[n] > 4 : r.b[n] < r.b[k] / 2 && r.b[n] > -0.35), J(r.b));
+    check('Protokoll: Verluste ergeben genau die Lücke', [auf, frueh, ohne, kurz, sturz, kante].every((r) => Math.abs(r.b.moeglich - r.b.dist - summe(r.b)) < 0.01 && Math.abs(r.b.dist - r.d) < 0.051));
+    check('Protokoll: Sturz zählt bei der Phase, die ihn verursacht', sturz.b.landung > 80 && kante.b.absprung > 80 && kante.b.landung === 0, J({ sturz: sturz.b, kante: kante.b }));
+    check('Protokoll: je Sprung ein Eintrag in der Konsole', prot.length === 8 && prot.every((t) => /möglich \d+,\d m\n  Hocke .*km\/h.*\n  Absprung /.test(t)), '\n' + prot.join('\n')); }
 
   // ---- hinaus: nach einem guten Sprung geradeaus durch die Lücke der Bande zum Aufzug ----
   await jump({ take: 1, bal: true, land: 0.05 }); await W(() => window.__advent.world.skiJump().setAuto(null)); await p.keyboard.press('KeyX'); await sleep(300); s = await st(); check('X: man steht im Auslauf', s.state === 'off' && Math.abs(s.x - 203) < 1, J(s));
