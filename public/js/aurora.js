@@ -67,14 +67,14 @@ void main(){
   gl_FragColor = sum*(0.95 + 0.95*act*act)*smoothstep(0.0, 0.04, min(e.x, e.y));   // am Rand der Karte auf null
 }`;
 const SKY_FS = `varying vec2 vUv; uniform sampler2D map; uniform vec4 box; uniform float expo; uniform vec3 cG, cV;
-const int ST = 60;
+const int ST = 96;   // mit 60 bleiben an eng gefalteten Bändern feine Querrillen sichtbar
 void main(){
   float az = (vUv.x*2.0 - 1.0)*3.14159265, el = mix(${EL0.toFixed(3)}, 1.5707963, vUv.y);
   vec3 d = vec3(sin(az)*cos(el), sin(el), -cos(az)*cos(el));
   // Weg des Blickstrahls durch die Schicht zwischen 75 und 560 m Höhe, begrenzt auf den Ausschnitt der Karte
   float a = 75.0/d.y, b = min(560.0/d.y, min((d.x > 0.0 ? box.z : -box.x)/max(abs(d.x), 1e-4), (d.z > 0.0 ? box.w : -box.y)/max(abs(d.z), 1e-4)));
   if (a >= b) { gl_FragColor = vec4(0.0); return; }
-  float ds = (b - a)/float(ST), j = 0.125 + 0.5*mod(floor(gl_FragCoord.x), 2.0) + 0.25*mod(floor(gl_FragCoord.y), 2.0);   // vier versetzte Abtastungen je 2×2 Pixel; der Weichzeichner der Kuppel mittelt sie genau aus (wie 240 Schritte, ohne Ringe)
+  float ds = (b - a)/float(ST), j = 0.125 + 0.5*mod(floor(gl_FragCoord.x), 2.0) + 0.25*mod(floor(gl_FragCoord.y), 2.0);   // vier versetzte Abtastungen je 2×2 Pixel; der Weichzeichner der Kuppel mittelt sie genau aus (wie 384 Schritte, ohne Ringe)
   vec3 col = vec3(0.0);
   for (int i = 0; i < ST; i++) {
     vec3 p = d*(a + (float(i) + j)*ds);
@@ -178,6 +178,6 @@ export function createAurora(parent, { north = 0, quality = 2 } = {}) {
     skip: (sec) => { clock += sec; full = true; },
     setNorth: (a) => { root.rotation.y = a; },
     setBlur: (v) => { blurFix = v === null || v === undefined ? null : v; },
-    info: () => ({ form: scene, name: AURORA_FORMS[scene], scenes: SCENES.length, hold: HOLD, act: +act.toFixed(2), blur: bands.map((b) => +b.blur.toFixed(2)), weights: bands.map((b) => +b.cur[9].toFixed(2)), quality: QUALITY.indexOf(q), ready: ready === 2, bands: bands.map((b) => b.cur.map((v) => +v.toFixed(1))) }),
+    info: () => ({ form: scene, name: AURORA_FORMS[scene], scenes: SCENES.length, hold: HOLD, act: +act.toFixed(2), blur: bands.map((b) => +b.blur.toFixed(2)), weights: bands.map((b) => +b.cur[9].toFixed(2)), quality: QUALITY.indexOf(q), drawn: dome.visible, bands: bands.map((b) => b.cur.map((v) => +v.toFixed(1))) }),
   };
 }
