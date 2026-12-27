@@ -139,7 +139,8 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
   smooth(kettle, new THREE.SphereGeometry(0.15, 14, 10), 0xb8c0c8, 0, 0.14, 0, 1, 0.9, 1, { emissive: 0x20262c });
   smooth(kettle, new THREE.CylinderGeometry(0.02, 0.035, 0.14, 6), 0xb8c0c8, 0.17, 0.16, 0, 1, 1, 1).rotation.z = -0.9;   // Tülle
   smooth(kettle, new THREE.TorusGeometry(0.1, 0.012, 6, 12, Math.PI), 0x3a3a3a, 0, 0.26, 0, 1, 1, 1);
-  const cups = [-1, 1].map((s) => { const c = grp(); c.position.set(s * 0.24, 0.48, 0.1); set.add(c); smooth(c, new THREE.CylinderGeometry(0.06, 0.045, 0.08, 10), 0xf2ece0, 0, 0, 0, 1, 1, 1); smooth(c, new THREE.CylinderGeometry(0.05, 0.05, 0.01, 10), 0xc4793a, 0, 0.035, 0, 1, 1, 1); return c; });
+  const cups = [-1, 1].map((s) => { const c = grp(); c.position.set(s * 0.24, 0.48, 0.1); set.add(c); smooth(c, new THREE.LatheGeometry([[0, -0.04], [0.045, -0.04], [0.06, 0.036], [0.058, 0.04], [0.053, 0.038], [0.049, 0], [0, 0]].map(([r, y]) => new THREE.Vector2(r, y)), 16), 0xf2ece0, 0, 0, 0, 1, 1, 1);   // offener Becher mit Rand, der Tee steht sichtbar darunter
+    smooth(c, new THREE.CircleGeometry(0.0525, 16).rotateX(-Math.PI / 2), 0xc4793a, 0, 0.026, 0, 1, 1, 1); return c; });
   [[-0.95, 0.55, 0x3f6f8f], [0, 1.0, 0xe0b050], [0.95, 0.55, 0x6f8f5a]].forEach(([x, z, c]) => smooth(set, new THREE.CylinderGeometry(0.24, 0.26, 0.13, 14), c, x, 0.09, z));   // Sitzkissen für Besuch
   const SEAT = { x: 0, z: -1.25 };   // Brummels großes Fellkissen, gegenüber dem Besuch
   fur(den, sph(1, 18, 10), 0x9a7a5a, SEAT.x, 0.1, SEAT.z, 0.62, 0.2, 0.55, 4, 0.08);
@@ -176,7 +177,7 @@ export function createSnowTroll({ parent, hall, player, playerBlockers, things, 
     const cols = [0xffd08a, 0xff9ab0, 0x9ad0ff, 0xb8f0a0];
     for (let i = 0; i <= 36; i++) { const u = i / 36, a = -1.35 + u * 2.7, x = 6.2 * Math.sin(a), z = -6.2 * Math.cos(a), y = 2.7 - 0.4 * Math.sin((u * 3 % 1) * Math.PI); gl(cols[i % 4], x, y, z, 0.3, 0.9); smooth(den, sph(0.03, 6, 4), cols[i % 4], x, y, z, 1, 1, 1, { emissive: cols[i % 4] }); }
     for (const q of [-1, 1]) { const g = put(grp(), q * 2.2, 2.4, 0.8, 0); smooth(g, new THREE.CylinderGeometry(0.008, 0.008, 3, 4), 0x333333, 0, 1.6, 0); smooth(g, new THREE.CylinderGeometry(0.11, 0.14, 0.24, 6), 0x6a5a48, 0, 0, 0, 1, 1, 1, { emissive: 0x3a2a18 }); smooth(g, sph(0.09, 8, 6), 0xffd9a0, 0, 0, 0, 1, 1, 1, { emissive: 0xffb050 }); gl(0xffb870, 0, 0, 0, 1.1, 0.5, g); }
-    for (const [dx, dz] of [[-0.15, -0.15], [0.2, 0.15], [0.25, -0.12]]) { smooth(set, new THREE.CylinderGeometry(0.02, 0.02, 0.1, 6), 0xf2ece0, dx, 0.49, dz); gl(0xffcf80, dx, 0.59, dz, 0.18, 0.7, set); }
+    for (const [dx, dz] of [[-0.15, -0.15], [0.02, 0.27], [0.25, -0.12]]) { smooth(set, new THREE.CylinderGeometry(0.02, 0.02, 0.1, 6), 0xf2ece0, dx, 0.49, dz); gl(0xffcf80, dx, 0.59, dz, 0.18, 0.7, set); }
   }
   const steam = [];
   if (glowTex) for (let i = 0; i < 5; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff4e0, transparent: true, opacity: 0, depthWrite: false })); set.add(sp); steam.push(sp); }

@@ -115,7 +115,7 @@ try {
       const t = await target(); await p.mouse.move(t[0], t[1]); await sleep(200); await p.keyboard.press('Space');
       check('Leertaste wirft', await poll(async () => { const i = await info(); return i.balls === 2 && !i.flying && i.cans.some((q) => q.down); }, 3000));
     }
-    if (touch) await press('#dw-exit'); else await p.keyboard.press('Escape');
+    if (touch) await press('#dw-exit'); else await p.keyboard.press('KeyX');
     i = await info(); check(`${name}: beendet, zurück zum Spaziergang`, !i.on && i.cans.every((c) => !c.down) && !(await W(() => document.body.classList.contains('dosing'))) && !(await p.locator('#dw-pad').isVisible()) && !(await p.locator('#dw-cross').isVisible()), JSON.stringify([i.on, i.cans.filter((c) => c.down).length, await p.locator('#dw-pad').isVisible(), await p.locator('#dw-cross').isVisible()]));
     if (name === 'desktop') {
       await load(); i = await info(); check('Rekord nach dem Neuladen', i.best === best, i.best + ' / ' + best);

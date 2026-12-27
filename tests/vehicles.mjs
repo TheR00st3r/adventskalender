@@ -89,8 +89,8 @@ try {
     await W(() => window.__advent.world.rideSkipTo(window.__advent.world.rideInfo().len - 6)); await game(4.0);
     const r2 = await W(() => window.__advent.world.rideInfo()), p2 = await getP();
     check('Runde endet an der Haltestelle, man steigt aus', !r2.active && !r2.on && Math.hypot(p2.x - th.x, p2.z - th.z) < 2.5);
-    await W(() => window.__advent.world.startRide()); await game(1.5); await p.keyboard.press('Escape'); await game(0.3);
-    const r3 = await W(() => window.__advent.world.rideInfo()); check('Esc: aussteigen, Schlitten fährt leer weiter', !r3.on && r3.active);
+    await W(() => window.__advent.world.startRide()); await game(1.5); await p.keyboard.press('KeyX'); await game(0.3);
+    const r3 = await W(() => window.__advent.world.rideInfo()); check('X: aussteigen, Schlitten fährt leer weiter', !r3.on && r3.active);
     await W(() => window.__advent.world.rideSkipTo(window.__advent.world.rideInfo().len)); await game(0.3); }
 
   // --- Schneemobil

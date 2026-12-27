@@ -34,7 +34,7 @@ const desktop = async () => {
   const stops = await W(() => window.__advent.world.skiJump().anlage.stops), at = (q, tx, tz) => W(([x, z, yaw]) => window.__advent.world.setPlayer(x, z, yaw, 0), [q.x, q.z, Math.atan2(q.x - tx, q.z - tz)]);
 
   // ---- keine Fernberge in Hang, Auslauf und Fußweg; Auslauf fast eben ----
-  const berge = await W(() => { const w = window.__advent.world, sc = w.skiJump().group.parent.parent; let m = null; sc.traverse((o) => { if (o.isMesh && o.userData.noAO && o.material.isMeshBasicMaterial && !o.material.fog && o.geometry.attributes.position.count > 5000) m = o; });
+  const berge = await W(() => { const w = window.__advent.world, m0 = w.skiJump().group; let sc = m0, m = null; while (sc.parent) sc = sc.parent; sc.traverse((o) => { if (o.isMesh && o.userData.noAO && o.material.isMeshBasicMaterial && !o.material.fog && o.geometry.attributes.position.count > 5000) m = o; });
     if (!m) return null; const P = m.geometry.attributes.position, poly = [[88, 24], [102, -18], [146, -62], [176, -72], [176, -272], [232, -272], [232, -72], [206, -50], [160, -36], [128, 10], [106, 40]]; let n = 0;
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); let ins = false; for (let a = 0, c = poly.length - 1; a < poly.length; c = a++) { const [ax, az] = poly[c], [bx, bz] = poly[a]; if ((bz > z) !== (az > z) && x < ax + (z - az) / (bz - az) * (bx - ax)) ins = !ins; } if (ins && P.getY(i) > w.heightAt(x, z)) n++; } return n; });
   check('Keine Fernberge im Gebiet der Schanze', berge === 0, 'Punkte: ' + berge);
@@ -54,7 +54,7 @@ const desktop = async () => {
   // ---- Sprung: Publikum fiebert mit, Tafel zeigt die Weite ----
   await W(setBot, { take: 1, bal: true, land: 0.05 }); s = await until(g, ['flight', 'flare']); await sim(1); await sleep(200); s = await st(); check('Im Flug: Zieeeh!', s.mood === 'spannung' && s.tafel.startsWith('Zieeeh!'), J(s)); await shot('flug');
   s = await until(g, ['outrun']); await sim(0.6); await sleep(200); s = await st(); check('Landung: Jubel, Weite auf der Tafel', s.mood === 'jubel' && /^8\d,\d m/.test(s.tafel), J(s)); await shot('landung');
-  s = await until(g, ['result']); check('Auslauf endet in der Arena vor der Bande', s.z < -98 && s.z > -112 && Math.abs(s.x - 203) < 1, J(s)); await sleep(300); await shot('ergebnis');
+  s = await until(g, ['result']); check('Auslauf endet in der Arena vor der Bande', s.z < -82 && s.z > -92 && Math.abs(s.x - 203) < 1, J(s)); await sleep(300); await shot('ergebnis');
   const jump = async (o) => { await W(setBot, o); await until(g, ['inrun', 'flight']); await until(g, ['result'], 40); return W(() => { const j = window.__advent.world.skiJump(); return { d: j.info().result.dist, tafel: j.anlage.tafel }; }); };
   const perfekt = (await W(() => window.__advent.world.skiJump().info().result)).dist, ohne = await jump({ take: 1, bal: false, land: 0.05 }), frueh = await jump({ take: 6, bal: true, land: 0.05 }), kurz = await jump({ take: 1, bal: true, land: 0.9 }), sturz = await jump({ take: 1, bal: true, land: -1 }), kante = await jump({ take: -9, bal: true, land: 0.05 });
   check('Weiten: perfekt > früher Absprung, frühe Landung > ohne Balance', perfekt > 80 && perfekt < 95 && frueh.d < perfekt - 4 && kurz.d < perfekt - 4 && ohne.d < 60 && ohne.d > 30, J({ perfekt, frueh: frueh.d, kurz: kurz.d, ohne: ohne.d }));
@@ -70,23 +70,23 @@ const desktop = async () => {
     const r = await c.evaluate(() => window.__advent.world.skiJump().anlage.rekorde); check('Alte Bestweite steht ohne Datum auf der Tafel', r[0].join() === '71,3 m,ohne Datum' && r[1][0] === '–', J(r)); await c.close(); }
 
   // ---- hinaus: nach einem guten Sprung geradeaus durch die Lücke der Bande zum Aufzug ----
-  await jump({ take: 1, bal: true, land: 0.05 }); await W(() => window.__advent.world.skiJump().setAuto(null)); await p.keyboard.press('Escape'); await sleep(300); s = await st(); check('Esc: man steht im Auslauf', s.state === 'off' && Math.abs(s.x - 203) < 1, J(s));
-  await p.keyboard.down('KeyW'); let l3 = ''; for (let i = 0; i < 40 && !/Schrägaufzug/.test(l3); i++) { await sleep(250); l3 = await label(); } await p.keyboard.up('KeyW'); check('Geradeaus durch die Bande zum Aufzug', /Schrägaufzug zur Schanze/.test(l3), l3.replace(/\s+/g, ' ') + J(await st()));
+  await jump({ take: 1, bal: true, land: 0.05 }); await W(() => window.__advent.world.skiJump().setAuto(null)); await p.keyboard.press('KeyX'); await sleep(300); s = await st(); check('X: man steht im Auslauf', s.state === 'off' && Math.abs(s.x - 203) < 1, J(s));
+  await p.keyboard.down('KeyW'); let l3 = ''; for (let i = 0; i < 70 && !/Schrägaufzug/.test(l3); i++) { await sleep(250); l3 = await label(); } await p.keyboard.up('KeyW'); check('Geradeaus durch die Bande zum Aufzug', /Schrägaufzug zur Schanze/.test(l3), l3.replace(/\s+/g, ' ') + J(await st()));
 
   // ---- Überspringen, hinunter, Abbruch oben ----
-  await p.keyboard.press('KeyE'); await sleep(300); await p.keyboard.press('Escape'); await sleep(200); s = await st(); check('Esc überspringt die Fahrt', s.state === 'off' && Math.hypot(s.x - stops.berg.x, s.z - stops.berg.z) < 1.5, J(s));
+  await p.keyboard.press('KeyE'); await sleep(300); await p.keyboard.press('KeyX'); await sleep(200); s = await st(); check('X überspringt die Fahrt', s.state === 'off' && Math.hypot(s.x - stops.berg.x, s.z - stops.berg.z) < 1.5, J(s));
   await at(stops.berg, stops.berg.x + 4, stops.berg.z); await sleep(400); check('Oben: Knopf ins Tal', /ins Tal/.test(await label())); await p.keyboard.press('KeyE'); await sleep(200); s = await until(g, ['off'], 20); check('Hinunter ins Tal', Math.hypot(s.x - stops.tal.x, s.z - stops.tal.z) < 1.5, J(s));
-  await at(stops.turm, 203, stops.turm.z); await sleep(400); await p.keyboard.press('KeyE'); await sleep(200); await p.keyboard.press('Escape'); await sleep(150); check('Turmaufzug überspringen: gleich am Start', (await st()).phase === 'ready');
-  await p.keyboard.press('Escape'); await sleep(200); s = await st(); check('Esc am Start: wieder am Fuß des Turms', s.state === 'off' && Math.hypot(s.x - stops.turm.x, s.z - stops.turm.z) < 3, J(s));
+  await at(stops.turm, 203, stops.turm.z); await sleep(400); await p.keyboard.press('KeyE'); await sleep(200); await p.keyboard.press('KeyX'); await sleep(150); s = await st(); check('Turmaufzug überspringen: gleich am Start', s.phase === 'ready', J(s)); await sleep(450);   // ein hastiges zweites X zählt nicht
+  await p.keyboard.press('KeyX'); await sleep(200); s = await st(); check('X am Start: wieder am Fuß des Turms', s.state === 'off' && Math.hypot(s.x - stops.turm.x, s.z - stops.turm.z) < 3, J(s));
 
   await at(stops.tal, stops.tal.x + 4, stops.tal.z); await sleep(400); await p.keyboard.press('KeyE'); await sim(4); await W(() => window.__advent.world.skiStop()); s = await st(); check('Fahrt von außen beendet (Übersicht, Türchen): man steht an der Station', s.state === 'off' && Math.hypot(s.x - stops.berg.x, s.z - stops.berg.z) < 1.5, J(s));
 
   // ---- Zuschauer und Leistung ----
   const n = await W(() => { const a = window.__advent.world.skiJump().anlage; return { zuschauer: a.zuschauer, fans: a.fans.length }; }); check('Tribünen sind gut besetzt', n.zuschauer > 80 && n.zuschauer < 220 && n.fans === 3, J(n));
   await at({ x: 203, z: -104 }, 188, -112); await sleep(700); await shot('tribuene'); const d = await W(() => { let n = 0, t = 0; window.__advent.world.skiJump().group.traverseVisible((o) => { if (!o.isMesh && !o.isPoints && !o.isSprite) return; n++; if (o.isMesh) t += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); return { teile: n, dreiecke: t }; }); check('Leistung: Anlage besteht aus wenigen Teilen', d.teile < 95 && d.dreiecke < 220000, J(d));
-  await at({ x: 203, z: -78 }, 203, -200); await sleep(700); await shot('ankunft'); check('Schanze ist schon vom Zugang aus zu sehen', await W(() => window.__advent.world.skiJump().group.visible));
+  await at({ x: 203, z: -67 }, 203, -200); await sleep(700); await shot('ankunft'); check('Schanze ist schon vom Zugang aus zu sehen', await W(() => window.__advent.world.skiJump().group.visible));
   await at({ x: 215, z: -114 }, 221, -111.2); await sleep(700); await shot('rekordtafel'); await at({ x: 226.5, z: -106.5 }, 221, -111.2); await sleep(700); await shot('rekordtafel-dorfseite');
-  await at({ x: 225, z: -108.2 }, 217, -114.2); await p.keyboard.down('KeyW'); await sleep(2500); await p.keyboard.up('KeyW'); s = await st(); check('Unter der Rekordtafel kommt man durch', s.x < 219.5, J(s));
+  await at({ x: 225, z: -108.2 }, 217, -114.2); await p.keyboard.down('KeyW'); await sleep(3500); await p.keyboard.up('KeyW'); s = await st(); check('Unter der Rekordtafel kommt man durch', s.x < 219.5, J(s));
   await at({ x: 92, z: 12 }, 104, -14); await sleep(700); await shot('wegweiser');
   await at({ x: 0, z: 14 }, 0, 0); await sleep(500); check('Im Dorf wird sie nicht gezeichnet', !(await W(() => window.__advent.world.skiJump().group.visible)));
   check('Desktop: keine Fehler', !g.errs.length, g.errs.slice(0, 3).join(' | '));
@@ -95,7 +95,7 @@ const handy = async () => {
   for (const [name, dev] of [['quer', 'iPhone 13 landscape'], ['hoch', 'iPhone 13']]) {
     const g = await open(b, { ...devices[dev], defaultBrowserType: undefined }), { W, shot, sim, p } = g;
     const overlap = () => W(() => { const r = (q) => { const e = document.querySelector(q); if (!e || !e.offsetParent && getComputedStyle(e).position !== 'fixed' || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || !e.textContent.trim() && !e.children.length) return null; const b = e.getBoundingClientRect(); return b.width && b.height ? b : null; };
-      const q = ['#hud h1', '#sj-top', '#sj-best', '#sj-msg', '#sj-bal', '#sj-crouch', '#act-jump', '#joy', '#msgs > :not([hidden])'], e = q.map(r), bad = []; for (let i = 0; i < q.length; i++) for (let j = i + 1; j < q.length; j++) if (e[i] && e[j] && Math.min(e[i].right, e[j].right) - Math.max(e[i].left, e[j].left) > 2 && Math.min(e[i].bottom, e[j].bottom) - Math.max(e[i].top, e[j].top) > 2) bad.push(q[i] + ' × ' + q[j]); return bad; });
+      const q = ['#hud h1', '#sj-top', '#sj-best', '#sj-msg', '#sj-hint', '#sj-bal', '#sj-crouch', '#act-jump', '#joy', '#msgs > :not([hidden])'], e = q.map(r), bad = []; for (let i = 0; i < q.length; i++) for (let j = i + 1; j < q.length; j++) if (e[i] && e[j] && Math.min(e[i].right, e[j].right) - Math.max(e[i].left, e[j].left) > 2 && Math.min(e[i].bottom, e[j].bottom) - Math.max(e[i].top, e[j].top) > 2) bad.push(q[i] + ' × ' + q[j]); return bad; });
     await W(() => window.__advent.world.skiJumpStart()); await sleep(300); let o = await overlap(); check(name + ': Anlauf ohne Überlappung', !o.length, o.join(', '));
     await W(setBot, { take: 1, bal: true, land: 0.05 }); await until(g, ['flight']); await sleep(120); o = await overlap(); check(name + ': Flug ohne Überlappung', !o.length, o.join(', ')); await shot('handy-' + name);
     await until(g, ['result']); await sleep(300); o = await overlap(); check(name + ': Ergebnis ohne Überlappung', !o.length, o.join(', ')); await shot('handy-' + name + '-ergebnis');

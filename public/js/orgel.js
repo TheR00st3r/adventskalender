@@ -1,6 +1,6 @@
 // Kirchenorgel (Bedienung und Klang; Gehäuse und Pfeifen baut church.js): Am Spieltisch (Knopf / E) setzt man sich hin, dann spielen die Buchstabentasten wie ein
 // Klavier (untere Reihe A S D F G H J K L Ö Ä = weiße Tasten, W E T Z U O P darüber = schwarze). Ton hält, solange die Taste gedrückt ist; 1 / 2 / 3 = Register
-// (Prinzipal, Flöte, Tutti), Pfeil links / rechts = Oktave, Esc oder Q = aufstehen. Die Bildschirmtasten gehen auch per Maus und Touch.
+// (Prinzipal, Flöte, Tutti), Pfeil links / rechts = Oktave, X oder Q = aufstehen. Die Bildschirmtasten gehen auch per Maus und Touch.
 // „Stille Nacht lernen“ leuchtet die nächste Taste auf. Die Pfeife zur gespielten Taste leuchtet. Tastenbelegung nach Tastenposition (event.code), nicht nach Beschriftung.
 
 // 18 Töne = Halbtöne ab c; weiße Tasten (Halbtonabstand) und schwarze (Halbton, steht zwischen weißer Taste a und a + 1)
@@ -24,7 +24,7 @@ export function createOrgan({ player, audio, pipes, stand, yaw, onThing, onStart
     const btn = (txt, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; if (title) b.title = title; b.style.cssText = 'background:#3b2a1a;color:#fff;border:1px solid #d9a640;border-radius:14px;padding:4px 10px;font:inherit;cursor:pointer'; b.addEventListener('click', fn); bar.append(b); return b; };
     regEls = REG.map((n, i) => btn((i + 1) + ' ' + n, () => setReg(i)));
     btn('◀ Oktave', () => setOct(S.oct - 1), 'Pfeil links'); btn('Oktave ▶', () => setOct(S.oct + 1), 'Pfeil rechts');
-    songBtn = btn('🎶 Stille Nacht lernen', () => learn()); btn('✕ Aufstehen', () => stop(), 'Esc oder Q').style.marginLeft = 'auto';
+    songBtn = btn('🎶 Stille Nacht lernen', () => learn()); btn('✕ Aufstehen', () => stop(), 'X oder Q').style.marginLeft = 'auto';
     const lab = (n) => { const c = Object.keys(CODES).find((k) => CODES[k] === n); return LABEL[c] || c.replace('Key', ''); };
     keyEls = Array(NOTES);
     const press = (el, n) => { el.addEventListener('pointerdown', (e) => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* egal */ } down(n, 'p' + e.pointerId); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, (e) => up('p' + e.pointerId)); };
@@ -53,9 +53,8 @@ export function createOrgan({ player, audio, pipes, stand, yaw, onThing, onStart
     e.stopImmediatePropagation(); if (e.code !== 'F5' && e.code !== 'F12') e.preventDefault();
     if (e.type === 'keyup') { up(e.code); return; }
     if (e.repeat) return;
-    if (e.code === 'Escape') { stop(); return; }
+    if (e.code === 'KeyX' || e.code === 'KeyQ') { stop(); return; }   // E ist schon eine Taste (d♯): zum Aufstehen X, Q oder der Knopf
     if (e.code in CODES) { if (!e.ctrlKey && !e.metaKey && !e.altKey) down(CODES[e.code], e.code); return; }
-    if (e.code === 'KeyQ') { stop(); return; }   // E ist schon eine Taste (d♯): zum Aufstehen Esc, Q oder der Knopf
     const m = /^(?:Digit|Numpad)([1-3])$/.exec(e.code); if (m) setReg(+m[1] - 1); else if (e.code === 'ArrowLeft') setOct(S.oct - 1); else if (e.code === 'ArrowRight') setOct(S.oct + 1);
   };
 
@@ -67,7 +66,7 @@ export function createOrgan({ player, audio, pipes, stand, yaw, onThing, onStart
     player.x = stand.x; player.z = stand.z; player.yaw = yaw; player.pitch = 0.2; player.vx = player.vz = 0; player.jy = player.vy = player.lay = 0;
     S.on = true; S.held.clear(); S.song = -1; S.played = 0; hud.hidden = false; mark();
     window.addEventListener('keydown', onKey, true); window.addEventListener('keyup', onKey, true);
-    say('Spiel mit A S D F … und W E T Z U darüber · Esc oder Q = aufstehen');
+    say('Spiel mit A S D F … und W E T Z U darüber · X oder Q = aufstehen');
     onThing?.('organ-start'); return true;
   }
   function stop() {

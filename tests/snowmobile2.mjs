@@ -24,7 +24,7 @@ try {
   const btn = async () => (await p.locator('#interact').isVisible()) ? await p.locator('#interact').innerText() : '';
   const shot = (n) => p.screenshot({ path: path.join(shots, n + '.png') });
   const [a, c] = await all();
-  check('Zwei Schneemobile', !!c && !warns.length, c ? `zweites bei ${c.x} / ${c.z}` : warns.join());
+  check('Erstes und zweites Schneemobil', !!c && !warns.length, c ? `zweites bei ${c.x} / ${c.z}` : warns.join());
   check('Das zweite ist blau, das erste nicht', c.blue === true && a.blue === false);
   const geo = await W(([x, z]) => {
     const w = window.__advent.world, f = w.features, min = (l) => Math.min(...l.map((q) => Math.hypot((q.x ?? q[0]) - x, (q.z ?? q[1]) - z) - (q.r || 0)));

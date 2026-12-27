@@ -46,8 +46,14 @@ export function duckMusic(on) {
 }
 
 // ---------- Toast ----------
-let toastTimer, fadeTimer, queued = null;
+let toastTimer, fadeTimer, queued = null, held = null;
+// Während einer Anzeige, die nicht verdeckt werden darf (Skisprung): Meldungen sammeln und danach der Reihe nach zeigen; die gerade sichtbare kommt mit in die Warteschlange
+export function holdToasts(on) {
+  if (on) { if (held) return; const t = $('toast'); held = t.hidden || !t.textContent || !$('intro').hidden ? [] : [[t.textContent]]; clearTimeout(toastTimer); clearTimeout(fadeTimer); t.hidden = true; return; }
+  if (!held) return; const list = held; held = null; const next = () => { if (held || !list.length) { if (held) held.unshift(...list.splice(0)); return; } const [m, ms = Math.max(3500, Math.min(9000, m.length * 55))] = list.shift(); toast(m, ms); if (list.length) setTimeout(next, ms + 250); }; next();
+}
 export function toast(msg, ms = Math.max(3500, Math.min(9000, msg.length * 55))) {   // ohne Vorgabe: lange Texte bleiben länger stehen
+  if (held) { held.push([msg, ms]); if (held.length > 3) held.shift(); return; }
   const t = $('toast'); t.textContent = msg;
   clearTimeout(toastTimer); clearTimeout(fadeTimer); t.classList.remove('out');
   if (!$('intro').hidden) { queued = [msg, ms]; t.hidden = true; return; }   // erst nach dem Intro zeigen

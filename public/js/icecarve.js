@@ -285,7 +285,7 @@ export function createIceCarving({ scene, camera, player, things, playerBlockers
   }
   // Tasten, solange geschnitzt wird; true = verbraucht
   function key(code, repeat) {
-    if (code === 'Escape' || code === 'KeyB') { stop(); return true; }
+    if (code === 'KeyX' || code === 'KeyB') { stop(); return true; }
     if (S.phase === 'pick' && /^Digit[1-6]$/.test(code)) { choose(MOTIFS[+code[5] - 1].id); return true; }
     if (S.phase === 'carve' && (code === 'KeyE' || code === 'Space' || code === 'Enter')) { if (!repeat) hit(); return true; }
     return code === 'KeyE' || code === 'Space';

@@ -21,14 +21,14 @@ function height(k, up) {   // Seilhöhe: zwischen den Stützen leicht durchhäng
 
 export function createLift({ scene, OX, get, put, CIRC, OBOX, hillAt, glow }) {
   const up = hillAt(...B), sx = Math.cos(RY), sz = -Math.sin(RY);
-  const L = { p: 1, dir: 0, ridden: false, baskets: [] };   // dir = wo der Korb der rechten Seite steht bzw. hinfährt (0 Tal, 1 Berg), p = Fahrtanteil
+  const L = { p: 1, dir: 0, ridden: false, baskets: [], wheels: [] };   // dir = wo der Korb der rechten Seite steht bzw. hinfährt (0 Tal, 1 Berg), p = Fahrtanteil
   const soft = (k) => { let s = 0; for (let i = -2; i <= 2; i++) s += height(Math.max(0, Math.min(1, k + i * 0.008)), up); return s / 5; };
   const ease = (p, a = 0.16) => (p < a ? p * p / (2 * a * (1 - a)) : p > 1 - a ? 1 - (1 - p) ** 2 / (2 * a * (1 - a)) : (p - a / 2) / (1 - a));
   const place = (k, side, out) => { const [x, z] = at(k); return out.set(OX + x + sx * OFF * side, soft(k), z + sz * OFF * side); };
   const pos = (side) => { const e = ease(L.p), k = L.dir ? e : 1 - e; return side > 0 ? k : 1 - k; };
 
   function build() {
-    for (const [p, y, ry] of [[A, 0, RY], [B, up, RY + Math.PI]]) { const o = get('np_liftbase'); if (o) put(o, p[0], y, p[1], ry); }
+    for (const [p, y, ry] of [[A, 0, RY], [B, up, RY + Math.PI]]) { const o = get('np_liftbase'); if (o) { put(o, p[0], y, p[1], ry); const w = o.getObjectByName('np_liftwheel'); if (w) L.wheels.push(w); } }
     OBOX.push([A[0], A[1], 1.65, 1.35, RY]);
     [T1, T2].forEach((k, i) => { const [x, z] = at(k), o = get('np_lift_' + (i + 1)); if (o) put(o, x, KN[i + 1][1], z, RY); const g = glow(0xffd25a, 0.7, 2.4); g.position.set(OX + x, KN[i + 1][1] + 1.0, z); scene.add(g); CIRC.push([x, z, 0.55]); });
     const steel = new THREE.MeshLambertMaterial({ color: 0x20263c, fog: false }), v = new THREE.Vector3();
@@ -39,7 +39,8 @@ export function createLift({ scene, OX, get, put, CIRC, OBOX, hillAt, glow }) {
     }
     pose(0);
   }
-  function pose(t) { const run = L.p < 1 ? 1 : 0.35; for (const b of L.baskets) { place(pos(b.s), b.s, b.g.position); b.g.rotation.set(Math.sin(t * 1.3 + b.s) * 0.022 * run, RY, Math.sin(t * 0.9 + b.s * 2) * 0.026 * run); } }
+  const TURN = Math.hypot(B[0] - A[0], B[1] - A[1]) / OFF;   // Umlenkräder: so viel Winkel, wie das Seil gelaufen ist
+  function pose(t) { const w = pos(1) * TURN; for (const o of L.wheels) o.rotation.y = w; const run = L.p < 1 ? 1 : 0.35; for (const b of L.baskets) { place(pos(b.s), b.s, b.g.position); b.g.rotation.set(Math.sin(t * 1.3 + b.s) * 0.022 * run, RY, Math.sin(t * 0.9 + b.s * 2) * 0.026 * run); } }
   const step = (dt, k = 1) => { L.p = Math.min(1, L.p + dt / DUR * k); };
   return {
     build,

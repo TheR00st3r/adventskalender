@@ -64,7 +64,7 @@ try {
   check('Stock kommt zum Stehen', await phase('look', 120000));
   const r2 = (await info()).stocks.find((s) => s.team === 0); check('… und liegt still auf der Bahn', r2.v === 0 && r2.s > 4 && Math.abs(r2.q) <= cu.halfWidth, 's ' + r2.s.toFixed(2) + ', q ' + r2.q.toFixed(2));
   check('Danach wirft der Schneemann', await phase('cpu', 60000) && await phase('look', 180000) && (await info()).stocks.filter((s) => s.team === 1).length === 1);
-  await p.keyboard.press('Escape'); check('Esc beendet das Spiel', await poll(async () => !(await info()).on, 10000));
+  await p.keyboard.press('KeyX'); check('X beendet das Spiel', await poll(async () => !(await info()).on, 10000));
   await W(() => window.__advent.world.curlingStart()); await phase('aim', 10000); await p.keyboard.press('KeyB'); check('B beendet das Spiel', await poll(async () => !(await info()).on, 10000));
   const after = await getP(); check('Spieler steht wieder wie vorher', Math.hypot(after.x - before.x, after.z - before.z) < 0.1 && Math.abs(after.yaw - before.yaw) < 0.01);
   check('Oberfläche wieder normal', !(await p.locator('#curl-hud').isVisible()) && await p.locator('#minimap').isVisible());

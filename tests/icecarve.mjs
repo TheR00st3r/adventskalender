@@ -76,7 +76,7 @@ try {
     await W(() => { document.getElementById('toast').hidden = true; }); await shot('6-neuladen');
     // Ersetzen: abbrechen lässt die alte stehen, fertig schnitzen ersetzt sie
     await W(() => { const w = window.__advent.world; w.carveStart(); w.carveChoose('heart'); }); await sleep(400);
-    if (touch) await press('#ic-exit'); else await p.keyboard.press('Escape');
+    if (touch) await press('#ic-exit'); else await p.keyboard.press('KeyX');
     i = await info(); check(`${name}: Abbrechen lässt die alte Skulptur stehen`, !i.on && i.figure && !i.block && i.saved.m === motif);
     if (name === 'desktop') {
       for (const m of ['star', 'swan', 'tree', 'deer', 'owl', 'heart']) {

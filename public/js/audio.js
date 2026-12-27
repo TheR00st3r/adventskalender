@@ -2,6 +2,8 @@
 // Wind (böig), knirschende Schritte im Schnee, knisterndes Feuer (nach Entfernung), ferne Glocken,
 // Schlittenglöckchen, Tür-Knarren. Startet erst nach der ersten Berührung/Taste (Browser-Vorgabe).
 const rnd = (a, b) => a + Math.random() * (b - a);
+// Schlittenschellen: gestimmt auf den C-Dur-Dreiklang (C7 E7 G7 C8 E8), die Tonart der Dorfmusik winter.mp3; nur ±3 Cent Schwebung
+const SCHELLEN = [2093, 2637.02, 3135.96, 4186.01, 5274.04], schelle = (i) => SCHELLEN[i] * 2 ** (rnd(-3, 3) / 1200);
 
 // ---- Feuer (Lagerfeuer und Backofen): tiefes, atmendes Fauchen mit leisem Zischen, darüber unregelmäßiges weiches Knistern in Grüppchen und ab und zu ein dumpfes Plopp.
 // Nichts läuft im Takt: Grüppchen, Abstände, Tonhöhe und Lautstärke sind zufällig; jeder Knister hat einen weichen Anschwung (kein hartes Klicken).
@@ -164,8 +166,9 @@ export function wolfHowl(ctx, out, { when = 0, v = 1, pan = 0, n = 3, far = 0 } 
 export function createAudio({ ctx: given = null, bare = false } = {}) {   // given/bare: eigener (z. B. Offline-)Kontext ohne Wind, Feuer und Glocken – nur für Messungen
   let ctx = null, master = null, roomSend = null, caveSend = null, windGain = null, windFilt = null, fireGain = null, fire = null, started = false;
   let vol = 1; try { const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) vol = v; } catch { /* egal */ }
+  let fanBus = null;   // Kuhglocken und Ratschen an der Schanze
   let muted = false; try { muted = localStorage.getItem('sound') === 'off'; } catch { /* egal */ }
-  let brookG = null, noiseBuf = null, nextAmb = 0, lastJingle = 0, carolUntil = 0, lastUpdate = 0, engineNode = null, carveNode = null;
+  let brookG = null, noiseBuf = null, nextAmb = 0, lastJingle = 0, trab = 0, trabAt = 0, carolUntil = 0, lastUpdate = 0, engineNode = null, carveNode = null;
   const listeners = new Set();
   // Räumlicher Klang: jede Quelle hat einen Platz (spots) mit Lautstärke nach Abstand und Links/Rechts nach Blickrichtung; via leitet tone/burst dorthin
   let via = null, ear = null, firePan = null, wall = null;
@@ -240,6 +243,9 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
   const total = (notes) => notes.reduce((a, n) => a + n[1], 0);
   setInterval(() => { const on = performance.now() < fgUntil; if (on !== fgOn) { fgOn = on; fgCb?.(on); } }, 250);
   const loadYawn = (i) => (yawns[i] ||= fetch(`sounds/yawn-${i + 1}.mp3`).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a)).catch(() => (yawns[i] = null)));
+  function fanAus(ort) {   // Ausgang für einen Platz am Auslauf der Schanze: Links/Rechts und Lautstärke nach Abstand wie bei spots, aber über den Bus der Zuschauer
+    if (!ort) return fanBus.g; const neu = !spots.has('fan-' + ort.key), s = spot('fan-' + ort.key, ort.x, ort.z, 190); if (neu) { s.p.disconnect(); s.p.connect(fanBus.g); } return s.g;
+  }
   function burst({ freq = 1500, q = 1, dur = 0.08, gain = 0.2, type = 'bandpass', attack = 0.004, when = 0 }) {
     if (!ctx) return;
     const s = ctx.createBufferSource(); s.buffer = noise(); const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -295,9 +301,9 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
         if (nowMs < 3000 + 22000) { /* gleich nach dem Start still */ } else if (Math.random() < 0.6) { const f = rnd(330, 400); [0, 0.38, 0.8].forEach((w, i) => tone(f * (i === 2 ? 0.92 : 1), { dur: i === 2 ? 0.5 : 0.22, gain: 0.012, type: 'sine', glide: 0.9, when: w })); }
         else { burst({ freq: rnd(1200, 2000), q: 4, dur: 0.05, gain: 0.05 }); burst({ freq: rnd(600, 900), q: 3, dur: 0.07, gain: 0.04, when: 0.06 }); }
       }
-      if (sleighDist !== null && performance.now() - lastJingle > 130) {
+      if (sleighDist !== null && performance.now() - lastJingle > 340) {
         lastJingle = performance.now(); const v = Math.max(0, 1 - sleighDist / 160) ** 1.4;
-        if (v > 0.02 && Math.random() < 0.8) tone(rnd(2400, 5200), { dur: 0.35, gain: 0.05 * v, type: 'triangle' });
+        if (v > 0.02 && Math.random() < 0.8) tone(schelle(Math.floor(Math.random() * 4)), { dur: 0.75, gain: 0.024 * v });
       }
     },
     // Dauerquelle mit Ort (Hüttenmusik): Ausgang des Platzes key bei (x, z), dorthin leitet der Aufrufer seinen Klang; null ohne Hörer (drinnen)
@@ -346,11 +352,14 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       burst({ freq: 260, q: 2, dur: 0.12, gain: 0.25, when: 0 });
     },
     whoosh() { if (!ctx || muted) return; burst({ freq: 900, q: 0.6, dur: 0.22, gain: 0.06, attack: 0.08, type: 'highpass' }); },
-    bells(v = 1) {   // Schlittenschellen: ein paar helle, leicht verstimmte Glöckchen
+    bells(v = 1) {   // Schlittenschellen: ein Schütteln je Aufruf; dicht hintereinander (Fahrt) im Trab betont: stark, leicht, mittel, leicht
       if (!ctx || muted || v < 0.02) return;
-      for (let i = 0; i < 2; i++) if (Math.random() < 0.8) tone(rnd(2600, 5400), { dur: 0.3, gain: 0.035 * v, type: 'triangle', when: i * 0.05 + Math.random() * 0.03 });
+      const now = ctx.currentTime; trab = now - trabAt < 0.8 ? (trab + 1) % 4 : 0; trabAt = now;   // nach einer Pause wieder mit dem betonten Schlag
+      const [noten, k] = [[[0, 2], 1], [[1], 0.5], [[0, 1], 0.75], [[2], 0.5]][trab];
+      noten.forEach((i, n) => { const w = n * 0.03; tone(schelle(i), { dur: 0.75, gain: 0.017 * v * k, when: w }); tone(schelle(i) / 2, { dur: 0.6, gain: 0.009 * v * k, when: w }); });   // weiche Sinustöne, eine Oktave tiefer unterlegt
+      burst({ freq: 7600, q: 0.9, dur: 0.07, gain: 0.007 * v * k, type: 'highpass', attack: 0.012 });   // ganz leises Rasseln der Kügelchen
     },
-    engine(v, thr = 0) {   // Schneemobil-Motor: tiefes Sägezahn-Brummen, Drehzahl folgt Tempo und Gas; null = Motor aus
+    engine(v, thr = 0, hell = 1) {   // Schneemobil-Motor: tiefes Sägezahn-Brummen, Drehzahl folgt Tempo und Gas; null = Motor aus
       if (!ctx) return;
       const t = ctx.currentTime;
       if (v === null) { if (engineNode) { engineNode.g.gain.setTargetAtTime(0, t, 0.15); const n = engineNode; engineNode = null; setTimeout(() => { try { n.o.stop(); n.o2.stop(); } catch { /* schon aus */ } }, 800); } return; }
@@ -360,9 +369,9 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
         o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); engineNode = { o, o2, f, g, last: 0 };
       }
       const now = performance.now(); if (now - engineNode.last < 60) return; engineNode.last = now;
-      const rpm = 38 + v * 95 + Math.max(0, thr) * 14;
+      const rpm = (38 + v * 95 + Math.max(0, thr) * 14) * hell;   // hell > 1: höher und kerniger (Snowbike)
       engineNode.o.frequency.setTargetAtTime(rpm, t, 0.12); engineNode.o2.frequency.setTargetAtTime(rpm * 0.5, t, 0.12);
-      engineNode.f.frequency.setTargetAtTime(300 + v * 900, t, 0.15); engineNode.g.gain.setTargetAtTime(muted ? 0 : 0.045 + v * 0.05, t, 0.1);
+      engineNode.f.frequency.setTargetAtTime((300 + v * 900) * hell * hell, t, 0.15); engineNode.g.gain.setTargetAtTime(muted ? 0 : 0.045 + v * 0.05, t, 0.1);
     },
     skate(speed01) {   // Kufe kratzt übers Eis: helles, langgezogenes Schaben beim Abstoßen
       if (!ctx || muted) return;
@@ -567,6 +576,25 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
       if (!ctx || muted) return;
       if (ok) { tone(1318, { dur: 0.22, gain: 0.04, type: 'triangle' }); tone(1760, { dur: 0.3, gain: 0.035, type: 'triangle', when: 0.08 }); } else tone(190, { dur: 0.4, gain: 0.07, type: 'sawtooth', glide: 0.6 });
     },
+    cheer(v = 1) {   // Zuschauer an der Schanze: Klatschen und ein paar Juhu-Rufe
+      if (!ctx || muted) return;
+      for (let i = 0; i < 46; i++) burst({ freq: rnd(900, 2100), q: 1.6, dur: 0.03, gain: rnd(0.02, 0.07) * v, when: i * 0.055 * rnd(0.7, 1.3) });
+      for (const [f, w] of [[392, 0.05], [494, 0.2], [440, 0.42], [587, 0.75]]) { tone(f, { dur: 0.55, gain: 0.03 * v, type: 'triangle', glide: 1.35, when: w }); tone(f * 2.02, { dur: 0.4, gain: 0.008 * v, type: 'sine', glide: 1.3, when: w + 0.03 }); }
+    },
+    // Anfeuern an der Schanze (schanzenweg.js): Kuhglocken und Holzratschen laufen über einen eigenen Bus am master (Stumm und Lautstärke gelten mit).
+    // laut = 0 … 1, nah = 0 … 1 (weit weg dumpf); laut 0 blendet sofort aus, auch schon angesetzte Schläge
+    anfeuern(laut, nah = 1) {
+      if (!ctx || !master) return; if (!fanBus) { if (laut <= 0) return; const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 800 + 9000 * nah; g.gain.value = 0; g.connect(f).connect(master); fanBus = { f, g }; }
+      const t = ctx.currentTime; fanBus.g.gain.setTargetAtTime(laut, t, laut > 0 ? 0.12 : 0.05); fanBus.f.frequency.setTargetAtTime(800 + 9000 * nah, t, 0.2);
+    },
+    kuhglocke(f0 = 560, v = 1, ort = null) {   // ort { key, x, z } = wo geläutet wird; blecherner Schlag: zwei verstimmte Grundtöne mit unharmonischen Obertönen, kurz und trocken
+      if (!ctx || muted || !fanBus) return; const f = f0 * rnd(0.985, 1.015); via = fanAus(ort);
+      try { for (const [r, a, d] of [[1, 0.085, 0.42], [1.48, 0.06, 0.34], [2.67, 0.022, 0.18], [3.9, 0.012, 0.1]]) tone(f * r, { dur: d, gain: a * v, type: r < 2 ? 'triangle' : 'sine' }); burst({ freq: f * 4.2, q: 2, dur: 0.025, gain: 0.12 * v }); } finally { via = null; }
+    },
+    ratsche(dur = 1, v = 1, ort = null) {   // Holzratsche: dichte Folge harter Klicks, läuft an und wieder aus
+      if (!ctx || muted || !fanBus) return; via = fanAus(ort);
+      try { for (let t = 0; t < dur;) { const u = t / dur, k = Math.min(1, u * 6, (1 - u) * 5 + 0.3); burst({ freq: rnd(1500, 2300), q: 2.4, dur: 0.018, attack: 0.001, gain: 0.55 * v * k, when: t }); t += 1 / (17 + 13 * k) * rnd(0.92, 1.08); } } finally { via = null; }
+    },
     fanfare(win = true) {   // Ziel: kleine Fanfare (Sieg) oder zwei freundliche Töne
       if (!ctx || muted) return;
       (win ? [523.25, 659.25, 783.99, 1046.5] : [440, 523.25]).forEach((f, i) => tone(f, { dur: 0.5, gain: 0.05, type: 'triangle', when: i * 0.14 }));
@@ -592,7 +620,7 @@ export function createAudio({ ctx: given = null, bare = false } = {}) {   // giv
     hammer(v = 1) { if (!ctx || muted || v < 0.03) return; tone(rnd(640, 820), { dur: 0.07, gain: 0.05 * v, type: 'triangle' }); burst({ freq: 2400, q: 3, dur: 0.03, gain: 0.08 * v }); },   // Wichtelhammer: helles Tock auf Holz
     takeoff() {   // Schlitten hebt ab: Schellen werden dichter und heller, ein Wusch
       if (!ctx || muted) return;
-      for (let i = 0; i < 26; i++) tone(rnd(2600, 5400) * (1 + i / 60), { when: i * 0.11, dur: 0.35, gain: 0.03 + i * 0.0012, type: 'triangle' });
+      for (let i = 0; i < 26; i++) tone(schelle(Math.min(4, Math.floor(i / 6) + i % 2)), { when: i * 0.11, dur: 0.35, gain: 0.03 + i * 0.0012, type: 'triangle' });
       burst({ freq: 900, q: 0.5, dur: 1.2, gain: 0.07, attack: 0.5, type: 'highpass', when: 1.2 });
     },
     // ---- PolarXpress ----

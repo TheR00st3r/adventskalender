@@ -80,16 +80,16 @@ try {
   await sim(1); { const t0 = (await info()).raceT; await sleep(1500); await sim(0.2); check('Zeit läuft', (await info()).raceT > t0); }
   check('Gegner fahren los', (await info()).ai.every((a) => a.v > 1 && a.dist > 0), JSON.stringify((await info()).ai.map((a) => fmt(a.dist))));
 
-  // ---- Abbruch per Esc: man bleibt auf dem Mobil ----
-  await p.keyboard.press('Escape'); await sleep(300);
-  check('Esc bricht das Rennen ab, man bleibt auf dem Schneemobil', !(await info()).on && (await sm()).on && !(await p.locator('#rc-hud').isVisible()));
+  // ---- Abbruch per X: man bleibt auf dem Mobil ----
+  await p.keyboard.press('Escape'); await sleep(200); check('Esc lässt das Rennen weiterlaufen', (await info()).on); await p.keyboard.press('KeyX'); await sleep(300);
+  check('X bricht das Rennen ab, man bleibt auf dem Schneemobil', !(await info()).on && (await sm()).on && !(await p.locator('#rc-hud').isVisible()));
   { const i = await info(); check('Gegner stehen wieder an der Startlinie', i.ai.every((a) => a.v === 0 && Math.hypot(a.x - ln.x, a.z - ln.z) < 11 && a.dist < 0)); }
   // ... und per Knopf
   await mount(); await sleep(300);
   await p.waitForFunction(() => /Rennen starten/.test(document.getElementById('interact').innerText)); await p.keyboard.press('KeyE'); await poll(async () => (await info()).on, 3000);
   await p.locator('#rc-exit').click(); await sleep(300);
   check('Knopf „✕ Verlassen“ bricht ab', !(await info()).on && (await sm()).on && !(await p.locator('#rc-hud').isVisible()) && !(await W(() => document.body.classList.contains('race'))));
-  await p.keyboard.press('Escape'); await sleep(300); check('Danach steigt Esc ab', !(await sm()).on);
+  await p.keyboard.press('KeyX'); await sleep(300); check('Danach steigt X ab', !(await sm()).on);
 
   // Bestzeiten der alten, kürzeren Strecke (Eintrag ohne Fassung) verfallen, Rennen und Siege bleiben
   { await W(() => localStorage.setItem('race', JSON.stringify({ games: 3, wins: 2, best: 41, bestLap: 20 }))); const r = (await info()).record; check('Alter Rekord zählt nicht mehr, Rennen/Siege bleiben', r.best === 0 && r.bestLap === 0 && r.games === 3 && r.wins === 2, JSON.stringify(r)); await W(() => localStorage.removeItem('race')); }
@@ -107,7 +107,7 @@ try {
   { const J = site.jump, hd = (i) => { const a = site.pts[(i + site.N - 1) % site.N], c = site.pts[(i + 1) % site.N]; return Math.atan2(c[1] - a[1], c[0] - a[0]); }, w = (x) => Math.atan2(Math.sin(x), Math.cos(x)); let ok = true, minR = 1e9;
     for (let k = 4; k <= 20; k++) { const i = (J.idx + k + site.N) % site.N, kap = Math.abs(w(hd((i + 2) % site.N) - hd((i + site.N - 2) % site.N))) / 4; minR = Math.min(minR, kap > 1e-6 ? 1 / kap : 999); }
     check('Hinter der Schanze nur sanft gebogen (bis 20 m nach der Kante Radius ≥ 20 m)', minR >= 20, 'kleinster Radius ' + fmt(minR) + ' m'); }
-  await p.keyboard.press('Escape'); await sleep(200);
+  await p.keyboard.press('KeyX'); await sleep(200);
 
   // ---- Ganzes Rennen mit Autopilot: alle Tore, zwei Runden, Gegner, Rekord ----
   await mount(); await p.keyboard.press('KeyE'); await poll(async () => (await info()).phase === 'count', 3000);
@@ -139,7 +139,7 @@ try {
   { let k = 0, j; do { j = await sim(2); } while (j.phase !== 'done' && ++k < 90);
     const rec2 = await W(() => JSON.parse(localStorage.getItem('race')));
     check('Langsamer Lauf: Platz schlechter als 1, Rekord bleibt', j.result.rank > 1 && rec2.games === 2 && Math.abs(rec2.best - i1.result.total) < 0.01, 'Platz ' + j.result.rank + ', ' + fmt(j.result.total) + ' s, Rekord ' + fmt(rec2.best)); }
-  await p.keyboard.press('Escape'); await sleep(200);
+  await p.keyboard.press('KeyX'); await sleep(200);
 
   // ---- Ausgelassene Tore: +3 s je Tor ----
   await mount(); await p.keyboard.press('KeyE'); await poll(async () => (await info()).phase === 'count', 3000);
@@ -149,7 +149,7 @@ try {
     await shot('strafe');
     do { j = await sim(2); } while (j.phase !== 'done' && ++k < 140);
     check('Alle 14 Tore ausgelassen: 14 × 3 s', j.phase === 'done' && j.pen === 14 && Math.abs(j.result.total - j.result.raw - 42) < 0.01, 'Strafen ' + j.pen + ', ' + fmt(j.result.raw) + ' + ' + fmt(j.result.total - j.result.raw) + ' = ' + fmt(j.result.total)); }
-  await p.keyboard.press('Escape'); await sleep(200);
+  await p.keyboard.press('KeyX'); await sleep(200);
 
   // ---- Abkürzen zählt nicht ----
   await mount(); await p.keyboard.press('KeyE'); await poll(async () => (await info()).phase === 'count', 3000);
@@ -160,19 +160,19 @@ try {
   await putSm(100, 0, 8); await sim(0.5); await putSm(-6, 0, 10); await sim(1.5);
   { const j = await info(); check('Abkürzen über die Mitte der Strecke zählt ebenfalls nicht', j.lap === 0 && j.laps.length === 0, 'Runde ' + j.lap + ', cp ' + j.cp); }
   // Checkpoints der Reihe nach: Fahrzeug fährt die ganze Runde ab
-  await p.keyboard.press('Escape'); await sleep(200);
+  await p.keyboard.press('KeyX'); await sleep(200);
 
   // ---- Schanze im Rennen und Zeit der Landung ----
   await mount(); await p.keyboard.press('KeyE'); await poll(async () => (await info()).phase === 'count', 3000);
   await sim(4.0); await W(() => window.__advent.world.raceAuto({ skill: 1.0, turbo: true }));
   { let j, k = 0, air = false, shotAir = false; do { j = await sim(0.25); const s = await sm(); if (s.air) air = true; if (s.air && !shotAir && s.lift > 1.2) { shotAir = true; await shot('sprung-rennen'); } } while (!(j.phase === 'done') && j.hops < 2 && ++k < 400);
     check('Im Rennen: die Schanze löst Flugphasen aus (Auto-Fahrer springt)', air && j.hops >= 1, 'Sprünge ' + j.hops + ', ' + JSON.stringify(j.air && { t: fmt(j.air.t, 2), max: fmt(j.air.max, 2), dist: fmt(j.air.dist) })); }
-  await p.keyboard.press('Escape'); await sleep(200);
+  await p.keyboard.press('KeyX'); await sleep(200);
   // Gegner hüpfen über die Schanze, Spieler im Weg wird umfahren (kein hartes Rammen)
   await mount(); await p.keyboard.press('KeyE'); await poll(async () => (await info()).phase === 'count', 3000); await sim(4.0);
   { let j, maxAiLift = 0, k = 0; do { j = await sim(0.25); maxAiLift = Math.max(maxAiLift, ...j.ai.map((a) => a.lift)); } while (j.ai.some((a) => a.dist < 300) && ++k < 400);
     check('Gegner springen über die Schanze', maxAiLift > 0.9, 'höchster Flug ' + fmt(maxAiLift, 2) + ' m'); }
-  await p.keyboard.press('Escape'); await sleep(200);
+  await p.keyboard.press('KeyX'); await sleep(200);
 
   // ---- Draufsicht der Strecke ----
   await W(() => window.__advent.world.exitSnowmobile(true));

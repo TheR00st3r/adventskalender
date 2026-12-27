@@ -52,7 +52,7 @@ try {
   check('Elfenflug läuft', (await np()).trixi.on); await act('simulate', { sec: 7 }); await sleep(600); await shot('flug-1'); check('Hoch in der Luft', (await np()).trixi.y > 10, JSON.stringify((await np()).trixi));
   await act('simulate', { sec: 8 }); await sleep(600); await shot('flug-2'); await act('simulate', { sec: 5 }); await sleep(600); await shot('flug-3');
   await act('simulate', { sec: 14 }); await sleep(500); { const i = await np(); check('Wieder gelandet am Funkelkreis', !i.trixi.on && i.pos.y < 2 && Math.hypot(i.pos.x - 8.4, i.pos.z + 3.9) < 1, JSON.stringify(i.pos)); }
-  await at(8.4, -3.9, 8.4, -5.4, -0.35); await press(); await sleep(800); await p.keyboard.press('Escape'); await sleep(250); check('Esc: weiches Hinabschweben', (await np()).trixi.landing); await p.waitForFunction(() => !window.__advent.world.npInfo().trixi.on, null, { timeout: 60000 });
+  await at(8.4, -3.9, 8.4, -5.4, -0.35); await press(); await sleep(800); await p.keyboard.press('KeyX'); await sleep(250); check('X: weiches Hinabschweben', (await np()).trixi.landing); await p.waitForFunction(() => !window.__advent.world.npInfo().trixi.on, null, { timeout: 60000 });
 
   // ---- Grantelbarts Hütte (immer da) ----
   await at(36.2, 5.4, 39, 4.9, 0.05); check('Grantelbart ansprechbar', /Grantelbart/.test(await label()), await label()); await sleep(300); await shot('grantelbart');

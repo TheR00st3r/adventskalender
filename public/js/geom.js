@@ -8,7 +8,7 @@ import { bau, powder, surfAttr, isWood, isSnow } from './detail.js';
 // Astetagen: je Größe einmal berechnet und geteilt
 const tierCache = new Map();
 // Eine Astetage = Kern plus einzelne, überhängende Zweige (spitz zulaufend, mit gezacktem Rand). Der Schnee liegt auf denselben Zweigen, daher passen beide immer aufeinander.
-// segs < 16: grobe Form für die Ferne (ein Kranz, kurze Zweige); sonst zwei Kränze. Eigene Winkel statt Zufall: die Welt bleibt gleich.
+// segs < 16: grobe Form für die Ferne (ein Kranz, kurze Zweige); sonst zwei Kränze. segs < 10: winzige Form für ganz weit weg (addStar). Eigene Winkel statt Zufall: die Welt bleibt gleich.
 function tierBranches(r, hh, lobes, segs) {
   const far = segs < 16, out = [], ring = (n, r0, y0, r1, y1, w, ph) => { for (let i = 0; i < n; i++) { const j = Math.sin(i * 12.9 + ph * 7.1 + lobes) * 0.5, q = Math.sin(i * 5.3 + ph * 3.7); out.push({ a: (i + 0.28 * j) / n * Math.PI * 2 + ph, r0, y0, r1: r1 * (1 + 0.09 * q), y1: y1 - 0.05 * r * q, w: w * (1 + 0.15 * j), K: far ? 2 : 4 }); } };
   if (far) ring(lobes + 2, r * 0.1, hh * 0.36, r * 1.04, -hh * 0.47, r * 0.44, 0.3);
@@ -34,6 +34,13 @@ function addCore(G, prof, seg, shade) {
   const o = G.pos.length / 3; prof.forEach(([R, y]) => { for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2; G.pos.push(Math.cos(a) * R, y, Math.sin(a) * R); if (shade) { const f = shade(R); G.col.push(f, f, f); } } });
   for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < seg; i++) { const p = o + j * (seg + 1) + i, q = p + seg + 1; if (prof[j][0] > 0) G.idx.push(p, p + 1, q); if (prof[j + 1][0] > 0) G.idx.push(p + 1, q + 1, q); }
 }
+/** Eine ganze Etage als gezackter Kegel: Zacken an den Spitzen der Zweige, dazwischen eingezogen. Schnee: derselbe Kegel, nur kürzer (tip, gap: Anteil bis zur Zacke und bis zur Lücke) und um lift angehoben */
+function addStar(G, r, hh, B, { lift = 0, tip = () => 1, gap = 1, shade = null }) {
+  const put = (a, R, y, k) => { R *= k; y = hh / 2 + (y - hh / 2) * k + lift; G.pos.push(Math.cos(a) * R, y, Math.sin(a) * R); if (shade) { const f = shade(R); G.col.push(f, f, f); } return G.pos.length / 3 - 1; };
+  const peak = put(0, 0, 0, 0), rim = [];
+  B.forEach((b, i) => { const next = i + 1 < B.length ? B[i + 1].a : B[0].a + Math.PI * 2; rim.push(put(b.a, b.r1, b.y1, tip(i)), put((b.a + next) / 2, r * 0.75, -hh * 0.3, gap)); });
+  rim.forEach((p, i) => G.idx.push(peak, rim[(i + 1) % rim.length], p));
+}
 function tierDone(G) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(G.pos.length / 3 * 2), 2));
   if (G.col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(G.col, 3)); g.setIndex(G.idx); g.computeVertexNormals(); return g;
@@ -41,8 +48,9 @@ function tierDone(G) {
 export function tierGeo(r, hh, lobes = 7, segs = 24) {
   const key = r.toFixed(2) + hh.toFixed(2) + lobes + '/' + segs; let g = tierCache.get(key); if (g) return g;
   const G = { pos: [], col: [], idx: [] }, shade = (R) => 0.5 + 0.8 * Math.min(1, R / r) ** 2;   // innen dunkel, Zweigspitzen hell
-  addCore(G, [[0, hh / 2], [r * 0.4, hh * 0.04], [r * 0.66, -hh * 0.34], [0, -hh * 0.2]], segs < 16 ? 6 : 10, (R) => 0.8 * shade(R));
-  for (const b of tierBranches(r, hh, lobes, segs)) addBranch(G, b, { shade });
+  if (segs < 10) addStar(G, r, hh, tierBranches(r, hh, lobes, segs), { shade });
+  else { addCore(G, [[0, hh / 2], [r * 0.4, hh * 0.04], [r * 0.66, -hh * 0.34], [0, -hh * 0.2]], segs < 16 ? 6 : 10, (R) => 0.8 * shade(R));
+    for (const b of tierBranches(r, hh, lobes, segs)) addBranch(G, b, { shade }); }
   g = tierDone(G); g.userData.shade = true;   // mergeStatic rechnet die Helligkeit ein
   tierCache.set(key, g); return g;
 }
@@ -50,8 +58,10 @@ export function tierGeo(r, hh, lobes = 7, segs = 24) {
 export function tierSnow(r, hh, lobes, variant, SEG = 42) {
   const key = 's' + r.toFixed(2) + hh.toFixed(2) + lobes + variant + '/' + SEG; let g = tierCache.get(key); if (g) return g;
   const G = { pos: [], col: [], idx: [] }, thick = 0.02 + r * 0.035;
-  addCore(G, [[0, hh / 2 + thick * 1.6], [r * 0.2, hh * 0.3 + thick], [r * 0.36, hh * 0.08]], SEG < 16 ? 6 : 10);
-  tierBranches(r, hh, lobes, SEG).forEach((b, i) => { const k = 0.5 + 0.5 * Math.sin(i * 2.4 + variant * 2.1); addBranch(G, b, { lift: thick, narrow: 0.62 + 0.2 * k, end: 0.6 + 0.32 * k, under: false }); });
+  const K = (i) => 0.5 + 0.5 * Math.sin(i * 2.4 + variant * 2.1);
+  if (SEG < 10) addStar(G, r, hh, tierBranches(r, hh, lobes, SEG), { lift: thick, tip: (i) => 0.66 + 0.3 * K(i), gap: 0.86, shade: () => 0.65 });
+  else addCore(G, [[0, hh / 2 + thick * 1.6], [r * 0.2, hh * 0.3 + thick], [r * 0.36, hh * 0.08]], SEG < 16 ? 6 : 10);
+  if (SEG >= 10) tierBranches(r, hh, lobes, SEG).forEach((b, i) => { const k = K(i); addBranch(G, b, { lift: thick, narrow: 0.62 + 0.2 * k, end: 0.6 + 0.32 * k, under: false }); });
   g = tierDone(G); tierCache.set(key, g); return g;
 }
 /** Lichterketten-Birne: leicht länglich, oben heller, mit dunkler Fassung. Die Helligkeit steckt in den Vertexfarben (userData.shade: mergeStatic rechnet sie mit ein),
@@ -262,6 +272,14 @@ export function farMesh(root, parts, material, minR = 0.08) {
     geos.push(g);
   }
   const mesh = new THREE.Mesh(mergeGeometries(geos, false), material); mesh.userData.dyn = true; mesh.visible = false; return mesh;
+}
+
+/** Mesh mit Materialliste (Kasten mit beschrifteter Front, Scheit mit Schnittflächen) als Gruppe mit einem Mesh je Material: three.js zeichnet sonst jede Fläche einzeln, sechs Aufrufe je Kasten */
+export function perMaterial(mesh) {
+  const g = new THREE.Group(), src = mesh.geometry, ix = src.index?.array, by = new Map(); g.name = mesh.name; g.position.copy(mesh.position); g.quaternion.copy(mesh.quaternion); g.scale.copy(mesh.scale);
+  for (const { start, count, materialIndex } of src.groups) { const m = mesh.material[materialIndex]; let l = by.get(m); if (!l) by.set(m, (l = [])); for (let i = start; i < start + count; i++) l.push(ix ? ix[i] : i); }
+  for (const [m, l] of by) { const p = new THREE.BufferGeometry(); for (const k in src.attributes) p.setAttribute(k, src.attributes[k]); p.setIndex(l); g.add(new THREE.Mesh(p, m)); }
+  return g;
 }
 
 const _sc = new THREE.Vector3();

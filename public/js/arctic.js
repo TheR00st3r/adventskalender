@@ -1,15 +1,15 @@
 // Tiere am Nordpol: zwei Eisbären, ein Walross und vier Pinguine an einer Eisfläche, ein Husky-Gespann mit Schlitten und Wichtel auf einer
-// kleinen Runde und eine Rentierherde mit Schlitten, die hoch am Himmel kreist. Modelle aus assets/blender/arctic.py (Rückfall: schlichte Körper).
+// Runde über das Feld vor der Siedlung und eine Rentierherde mit Schlitten, die hoch am Himmel kreist. Modelle aus assets/blender/arctic.py (Rückfall: schlichte Körper).
 // Lokale Koordinaten wie in northpole.js (x + OX in der Welt). Zufall nur über Math.random – das Dorf bleibt unberührt.
 import * as THREE from 'three';
 import { pickLooked } from './look.js';
 import { hasModel, instance } from './models.js';
 import { buildVillager, buildReindeer } from './characters.js';
 import { mergeStatic } from './geom.js';
+import { DEPOT, LOOP } from './huskyrun.js';
 
 export const ARCTIC_MODELS = ['polarbear', 'walrus', 'penguin', 'husky'];
 export const ICE = { x: 23, z: 26, r: 6.4 };
-export const SLED_LOOP = { x: -24, z: 25, r: 8 };
 const BEARS = [{ x: -31, z: -28, r: 4.5 }, { x: -23, z: -24, r: 4 }];
 
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -32,6 +32,8 @@ export function createArctic(env) {
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
   const animals = [], hearts = [], breath = [];
   let team = null, herd = null;
+  // Runde des Gespanns in gleichen Abständen (Laufweg s ab der Station)
+  const way = (() => { const c = new THREE.CatmullRomCurve3(LOOP.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal'); c.arcLengthDivisions = 800; return { len: c.getLength(), P: c.getSpacedPoints(400).slice(0, 400) }; })();
 
   // ---------- Figuren ----------
   function fallback(kind) {
@@ -111,13 +113,28 @@ export function createArctic(env) {
       g.traverse((o) => { if (o.isMesh && o.material.name === 'fur') { o.material = o.material.clone(); o.material.color.set(tintC); } });
       scene.add(g); return animal('husky', i, g, { x: 0, z: 0, ahead, side, rad: 0.38 });
     });
-    for (const off of [-0.4, 0.4]) { const tr = new THREE.Mesh(new THREE.RingGeometry(SLED_LOOP.r + off - 0.07, SLED_LOOP.r + off + 0.07, 90).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x97a8d4, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); tr.position.set(OX + SLED_LOOP.x, 0.02, SLED_LOOP.z); scene.add(tr); }
+    // Kufenspuren entlang der Runde
+    { const pos = [], idx = [], n = way.P.length, q = {}; for (const off of [-0.4, 0.4]) { const b = pos.length / 3; for (let i = 0; i <= n; i++) for (const w of [-0.07, 0.07]) { loopPt(i / n * way.len, off + w, q); pos.push(OX + q.x, 0.02, q.z); } for (let i = 0; i < n; i++) { const a = b + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x97a8d4, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))); }
+    // Station: Schild am Wegende
+    { const c = document.createElement('canvas'); c.width = 512; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#6a4326'; g.fillRect(0, 0, 512, 160); g.strokeStyle = '#e8b13a'; g.lineWidth = 10; g.strokeRect(10, 10, 492, 140); g.fillStyle = '#fbf6ee'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 62px Georgia, serif'; g.fillText('Husky-Station', 256, 84, 460);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      const s = new THREE.Group(), face = new THREE.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35 }); s.position.set(OX + DEPOT.x + 2.4, 0, DEPOT.z - 3.4); s.rotation.y = Math.PI / 2 - 0.25; scene.add(s);
+      for (const x of [-0.85, 0.85]) box(s, 0.1, 1.75, 0.1, dark, x, 0.87, 0);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(2, 0.62, 0.07), [dark, dark, dark, dark, face, face]); b.position.set(0, 1.35, 0.07); s.add(b);
+      box(s, 2.1, 0.1, 0.2, new THREE.MeshLambertMaterial({ color: 0xe9f1ff }), 0, 1.71, 0.05);
+      for (const x of [-0.85, 0.85]) CIRC.push([DEPOT.x + 2.4 + Math.cos(s.rotation.y) * x, DEPOT.z - 3.4 - Math.sin(s.rotation.y) * x, 0.3]); }
     const lines = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 1), line); m.frustumCulled = false; scene.add(m); return m; });
-    team = { sled, elf, dogs, lines, manual: false, s: 0, speed: 0, rest: 6, run: 24, x: 0, z: 0 };
-    placeTeam(0);
+    team = { sled, elf, dogs, lines, manual: false, s: 0, speed: 0, rest: 14, x: 0, z: 0 };
+    placeTeam();
   }
   // Punkt auf der Runde: s = Bogenlänge, side = Versatz nach außen
-  const loopPt = (s, side, out) => { const a = s / SLED_LOOP.r, r = SLED_LOOP.r + side; out.x = SLED_LOOP.x + Math.cos(a) * r; out.z = SLED_LOOP.z + Math.sin(a) * r; out.yaw = Math.atan2(-Math.sin(a), Math.cos(a)); return out; };
+  function loopPt(s, side, out) {
+    const n = way.P.length, f = (((s / way.len) % 1) + 1) % 1 * n, i = Math.floor(f) % n, t = f - Math.floor(f), a = way.P[i], b = way.P[(i + 1) % n], z = way.P[(i + n - 1) % n], c = way.P[(i + 2) % n];
+    let tx = (b.x - z.x) * (1 - t) + (c.x - a.x) * t, tz = (b.z - z.z) * (1 - t) + (c.z - a.z) * t; const l = Math.hypot(tx, tz); tx /= l; tz /= l;
+    out.x = a.x + (b.x - a.x) * t + tz * side; out.z = a.z + (b.z - a.z) * t - tx * side; out.yaw = Math.atan2(tx, tz); return out;
+  }
   const _p = {}, _a = new THREE.Vector3(), _b = new THREE.Vector3();
   function stretch(m, a, b) { m.position.addVectors(a, b).multiplyScalar(0.5); m.scale.z = a.distanceTo(b); m.lookAt(b); }
   function placeTeam() {
@@ -141,8 +158,8 @@ export function createArctic(env) {
   const rig = {
     manual(on) {
       const T = team; T.manual = on;
-      if (on) { T.back = T.s; scene.add(T.elf); T.elf.position.set(OX - 13.2, 0, 27.6); T.elf.rotation.set(0, -2.0, 0); }
-      else { T.s = T.back ?? T.s; T.rest = 6; T.run = 24; T.speed = 0; T.sled.add(T.elf); T.elf.position.set(0, 0.13, -0.95); T.elf.rotation.set(0, 0, 0); placeTeam(); }
+      if (on) { scene.add(T.elf); T.elf.position.set(OX + DEPOT.x + 1.6, 0, DEPOT.z + 2.6); T.elf.rotation.set(0, -1.8, 0); }
+      else { T.s = 0; T.rest = 14; T.speed = 0; T.sled.add(T.elf); T.elf.position.set(0, 0.13, -0.95); T.elf.rotation.set(0, 0, 0); placeTeam(); }
       const P = T.elf.userData.parts; if (P.armL) { P.armL.rotation.x = P.armR.rotation.x = on ? 0 : -1.15; P.armR.rotation.z = 0; }
     },
     place(x, z, h, speed, dt = 0, steer = 0) {
@@ -159,12 +176,13 @@ export function createArctic(env) {
   function tickTeam(t, dt) {
     if (team.manual) return;
     const T = team, q = { x: player.x - OX, z: player.z };
-    // Steht man nah beim Gespann, hält es an (und lässt sich streicheln); ohnehin macht es ab und zu Pause
+    // Steht man nah beim Gespann, hält es an (und lässt sich streicheln); nach jeder Runde wartet es an der Station
     const near = [...T.dogs, T].some((d) => Math.hypot(d.x - q.x, d.z - q.z) < 2.7);
-    if (T.rest > 0) T.rest -= dt; else { T.run -= dt; if (T.run <= 0) { T.run = 22 + Math.random() * 14; T.rest = 7; } }
-    const want = near || T.rest > 0 ? 0 : 2.6;
+    if (T.rest > 0) T.rest -= dt;
+    const left = way.len - T.s % way.len, want = near || T.rest > 0 ? 0 : Math.min(3.2, 0.35 + left * 0.8);
     T.speed += (want - T.speed) * Math.min(1, dt * (want ? 1.2 : 4)); if (T.speed < 0.02) T.speed = 0;
-    T.s += T.speed * dt; placeTeam();
+    if (T.speed * dt >= left) { T.s = 0; T.speed = 0; T.rest = 14; } else T.s += T.speed * dt;
+    placeTeam();
     animDogs(t, dt, T.speed);
     const P = T.elf.userData.parts; if (P.head) P.head.rotation.y = near ? angDiff(T.sled.rotation.y, Math.atan2(player.x - T.sled.position.x, player.z - T.sled.position.z)) * 0.6 : Math.sin(t * 0.6) * 0.15;
   }
@@ -310,8 +328,8 @@ export function createArctic(env) {
     ring: () => { for (const a of animals) { a.pet = Math.max(a.pet, 1.2); a.hop = 1; } dipLeft = 9; audio?.bells?.(0.5); },
     collide: (q, circ) => { for (const a of animals) if (a.rad && !(a.kind === 'husky' && team.manual) && !a.racing && !a.watching) circ(q, a.x, a.z, a.rad); if (team && !team.manual) circ(q, team.x, team.z, 0.75); },
     info: () => ({ animals: animals.map((a) => ({ kind: a.kind, name: a.name, x: a.x, z: a.z, pets: a.pets, state: a.state, area: a.area || null, model: hasModel(a.kind === 'bear' ? 'polarbear' : a.kind) })),
-      team: team && { x: team.x, z: team.z, s: team.s, speed: team.speed, rest: team.rest }, herd: herd && { dip, visible: herd.g.visible, x: herd.g.position.x - OX, y: herd.g.position.y, z: herd.g.position.z } }),
+      team: team && { x: team.x, z: team.z, s: team.s, len: way.len, speed: team.speed, rest: team.rest, elf: { x: team.elf.getWorldPosition(_a).x - OX, z: _a.z } }, herd: herd && { dip, visible: herd.g.visible, x: herd.g.position.x - OX, y: herd.g.position.y, z: herd.g.position.z } }),
     step: (sec, dt = 0.05) => { for (let s = 0; s < sec; s += dt) update(performance.now() / 1000 + s, dt); },
-    rest: (v) => { if (team) { team.rest = v; team.run = 30; } },
+    rest: (v) => { if (team) { team.rest = v; team.s = 0; } },   // Tests: an die Station stellen, v Sekunden Pause
   };
 }

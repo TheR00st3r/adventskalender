@@ -31,7 +31,7 @@ export function buildKicksled() {
 }
 
 // Plätze suchen: leicht geneigte, freie Stellen im Umland mit freiem Auslauf bergab. clear(x, z, m) / solidAt kommen aus world.js (wie bei den Schneewellen).
-export function createKicksleds({ scene, camera, player, things, block, audio, puff, heightAt, sites, setPrompt, onThing, canStart, onStart, steer, fwd, esc, collide }) {
+export function createKicksleds({ scene, camera, player, things, block, audio, puff, heightAt, sites, setPrompt, onThing, canStart, onStart, steer, fwd, collide }) {
   const S = { on: false, cur: null, v: 0, h: 0, pushes: 0, idle: 0, snd: 0, top: 0, dist: 0 };
   const pitchAt = (x, z, h) => { const a = Math.sin(h) * 0.8, b = Math.cos(h) * 0.8; return Math.atan((heightAt(x - a, z - b) - heightAt(x + a, z + b)) / 1.6); };   // Neigung in Fahrtrichtung, + = Nase nach unten
   const list = sites.map((p, i) => {
@@ -70,7 +70,6 @@ export function createKicksleds({ scene, camera, player, things, block, audio, p
 
   function update(dt, blocked) {
     if (!S.on) return;
-    if (esc()) { dismount(); return; }
     if (blocked) return;
     const it = S.cur, g = it.grp;
     // Vorwärts-Eingabe: steigende Flanke oder Wiederholung alle 0,45 s = ein Anschieben

@@ -110,6 +110,29 @@ def fairy_line(b, pts, n, r=0.045):
     b.tube([tuple(p) for p in P], 0.012, '#1d2a1d', seg=3, caps=False)
 
 
+def shutter(b, x, y, face, hw, z0, z1, zc, col):
+    """Fensterladen (halbe Breite hw, 2 bis 7 cm vor der Wand y) mit ausgesägtem Herz bei zc: Ring aus Vierecken zwischen Herz und Rand,
+    dazu die Sägekanten; hinter dem Ausschnitt eine dunkle Fläche."""
+    def ray(a):   # Rand des Ladens in Richtung a
+        c, s = math.cos(a), math.sin(a); k = min(hw / max(abs(c), 1e-9), ((z1 - zc) if s > 0 else (zc - z0)) / max(abs(s), 1e-9)); return c * k, s * k
+    def heart(t):
+        return 0.0052 * 16 * math.sin(t) ** 3, 0.0052 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) + 0.01
+    fine = sorted((math.atan2(w, u), u, w) for u, w in (heart(-2 * math.pi * i / 360) for i in range(360)))
+    n = 28; angs = sorted([-math.pi + 2 * math.pi * (i + 0.5) / n for i in range(n)] + [math.pi / 2, -math.pi / 2] + [math.atan2(b_, a_) for a_ in (-hw, hw) for b_ in (z1 - zc, z0 - zc)])
+    inner = [min(fine, key=lambda f: abs(f[0] - a))[1:] for a in angs]; outer = [ray(a) for a in angs]; n = len(angs)
+    d0, d1 = y + face * 0.02, y + face * 0.07
+    vs = [(x + u, d, zc + w) for d in (d1, d0) for pts in (inner, outer) for u, w in pts]   # vorn innen, vorn außen, hinten innen, hinten außen
+    fs = []
+    for i in range(n):
+        j = (i + 1) % n
+        fs += [(i, n + i, n + j, j), (n + i, 3 * n + i, 3 * n + j, n + j)]
+    edge = [(i, (i + 1) % n, 2 * n + (i + 1) % n, 2 * n + i) for i in range(n)]
+    turn = lambda f: f if face < 0 else tuple(reversed(f))
+    b.add(vs, [turn(f) for f in fs], col, smooth=False)
+    b.add(vs, [turn(f) for f in edge], '#c8604e', smooth=False)   # helles Holz an der Sägekante
+    b.add([(x + u, y + face * 0.022, zc + w) for u, w in inner], [turn(tuple(range(n)))], '#120b10', smooth=False)
+
+
 def station_house(b, st, D, H):
     """Bahnhofsgebäude am Westende, hinter dem Bahnsteig: Steinsockel auf Bahnsteighöhe, Fachwerkfarben, Rundbogentür mit Kranz,
     Sprossenfenster mit Läden und Blumenkästen, Quergiebel mit Uhr, Dachreiter mit Stern, Schornsteine, Lichterketten."""
@@ -150,14 +173,11 @@ def station_house(b, st, D, H):
         lay(cx - 0.025, cx + 0.025, 0.05, 0.07, z0, z1, CREAM_W)
         for z in (z0 + h * 0.36, z0 + h * 0.68):
             lay(cx - w / 2, cx + w / 2, 0.05, 0.07, z - 0.022, z + 0.022, CREAM_W)
-        for s_ in (-1, 1):   # Fensterläden mit Herz aus Leisten
+        for s_ in (-1, 1):   # Fensterläden mit ausgesägtem Herz und Leisten
             x = cx + s_ * (w / 2 + 0.34)
-            lay(x - 0.22, x + 0.22, 0.02, 0.07, z0 - 0.04, z1 + 0.04, SHUT, ch=0.015)
+            shutter(b, x, y, face, 0.22, z0 - 0.04, z1 + 0.04, zc, SHUT)
             for z in (z0 + 0.16, z1 - 0.16):
                 lay(x - 0.22, x + 0.22, 0.07, 0.085, z - 0.035, z + 0.035, REDW_D)
-            b.ell((x - 0.04, y + face * 0.08, zc + 0.03), (0.055, 0.02, 0.055), CREAM_W, seg=6, rings=4)
-            b.ell((x + 0.04, y + face * 0.08, zc + 0.03), (0.055, 0.02, 0.055), CREAM_W, seg=6, rings=4)
-            b.cyl((x, y + face * 0.08, zc - 0.045), 0.005, 0.11, CREAM_W, seg=4, r2=0.085, caps=False)
         # Blumenkasten mit Tannengrün, roten Beeren und Schnee
         lay(cx - w / 2 - 0.1, cx + w / 2 + 0.1, 0.0, 0.24, z0 - 0.3, z0 - 0.1, '#5a3420', ch=0.02)
         for i in range(7):
@@ -203,7 +223,8 @@ def station_house(b, st, D, H):
         x = xd + s_ * 1.12
         span_box(b, x - 0.03, x + 0.03, hy0 - 0.2, hy0, H + 1.82, H + 1.87, IRON)
         lantern(b, x, hy0 - 0.2, H + 1.42, 1.1)
-    sy = hy0 - 0.56   # das Schild hängt vor der Dachkante, sonst verdeckt sie es
+    sy = hy0 - 0.86   # das Schild hängt vor der Dachkante samt ihrem Schneewulst, sonst verdeckt er es
+    for s_ in (-1, 1): span_box(b, xd + s_ * 1.0 - 0.025, xd + s_ * 1.0 + 0.025, sy + 0.05, hy0, E - 0.52, E - 0.47, IRON)   # Tragarme zur Wand
     span_box(b, xd - 1.3, xd + 1.3, sy, sy + 0.08, E - 0.57, E - 0.05, GOLD, ch=0.03)
     span_box(b, xd - 1.23, xd + 1.23, sy - 0.02, sy + 0.04, E - 0.51, E - 0.11, '#1d2a5a', ch=0.02)
     text(b, 'BAHNHOF', 0.32, (xd, sy - 0.025, E - 0.31), col='#ffd25a', face='-y', maxw=2.2, bold=0.014)
@@ -226,9 +247,9 @@ def station_house(b, st, D, H):
         for z in (zc - 0.17, zc + 0.23): b.box((gx + 0.08, cy, z), (0.03, 1.0, 0.045), CREAM_W)
         for s_ in (-1, 1): b.box((gx + 0.05, cy + s_ * 0.78, zc), (0.06, 0.36, 1.32), SHUT, ch=0.015)
         b.box((gx + 0.16, cy, zc - 0.78), (0.3, 1.24, 0.12), '#5a3420', ch=0.03); b.ell((gx + 0.16, cy, zc - 0.7), (0.15, 0.58, 0.07), SNOWB, seg=12, rings=5)
-    kr = B(); wreath(kr, (0, 0, 0), 0.4, 8); b.add(kr.v, kr.f, '#2a7048', M=T(gx + 0.12, ym, H + 1.95) @ R(90, 'Z'))
-    for s_ in (-1, 1): strip(b, [(gx + 0.2, ym + s_ * u, H + 1.55 + z) for u, z in curve([(0, 0), (0.14, 0.13), (0.27, 0.05), (0.12, -0.05), (0, 0)], 3)], 0.09, '#c4262e', (1, 0, 0), 0.01)
-    b.ell((gx + 0.22, ym, H + 1.55), (0.05, 0.05, 0.05), '#a01c24', seg=8, rings=5)
+    kr = B(); wreath(kr, (0, 0, 0), 0.4, 8); b.add(kr.v, kr.f, '#2a7048', M=T(gx + 0.19, ym, H + 1.95) @ R(90, 'Z'))
+    for s_ in (-1, 1): strip(b, [(gx + 0.27, ym + s_ * u, H + 1.55 + z) for u, z in curve([(0, 0), (0.14, 0.13), (0.27, 0.05), (0.12, -0.05), (0, 0)], 3)], 0.09, '#c4262e', (1, 0, 0), 0.01)
+    b.ell((gx + 0.29, ym, H + 1.55), (0.05, 0.05, 0.05), '#a01c24', seg=8, rings=5)
     # Quergiebel über der Tür mit Bahnhofsuhr (eigenes Objekt: längs Y gedreht)
     gb = B()
     gable(gb, 0.0, 0.14, 1.45, E, E + 1.35, REDW)
@@ -260,15 +281,14 @@ def station_house(b, st, D, H):
         span_box(b, x - 0.24, x + 0.24, y - 0.24, y + 0.24, E + 0.6, F + 0.45, '#8a4636', noise=0.1)
         span_box(b, x - 0.3, x + 0.3, y - 0.3, y + 0.3, F + 0.45, F + 0.57, SNOWB, ch=0.04)
     # Lichterkette unter der Traufe, Tannen in Kübeln neben dem Eingang
-    ey = hy0 - 0.56
+    ey = hy0 - 0.8   # vor dem Schneewulst der Traufe
     fairy_line(b, [(hx0 - 0.3, ey, E - 0.02), (-17.8, ey, E - 0.3), (-16.3, ey, E - 0.05)], 14)
     fairy_line(b, [(-12.9, ey, E - 0.05), (-12.0, ey, E - 0.3), (hx1 + 0.3, ey, E - 0.02)], 12)
     for x in (hx0 + 0.45, hx1 - 0.45):
-        y = D + 0.05
+        y = D - 0.1
         b.cyl((x, y, H + 0.18), 0.19, 0.36, '#7a3a2a', seg=8, r2=0.26)
-        for k, (r, h, z) in enumerate(((0.36, 0.55, 0.62), (0.29, 0.5, 0.94), (0.2, 0.42, 1.25))):
-            b.cyl((x, y, H + z), r, h, '#1f5c3a', seg=8, r2=0.02, smooth=False)
-            b.cyl((x, y, H + z + h * 0.3), r * 0.42, h * 0.3, SNOWB, seg=8, r2=0.02, smooth=False)
+        b.cyl((x, y, H + 0.365), 0.235, 0.02, SNOWB, seg=8)
+        fir(b, x, y, H + 0.3, 1.3)
 
 
 # =====================================================================================================================
@@ -672,7 +692,7 @@ def cottage(name='np_cottage', sort=0):
     b.prism(arch(0.62, 0), D + 0.1, D + 0.2, '#8d929e' if sort == 0 else CREAM_W, M=XZ); b.prism(arch(0.5, 0), D + 0.2, D + 0.25, dcol, M=XZ)
     for x in (-0.3, -0.1, 0.1, 0.3): b.box((x, F - 0.14, 0.95), (0.018, 0.012, 1.4), '#1c2a22')
     for z in (0.55, 1.25): b.box((-0.18, F - 0.14, z), (0.56, 0.02, 0.06), IRON, ch=0.01)
-    b.ell((0.36, F - 0.18, 0.92), (0.05, 0.05, 0.05), GOLD, seg=8, rings=6); wreath(b, (0, F - 0.17, 1.5), 0.24, 5 + sort)
+    b.ell((0.36, F - 0.18, 0.92), (0.05, 0.05, 0.05), GOLD, seg=8, rings=6); wreath(b, (0, F - 0.26, 1.5), 0.24, 5 + sort)   # ganz vor dem Türblatt: die Zweige stehen 11 cm nach allen Seiten ab
     sbox(b, (0, F - 0.42, 0.08), (1.5, 0.62, 0.17), '#7d828f', ch=0.05, rough=0.02); b.ell((-0.5, F - 0.45, 0.17), (0.32, 0.25, 0.06), SNOWB, seg=10, rings=5)
     b.box((0.78, F - 0.1, 1.72), (0.05, 0.24, 0.05), IRON); lantern(b, 0.78, F - 0.2, 1.36, 0.8)
     for x in (-1.45, 1.45):

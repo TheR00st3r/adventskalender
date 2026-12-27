@@ -65,6 +65,9 @@ try {
     const i4 = await info(); check('Wasser: ohne Brücke nicht durchwaten (Ufer hält auf)', i4.wetHits > 0, J(i4.cu) + ' ' + i4.wetHits); }
 
   // --- Höhle ---
+  { // Boden im Gang: entlang der Mittellinie und beidseits davon steigt er gleichmäßig, keine Stufen (Knick je 0,1 m; das Ende der Steigung vor der Halle macht 1,7 cm)
+    const st = await W(() => { const w = window.__advent.world, gl = w.glacier(), N = 330; let m = 0, at = null, n = 0; for (const o of [-1.5, -0.8, 0, 0.8, 1.5]) { const h = Array.from({ length: N }, (_, i) => { const t = i / N, a = gl.caveAt(t), b = gl.caveAt(t + 0.002), l = Math.hypot(b.x - a.x, b.z - a.z), x = a.x - (b.z - a.z) / l * o, z = a.z + (b.x - a.x) / l * o; return [w.heightAt(x, z), x, z]; }); for (let i = 1; i < N - 1; i++) { const k = Math.abs(h[i + 1][0] - 2 * h[i][0] + h[i - 1][0]); if (k > 0.01) n++; if (k > m) { m = k; at = [o, h[i][1], h[i][2]]; } } } return { m, at, n }; });
+    check('Höhle: Boden ohne Stufen', st.m < 0.02 && st.n <= 5, J(st)); }
   const t0 = await cave(0); const q0 = await cave(0.02);
   await go(t0.x - (q0.x - t0.x) * 8, t0.z - (q0.z - t0.z) * 8, t0.x, t0.z, 0); await sleep(1000); await shot('GL2-portal');
   let prev = t0; const noHall = await info(); check('Höhle: draußen nicht „drin“', !noHall.inCave);

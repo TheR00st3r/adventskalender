@@ -34,7 +34,7 @@ try {
   const seq = [7, 9, 7, 4]; for (const n of seq) await W((n) => { const o = window.__advent.world.churchOrgan(); o.down(n); o.up(n); }, n);
   check('Orgel: richtige Töne rücken das Lied vor, falscher nicht', (await org()).song === 4);
   await W(() => { const o = window.__advent.world.churchOrgan(); o.down(1); o.up(1); }); check('Orgel: falscher Ton bremst nicht', (await org()).song === 4);
-  await p.keyboard.press('Escape'); await sleep(200); check('Orgel: Esc steht auf', !(await org()).on);
+  await p.keyboard.press('Escape'); await sleep(200); check('Orgel: Esc beendet nichts', (await org()).on); await p.keyboard.press('KeyX'); await sleep(200); check('Orgel: X steht auf', !(await org()).on);
   check('Keine Seitenfehler', !errs.length, errs.join(' | '));
 } finally { await b.close(); srv.kill(); }
 console.log(fails ? `\n${fails} FEHLER` : '\nAlles gut.'); process.exit(fails ? 1 : 0);

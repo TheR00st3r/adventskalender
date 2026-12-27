@@ -22,6 +22,10 @@ try {
   check('onPath erkennt Ringweg und lässt Wildnis frei', res.probe[0] && res.probe[1] && !res.probe[2]);
   check('Kein Fels/Stumpf (Radius + 0.5 m) überlappt einen Weg', res.bad.length === 0);
   check('Es gibt weiterhin Felsen', res.rocks >= 20, String(res.rocks));
+  // Kein Stein auf einem Weg: Findlinge am Gletscher, Felsen im Gletscherwald und am Skihang gegen Gletscherpfad, Weg zur Höhle und Laternenweg (Trittsteine im Bach zählen nicht)
+  const st = await p.evaluate(() => { const w = window.__advent.world, gl = w.glacier(), S = w.steine(), bad = [], ways = [['Gletscherpfad', gl.wayA, 1.4], ['Gletscherpfad', gl.wayA2, 1.4], ['Weg zur Höhle', gl.wayB, 1.4], ['Gipfelweg', gl.wayC, 1.4], ['Laternenweg', w.schanzenweg().way, 1.7]];
+    for (const s of S) for (const [n, W, hw] of ways) { let b = 1e9; for (let d = 0; d <= W.len; d += 0.25) { const q = W.at(d); b = Math.min(b, Math.hypot(q.x - s.x, q.z - s.z)); } if (b < s.r + hw + 0.3) bad.push([s.art, n, +s.x.toFixed(1), +s.z.toFixed(1), +b.toFixed(2)]); } return { n: S.length, bad }; });
+  check('Kein Stein liegt auf einem Weg (Gletscherpfad, Höhle, Laternenweg)', st.n > 200 && !st.bad.length, st.n + ' Steine ' + JSON.stringify(st.bad.slice(0, 6)));
   // Rodelbahn: entlang der Fahrlinie (Start bis Ende) und am Rand liegt nichts
   const sl = await p.evaluate(() => { const w = window.__advent.world, ln = w.sledLane(); const dist = (c) => { const t = (c.x - ln.x) * ln.ux + (c.z - ln.z) * ln.uz, d = Math.abs(-(c.x - ln.x) * ln.uz + (c.z - ln.z) * ln.ux); return { t, d }; };
     const inLane = (c, extra) => { const q = dist(c); return q.t > -5 && q.t < ln.L - 41 && q.d < c.r + extra; };
