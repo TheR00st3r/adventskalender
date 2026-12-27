@@ -224,6 +224,7 @@ Standard ist ein **Spaziergang in Ich-Perspektive** durch das Dorf; über den Kn
 | Figur ansprechen | anklicken | antippen |
 | Zum heutigen Türchen | Knopf „Heute" (läuft automatisch hin) | dito |
 | Alle Türchen auf einen Blick | Knopf „Türchen" oder `T`, Antippen läuft zum Haus | Knopf 📅 |
+| Von hinten / eigene Augen | `V` oder Menü ☰ → „Von hinten“: Die Kamera folgt einem Wichtel, der läuft, springt, Ski fährt, im Zug sitzt … (Modul `public/js/thirdperson.js`, Test `node tests/hinten.mjs`); die Wahl wird im Browser gemerkt | Menü ☰ → „Von hinten“ |
 | Fahrt, Spiel oder Sitzplatz beenden | `X` (gibt es überall, wo man fährt, spielt oder sitzt; sonst Schneeengel). `Esc` gibt nur die Maus frei und schließt Fenster | ✕ bzw. Knopf, beim Sitzen loslaufen |
 | Karte / Foto / Hilfe | `M` / `P` / `H` | Karte antippen / 📷 / ❓ |
 | Sammelheft | `J` oder 📔 oben links | 📔 |

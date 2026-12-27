@@ -3,6 +3,7 @@
 // Im Regal stöbern zeigt ein gemeinfreies Wintergedicht (Meldung 'bookshop', wie früher an der Tür), im Sessel liest man es im aufgeschlagenen Buch.
 // Raumkoordinaten innen: Ursprung Bodenmitte, Eingang +z (Tür rechts, Schaufenster links), Kamin -z. Alles prozedural, erst beim ersten Betreten gebaut.
 import * as THREE from 'three';
+import { roomBox } from './raumkamera.js';
 import { pickLooked } from './look.js';
 import { mergeStatic } from './geom.js';
 import { buildOwl } from './characters.js';
@@ -409,7 +410,8 @@ export function createBookshop({ camera, player, audio, onThing, setPrompt, canS
     if (seated) placeBook();
   }
   const api = {
-    on: false, get inside() { return inside; }, interior: I, enter, exit, walk, update, collide: () => {}, escape: () => standUp(), tap: () => false, station: () => null,
+    get tp() { return seated ? { at: SEAT, yaw: SEAT.yaw + Math.PI, book: true } : null; },   // für die Ansicht von hinten (thirdperson.js)
+    on: false, get inside() { return inside; }, camBox: roomBox(I.uuid, 3, 2.5), inRoom: (x, y, z) => Math.abs(x) < 2.86 && Math.abs(z) < 2.36 && y < 2.72, interior: I, enter, exit, walk, update, collide: () => {}, escape: () => standUp(), tap: () => false, station: () => null,
     place: { x: site.x, z: site.z, door: { ...site.door } },
     outsidePose: () => ({ x: OUT.x, z: OUT.z, yaw: OUT.yaw, pitch: -0.05 }),
     fireDist: () => (inside ? Math.hypot(camera.position.x, camera.position.z + 2.1) * 2.2 : 99),

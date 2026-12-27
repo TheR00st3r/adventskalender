@@ -4,6 +4,7 @@
 // Raumkoordinaten innen: Ursprung Bodenmitte, Eingang +z, Ofen -z. Die Modelle für innen (backstube.glb, cookies.glb) werden erst beim ersten Betreten geladen.
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt (nur Math.random).
 import * as THREE from 'three';
+import { roomBox } from './raumkamera.js';
 import { pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 
@@ -497,8 +498,9 @@ export function createBakery({ scene, camera, canvas, player, things, figures, b
   }
 
   const api = {
+    get tp() { return { hide: !!st || !!cam }; },   // für die Ansicht von hinten (thirdperson.js)
     addGiftTarget, take,
-    on: false, speed: 1, interior: I, enter, exit, walk, update, collide, tap, place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW }, house,
+    on: false, speed: 1, camBox: roomBox(I.uuid, 3.5, 3), inRoom: (x, y, z) => Math.abs(x) < 3.36 && Math.abs(z) < 2.86 && y < 2.72, interior: I, enter, exit, walk, update, collide, tap, place: { x: HX, z: HZ, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW }, house,
     setLocked: (on) => { locked = !!on; if (locked && api.on) { exit(true); if (extDoor) extDoor.userData.open = 0; } paintBag(); }, get locked() { return locked; },
     get inside() { return !!S.inside; }, station: () => st, escape: () => leaveStation(),
     outsidePose: () => ({ x: DOOR.x, z: DOOR.z, yaw: OUT_YAW, pitch: -0.05 }),

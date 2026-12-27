@@ -4,6 +4,7 @@
 // Modelle: assets/blender/blockhaus.py (außen, mit den Blockwänden), blockstube.py (innen, erst in der Nähe geladen). Licht, Schatten und Oberflächen der Stube: stubenlicht.js.
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt.
 import * as THREE from 'three';
+import { houseBox } from './raumkamera.js';
 import { lookScore } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { mergeStatic, tierGeo, tierSnow } from './geom.js';
@@ -54,7 +55,7 @@ function readState() {
   return s;
 }
 
-export function createCabin({ scene, camera, canvas, player, things, playerBlockers, figBlockers, audio, hearts, onThing, setPrompt, canStart, onStart, heightAt, glowTex, softTex, compile, touch, site, clearArea, takeBretle, treeLit }) {
+export function createCabin({ scene, camera, canvas, player, things, playerBlockers, figBlockers, audio, hearts, onThing, setPrompt, canStart, onStart, heightAt, glowTex, softTex, compile, touch, site, clearArea, takeBretle, treeLit, focus }) {
   const S = readState(); const save = () => { try { localStorage.setItem('cabin', JSON.stringify(S)); } catch { /* egal */ } };
   const { x: HX, z: HZ, rot: ROT } = site, cR = Math.cos(ROT), sR = Math.sin(ROT);
   const wx = (lx, lz) => ({ x: HX + lx * cR + lz * sR, z: HZ - lx * sR + lz * cR });   // Hauskoordinaten (+z = Veranda zum Dorf) -> Welt
@@ -288,7 +289,7 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     }
     if (n >= BITES) { tell(pick(BRETLE_LINES[eat.grade])); eat = null; paintPlate(); }
   }
-  function petCat() { catT = 4; audio?.purr?.(); hearts3(K.catAt || new THREE.Vector3(1.62, 0.5, -2.45)); onThing?.('cabin-cat', pick(CAT_LINES)); }
+  function petCat() { catT = 4; focus?.(K.cat, 'pet', { body: 'cat', dur: 3.2 }); audio?.purr?.(); hearts3(K.catAt || new THREE.Vector3(1.62, 0.5, -2.45)); onThing?.('cabin-cat', pick(CAT_LINES)); }
   const loveFx = []; let loveTex = null;
   function hearts3(at) {
     loveTex ||= canvasTex(64, 64, (g) => { g.font = '44px "Segoe UI Emoji", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('❤️', 32, 36); });
@@ -406,6 +407,16 @@ export function createCabin({ scene, camera, canvas, player, things, playerBlock
     notes.forEach((s, i) => { const ph = (t * 0.3 + s.userData.ph) % 1; s.position.set(K.horn.x + ph * 0.55 + Math.sin(t * 2 + i * 2) * 0.08, K.horn.y + ph * 0.7, K.horn.z + Math.cos(t * 1.7 + i) * 0.12); s.material.opacity = song ? Math.min(1, ph * 5) * (1 - ph) : 0; });
   }
   const api = {
+    get tp() { return seated ? { at: seatPos(), lying, yaw: (loo ? looD : ROT + (lying ? BEDSPOT.yaw : 0)) + Math.PI, mug: !loo && !lying && S.sips > 0 } : null; },   // für die Ansicht von hinten (thirdperson.js)
+    // Höhe der Dielen unter einem Punkt (Stube, Veranda mit Stufe, Klohäuschen), sonst null: dort steht die Figur, das Gelände darunter liegt tiefer
+    floorAt: (x, z) => {
+      const dx = x - HX, dz = z - HZ; if (dx * dx + dz * dz > 64) return null; const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR, deck = FLOOR_Y - 0.08, k = (a, b) => clamp((lz - a) / (b - a), 0, 1);
+      if (Math.abs(lx) < W && lz > -D && lz < 4.95) { if (lz < 4.3) return FLOOR_Y + (deck - FLOOR_Y) * k(3.0, 3.25); if (Math.abs(lx) < 0.95) { const h = heightAt(x, z); return deck + (h - deck) * k(4.3, 4.95); } return null; }
+      const f = h2k(lx, lz); return Math.abs(f.x - 5.8) < 0.8 && Math.abs(f.z - 1.5) < 1 ? Math.max(heightAt(x, z), HY + 0.07) : null;
+    },
+    // Kamera von hinten: ist der Punkt im Haus (oder durch die offene Tür zu sehen)?
+    get camBox() { const up = liftV > 1.9; return houseBox({ id: 'haus', root: house, stamp: roomG.children.length, x: HX, y: FLOOR_Y, z: HZ, rot: ROT, r: [-3.7, 3.7, -0.15, 5.2, -3.2, 3.9], cut: up ? [-1.7, 1.7, LOFT_H + 0.1, LOFT_H + 1.35, -2.6, 2.6] : [-3.1, 3.1, 0.1, 2.3, -2.62, 2.62] }); },   // unten bleiben Galerieboden und Balken ganz, oben der Galerieboden
+    inRoom: (x, y, z) => { const dx = x - HX, dz = z - HZ, lx = Math.abs(dx * cR - dz * sR), lz = dx * sR + dz * cR; return lz > 2.75 ? (Dr.k > 0.6 && lx < 0.42 + Math.max(0, lz - 3.6) * 2 && y < FLOOR_Y + 2.05) || lz > 3.6 : lx < 3.22 && lz > -2.75 && y < FLOOR_Y + LOFT_H + 1.75; },
     get on() { return seated; }, get inside() { return false; }, get seated() { return seated; }, interior: null, enter: () => {}, exit: () => { if (seated) standUp(); lvl = 0; onSt = false; liftV = 0; }, get here() { return here; }, get level() { return lvl; }, get lift() { return liftV; }, walk, update, collide, escape: () => standUp(), covers: (x, z) => { const dx = x - HX, dz = z - HZ; if (dx * dx + dz * dz > 64) return false; const lx = dx * cR - dz * sR, lz = dx * sR + dz * cR; return Math.abs(lx) < W + 0.3 && Math.abs(lz) < D + 0.3; }, tap: () => false, station: () => null, toggleDoor,
     place: { x: HX, z: HZ, floorY: FLOOR_Y, rot: ROT, door: { ...DOOR }, outYaw: OUT_YAW, from: site.from, at: wx, kat, klo: kat(5.8, 2.9) }, house,
     outsidePose: () => ({ x: DOOR.x, z: DOOR.z, yaw: OUT_YAW, pitch: -0.05 }),
