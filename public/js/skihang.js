@@ -1136,7 +1136,7 @@ export function createSki(env) {
     for (const b of elBlk) b.x = R.state === 'off' ? b.hx : 1e5;
     moveLift(dt);
     if (R.state === 'lift' && !blocked) sitOnChair(dt);
-    gondel.tick(dt); if (springer) { springer.wach(); springer.tick(dt); } if (R.state === 'gondel' && !blocked) gondel.view();   // nach dem Bewegen noch einmal: sonst hinkt der Blick hinterher
+    gondel.tick(dt); if (springer) { springer.wach(); springer.tick(dt); } jump.fahne.step(dt); if (R.state === 'gondel' && !blocked) gondel.view();   // nach dem Bewegen noch einmal: sonst hinkt der Blick hinterher
     if (near) for (const n of npcs) npcStep(n, dt);
     if (R.run) { R.run.t += dt; ghost.step(R.run.t, R.x, R.y, R.z); } else ghost.drop();
     if (R.again > 0) R.again -= dt;

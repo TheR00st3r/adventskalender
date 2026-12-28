@@ -260,12 +260,13 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
       const crash = f === 'crash' || f === 'crashed', wob = clamp(s.wob || 0, -1, 1), STAND = { d: 0.4, hz: -0.01, st: 0, hL: 0, hR: 0, side: 0.05, v: 0, tx: 0.2, cx: 0.06, nx: -0.16, ax: -0.12, az: 0.42, ae: -0.35 };
       if (f === 'ready' || f === 'inrun') { const c = clamp((1 - s.h) / 0.75, 0, 1), d = mix(0.41, 0.245, c), hz = mix(-0.02, -0.12, c); rate = 14; z = { d, hz, st: 0, hL: 0, hR: 0, side: spreiz(SPUR.x - HIPX, d, hz), v: 0, tx: mix(0.22, 0.98, c), cx: mix(0.06, 0.3, c), nx: mix(-0.2, -0.95, c), ax: mix(-0.1, 0.32, c), az: 0.13, ae: mix(-0.35, -0.06, c) }; }   // Hocke: Hüfte tief und hinten, Rücken flach, Arme am Körper nach hinten
       else if (f === 'flight') { rate = 7; z = { d: 0.32, hz: 0.28, st: 0, hL: 0.25, hR: 0.25, side: 0.3, v: 0.25, tx: 0.92, cx: 0.05, nx: -0.62, ax: 0.14, az: 0.2, ae: -0.05 }; }   // gestreckt von den Knöcheln bis zum Kopf über die Ski gelegt
-      else if (f === 'flare' || (f === 'outrun' && S.jt < 1.3)) { z = { d: f === 'flare' ? 0.36 : 0.275, hz: 0, st: 0.2, hL: 0, hR: 0.55, side: 0.05, v: 0, tx: 0.06, cx: 0.02, nx: 0, ax: -0.1, az: 1.32, ae: -0.12 }; }   // Telemark: ein Ski vorn, einer hinten
+      else if (f === 'flare' || (f === 'outrun' && S.jt < 1.3 && !s.quer)) { z = { d: f === 'flare' ? 0.36 : 0.275, hz: 0, st: 0.2, hL: 0, hR: 0.55, side: 0.05, v: 0, tx: 0.06, cx: 0.02, nx: 0, ax: -0.1, az: 1.32, ae: -0.12 }; }   // Telemark: ein Ski vorn, einer hinten
       else if (f === 'result') { const j = Math.sin(S.idle * 7) * 0.12; z = { ...STAND, d: 0.43, tx: 0.02, cx: 0.02, ...(s.fell ? { nx: 0.35, ax: -0.1, az: 0.15, ae: -0.2 } : { nx: -0.15, ax: -2.7, az: -0.45 - j, ae: -0.25 }) }; }
       else if (crash) z = { ...STAND, d: 0.34, v: 0.3, side: 0.25 };
+      else if (s.quer) { rate = 8; z = { ...STAND, d: 0.3, hz: -0.03, side: 0.09, tx: 0.3, cx: 0.12, ax: -0.55, az: 0.8, ae: -0.45 }; }   // quer abschwingen: tief in den Knien, Arme zum Ausgleichen weit
       else { rate = 4; z = STAND; }
       const q = S.jp ||= { ...z, cr: 0 }, e = S.key !== S.jk ? 1 : ease(rate, dt); S.jk = S.key; for (const k in z) q[k] += (z[k] - q[k]) * e; q.cr += ((crash ? 1 : 0) - q.cr) * (e === 1 ? 1 : ease(8, dt));
-      p[I.hy] = ANKLE + SKI_Y + q.d - HIP; p[I.hz] = q.hz; p[I.tx] = q.tx; p[I.cx] = q.cx; p[I.nx] = q.nx; p[I.tz] = f === 'flight' ? clamp(-wob * 0.5, -0.4, 0.4) : 0;
+      p[I.hy] = ANKLE + SKI_Y + q.d - HIP; p[I.hz] = q.hz; p[I.tx] = q.tx; p[I.cx] = q.cx; p[I.nx] = q.nx; p[I.tz] = f === 'flight' ? clamp(-wob * 0.5, -0.4, 0.4) : 0; if (s.quer) { p[I.cy] = -0.4 * s.quer; p[I.ny] = -0.75 * s.quer; }   // Ski quer, Brust und Blick bleiben talwärts
       for (const [k, sg] of [['L', 1], ['R', -1]]) {
         const h = q['h' + k], up = ANKLE * (Math.cos(h) - 1) + BALL * Math.sin(h), fwd = BALL * (1 - Math.cos(h)) + ANKLE * Math.sin(h), w = Math.cos(q.side);   // Ferse hoch: der Fuß dreht um den Ballen
         reach(p, k, (sg * q.st + fwd - q.hz) / w, (q.d - up) / w, 0, q.side);

@@ -11,10 +11,9 @@ const SNOW = 0xf2f6fc, STEEL = 0x8e97ab, DARK = 0x4a5168, RED = 0xc4262e, WOOD =
 export const TURM = { s: 172.4, r: 1.8 };
 export const SCHRAEG = { s0: 25, s1: 156, q: [17, 19.4], T: 15 };
 export const AUSLAUF = { half: 13, s0: -13, s1: 46, gap: [20.5, 26], tor: [1.75, 6.25] };
-export const TOP = 5;   // Zeilen der Rekordtafel
 export const outHalf = (s, half) => half + 1.2 + (AUSLAUF.half - half - 1.2) * (1 - ss(30, 48, s));   // Bande: am Hang eng, im Auslauf weit
 
-export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, playerBlockers, buildVillager, say, audio, glowTex, fmtM, wann }) {
+export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, playerBlockers, buildVillager, say, audio, glowTex }) {
   const at = (s, q) => W(s, WJ + q), gy = (s, q) => { const p = at(s, q); return heightAt(p.x, p.z); };
   const parts = [], lit = [], glass = [], halo = [];   // zusammengebacken: beleuchtet, selbstleuchtend, Glas; Lichthöfe als Punkte
   const box = (w, h, d, s, y, q, c, to = parts, ry = 0, rx = 0) => { const p = at(s, q), g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); to.push([g.translate(p.x, y, p.z), c]); };   // w quer, h hoch, d längs der Bahn; rx = mit dem Hang geneigt
@@ -149,6 +148,7 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
   box(8, 4.1, 0.3, BS, by + 3.6, 0, DARK); box(8.2, 0.2, 0.6, BS, by + 5.73, 0, SNOW);
   sheet(7.7, 3.85, btex, BS + 0.17, by + 3.6, 0, Math.PI, false);
   sheet(7.7, 3.85, text(1024, 512, '#2a3a6e', (c) => { c.fillStyle = '#fff'; c.font = 'bold 150px Georgia, serif'; c.fillText('Skisprung', 512, 190); c.font = '64px system-ui, sans-serif'; c.fillText('🚠 Aufzug zur Schanze →', 512, 360); }), BS - 0.17, by + 3.6, 0, 0, false);
+  const REITER = ['ENDSTAND', 'DORFREKORDE'];   // nach dem zweiten Sprung wechselt die Tafel zwischen beiden, im Kopf leuchtet der aktive
   let shown = '';
   function board(big, sub = '', color = '#ffd25a') {
     if (shown === big + sub) return; shown = big + sub; const c = cnv.getContext('2d'); c.fillStyle = '#0a1024'; c.fillRect(0, 0, 1024, 512); c.fillStyle = '#c4262e'; c.fillRect(0, 0, 1024, 84);
@@ -157,13 +157,18 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
     c.fillStyle = '#cfe0ff'; c.font = '56px system-ui, sans-serif'; c.fillText(sub, 512, 430); btex.needsUpdate = true;
   }
 
-  // Zwischenstand des Wettkampfs: rows = [[Name, Weite als Text, ich?]], der Erste oben
-  function table(head, rows) {
-    const key = head + JSON.stringify(rows); if (shown === key) return; shown = key; const c = cnv.getContext('2d'); c.fillStyle = '#0a1024'; c.fillRect(0, 0, 1024, 512); c.fillStyle = '#c4262e'; c.fillRect(0, 0, 1024, 84);
-    c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = 'bold 50px system-ui, sans-serif'; c.fillText(head, 512, 45); c.font = 'bold 62px system-ui, sans-serif';
-    rows.forEach(([n, d, me], i) => { const y = 142 + i * 100; if (me) { c.fillStyle = '#24407a'; c.fillRect(20, y - 47, 984, 94); } c.fillStyle = me ? '#ffd25a' : '#cfe0ff'; c.textAlign = 'left'; c.fillText(i + 1 + '.  ' + n, 56, y); c.textAlign = 'right'; c.fillText(d, 968, y); });
-    btex.needsUpdate = true;
+  // Tabelle auf einer Tafel: rows = [[Name, Weite als Text, ich?, Einzelsprünge klein davor?]], der Erste oben, die eigene Zeile hervorgehoben; foot = kleine Zeile darunter
+  function liste(c, H, kopf, head, rows, foot, reiter) {
+    c.fillStyle = '#0a1024'; c.fillRect(0, 0, 1024, H); c.textBaseline = 'middle'; c.textAlign = 'center';
+    (reiter || [head]).forEach((r, i, L) => { const w = 1024 / L.length, an = r === head; c.fillStyle = an ? '#c4262e' : '#1b2645'; c.fillRect(i * w, 0, w, kopf); c.fillStyle = an ? '#fff' : '#8fa3cc'; c.font = `bold ${Math.round(kopf * (reiter ? 0.52 : 0.6))}px system-ui, sans-serif`; c.fillText(r, (i + 0.5) * w, kopf * 0.54); });
+    const oben = kopf + (reiter ? 14 : 8), h = Math.min(100, (H - oben - 4 - (foot ? 56 : 0)) / rows.length), f = Math.round(Math.min(62, h * 0.8)), gross = `bold ${f}px system-ui, sans-serif`;
+    c.font = gross; const bw = Math.max(0, ...rows.map((r) => c.measureText(r[1]).width));
+    rows.forEach(([n, d, me, klein], i) => { const y = oben + (i + 0.5) * h; if (me) { c.fillStyle = '#24407a'; c.fillRect(20, y - h * 0.47, 984, h * 0.94); } c.font = gross; c.fillStyle = me ? '#ffd25a' : '#cfe0ff'; c.textAlign = 'left'; c.fillText(i + 1 + '.  ' + n, 56, y); c.textAlign = 'right'; c.fillText(d, 968, y);
+      if (klein) { c.font = `${Math.round(f * 0.68)}px system-ui, sans-serif`; c.fillStyle = me ? '#e6c877' : '#93a8d4'; c.fillText(klein, 968 - bw - 36, y + 2); } });
+    if (foot) { c.fillStyle = '#9fb4dc'; c.textAlign = 'center'; c.font = '40px system-ui, sans-serif'; c.fillText(foot, 512, H - 32); }
   }
+  // Zwischenstand, Endstand und Dorfrekorde auf der großen Anzeigetafel, auf Wunsch mit den beiden Reitern im Kopf
+  function table(head, rows, foot = '', reiter = false) { const key = head + JSON.stringify(rows) + foot; if (shown === key) return; shown = key; liste(cnv.getContext('2d'), 512, 84, head, rows, foot, reiter ? REITER : null); btex.needsUpdate = true; }
 
   // Rekordtafel zwischen Tribüne und Talstation, von beiden Seiten zu lesen: am Weg vom Auslauf zum Aufzug und am Weg vom Dorf; hoch genug zum Durchgehen
   const rcv = document.createElement('canvas'); rcv.width = 1024; rcv.height = 640;
@@ -172,15 +177,8 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
     for (const a of [-2.35, 2.35]) { const ps = s + n * a, pq = q + c * a, g = gy(ps, pq); box(0.22, y + 1.6 - g + 0.4, 0.22, ps, (y + 1.6 + g - 0.4) / 2, pq, STEEL, parts, ry); block(ps, pq, 0.3); }
     box(4.6, 2.95, 0.2, s, y, q, DARK, parts, ry); box(4.9, 0.16, 0.45, s, y + 1.55, q, SNOW, parts, ry);
     for (const f of [1, -1]) sheet(4.4, 2.75, rtex, s - f * c * 0.12, y, q + f * n * 0.12, f > 0 ? ry : ry + Math.PI, false); }
-  let rows = [];
-  function records(top) {   // top: [{ d: Meter, t: Zeitpunkt }], weitester zuerst
-    rows = Array.from({ length: TOP }, (_, i) => { const r = top[i]; return r ? [fmtM(r.d), wann(r.t)] : ['–', '']; });
-    const c = rcv.getContext('2d'); c.fillStyle = '#0a1024'; c.fillRect(0, 0, 1024, 640); c.fillStyle = '#c4262e'; c.fillRect(0, 0, 1024, 110); c.textBaseline = 'middle';
-    c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = 'bold 66px system-ui, sans-serif'; c.fillText('🏆 REKORDTAFEL', 512, 58);
-    rows.forEach(([d, when], i) => { const y = 168 + i * 104; if (i % 2 === 0) { c.fillStyle = '#141d3c'; c.fillRect(0, y - 52, 1024, 104); }
-      c.fillStyle = i ? '#cfe0ff' : '#ffd25a'; c.textAlign = 'left'; c.font = 'bold 60px system-ui, sans-serif'; c.fillText(i + 1 + '.', 36, y); c.textAlign = 'right'; c.fillText(d, 375, y); c.font = '50px system-ui, sans-serif'; c.fillText(when, 988, y); });
-    rtex.needsUpdate = true;
-  }
+  let rows = [], rfoot = '';
+  function records(list, foot) { rows = list; rfoot = foot; liste(rcv.getContext('2d'), 640, 110, '🏆 DORFREKORDE', rows, foot); rtex.needsUpdate = true; }
 
   // ---------------- Kampfrichterturm am K-Punkt: fünf Kabinen, dem Hang nach gestuft ----------------
   for (let k = 0; k < 5; k++) { const s = 66 + k * 2.3, q = -15.5, y = Math.max(gy(s, q + 1.2), gy(s, q - 1.2)) + 2.6 + k * 0.25, g = gy(s, q) - 0.5;
@@ -243,7 +241,7 @@ export function createAnlage({ grp, WJ, W, heightAt, JUMP, platY, bake, cvs, pla
   }
   const eye = 1.6;
   return {
-    update, board, table, records, react, tower, incline, fans, mood, zuschauer: n, get tafel() { return shown; }, get rekorde() { return rows; },
+    update, board, table, records, react, tower, incline, fans, mood, zuschauer: n, get tafel() { return shown; }, get rekorde() { return rows; }, get rekordFuss() { return rfoot; },
     // Schrägaufzug: Kabine, die gerade unten (up) bzw. oben steht; beide fahren gegenläufig
     inclineStart(up) { incline.p = incline.p < 0.5 ? 0 : 1; incline.car = (incline.p === 0) === up ? 0 : 1; incline.to = 1 - incline.p; },
     inclineStep(dt) { const d = Math.sign(incline.to - incline.p) * dt / L.T; incline.p = Math.max(0, Math.min(1, incline.p + d)); placeCars(); return incline.p === incline.to; },

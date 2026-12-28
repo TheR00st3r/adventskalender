@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLAETZE } from './plaetze.js';
-import { createAnlage, TOP } from './schanzenanlage.js';
+import { createAnlage } from './schanzenanlage.js';
 import { levelOf, rate } from './wettkampf.js';
 import { goal } from './rekorde.js';
 
@@ -115,6 +115,29 @@ export function flightStep(f, dt, aq) {
   f.vh += (-uy * lift - uh * drag) * dt; f.vy += (uh * lift - uy * drag - G - (f.flare ? TUNE.flare : 0)) * dt;
   f.s -= f.vh * dt; f.y += f.vy * dt; f.t += dt; return f;
 }
+// Auslauf: frei ausgleiten, dann querstellen und mit den Kanten bremsen, Halt bei s = halt. o: { s, vh }, dazu kommen q (Sekunden seit dem Querstellen), turn (Drehwinkel) und lean (Neigung zum Hang)
+export const QUER = 1.4; const BREMS = 11;
+export const auslauf0 = (s, vh) => ({ s, vh, q: 0, turn: 0, lean: 0 });
+export function auslaufStep(o, dt, halt) {
+  const a = o.vh * o.vh / (2 * Math.max(0.3, o.s - halt)); if (o.q || a >= BREMS) { o.q += dt; o.vh = Math.max(0, o.vh - Math.max(3, a) * dt); } else o.vh = Math.max(0, o.vh - dt);
+  o.s -= o.vh * dt; o.turn = QUER * ss(0, 0.5, o.q); o.lean += ((o.q ? 0.36 * Math.min(1, o.vh / 5) : 0) - o.lean) * (1 - Math.exp(-dt * 9)); return o;
+}
+// Schneefahne: Körner fliegen von den quer gestellten Ski talwärts und fallen zurück in den Schnee (ein Zeichenaufruf für alle Springer)
+export function createFahne(parent, map) {
+  const N = 420, pos = new Float32Array(N * 3).fill(-999), vel = new Float32Array(N * 3), boden = new Float32Array(N), geo = new THREE.BufferGeometry(); let next = 0, lebt = 0; geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map, color: 0xffffff, size: 0.11, transparent: true, opacity: 0.85, depthWrite: false })); pts.frustumCulled = false; pts.visible = false; parent.add(pts);
+  return {
+    pts, get lebt() { return lebt; },
+    wirf(o, dt, x, y, z) {   // o: Auslauf (auslaufStep), Ort der Ski in der Welt
+      if (!o.q || o.vh < 0.8) return; const k = Math.min(1, o.vh / 12); o.korn = (o.korn || 0) + dt * (150 + 380 * k);
+      for (; o.korn >= 1; o.korn--) { const i = next++ % N, l = (Math.random() - 0.5) * 1.7, r = Math.random(); pos.set([x + l * Math.sin(o.turn), y + 0.05, z + l * Math.cos(o.turn) + 0.12], i * 3); vel.set([(Math.random() - 0.5) * 1.6, 0.5 + r * (1 + 2.4 * k), o.vh * (0.75 + Math.random() * 0.4) + 0.5], i * 3); boden[i] = y - 0.12; }
+    },
+    step(dt) {
+      lebt = 0; for (let i = 0; i < N; i++) { const j = i * 3; if (pos[j + 1] < -900) continue; vel[j + 1] -= 7 * dt; for (let k = 0; k < 3; k++) pos[j + k] += vel[j + k] * dt; if (pos[j + 1] < boden[i]) pos[j + 1] = -999; else lebt++; }
+      pts.visible = lebt > 0; geo.attributes.position.needsUpdate = true;
+    },
+  };
+}
 export const jumpDist = (s, y, yLip) => Math.hypot(JUMP.sLip - s, yLip - y);
 export const crouch0 = () => ({ h: 0.85, t: 0, q: 0.5 }), bal0 = (boe = neueBoen()) => ({ x: 0, y: 0, vx: 0, vy: 0, t: 0, aq: 1, err: 0, boe });   // Beginn jedes Sprungs
 export const READY = 2.4;                               // Sekunden am Balken, bevor es losgeht
@@ -160,7 +183,15 @@ function bake(parts) {
 }
 const boxAt = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 // top: die weitesten Sprünge für die Rekordtafel, d = Meter, t = Zeitpunkt (0: Bestweite aus der Zeit vor der Tafel, ohne Datum)
-const readBest = () => { try { const r = JSON.parse(localStorage.getItem('skisprung') || 'null'); if (r) { const b = +r.best || 0; return { level: levelOf(r), lost: r.lost | 0, wins: r.wins | 0, best: b, jumps: r.jumps | 0, top: Array.isArray(r.top) ? r.top : b ? [{ d: b, t: 0 }] : [] }; } } catch { /* egal */ } return { level: 1, lost: 0, wins: 0, best: 0, jumps: 0, top: [] }; };
+// duo: die beiden Sprünge der besten Summe, sumT: ihr Zeitpunkt. Ältere Spielstände haben nur die Summe: dann passen vielleicht zwei der weitesten Sprünge dazu
+const duoAus = (sum, top) => { for (const a of top) for (const b of top) if (sum && a !== b && Math.abs(a.d + b.d - sum) < 0.051) return { duo: a.t <= b.t ? [a.d, b.d] : [b.d, a.d], sumT: Math.max(a.t, b.t) }; return { duo: null, sumT: 0 }; };
+const readBest = () => { try { const r = JSON.parse(localStorage.getItem('skisprung') || 'null'); if (r) { const b = +r.best || 0; const top = Array.isArray(r.top) ? r.top : b ? [{ d: b, t: 0 }] : [], sum = +r.sum || 0; return { level: levelOf(r), lost: r.lost | 0, wins: r.wins | 0, best: b, sum, ...(Array.isArray(r.duo) ? { duo: r.duo, sumT: +r.sumT || 0 } : duoAus(sum, top)), jumps: r.jumps | 0, top }; } } catch { /* egal */ } return { level: 1, lost: 0, wins: 0, best: 0, sum: 0, duo: null, sumT: 0, jumps: 0, top: [] }; };
+// Dorfrekorde: Summe aus beiden Sprüngen eines Wettkampfs. Feste Liste, man selbst steht mit seiner besten Summe genau einmal dazwischen (me = [Name, Summe, [Sprung, Sprung], ich?], später auch Freunde)
+export const DORFREKORDE = [['Monis Opa', 84, 81], ['Korbi', 81, 77], ['Noriko', 78, 74], ['Moni', 76, 72], ['Sven', 70, 66], ['Eetu', 63, 57]];   // Name und beide Sprünge; Moni, Korbi und Monis Opa sind auch die Marken der Dorfmeisterschaft (rekorde.js)
+export const dorfliste = (me = []) => [...me, ...DORFREKORDE.map(([n, a, b]) => [n, a + b, [a, b]])].sort((a, b) => b[1] - a[1]).map(([n, d, duo, ich]) => [n, fmtM(d), !!ich, duo ? duo.map((x) => fmtM(x).slice(0, -2)).join(' + ') : '']);
+const TOP = 5, WECHSEL = [2.5, 5];   // so viele weiteste Sprünge werden gespeichert; so viele Sekunden steht die Tafel auf Endstand und auf Dorfrekorden
+// Was eine neue beste Summe in den Dorfrekorden bewirkt: Platz und wer dabei überholt wurde
+export const aufstieg = (alt, neu) => { const V = DORFREKORDE.map(([n, a, b]) => [n, a + b]); return { platz: 1 + V.filter(([, d]) => d > neu).length, ueberholt: V.filter(([, d]) => d > alt && d <= neu).map(([n]) => n), erster: !alt, summe: neu }; };
 export const fmtM = (m) => m.toFixed(1).replace('.', ',') + ' m';
 export const wann = (t) => (t ? new Date(t).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' : 'ohne Datum');
 
@@ -218,7 +249,7 @@ export function createJump(env) {
     }
     jgrp.add(new THREE.Mesh(bake(holz), lam(0xffffff, { vertexColors: true })));
   }
-  const anlage = createAnlage({ grp: jgrp, WJ, W, heightAt, JUMP, platY, bake, cvs, playerBlockers, buildVillager, say, audio, glowTex, fmtM, wann });
+  const anlage = createAnlage({ grp: jgrp, WJ, W, heightAt, JUMP, platY, bake, cvs, playerBlockers, buildVillager, say, audio, glowTex });
 
   // ---------------- Aufsprunghang: Weitenlinien (K-Punkt rot), Zahlen, Fähnchen ----------------
   const distS = (d) => { let s = JUMP.sLip; while (s > 26 && jumpDist(s, JP.yAt(s), yLip) < d) s -= 0.25; return s; };
@@ -255,6 +286,7 @@ export function createJump(env) {
   { const q = LOC(98.5, -3); sign(q.s, q.w, 'Skisprung', '🎿 zur Schanze, 200 m', 0.5, grp); }   // am Dorfrand: liegt fern der Schanze, darum in der Skihang-Gruppe
 
   // ---------------- Der Springer ----------------
+  const fahne = createFahne(jgrp, glowTex());
   const jumper = new THREE.Group(); jumper.rotation.order = 'YXZ'; jumper.visible = false; jgrp.add(jumper);
   const fig = buildVillager({ coat: 0xe5484d, hat: 0xffffff, scarf: 0xffc83d, hair: 0x6a4a30 }); fig.scale.setScalar(0.9); fig.visible = false; jumper.add(fig);   // Ego-Ansicht: nur die eigenen Ski sind zu sehen
   const skiL = new THREE.Mesh(gearGeo('ski', 0xe5484d, 0xffffff, { single: true, nobind: true }), lam(0xffffff, { vertexColors: true })), skiR = new THREE.Mesh(gearGeo('ski', 0xe5484d, 0xffffff, { single: true, nobind: true }), lam(0xffffff, { vertexColors: true }));
@@ -280,27 +312,34 @@ export function createJump(env) {
 
   // ---------------- Spielzustand ----------------
   const S = { phase: 'off', t: 0, c: null, r: null, bal: null, fl: null, take: null, q: 1, flareAt: 0, dist: 0, spin: 0, result: null, auto: null, cam: new THREE.Vector3(), camL: new THREE.Vector3(), pend: null };
-  const best = readBest(); anlage.records(best.top);
-  // Springen gegen drei aus dem Dorf: zwei Durchgänge, die Weiten zählen zusammen. Mit jeder Stufe springen sie rund 5 m weiter
+  const best = readBest();
+  const rekorde = () => [dorfliste(best.sum ? [['Du', best.sum, best.duo, true]] : []), best.best ? 'Deine weiteste Einzelweite: ' + fmtM(best.best) : ''];
+  anlage.records(...rekorde());
+  // Springen gegen drei aus dem Dorf: zwei Durchgänge, die Weiten zählen zusammen. Mit jeder Stufe springen sie 4,5 m weiter, höchstens so weit wie ihr Dorfrekord
   const RIVALS = [['Moni', -5], ['Korbi', 0], ['Monis Opa', 4]];
   let cup = null;
-  const newCup = () => { const m = 57 + (levelOf(best) - 1) * 5.5; cup = { me: [], shown: false, riv: RIVALS.map(([n, d]) => ({ n, d: [0, 1].map(() => Math.round((m + d + (Math.random() - 0.5) * 7) * 10) / 10) })) }; };
+  const newCup = () => { const m = 57 + (levelOf(best) - 1) * 4.5; cup = { me: [], shown: false, riv: RIVALS.map(([n, d]) => ({ n, d: [0, 1].map(() => Math.round((m + d + (Math.random() - 0.5) * 7) * 10) / 10) })) }; };
   const sum = (d, n) => d.slice(0, n).reduce((a, b) => a + b, 0);
   function standings() {
     const n = cup.me.length, all = [['Du', sum(cup.me, n), true], ...cup.riv.map((r) => [r.n, sum(r.d, n)])].sort((a, b) => b[1] - a[1]), place = 1 + all.findIndex((r) => r[2]);
     return { n, all, place, gap: place > 1 ? [all[0][1] - all[place - 1][1], all[0][0]] : [all[0][1] - all[1][1], all[1][0]] };
   }
-  function showCup() {   // kurz nach dem Ausgleiten: erst die eigene Weite, dann der Stand
-    cup.shown = true; const T = standings(), end = T.n === 2; anlage.table(end ? 'ENDSTAND' : 'NACH DURCHGANG 1', T.all.map(([n, d, me]) => [n, fmtM(d), me]));
+  function tafelStand() {   // nach Durchgang 2 wechselt die Tafel zwischen Endstand und Dorfrekorden, bis es weitergeht; mit dem ersten Wechsel kommt die Meldung zum neuen Rekord
+    const T = standings(), rows = T.all.map(([n, d, me]) => [n, fmtM(d), me]); if (T.n < 2) { anlage.table('NACH DURCHGANG 1', rows, cup.text); return; }
+    const [a, b] = WECHSEL, t = Math.max(0, S.t - 1.2) % (a + b); if (t < a) anlage.table('ENDSTAND', rows, cup.text, true); else { anlage.table('DORFREKORDE', ...rekorde(), true); dorfMeldung(); }
+  }
+  function dorfMeldung(gleich) { if (cup?.neu) onThing?.('ski-dorf', { ...cup.neu, gleich }); if (cup) cup.neu = null; }   // gleich: man geht schon, bevor die Tafel gewechselt hat
+  function showCup() {   // kurz nach dem Bremsen: erst die eigene Weite, dann der Stand
+    cup.shown = true; const T = standings(), end = T.n === 2, ich = Math.round(sum(cup.me, 2) * 10) / 10; if (end && ich > best.sum) { cup.neu = aufstieg(best.sum, ich); best.sum = ich; best.duo = [...cup.me]; best.sumT = Date.now(); anlage.records(...rekorde()); }
     cup.text = end ? (T.place === 1 ? '🏆 Sieg! ' : 'Platz ' + T.place + ' von 4 · ') + fmtM(T.gap[0]) + (T.place === 1 ? ' vor ' : ' hinter ') + T.gap[1] : T.place === 1 ? 'Du führst! ' + fmtM(T.gap[0]) + ' vor ' + T.gap[1] : 'Platz ' + T.place + ' · es fehlen ' + fmtM(T.gap[0]) + ' auf ' + T.gap[1];
-    msg(cup.text, T.place === 1 ? 'cup ok' : 'cup'); S.msgT = 4;
     if (!end) return;
-    const step = rate(best, T.place === 1); if (T.place === 1) { best.wins++; audio?.fanfare?.(true); anlage.react('jubel', 6); } save(); onThing?.('ski-cup', { place: T.place, level: best.level, step });
+    const step = rate(best, T.place === 1); if (T.place === 1) { best.wins++; audio?.fanfare?.(true); anlage.react('jubel', 6); } save(); onThing?.('ski-cup', { place: T.place, gap: T.gap[0], who: T.gap[1], level: best.level, step });
   }
   const save = () => { try { localStorage.setItem('skisprung', JSON.stringify(best)); } catch { /* egal */ } };
-  const showBest = () => put(E.best, 'b', (best.best ? '🏆 Bestweite ' + fmtM(best.best) + ' · ' : '') + goal('sprung'));
+  // Nur am Start: beste Summe und nächstes Ziel. Unten zeigt es die Tafel
+  const showBest = () => put(E.best, 'b', (best.sum ? '🏆 Rekord ' + fmtM(best.sum) + ' · ' : '') + goal('sprung'));
   function reset() {
-    S.t = 0; S.c = crouch0(); S.r = { s: JUMP.sTop, v: 0, y: inrun.yAt(JUMP.sTop) }; S.bal = bal0(); S.prot = { flug: [], hocke: { t: 0, gut: 0, dev: 0 }, bal: { t: 0, gut: 0, max: 0, maxT: 0 } }; S.fl = null; S.take = null; S.flareAt = 0; S.dist = 0; S.spin = 0; S.result = null; S.pend = null; S.x = 0; S.crash = null; S.grace = null; S.frozen = false; S.ttc = 9; S.wob = 0; S.pc = 0.5; S.cp = 0.5; S.roll = 0; S.e = 0.9; S.msgT = 0;
+    S.t = 0; S.c = crouch0(); S.r = { s: JUMP.sTop, v: 0, y: inrun.yAt(JUMP.sTop) }; S.out = auslauf0(0, 0); S.snd = 0; S.bal = bal0(); S.prot = { flug: [], hocke: { t: 0, gut: 0, dev: 0 }, bal: { t: 0, gut: 0, max: 0, maxT: 0 } }; S.fl = null; S.take = null; S.flareAt = 0; S.dist = 0; S.spin = 0; S.result = null; S.pend = null; S.x = 0; S.crash = null; S.grace = null; S.frozen = false; S.ttc = 9; S.wob = 0; S.liegt = 0; S.eh = null; S.kipp = [0, 0]; S.kippZ = [0, 0]; S.neig = null; S.pc = 0.5; S.cp = 0.5; S.roll = 0; S.e = 0.9; S.msgT = 0;
   }
   // Steuerungshinweis: was jetzt zu drücken ist (Tasten bzw. Knüppel und ⤴️), die gerade nötige Richtung leuchtet; darunter, was als Nächstes kommt
   const TOUCH = () => matchMedia('(pointer: coarse)').matches; let hintNow = null;
@@ -319,9 +358,9 @@ export function createJump(env) {
       const jetzt = S.grace != null || S.ttc < 0.15;
       if (S.frozen || S.grace != null) { h = SPR(true) + ' <b>' + (jetzt ? 'Jetzt landen!' : 'Landen, wenn der Ring zu ist') + '</b>'; cls = jetzt ? 'jetzt' : 'gleich'; dann = 'Ohne Drücken gibt es einen Sturz'; }
       else { const x = S.bal.x - balOpt()[0]; h = wahl(tp ? '◀' : '←', tp ? '▶' : '→', x > 0.18 ? -1 : x < -0.18 ? 1 : 0) + ' <b>' + (x > 0.18 ? 'Nach links halten' : x < -0.18 ? 'Nach rechts halten' : 'Gut so, Balance halten') + '</b>'; dann = 'Gleich: ' + SPR() + ' zum Landen, wenn der Ring zu ist'; }
-    } else if (ph === 'flare' || ph === 'outrun') { h = '✓ <b>' + (ph === 'flare' ? 'Landung …' : 'Gelandet! Ausgleiten lassen') + '</b>'; dann = 'Nichts drücken'; }
-    else if (ph === 'crash' || ph === 'crashed') { h = '<b>Sturz!</b>'; dann = 'Gleich kannst du es nochmal versuchen'; }
-    else if (ph === 'result') { h = !cup?.shown ? '✓ <b>Gleich kommt der Zwischenstand</b>' : SPR() + ' <b>' + (cup.me.length < 2 ? '2. Durchgang' : 'Neuer Wettkampf') + '</b> <span class="sj-pause"></span>' + kap(tp ? '✕' : 'X') + ' <b>Verlassen</b>'; }
+    } else if (ph === 'flare' || ph === 'outrun') { h = '✓ <b>' + (ph === 'flare' ? 'Landung …' : 'Gelandet!') + '</b>'; dann = 'Nichts drücken'; }
+    else if (ph === 'crash' || ph === 'crashed') { h = '<b>Sturz!</b>'; dann = 'Du rutschst in den Auslauf, nichts drücken'; }
+    else if (ph === 'result') { h = !cup?.shown ? '✓ <b>Gleich kommt der ' + (cup?.me.length > 1 ? 'Endstand' : 'Zwischenstand') + '</b>' : SPR() + ' <b>' + (cup.me.length < 2 ? '2. Durchgang' : 'Neuer Wettkampf') + '</b> <span class="sj-pause"></span>' + kap(tp ? '✕' : 'X') + ' <b>Verlassen</b>'; }
     const k = cls + h + dann; if (k === hintNow) return; hintNow = k; E.hint.className = cls; E.hint.innerHTML = '<div>' + h + '</div>' + (dann ? '<small>' + dann + '</small>' : '');
   }
   // ---------------- Aufzüge: mit dem Schrägaufzug vom Auslauf zum Turm (und zurück), im Turm hinauf zum Startbalken ----------------
@@ -352,34 +391,37 @@ export function createJump(env) {
   let hudAn = false; const hud = (on) => { if (hudAn !== on) { hudAn = on; onThing?.('ski-jump-hud', { on }); } };   // Meldungen warten, bis die Anzeige des Sprungs weg ist
   function start() {
     hud(true);
+    if (cup?.neu) dorfMeldung(); else if (cup?.me.length > 1) onThing?.('ski-dorf', null);   // gleich weiter: das Ergebnis macht die Sicht auf den Anlauf frei
     if (!cup || cup.me.length > 1) newCup(); cup.shown = false;
-    reset(); S.phase = 'ready'; jumper.visible = true; root.hidden = false; showBest(); msg('Bereit …', 'big'); anlage.tower.y = 1; anlage.tower.to = 0;   // die Kabine fährt leer wieder hinunter
+    reset(); S.phase = 'ready'; jumper.visible = true; root.hidden = false; showBest(); msg(''); anlage.tower.y = 1; anlage.tower.to = 0;   // die Kabine fährt leer wieder hinunter
     anlage.react('ruhe'); anlage.board('Du!', 'Stufe ' + levelOf(best) + ' · Durchgang ' + (cup.me.length + 1) + ' von 2');
     S.pc = Math.atan(IN_GRADE(JUMP.sTop)) + EYE_DOWN; place(0); camPlace();
     audio?.pop?.(); hooks?.status?.('🎿 Hocke halten (Hoch/Runter), an der Kante abspringen (Leertaste).', 5);
   }
-  function stop() { if (cup?.me.length > 1 && !cup.shown) showCup(); cup = null;   // wer nach dem letzten Sprung gleich geht, bekommt die Wertung trotzdem
+  function stop() { if (cup?.me.length > 1 && !cup.shown) showCup(); dorfMeldung(true); cup = null;   // wer nach dem letzten Sprung gleich geht, bekommt die Wertung trotzdem
     S.phase = 'off'; jumper.visible = false; root.hidden = true; msg(''); anlage.tower.to = 0; anlage.react('ruhe'); hud(false); }
 
   // Ego-Ansicht: Kamera sitzt fest über den Skiern und blickt EYE_DOWN nach unten, die Ski bleiben immer im Bild (S.pc = Blicknick, S.e = Augenhöhe)
-  const EYE_DOWN = 0.3, STOPP = JUMP.s0 + 9;
+  const EYE_DOWN = 0.3, STOPP = JUMP.s0 + 5.5;
   function place(dt) {
     const air = S.phase === 'flight' || S.phase === 'flare', inr = S.phase === 'ready' || S.phase === 'inrun', f = S.fl && !inr ? S.fl : null, s = f ? f.s : S.r.s, y = f ? f.y : S.r.y, p = posW(s);
     const tief = inr ? spurTief(IN_GRADE(s)) : f && air ? spurTief(IN_GRADE(JUMP.sLip)) * (1 - ss(0, 0.2, f.t)) : 0;   // im Anlauf laufen die Ski in den Rillen, nach der Kante heben sie weich heraus
     jumper.position.set(p.x, y + 0.02 - tief, p.z);
-    let pc, roll = 0, v = 0, e = 0.9;
+    let pc, roll = 0, v = 0, e = 0.9, um = 0;
     if (dt > 0) S.wob += (((S.phase === 'flight' && !S.frozen) ? S.bal.x - balOpt(S.bal.t)[0] : 0) - S.wob) * (1 - Math.exp(-dt * 10));   // Ski wackeln seitlich, wenn die Balance nicht stimmt
     const sm = (t) => { S.pc += (t - S.pc) * (1 - Math.exp(-dt * 5)); return S.pc; };
     if (inr) { pc = S.pc = Math.atan(IN_GRADE(s)) + EYE_DOWN; e = 0.75 + 0.6 * S.c.h; }
     else if (f && air) {
       const pathA = Math.atan2(-f.vy, f.vh), sa = Math.atan((JP.yAt(s - 5) - JP.yAt(s - 7)) / 2), hg = Math.max(0, f.y - JP.yAt(s)), k = 1 - ss(1, 9, hg);   // je näher am Boden, desto mehr Blick entlang des Hangs
       pc = dt > 0 ? sm((pathA + 0.2) * (1 - k) + (sa * 0.9 + 0.12) * k) : S.pc; e = 0.8; v = S.phase === 'flare' ? 0.05 : 0.24;
-    } else if (S.phase === 'crash' || S.phase === 'crashed') { pc = S.pc + S.spin * 0.35; roll = S.spin * 0.3; e = Math.max(0.25, 0.8 - S.spin * 0.12); }
-    else { v = 0; const g = JP.yAt(s + 0.5) - JP.yAt(s - 0.5); pc = dt > 0 ? sm(Math.atan(g) + EYE_DOWN) : S.pc; e = 0.9; }   // Auslauf: Blick den Hang entlang
-    S.cp = pc - (S.phase === 'outrun' || S.phase === 'result' ? EYE_DOWN * (1 - Math.min(1, (S.out?.vh ?? 0) / 14)) : 0);   // beim Ausgleiten hebt sich der Blick zur Anzeigetafel
+    } else if (S.phase === 'crash') { pc = S.pc; um = S.spin * 0.35; roll = S.spin * 0.3; e = Math.max(0.25, 0.8 - S.spin * 0.12); }
+    else { v = 0; const g = JP.yAt(s + 0.5) - JP.yAt(s - 0.5); pc = dt > 0 ? sm(Math.atan(g) + EYE_DOWN) : S.pc; e = (0.9 - 0.4 * S.out.lean) * (1 - S.liegt) + 0.42 * S.liegt; um = S.kipp[0]; roll = S.kipp[1] + 0.1 * S.liegt; if (S.eh != null) e = S.eh += (e - S.eh) * (1 - Math.exp(-dt * 5)); }   // Auslauf: Blick den Hang entlang, nach dem Sturz im Liegen
+    S.blick = pc - (S.phase === 'outrun' || S.phase === 'crashed' || S.phase === 'result' ? (EYE_DOWN + 0.15) * (1 - Math.min(1, (S.out?.vh ?? 0) / 14)) : 0);   // beim Ausgleiten hebt sich der Blick zur Anzeigetafel
+    S.cp = S.blick + um; S.neig = pc - EYE_DOWN + um - 1.3 * S.liegt;   // um: Überschlag beim Sturz; neig: Neigung der Figur von hinten gesehen
     S.roll = roll; S.e = e + tief;   // die Augen bleiben, wo sie waren
-    jumper.rotation.set(pc - EYE_DOWN, 0, roll + S.wob * 0.4);
+    jumper.rotation.set(pc - EYE_DOWN + um - 0.3 * S.liegt, 0, roll + S.wob * 0.4);
     skiPiv[0].position.set(-SPUR.x - S.wob * 0.5, 0.02, tailZ); skiPiv[1].position.set(SPUR.x - S.wob * 0.5, 0.02, tailZ); skiPiv[0].rotation.y = -v; skiPiv[1].rotation.y = v;
+    skis.rotation.set(0, S.out.turn, -S.out.lean);   // beim Bremsen stehen die Ski quer auf den Bergkanten, der Blick bleibt talwärts
   }
   function camPlace() {
     if (S.hold) { camera.position.set(...S.hold[0]); camera.rotation.order = 'YXZ'; camera.lookAt(...S.hold[1]); return; }   // Test: feste Kamera
@@ -410,10 +452,12 @@ export function createJump(env) {
   function finish(dist, why) {
     protokoll(dist);
     S.phase = 'outrun'; S.dist = dist; S.msgT = 2.4; cup.me.push(Math.round(dist * 10) / 10);
-    if (dist > 0) { const d = Math.round(dist * 10) / 10, nb = d > best.best; best.jumps++; if (nb) best.best = d; best.top = [...best.top, { d, t: Date.now() }].sort((a, b) => b.d - a.d).slice(0, TOP); anlage.records(best.top); save(); S.result = { dist, nb }; msg(fmtM(dist) + (nb ? ' · neue Bestweite!' : ''), 'big ok'); audio?.fanfare?.(nb); onThing?.('ski-jump', { dist, best: best.best }); showBest(); puff?.(new THREE.Vector3(jumper.position.x, jumper.position.y + 0.2, jumper.position.z), 10); audio?.thud?.();
+    if (dist > 0) { const d = Math.round(dist * 10) / 10, nb = d > best.best; best.jumps++; if (nb) best.best = d; best.top = [...best.top, { d, t: Date.now() }].sort((a, b) => b.d - a.d).slice(0, TOP); anlage.records(...rekorde()); save(); S.result = { dist, nb }; audio?.fanfare?.(nb); onThing?.('ski-jump', { dist, best: best.best }); puff?.(new THREE.Vector3(jumper.position.x, jumper.position.y + 0.2, jumper.position.z), 10); audio?.thud?.();
       anlage.react('jubel', dist >= K_DIST ? 6 : 3); anlage.board(fmtM(dist), nb ? 'Neue Bestweite!' : 'Bestweite ' + fmtM(best.best), dist >= K_DIST ? '#7dffb2' : '#ffd25a'); }
     else { S.result = { dist: 0, why }; msg('Sturz! 0 Punkte', 'big bad'); audio?.splat?.(); best.jumps++; save(); onThing?.('ski-jump', { dist: 0, why }); anlage.react('oh', 3); anlage.board('Sturz', 'Aufstehen, abklopfen, nochmal!', '#ff8a8a'); }
   }
+  function hinfallen() {   // Überschlag aus der Luft zu Ende drehen, dann auf dem Rücken weiter, Füße voran
+    const R = Math.PI * 2, p = S.spin * 0.35, r = S.spin * 0.3; S.kipp = [p, r]; S.kippZ = [p > 0.5 ? Math.ceil(p / R) * R : 0, Math.round(r / R) * R]; S.eh = S.e; }
   function toFlight(crash) {
     const r = S.r, q = S.take ? Math.max(0, S.take.q) : 0;
     S.fl = flugStart(r.v, q, yLip); S.x = 0; S.phase = crash ? 'crash' : 'flight'; S.crash = crash; S.spin = 0;
@@ -429,14 +473,13 @@ export function createJump(env) {
     const n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n;
     if (S.phase === 'ready') {
       crouchStep(S.c, dt, inp.f);
-      if (S.t > 2.0 && S.t < 2.2) msg('Los!', 'big ok'); if (S.t >= READY) { S.phase = 'inrun'; S.t = 0; msg(''); audio?.whoosh?.(); }
-      else if (S.t < 2.0) put(E.msg, 'm', S.t < 1.0 ? 'Bereit …' : 'Hocke runter!');
+      if (S.t >= READY) { S.phase = 'inrun'; S.t = 0; put(E.best, 'b', ''); audio?.whoosh?.(); }
     } else if (S.phase === 'inrun') {
       let hit = false; for (let i = 0; i < n && !hit; i++) { if (!hockeFest(S.r)) { crouchStep(S.c, h, inp.f); const p = S.prot.hocke, d = S.c.h - crouchOpt(S.c.t); p.t += h; p.dev += d * h; if (Math.abs(d) < 0.09) p.gut += h; } hit = inrunStep(S.r, h, inrun, S.c.q); }
       if (hit) toFlight(!S.take || S.take.q < 0);
     } else if (S.phase === 'flight' || S.phase === 'flare' || S.phase === 'crash') {
       if (S.phase === 'flight' && S.grace == null) { S.ttc = ttc(); S.frozen = S.ttc < 1.0; }   // letzte Sekunde: keine Balance mehr, nur noch der Landekreis
-      if (S.grace != null) { if ((S.grace -= dt) <= 0) { S.grace = null; S.phase = 'crash'; finish(0, 'landung'); S.phase = 'crashed'; S.tout = 0; } }
+      if (S.grace != null) { if ((S.grace -= dt) <= 0) { S.grace = null; S.phase = 'crash'; finish(0, 'landung'); S.phase = 'crashed'; hinfallen(); } }
       else for (let i = 0; i < n && S.fl; i++) {
         if (S.phase === 'flight' && !S.frozen) { balStep(S.bal, h, inp); const p = S.prot.bal; p.t += h; if (S.bal.err < 0.25) p.gut += h; if (S.bal.err > Math.abs(p.max)) { p.max = S.bal.x; p.maxT = S.bal.t; } }
         if (S.phase === 'flight') S.prot.flug.push([h, S.bal.aq]);
@@ -445,21 +488,22 @@ export function createJump(env) {
         if (S.phase === 'crash') S.spin += h * 7;
         if (S.fl.y <= gnd || S.fl.s < 30) {
           S.fl.y = Math.max(S.fl.y, gnd); const ok = S.phase === 'flare', d = jumpDist(S.fl.s, S.fl.y, yLip);
-          S.out = { vh: S.fl.vh, s: S.fl.s }; if (ok) { finish(d); } else { S.grace = 0.12; S.gd = d; } break;   // kleine Schonfrist: ein Druck knapp nach dem Bodenkontakt zählt noch
+          S.out = auslauf0(S.fl.s, S.fl.vh); if (ok) { finish(d); } else { S.grace = 0.12; S.gd = d; } break;   // kleine Schonfrist: ein Druck knapp nach dem Bodenkontakt zählt noch
         }
       }
-    } else if (S.phase === 'outrun') {
-      const o = S.out; o.vh = Math.max(0, o.vh - (o.s > 42 ? 1 : Math.max(0.7, 1.15 * o.vh * o.vh / (2 * Math.max(0.5, o.s - STOPP)))) * dt);   // erst gleiten, dann lang ausrollen bis kurz vor die Bande
-      o.s -= o.vh * dt; S.fl.s = o.s; { const p = posW(o.s); S.fl.y = Math.max(JP.yAt(o.s), heightAt(p.x, p.z), meshH(p.x, p.z)) + 0.05; }   // über der gezeichneten Fläche samt präpariertem Schnee, sonst sinken die Ski ein
+    } else if (S.phase === 'outrun' || S.phase === 'crashed') {   // nach einem Sturz geht es genauso hinunter, nur im Liegen: unten steht jeder vor der Tafel
+      const liegend = S.phase === 'crashed', o = S.out; if (liegend && o.s > 62) o.vh += (26 - o.vh) * Math.min(1, dt * 2); auslaufStep(o, dt, STOPP); S.fl.s = o.s; { const p = posW(o.s); S.fl.y = Math.max(JP.yAt(o.s), heightAt(p.x, p.z), meshH(p.x, p.z)) + 0.05; }   // über der gezeichneten Fläche samt präpariertem Schnee, sonst sinken die Ski ein
+      fahne.wirf(o, dt, posW(o.s).x, S.fl.y, posW(o.s).z); if ((S.snd -= dt) <= 0) { S.snd = 0.13; if (liegend && !o.q) puff?.(new THREE.Vector3(jumper.position.x, S.fl.y + 0.15, jumper.position.z), 4); audio?.carve?.(Math.min(1, o.vh / 22), o.q ? 1 : 0); }
       if (o.vh < 0.25) { S.phase = 'result'; S.t = 0; }
-    } else if (S.phase === 'crashed') {
-      S.tout += dt; S.spin += dt * 3; if (S.tout > 1.4) { S.phase = 'result'; S.t = 0; }
     }
-    if (S.phase === 'result' && !cup.shown && S.t > 1.2) showCup();
-    if (S.phase === 'result') { put(E.phase, 'p', S.result?.dist ? fmtM(S.result.dist) : 'Sturz'); showBest(); }
+    if (S.phase === 'crashed') S.liegt += (1 - S.liegt) * (1 - Math.exp(-dt * 6)); else if (S.phase === 'result') S.liegt *= Math.exp(-dt * 4);   // unten aufstehen
+    for (const i of [0, 1]) S.kipp[i] += (S.kippZ[i] - S.kipp[i]) * (1 - Math.exp(-dt * 3));
+    if (S.phase === 'result') S.out.lean *= Math.exp(-dt * 6);
+    if (S.phase === 'result' && !cup.shown && S.t > 1.2) showCup(); if (S.phase === 'result' && cup.shown) tafelStand();
+    if (S.phase === 'result') { put(E.phase, 'p', S.result?.dist ? fmtM(S.result.dist) : 'Sturz'); }
     // Anzeige
-    const ph = S.phase, sp = ph === 'ready' || ph === 'inrun' ? S.r.v : ph === 'outrun' ? S.out.vh : ph === 'result' || ph === 'crashed' ? 0 : S.fl ? Math.hypot(S.fl.vh, S.fl.vy) : 0;
-    if (ph === 'ready') put(E.phase, 'p', 'Anlauf'); else if (ph === 'inrun') put(E.phase, 'p', S.take ? (S.pend || '') : 'Anlauf'); else if (ph === 'flight') put(E.phase, 'p', 'Flug'); else if (ph === 'flare') put(E.phase, 'p', 'Landung'); else if (ph === 'outrun') put(E.phase, 'p', S.result?.dist ? fmtM(S.result.dist) : 'Sturz');
+    const ph = S.phase, sp = ph === 'ready' || ph === 'inrun' ? S.r.v : ph === 'outrun' || ph === 'crashed' ? S.out.vh : ph === 'result' ? 0 : S.fl ? Math.hypot(S.fl.vh, S.fl.vy) : 0;
+    if (ph === 'ready') put(E.phase, 'p', S.t < 2 ? 'Bereit …' : 'Los!'); else if (ph === 'inrun') put(E.phase, 'p', S.take ? (S.pend || '') : 'Anlauf'); else if (ph === 'flight') put(E.phase, 'p', S.fl.t < 0.9 && S.pend || 'Flug'); else if (ph === 'flare') put(E.phase, 'p', 'Landung'); else if (ph === 'outrun') put(E.phase, 'p', fmtM(S.dist)); else if (ph === 'crash' || ph === 'crashed') put(E.phase, 'p', 'Sturz');
     put(E.speed, 'v', ph === 'off' ? '' : Math.round(sp * 3.6) + ' km/h');
     show(E.crouch, ph === 'ready' || (ph === 'inrun' && !hockeFest(S.r))); show(E.land, ph === 'flight' && (S.frozen || S.grace != null)); show(E.bal, ph === 'flight' && !S.frozen && S.grace == null);
     if (ph === 'ready' || ph === 'inrun') {
@@ -476,7 +520,7 @@ export function createJump(env) {
     if (['outrun', 'result', 'crash', 'crashed'].includes(S.phase)) { const a = anlage.stops.tal, x = jumper.position.x, z = jumper.position.z; return { x, z, yaw: Math.atan2(x - a.x, z - a.z) }; }   // Blick zum Aufzug
     return { x: fp.x, z: fp.z, yaw: Math.PI };
   },
-    get tp() { return { phase: S.phase, mesh: skis, x: jumper.position.x, y: jumper.position.y, z: jumper.position.z, pitch: jumper.rotation.x, roll: jumper.rotation.z, look: -S.cp, h: S.c ? S.c.h : 1, wob: S.wob || 0, t: S.t, v: S.r ? S.r.v : 0, fell: !S.result?.dist }; },   // für die Ansicht von hinten (thirdperson.js)
-    start, stop, press, drive, info, ride, skip, get riding() { return isRide(); }, anlage, get on() { return S.phase !== 'off'; }, get phase() { return S.phase; }, foot: fp, group: jgrp, yLip, setAuto: (f) => { S.auto = f; }, hold: (c, l) => { S.hold = c && [c, l]; }, tune: TUNE, jp: JP, inrun };
+    get tp() { return { phase: S.phase, mesh: skis, x: jumper.position.x, y: jumper.position.y, z: jumper.position.z, pitch: S.neig ?? jumper.rotation.x, roll: jumper.rotation.z, liegt: S.liegt || 0, look: -(S.blick ?? S.cp), h: S.c ? S.c.h : 1, wob: S.wob || 0, t: S.t, v: S.r ? S.r.v : 0, turn: S.out?.turn || 0, lean: S.out?.lean || 0, vh: S.out?.vh || 0, fell: !S.result?.dist }; },   // für die Ansicht von hinten (thirdperson.js)
+    start, stop, press, drive, info, ride, skip, get riding() { return isRide(); }, anlage, get on() { return S.phase !== 'off'; }, get phase() { return S.phase; }, foot: fp, fahne, group: jgrp, yLip, setAuto: (f) => { S.auto = f; }, hold: (c, l) => { S.hold = c && [c, l]; }, tune: TUNE, jp: JP, inrun };
   return api;
 }

@@ -10,6 +10,7 @@ import { createAudio } from './audio.js';
 import { loadModels } from './models.js';
 import { UNLOCK, signToast, longDate } from './unlocks.js';
 import { createAlbum } from './album.js';
+import { fmtM } from './skisprung.js';
 import { MEDAL, goal, noteRecords, recordsHtml, standing } from './rekorde.js';
 import { fmtTime } from './huskyrun.js';
 import { strobeOn, setStrobe } from './partylicht.js';
@@ -141,8 +142,27 @@ let news = '';   // zuletzt gemeldete Freischaltung (die Mitternachtsprüfung h�
 let medalTimer;
 function medals(news) {
   if (!news.length) return;
-  const el = $('medal'), S = standing(); el.replaceChildren(...news.map((n) => Object.assign(document.createElement('b'), { textContent: MEDAL[n.medal] + ' ' + n.name.replace(/^\S+ /, '') + ': ' + n.who + ' geschlagen!' })), Object.assign(document.createElement('small'), { textContent: 'Dorfmeisterschaft: Platz ' + S.place + ' von ' + S.of }));
-  el.hidden = false; ui.chime(); ui.confetti(); clearTimeout(medalTimer); medalTimer = setTimeout(() => { el.hidden = true; }, 6000);
+  banner(news.map((n) => MEDAL[n.medal] + ' ' + n.name.replace(/^\S+ /, '') + ': ' + n.who + ' geschlagen!'), [platzDorf()]); ui.chime(); ui.confetti();
+}
+const platzDorf = () => { const S = standing(); return 'Dorfmeisterschaft: Platz ' + S.place + ' von ' + S.of; };
+function banner(gross, klein, dazu) {   // dazu: unter das hängen, was gerade noch steht
+  const el = $('medal'), z = (tag) => (t) => Object.assign(document.createElement(tag), { textContent: t }), L = [...gross.map(z('b')), ...klein.filter(Boolean).map(z('small'))];
+  if (dazu && !el.hidden) el.append(...L); else el.replaceChildren(...L);
+  el.hidden = false; clearTimeout(medalTimer); medalTimer = setTimeout(() => { el.hidden = true; }, 6000);
+}
+// Skispringen: die Medaille für eine neue Summe wird mit dem Platz in den Dorfrekorden gemeldet, nicht extra
+let sprungMedaille = null;
+function skiCup(v) {
+  const neu = noteRecords(); sprungMedaille = neu.find((n) => n.key === 'sprung') || null; medals(neu.filter((n) => n.key !== 'sprung'));
+  if (v.place === 1) { ui.chime(); ui.confetti(); }
+  banner([v.place === 1 ? '🏆 Gewonnen! ' + fmtM(v.gap) + ' vor ' + v.who : '🎿 Platz ' + v.place + ', es fehlen ' + fmtM(v.gap) + ' auf ' + v.who], [stufe(v, 'die drei').trim()]);
+}
+function skiDorf(v) {
+  if (!v) { $('medal').hidden = true; return; }
+  const s = fmtM(v.summe), U = v.ueberholt, wen = U.length > 3 ? U.length + ' aus dem Dorf' : U.length > 1 ? U.slice(0, -1).join(', ') + ' und ' + U.at(-1) : U[0], M = sprungMedaille; sprungMedaille = null;
+  if (U.length || v.erster) { ui.chime(); ui.confetti(); }
+  banner([U.length ? '📈 Dorfrekord: jetzt Platz ' + v.platz + '!' : v.erster ? '📈 Neu im Dorfrekord: Platz ' + v.platz : '📈 Neuer Rekord: ' + s],
+    [U.length ? wen + ' überholt, mit ' + s : v.erster ? 'mit ' + s : 'Weiter Platz ' + v.platz + ' im Dorfrekord', M && MEDAL[M.medal] + ' ' + ['', 'Bronze', 'Silber', 'Gold'][M.medal] + ' geholt · ' + platzDorf()], v.gleich);
 }
 const stufe = (v, who) => (v.step > 0 ? ' ⬆️ Stufe ' + v.level + ': ' + who + ' legen zu!' : v.step < 0 ? ' ⬇️ Stufe ' + v.level + ': ' + who + ' lassen es ruhiger angehen.' : '');
 function onThing(id, v) {
@@ -259,7 +279,8 @@ function onThing(id, v) {
   else if (id === 'sm-air') { if (v.t > 0.9) ui.toast('🏍️ Hui! ' + v.t.toFixed(1).replace('.', ',') + ' s in der Luft, ' + Math.round(v.dist) + ' m weit!', 2600); }
   else if (id === 'ski-trick') ui.toast('🤸 ' + v.name + ' – ' + v.pts + ' Punkte!', 3000);
   else if (id === 'ski-route') { ui.chime(); if (v.isBest) ui.confetti(); ui.toast((v.way === 'kamm' ? '🏔️ Über den ganzen Kamm: ' : '⛰️ Einmal um den Berg: ') + raceTime(v.time) + (v.isBest ? ' – neuer Rekord!' : ' · Rekord ' + raceTime(v.best)) + ' · ' + goal(v.way === 'kamm' ? 'kamm' : 'umfahrung'), 7000); }
-  else if (id === 'ski-cup') { if (v.place === 1) { ui.chime(); ui.confetti(); } if (v.step) ui.toast((v.place === 1 ? '🏆 Wettkampf gewonnen!' : '🎿 Kopf hoch!') + stufe(v, 'Moni, Korbi und ihr Opa'), 6000); }
+  else if (id === 'ski-cup') skiCup(v);
+  else if (id === 'ski-dorf') skiDorf(v);
   else if (id === 'ski-air') { if (v.t > 1.0) ui.toast('✈️ Was für ein Sprung! ' + v.t.toFixed(1).replace('.', ',') + ' s in der Luft.', 3000); }
   // Berggasthof am Gipfel (gasthof.js)
   else if (id === 'gasthof-hint') ui.toast(v, 5500);

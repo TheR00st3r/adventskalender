@@ -60,7 +60,7 @@ import { createWaitingRoom } from './waitingroom.js';
 import { createChurch } from './church.js';
 import { createKicksleds } from './schlitten.js';
 import { umfGrade, createSki, planSki, skiShape, skiMask, spurShape } from './skihang.js';
-import { nearJump } from './skisprung.js';
+import { nearJump, QUER } from './skisprung.js';
 import { createPistenbully } from './pistenbully.js';
 import { WELT } from './plaetze.js';
 import { createApreSki } from './apreski.js';
@@ -4643,8 +4643,8 @@ function takeTool(t) {
       const q = ski.tp, foot = { x: q.x, y: q.y + EYE, z: q.z };
       if (q.state === 'jump') {   // Skispringen: der Wichtel hat eigene Sprungski an den Füßen, die Ski der Ich-Ansicht sind ausgeblendet
         if (ski.jump.riding) return tpOwn;   // im Schrägaufzug und Turmaufzug schaut man selbst hinaus
-        const j = ski.jump.tp, air = j.phase === 'flight' || j.phase === 'flare', crash = j.phase === 'crash' || j.phase === 'crashed';
-        return { pose: 'skijump', hideObj: j.mesh, phase: j.phase, at: { x: j.x, y: j.y + EYE, z: j.z }, floor: j.y, yaw: 0, viewYaw: Math.PI, viewPitch: crash ? -0.3 : Math.max(-0.75, j.look + 0.12), pitch: j.pitch, bank: j.roll, h: j.h, wob: j.wob, fell: j.fell, v: j.phase === 'result' ? 0 : 12, noBlob: air || crash, dist: air ? 5.6 : 4.6, high: 0.55, rays: false };
+        const j = ski.jump.tp, air = j.phase === 'flight' || j.phase === 'flare', gleitet = j.phase === 'outrun' || j.phase === 'crashed';
+        return { pose: 'skijump', hideObj: j.mesh, phase: j.phase, at: { x: j.x, y: j.y + EYE, z: j.z }, floor: j.y, yaw: j.turn, quer: j.turn / QUER, viewYaw: Math.PI, viewPitch: Math.max(-0.75, j.look + 0.12), pitch: j.pitch * Math.cos(j.turn), bank: j.roll + j.pitch * Math.sin(j.turn) - j.lean, h: j.h, wob: j.wob, fell: j.fell, v: j.phase === 'result' ? 0 : gleitet ? Math.min(12, j.vh) : 12, noBlob: air || j.phase === 'crash', dist: air ? 5.6 : 4.6, high: 0.55, rays: false };
       }
       if (q.state === 'gondel') return ski.gondel.ansteht ? { pose: 'walk', at, v: 0 } : tpOwn;   // am Steig warten; in der engen Kabine schaut man selbst hinaus
       if (q.state === 'lift') return { gear: q.gear, hideObj: q.mesh, pose: 'sit', at, yaw: q.yaw, v: 2, hands: 'rail', seat: 0.72, back: 0.24, dist: 4.6, high: 0.5, rays: false };
