@@ -220,7 +220,7 @@ export function createCrib(env) {
     const a = animalModel(kind), A = ANIMALS[kind]; a.g.position.set(x, floor(x, z), z); a.g.rotation.y = ry; a.g.scale.setScalar(scale); root.add(a.g);
     const fig = figure(a.g, A.name, A.lines);
     const b = { ...a, kind, fig, x, z, graze, ph: R() * 6, joy: 0, pets: 0, thing: null };
-    fig.talk = () => { say(fig, A.lines[b.pets % A.lines.length]); b.joy = 1.8; b.pets++; const p = fig.g.position; hearts?.(new THREE.Vector3(p.x, p.y + (kind === 'sheep' ? 0.9 : 1.5), p.z), 3); audio?.from?.('stalltier', fig.g, () => audio.animal(kind)); onThing?.('crib-pet', { kind, n: b.pets }); };
+    fig.talk = () => { say(fig, A.lines[b.pets % A.lines.length]); b.joy = env.focus?.(a.g, 'pet', { body: kind }) ? 3.4 : 1.8; b.pets++; const p = fig.g.position; hearts?.(new THREE.Vector3(p.x, p.y + (kind === 'sheep' ? 0.9 : 1.5), p.z), 3); audio?.from?.('stalltier', fig.g, () => audio.animal(kind)); onThing?.('crib-pet', { kind, n: b.pets }); };
     const p = world(thingAt[0], thingAt[1]);
     b.thing = { x: p.x, z: p.z, see: world(x, z), w: 0.7, r: 0.95, lock: 'krippe', label: A.label, action: () => fig.talk() }; things.push(b.thing); beasts.push(b);
     parts[part].objs.push(a.g); parts[part].things.push(b.thing); parts[part].figs.push(fig);

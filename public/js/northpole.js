@@ -71,7 +71,7 @@ const RING_DEER = ['*spitzt die Ohren* Das kenne ich! 🦌', 'Schnaub! Das kling
 export const ICE_GRIP = { move: 1.3, idle: 0.35 };
 
 export function createNorthPole(opts) {
-  const { camera, player, train, audio, say, softTex, onThing, setPrompt, canStart, onStart, compile, figures, hearts, callSleigh, touch } = opts;
+  const { camera, player, train, audio, say, softTex, onThing, setPrompt, canStart, onStart, compile, figures, hearts, callSleigh, touch, focus } = opts;
   // Lichthof mit weichem Auslauf: der gemeinsame Verlauf endet am Rand zu steil, vor dem dunklen Himmel hier sähe man eine Scheibe
   let halo = null; const glowTex = () => halo ||= (() => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 128; const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     for (let i = 0; i <= 20; i++) gr.addColorStop(i / 20, `rgba(255,255,255,${((1 - i / 20) ** 3 * 0.92 + 0.08 * Math.max(0, 1 - i / 3)).toFixed(4)})`);
@@ -203,7 +203,7 @@ export function createNorthPole(opts) {
   const CIRC = [], BOXES = [], OBOX = [];
   const lamps = [], smokes = [], fairyGlows = [], elves = [], belt = [], deer = [], sparks = [];
   let land = null, slide = null, trixi = null, quest = null, cast = null, rudy = null, santa = null, sleighG = null, bellObj = null, sky = null, snow = null, aurora = null, hallLight = null, arctic = null, husky = null, race = null, packing = null, flight = null;
-  const lampAt = [], lampL = []; let lampN = 0;
+  const lampAt = [], lampL = []; let lampN = 0, auroraN = 2;
   let slideElf = null, postElf = null, packElf = null, stampObj = null; const letters = [];
   const SL = { state: 'parked', t: 0, curve: null, len: 1, box: [SLEIGH.x - 1.9, SLEIGH.x + 8.8, SLEIGH.z - 1.1, SLEIGH.z + 1.1] };
 
@@ -226,7 +226,7 @@ export function createNorthPole(opts) {
     { const n = 1400, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, e = 0.06 + Math.asin(rnd()) * 0.98, R = 480; p[i * 3] = Math.cos(a) * Math.cos(e) * R; p[i * 3 + 1] = Math.sin(e) * R; p[i * 3 + 2] = Math.sin(a) * Math.cos(e) * R; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
       sky.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd6e0ff, size: 1.7, sizeAttenuation: false, fog: false, map: glowTex(), transparent: true, opacity: 0.85, depthWrite: false }))); }
-    aurora = createAurora(sky);
+    aurora = createAurora(sky, { quality: auroraN });
     // Licht
     scene.add(new THREE.HemisphereLight(0x9ab6ff, 0x3b4670, 0.75));
     const moon = new THREE.DirectionalLight(0xc8dcff, 1.75); moon.name = 'mond'; moon.position.set(-30, 45, 25); scene.add(moon, moon.target);
@@ -279,7 +279,7 @@ export function createNorthPole(opts) {
       land = createLand({ scene, OX, model: !!DOM, glow, glowTex, CIRC, OBOX, smokeAt, track: { len: NL, at: (s, p) => path.at(s, p) },
         part: (n) => { const o = DOM?.getObjectByName(n); if (!o) return null; const c = o.clone(true); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); return fixMats(c); } });
       land.build(ws); }
-    cast = createCast({ scene, OX, player, say, audio, onThing, hearts, sparkle, quest: () => quest, glow: (c, o, s) => glow(c, o, s) }); cast.build();
+    cast = createCast({ scene, OX, player, say, audio, onThing, hearts, sparkle, quest: () => quest, glow: (c, o, s) => glow(c, o, s), focus }); cast.build();
     trixi = createTrixiFlight({ scene, OX, player, camera, audio, say, onThing, glow, cast, sparkle, touch }); trixi.build();
     quest = createStreich({ scene, OX, player, say, audio, onThing, glow, sparkle, hearts, hasBell, CIRC, OBOX,
       ELF: (n) => { const c = cast.get(n); return c ? { x: c.g.position.x - OX, z: c.g.position.z, fig: cast.figureOf(c) } : null; },
@@ -288,7 +288,7 @@ export function createNorthPole(opts) {
         release: () => { SL.t = -8; SL.invited = true; } } });
     quest.build();
     slide = createSlide({ scene, OX, player, camera, audio, say, onThing, glow, land, touch, elf: () => elfFig(slideElf) });
-    arctic = createArctic({ scene, OX, player, audio, say, onThing, glow, softTex, CIRC, part, drive: () => startDrive() });
+    arctic = createArctic({ scene, OX, player, audio, say, onThing, glow, softTex, CIRC, part, drive: () => startDrive(), focus });
     arctic.build();
     husky = createHuskyRun({ scene, OX, player, camera, audio, say, onThing, glow, rig: arctic.rig, collide: (q) => collide(q), touch });
     race = createIceRace({ scene, OX, player, camera, audio, say, onThing, glow, racers: arctic.racers, touch, glowTex, CIRC, OBOX, ground: dune, railDist: (x, z) => path.nearest(x + OX, z).d, elf: () => elfFig(slideElf) });
@@ -530,15 +530,15 @@ export function createNorthPole(opts) {
     trixi: { label: '✨ Mit Trixi um die Kuppel fliegen', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; onStart?.(); trixi.start(); paintHud(true); } } },
     rudy: { label: '🔴 Rudolph kraulen', action: () => petRudy() },
     fly: { label: '🛷 Einsteigen und mitfliegen', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; onStart?.(); flight.start(); paintHud(true); } } },
-    pole: { label: '🧭 Den Nordpol anfassen', action: () => { audio?.whoosh?.(); onThing?.('np-pole'); } },
-    elf: { label: '🧝 Wichtel ansprechen', action: () => { const e = nearElf(); if (e) { say(elfFig(e), pick(ELF_LINES)); audio?.pop?.(); } } },
+    pole: { label: '🧭 Den Nordpol anfassen', action: () => { audio?.whoosh?.(); focus?.({ x: OX, y: 1.05, z: 0 }, 'touch', { body: [0.12, 0.12, 0, 0], dur: 2 }); onThing?.('np-pole'); } },
+    elf: { label: '🧝 Wichtel ansprechen', action: () => { const e = nearElf(); if (e) { say(elfFig(e), pick(ELF_LINES)); audio?.pop?.(); focus?.(e.g, 'wave', { dur: 1.8 }); } } },
     sled: { label: '🏍️ Schneemobil fahren', action: () => { if (!cer && !activity()) { setP(null); W_.vx = W_.vz = 0; SM?.ride(); } } },
-    deer: { label: '🦌 Rentier streicheln', action: () => { const d = nearDeer(); if (d) { d.nod = 1.2; audio?.from?.('npdeer', d.g, () => audio.grunt(0.8)); onThing?.('np-deer'); } } },
+    deer: { label: '🦌 Rentier streicheln', action: () => { const d = nearDeer(); if (d) { d.nod = 1.2; focus?.(d.g, 'pet', { body: 'deer' }); audio?.from?.('npdeer', d.g, () => audio.grunt(0.8)); onThing?.('np-deer'); } } },
   };
   let RF = null, rudyTalks = 0;
   function petRudy() {
     RF ||= { name: 'Rudolph', g: { position: new THREE.Vector3() }, snowman: false, set hop(v) { rudy.nod = 1.2 * v; }, set wave(v) { rudy.nod = v; } };
-    rudy.g.getWorldPosition(RF.g.position); RF.g.position.y += 0.35; rudy.nod = 1.4; audio?.from?.('rudi', rudy.g, () => audio.grunt(0.9)); say(RF, RUDY_LINES[rudyTalks++ % RUDY_LINES.length]); hearts?.(RF.g.position.clone().setY(2.5), 4); onThing?.('np-rudy', { n: rudyTalks });
+    rudy.g.getWorldPosition(RF.g.position); RF.g.position.y += 0.35; rudy.nod = 1.4; focus?.(rudy.g, 'pet', { body: 'deer', up: 0.35, d: 3.5 }); audio?.from?.('rudi', rudy.g, () => audio.grunt(0.9)); say(RF, RUDY_LINES[rudyTalks++ % RUDY_LINES.length]); hearts?.(RF.g.position.clone().setY(2.5), 4); onThing?.('np-rudy', { n: rudyTalks });
   }
   // Sprechblasen: je Figur ein fester Stellvertreter (die Blase hängt an g.position in Weltkoordinaten; say() setzt hop/wave)
   let SF = null;
@@ -606,17 +606,17 @@ export function createNorthPole(opts) {
   }
 
   // ---------- Antippen / Anklicken (ray: Blickstrahl) ----------
-  function tap(ray) {
+  function tap(ray, eye) {   // eye: von dort zählt die Reichweite (bei der Ansicht von hinten beginnt der Strahl weiter weg)
     if (active && activity() && activity() === packing) return packing.tap(ray);   // am Packtisch: Ding im Regal antippen
     if (!active || cer || activity()) return false;
     const roots = [...(arctic?.roots() || []), ...(cast?.roots() || []), ...(quest?.roots() || []), ...elves.map((e) => e.g), ...(santa?.g.visible ? [santa.g] : []), ...deer.map((d) => d.g)];
     scene.updateMatrixWorld();
-    const hit = ray.intersectObjects(roots, true).find((h) => h.object.isMesh); if (!hit) return false;
+    const hit = ray.intersectObjects(roots, true).find((h) => h.object.isMesh); if (!hit) return false; if (eye) hit.distance = hit.point.distanceTo(eye);
     const under = (g) => { for (let o = hit.object; o; o = o.parent) if (o === g) return true; return false; };
     if (arctic?.tap(under, hit.distance) || cast?.tap(under, hit.distance) || quest?.tap(under, hit.distance)) return true;
     const e = elves.find((x) => under(x.g)); if (e) { say(elfFig(e), pick(ELF_LINES)); audio?.pop?.(); return true; }
     if (santa && under(santa.g) && santa.state === 'wait') { if (hit.distance < 5) (hasBell() && V.cer ? acts.chat : acts.talk).action(); else { santa.wave = 1.5; say(santaFig(), 'Ho ho ho! Komm nur näher!'); } return true; }
-    const d = deer.find((x) => under(x.g)); if (d === rudy && d && hit.distance < 6) { petRudy(); return true; } if (d) { d.nod = 1.2; audio?.from?.('npdeer', d.g, () => audio.grunt(0.8)); if (hit.distance < 5) onThing?.('np-deer'); return true; }
+    const d = deer.find((x) => under(x.g)); if (d === rudy && d && hit.distance < 6) { petRudy(); return true; } if (d) { d.nod = 1.2; audio?.from?.('npdeer', d.g, () => audio.grunt(0.8)); if (hit.distance < 5) { focus?.(d.g, 'pet', { body: 'deer' }); onThing?.('np-deer'); } return true; }
     return false;
   }
 
@@ -746,6 +746,7 @@ export function createNorthPole(opts) {
   }
 
   // ---------- Laternenlicht: wenige echte Lichter wandern zu den nächsten Laternen (wie im Dorf, world.js); zur nächstferneren hin laufen sie auf null aus ----------
+  function auroraQuality(n) { auroraN = n; aurora?.setQuality(n); }
   function lampCount(n) { lampN = n; lampL.forEach((l, i) => { l.visible = i < n; }); }
   function moveLamps(t) {
     if (!lampN || !lampL.length) return; const c = camera.position; for (const a of lampAt) a.d = Math.hypot(a[0] - c.x, a[1] - c.z);
@@ -894,7 +895,8 @@ export function createNorthPole(opts) {
   paintBell();
 
   const api = {
-    scene, speed: 1, lampCount, update, walk, jump, exit, setOpen, ring, trainEvent, ensure, tap,
+    scene, speed: 1, lampCount, auroraQuality, auroraRender: (r) => aurora?.render(r), update, walk, jump, exit, setOpen, ring, trainEvent, ensure, tap,
+    get tp() { const A = activity(); return { act: A ? A.tp || { kind: 'pack' } : null, own: sleighG, cer: !!cer, floor: W_.fl, jy: W_.jy, vy: W_.vy, ice: onIce }; },   // für die Ansicht von hinten (thirdperson.js)
     get active() { return active; }, get sledVisit() { return active && bySled; },
     get sledFade() { return fade?.kind.startsWith('sled') && fade.phase === 'out' ? (fade.k >= 1 ? 'black' : 'out') : null; }, get here() { return active && !train.on; }, get flying() { return active && !!flight?.on; }, get over() { return active && !!flight?.over; }, get aiming() { return active && !!packing?.on; }, get open() { return open; },
     gameKey: (code, repeat) => { const A = active && !train.on ? activity() : null; if (!A?.key) return false; if (repeat) return /^(Key[EF]|Space|Enter|Digit|Numpad)/.test(code); const used = A.key(code === 'Enter' ? 'KeyE' : code); if (used) paintHud(); return used; },

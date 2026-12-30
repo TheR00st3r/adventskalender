@@ -161,6 +161,7 @@ try {
     await npAct('look', { x: h.x, z: h.z, pitch: Math.atan2(h.y - 1.6, Math.hypot(h.x, h.z - 14)) }); await wait(0.2); await shot('NP23-rentiere-am-himmel');
     await npAct('at', { x: 0, z: 20, yaw: 0 }); await npAct('look', { x: 0, z: -26, pitch: 0.55 });
     for (let i = 0; i < (await np()).aurora.scenes; i++) { await npAct('aurora', i); await wait(0.5); await shot('NP24-nordlicht-' + i); check('Nordlichtform ' + i, (await np()).aurora.form === i, JSON.stringify((await np()).aurora)); }
+    { const a = (await np()).aurora; check('Nordlicht wird gezeichnet (Shader übersetzt, Himmelsbild gerechnet)', a.drawn === true, JSON.stringify({ drawn: a.drawn, quality: a.quality })); }
     await npAct('aurora', null); await wait(0.2); const f0 = (await np()).aurora.form; await npAct('auroraSkip', (await np()).aurora.hold); await wait(0.2); check('Nordlicht wechselt von selbst die Szene', (await np()).aurora.form === (f0 + 1) % (await np()).aurora.scenes, f0 + ' -> ' + (await np()).aurora.form); }
   // ---- Weihnachtsmann und Glöckchen ----
   check('Noch kein Glöckchen', !(await np()).bell && !(await p.locator('#bell').isVisible()));

@@ -10,6 +10,7 @@ import { createAudio } from './audio.js';
 import { loadModels } from './models.js';
 import { UNLOCK, signToast, longDate } from './unlocks.js';
 import { createAlbum } from './album.js';
+import { fmtM } from './skisprung.js';
 import { MEDAL, goal, noteRecords, recordsHtml, standing } from './rekorde.js';
 import { fmtTime } from './huskyrun.js';
 import { strobeOn, setStrobe } from './partylicht.js';
@@ -141,8 +142,27 @@ let news = '';   // zuletzt gemeldete Freischaltung (die Mitternachtsprüfung h�
 let medalTimer;
 function medals(news) {
   if (!news.length) return;
-  const el = $('medal'), S = standing(); el.replaceChildren(...news.map((n) => Object.assign(document.createElement('b'), { textContent: MEDAL[n.medal] + ' ' + n.name.replace(/^\S+ /, '') + ': ' + n.who + ' geschlagen!' })), Object.assign(document.createElement('small'), { textContent: 'Dorfmeisterschaft: Platz ' + S.place + ' von ' + S.of }));
-  el.hidden = false; ui.chime(); ui.confetti(); clearTimeout(medalTimer); medalTimer = setTimeout(() => { el.hidden = true; }, 6000);
+  banner(news.map((n) => MEDAL[n.medal] + ' ' + n.name.replace(/^\S+ /, '') + ': ' + n.who + ' geschlagen!'), [platzDorf()]); ui.chime(); ui.confetti();
+}
+const platzDorf = () => { const S = standing(); return 'Dorfmeisterschaft: Platz ' + S.place + ' von ' + S.of; };
+function banner(gross, klein, dazu) {   // dazu: unter das hängen, was gerade noch steht
+  const el = $('medal'), z = (tag) => (t) => Object.assign(document.createElement(tag), { textContent: t }), L = [...gross.map(z('b')), ...klein.filter(Boolean).map(z('small'))];
+  if (dazu && !el.hidden) el.append(...L); else el.replaceChildren(...L);
+  el.hidden = false; clearTimeout(medalTimer); medalTimer = setTimeout(() => { el.hidden = true; }, 6000);
+}
+// Skispringen: die Medaille für eine neue Summe wird mit dem Platz in den Dorfrekorden gemeldet, nicht extra
+let sprungMedaille = null;
+function skiCup(v) {
+  const neu = noteRecords(); sprungMedaille = neu.find((n) => n.key === 'sprung') || null; medals(neu.filter((n) => n.key !== 'sprung'));
+  if (v.place === 1) { ui.chime(); ui.confetti(); }
+  banner([v.place === 1 ? '🏆 Gewonnen! ' + fmtM(v.gap) + ' vor ' + v.who : '🎿 Platz ' + v.place + ', es fehlen ' + fmtM(v.gap) + ' auf ' + v.who], [stufe(v, 'die drei').trim()]);
+}
+function skiDorf(v) {
+  if (!v) { $('medal').hidden = true; return; }
+  const s = fmtM(v.summe), U = v.ueberholt, wen = U.length > 3 ? U.length + ' aus dem Dorf' : U.length > 1 ? U.slice(0, -1).join(', ') + ' und ' + U.at(-1) : U[0], M = sprungMedaille; sprungMedaille = null;
+  if (U.length || v.erster) { ui.chime(); ui.confetti(); }
+  banner([U.length ? '📈 Dorfrekord: jetzt Platz ' + v.platz + '!' : v.erster ? '📈 Neu im Dorfrekord: Platz ' + v.platz : '📈 Neuer Rekord: ' + s],
+    [U.length ? wen + ' überholt, mit ' + s : v.erster ? 'mit ' + s : 'Weiter Platz ' + v.platz + ' im Dorfrekord', M && MEDAL[M.medal] + ' ' + ['', 'Bronze', 'Silber', 'Gold'][M.medal] + ' geholt · ' + platzDorf()], v.gleich);
 }
 const stufe = (v, who) => (v.step > 0 ? ' ⬆️ Stufe ' + v.level + ': ' + who + ' legen zu!' : v.step < 0 ? ' ⬇️ Stufe ' + v.level + ': ' + who + ' lassen es ruhiger angehen.' : '');
 function onThing(id, v) {
@@ -197,7 +217,7 @@ function onThing(id, v) {
   else if (id === 'lantern-home') { if (v.had) ui.toast('🏮 Wieder daheim. Die Laternen sind aus – bis zum nächsten Umzug!', 4500); }
   else if (id === 'sled-start') ui.toast('🛷 Festhalten! Mit A/D lenken.', 3000);
   else if (id === 'sled-end') ui.toast('Das war wild! 🎿 Nochmal? Der Schlitten steht oben am Hügel.', 5000);
-  else if (id === 'skate-start') { $('act-flip').hidden = false; ui.toast(TOUCH ? '⛸️ Schlittschuhe an! Joystick = abstoßen, umschauen = lenken, 👼 = Pirouette, 🤸 = Rückwärtssalto. Ausziehen an der Bank.' : '⛸️ Schlittschuhe an! W = abstoßen, S = bremsen, Maus = lenken, Leertaste = Sprung, C = Pirouette, Q = Rückwärtssalto. E an der Bank oder X = ausziehen.', 7000); }
+  else if (id === 'skate-start') { $('act-flip').hidden = false; const bh = document.body.classList.contains('behind'); ui.toast(TOUCH ? '⛸️ Schlittschuhe an! ' + (bh ? 'Joystick vor = abstoßen, seitlich = lenken' : 'Joystick = abstoßen, umschauen = lenken') + ', 👼 = Pirouette, 🤸 = Rückwärtssalto. Ausziehen überall am Rand.' : '⛸️ Schlittschuhe an! W = abstoßen, S = bremsen, ' + (bh ? 'A und D' : 'Maus') + ' = lenken, Leertaste = Sprung, C = Pirouette, Q = Rückwärtssalto. E am Rand oder X = ausziehen.', 7000); }
   else if (id === 'skate-end') { $('act-flip').hidden = true; ui.toast('Schön war\'s! ⛸️ Die Schlittschuhe liegen wieder auf der Bank.', 4000); }
   else if (id === 'carve-start') ui.toast(TOUCH ? '🧊 Motiv antippen, dann die leuchtenden Stellen antippen · ✕ = aufhören.' : '🧊 Klick oder 1–6 = Motiv · Klick, E oder Leertaste = Schlag · X = aufhören.', 3500);
   else if (id === 'carve-done') { ui.chime(); ui.confetti(); ui.toast(v.emoji + ' ' + v.done + ' aus Eis ist fertig und bleibt am Teich stehen!', 4000); }
@@ -232,7 +252,7 @@ function onThing(id, v) {
   else if (id === 'fish-bite') ui.toast('❗ Es zappelt! Schnell einholen!', 1700);
   else if (id === 'fish-miss') ui.toast('Weg ist er … war bestimmt eh nur ein Schuh. 🎣', 3000);
   else if (id === 'fish-nothing') ui.toast('Nichts dran. Nicht mal ein Schuh. 🎣', 3000);
-  else if (id === 'fish-skates') ui.toast('Mit Schlittschuhen an den Füßen angelt es sich schlecht. Erst an der Bank ausziehen! ⛸️', 4500);
+  else if (id === 'fish-skates') ui.toast('Mit Schlittschuhen an den Füßen angelt es sich schlecht. Erst am Rand ausziehen! ⛸️', 4500);
   else if (id === 'fish') { ui.toast((v.emoji || '❓') + ' ' + v.text + (v.n === 5 ? ' Fünf Fänge – und kein einziger Fisch. Der Teich ist wohl eher ein Schuhgeschäft.' : ''), v.n === 5 ? 8000 : 5000); if (v.n === 5) ui.chime(); }
   else if (id === 'ride-start') ui.toast(TOUCH ? '🦌 Los geht\'s – einmal rund ums Dorf! Lehn dich zurück und schau dich um.' : '🦌 Los geht\'s – einmal rund ums Dorf! Maus = umschauen, E oder X = aussteigen.', 6000);
   else if (id === 'ride-end') ui.toast(v ? 'Danke fürs Mitfahren! 🦌✨ Die Rentiere freuen sich schon auf die nächste Runde.' : 'Ausgestiegen. 🦌 Der Schlitten fährt allein zur Haltestelle zurück.', 5000);
@@ -259,7 +279,8 @@ function onThing(id, v) {
   else if (id === 'sm-air') { if (v.t > 0.9) ui.toast('🏍️ Hui! ' + v.t.toFixed(1).replace('.', ',') + ' s in der Luft, ' + Math.round(v.dist) + ' m weit!', 2600); }
   else if (id === 'ski-trick') ui.toast('🤸 ' + v.name + ' – ' + v.pts + ' Punkte!', 3000);
   else if (id === 'ski-route') { ui.chime(); if (v.isBest) ui.confetti(); ui.toast((v.way === 'kamm' ? '🏔️ Über den ganzen Kamm: ' : '⛰️ Einmal um den Berg: ') + raceTime(v.time) + (v.isBest ? ' – neuer Rekord!' : ' · Rekord ' + raceTime(v.best)) + ' · ' + goal(v.way === 'kamm' ? 'kamm' : 'umfahrung'), 7000); }
-  else if (id === 'ski-cup') { if (v.place === 1) { ui.chime(); ui.confetti(); } if (v.step) ui.toast((v.place === 1 ? '🏆 Wettkampf gewonnen!' : '🎿 Kopf hoch!') + stufe(v, 'Moni, Korbi und ihr Opa'), 6000); }
+  else if (id === 'ski-cup') skiCup(v);
+  else if (id === 'ski-dorf') skiDorf(v);
   else if (id === 'ski-air') { if (v.t > 1.0) ui.toast('✈️ Was für ein Sprung! ' + v.t.toFixed(1).replace('.', ',') + ' s in der Luft.', 3000); }
   // Berggasthof am Gipfel (gasthof.js)
   else if (id === 'gasthof-hint') ui.toast(v, 5500);
@@ -452,6 +473,7 @@ async function boot() {
   paintAlbum();
   $('album-chip').addEventListener('click', () => { $('album-chip').blur(); showAlbum(); });
   addEventListener('keydown', (e) => { if (e.code === 'KeyJ' && !e.repeat && !e.target.closest?.('input, textarea') && $('intro').hidden) { if ($('modal').hidden) showAlbum(); else if ($('modal-day').textContent === 'Sammelheft') $('modal-close').click(); } });
+  const paintView = (on) => { document.body.classList.toggle('behind', on); $('btn-view').innerHTML = on ? '👀<span class="l"> Eigene Augen</span>' : '🎥<span class="l"> Von hinten</span>'; };   // Ansicht zu Fuß: aus den eigenen Augen oder hinter dem Wichtel
   try {
     world = createWorld($('scene'), {
       progress: state.admin ? undefined : state.progress,
@@ -466,6 +488,7 @@ async function boot() {
         b.textContent = label; if (!TOUCH) b.appendChild(document.createElement('kbd')).textContent = 'E'; b.hidden = false;
       },
       onThing: (id, v) => onThing(id, v),
+      onView: (on) => paintView(on),
       onModeChange: (m) => {
         $('btn-mode').innerHTML = m === 'walk' ? '🦅<span class="l"> Übersicht</span>' : '🚶<span class="l"> Laufen</span>';
         $('actions').hidden = !(m === 'walk' && TOUCH); $('cross').hidden = !(m === 'walk' && !TOUCH);
@@ -523,10 +546,10 @@ async function boot() {
       + '<h3>So bewegst du dich</h3>'
       + '👀 <b>Knöpfe folgen deinem Blick:</b> Stell dich nah heran und schau an, was du benutzen möchtest. Ein Türchen öffnet sich, wenn du vor der Tür stehst und sie ansiehst.<br>'
       + (TOUCH ? '<b>Links</b> den Daumen auflegen und ziehen = laufen · <b>rechter Steuerknüppel</b> (oder wischen) = umschauen · <b>zwei Finger</b> = Ansicht weiter/näher · <b>Boden antippen</b> = dorthin gehen · ❄️ Schneeball · ⤴️ hüpfen · 👼 Schneeengel · Haus/Figur <b>antippen</b> · ⛶ Vollbild'
-               : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus = umschauen (Klick ins Leere fängt sie, <kbd>Esc</kbd> gibt sie frei) · <kbd>E</kbd> benutzen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel; beendet auch Fahrten und Spiele und steht auf · <kbd>M</kbd> Karte · <kbd>H</kbd> Hilfe · <kbd>P</kbd> Foto')
+               : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen · <kbd>Shift</kbd> rennen · Maus = umschauen (Klick ins Leere fängt sie, <kbd>Esc</kbd> gibt sie frei) · <kbd>E</kbd> benutzen · <kbd>Leertaste</kbd> hüpfen · <kbd>F</kbd> Schneeball · <kbd>X</kbd> Schneeengel; beendet auch Fahrten und Spiele und steht auf · <kbd>M</kbd> Karte · <kbd>V</kbd> von hinten / eigene Augen · <kbd>H</kbd> Hilfe · <kbd>P</kbd> Foto')
       + when('skate', '<h3 style="margin-top:14px">Schlittschuhlaufen</h3>Der ganze Teich ist Schlittschuhbahn. Zu Fuß schlitterst du dort hilflos herum (wie am Nordpol) – erst mit Schlittschuhen geht es kontrolliert. Die liegen am vorderen Ufer auf einer Bank. '
-      + (TOUCH ? 'An der Bank den Knopf drücken = anziehen · Joystick = abstoßen · umschauen = lenken · ⤴️ Sprung · 👼 Pirouette · an der Bank wieder ausziehen'
-               : '<kbd>E</kbd> an der Bank = anziehen · <kbd>W</kbd> abstoßen · <kbd>S</kbd> bremsen · Maus = lenken · <kbd>Shift</kbd> kräftiger · <kbd>Leertaste</kbd> Sprung · <kbd>C</kbd> Pirouette · <kbd>Q</kbd> Rückwärtssalto · <kbd>E</kbd> an der Bank oder <kbd>X</kbd> = ausziehen'))
+      + (TOUCH ? 'An der Bank den Knopf drücken = anziehen · Joystick = abstoßen · ' + (world.viewBehind ? 'Joystick seitlich' : 'umschauen') + ' = lenken · ⤴️ Sprung · 👼 Pirouette · am Rand überall wieder ausziehen'
+               : '<kbd>E</kbd> an der Bank = anziehen · <kbd>W</kbd> abstoßen · <kbd>S</kbd> bremsen · ' + (world.viewBehind ? '<kbd>A</kbd><kbd>D</kbd>' : 'Maus') + ' = lenken · <kbd>Shift</kbd> kräftiger · <kbd>Leertaste</kbd> Sprung · <kbd>C</kbd> Pirouette · <kbd>Q</kbd> Rückwärtssalto · <kbd>E</kbd> am Rand oder <kbd>X</kbd> = ausziehen'))
       + '<h3 style="margin-top:14px">Glockenspiel 🔔</h3>Auf dem Weihnachtsmarkt hängen sechs Glocken an einem Holzgestell. ' + (TOUCH ? 'Den Knopf drücken' : '<kbd>E</kbd> drücken') + ', gut zuhören und hinschauen, dann die Glocken in derselben Reihenfolge ' + (TOUCH ? 'antippen' : 'anklicken oder mit <kbd>1</kbd>–<kbd>6</kbd> läuten') + '. Jede Runde kommt ein Ton dazu; wer das Lied lange genug spielt, erkennt es vielleicht. Einmal je Runde darfst du ' + (TOUCH ? '👂 nochmal hören' : 'mit <kbd>R</kbd> nochmal hören') + '. Es geht auch ganz ohne Ton: die Glocken leuchten und schwingen.'
       + '<h3 style="margin-top:14px">Dosenwerfen 🥫</h3>Auf dem Weihnachtsmarkt steht eine Wurfbude. ' + (TOUCH ? 'Den Knopf drücken, dann dorthin tippen, wohin der Schneeball fliegen soll (oder wischen).' : '<kbd>E</kbd> drücken, dann klicken – oder mit Pfeiltasten/<kbd>WASD</kbd> zielen und mit <kbd>Leertaste</kbd> werfen. <kbd>X</kbd> beendet.') + ' Drei Bälle je Runde: Sind alle Dosen unten, kommt die nächste, schwerere. Übrige Bälle geben Bonuspunkte.'
       + '<h3 style="margin-top:14px">Eisschnitzerei 🧊</h3>Am Ufer des Teichs, nahe der Schlittschuhbank, steht ein Eisblock mit Werkbank. Dort ' + (TOUCH ? 'den Knopf drücken' : '<kbd>E</kbd>') + ', ein Motiv wählen (Stern, Schwan, Tannenbaum, Rentier, Eule oder Herz) und die leuchtenden Stellen ' + (TOUCH ? 'antippen (oder ⛏️)' : 'anklicken oder <kbd>E</kbd> bzw. <kbd>Leertaste</kbd> drücken') + ' – Schlag für Schlag kommt die Figur aus dem Eis. Sie bleibt stehen, bis du eine neue schnitzt.'
@@ -602,12 +625,12 @@ async function boot() {
     for (const id of ['btn-sound', 'btn-music']) proxy($('set-list'), id);
   };
   // Knopf im Menü, der den (unsichtbaren) HUD-Knopf auslöst und seine Beschriftung spiegelt
-  const proxy = (list, id) => { const src = $(id); if (src.hidden) return; const b = list.appendChild(document.createElement('button')), paint = () => { b.innerHTML = src.innerHTML + ' ' + (id === 'btn-mode' || id === 'btn-today' ? '' : src.title); };
-    paint(); b.onclick = () => { if (['btn-mode', 'btn-photo', 'btn-today'].includes(id)) $('modal').hidden = true; src.click(); setTimeout(paint, 50); }; };
+  const proxy = (list, id) => { const src = $(id); if (src.hidden) return; const b = list.appendChild(document.createElement('button')), paint = () => { b.innerHTML = src.innerHTML + ' ' + (['btn-mode', 'btn-today', 'btn-view'].includes(id) ? '' : src.title); };
+    paint(); b.onclick = () => { if (['btn-mode', 'btn-view', 'btn-photo', 'btn-today'].includes(id)) $('modal').hidden = true; src.click(); setTimeout(paint, 50); }; };
   $('btn-menu').addEventListener('click', () => {
     modalOpen('☰', 'Adventskalender', 'Menü', '<div class="menu-list" id="mn-list"><button id="mn-help">❓ Hilfe</button><button id="mn-set">⚙️ Einstellungen</button></div>');
     $('mn-help').onclick = () => $('btn-help').click(); $('mn-set').onclick = showSettings;
-    for (const id of ['btn-today', 'btn-mode', 'btn-photo', 'btn-full']) proxy($('mn-list'), id);
+    for (const id of ['btn-today', 'btn-mode', ...(world.getMode() === 'walk' ? ['btn-view'] : []), 'btn-photo', 'btn-full']) proxy($('mn-list'), id);
     const li = $('mn-list');
     if (album) { const b = li.insertBefore(document.createElement('button'), li.firstChild); b.textContent = '📔 Sammelheft ' + album.count() + '/' + album.total; b.onclick = showAlbum; }
     if (starsInfo?.found) { const d = li.appendChild(document.createElement('div')); d.className = 'menu-info'; d.textContent = 'Goldene Sterne: ' + '★'.repeat(starsInfo.found) + '☆'.repeat(Math.max(0, starsInfo.total - starsInfo.found)); }
@@ -675,6 +698,7 @@ async function boot() {
     ib.addEventListener('pointerdown', () => world.interactHold(true)); ib.addEventListener('contextmenu', (e) => e.preventDefault()); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) ib.addEventListener(ev, off); }
   // pointerdown statt click: reagiert sofort und auch, während der andere Daumen den Laufknüppel hält (Mehrfingerbedienung)
   for (const [id, fn] of [['act-throw', () => world.throwBall()], ['act-jump', () => world.jump()], ['act-angel', () => world.angel()], ['act-flip', () => world.backflip()]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
+  $('btn-view').addEventListener('click', () => world.toggleView()); paintView(world.viewBehind);
   $('btn-mode').addEventListener('click', () => world.setMode(world.getMode() === 'walk' ? 'orbit' : 'walk'));
   const startMusic = ui.setupMusic(state.config.music);
   audio.onForeground(ui.duckMusic);

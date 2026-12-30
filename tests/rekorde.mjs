@@ -27,12 +27,12 @@ const open = async (opt, store = {}) => {
 };
 
 const J = JSON.stringify, T = new Date(2026, 11, 3, 19, 5).getTime();
-const ALL = { skisprung: { best: 87.4, jumps: 3, top: [{ d: 87.4, t: T }, { d: 70, t: T + 1 }] }, ski: { runs: 2, best: 21.034, bestBoard: 65.5, bestRoute: 91.2, bestRidge: 0 }, race: { games: 1, wins: 1, best: 83.44, bestLap: 40.1, track: 2 },
+const ALL = { skisprung: { best: 87.4, sum: 170, duo: [85, 85], sumT: T, jumps: 3, top: [{ d: 87.4, t: T }, { d: 70, t: T + 1 }] }, ski: { runs: 2, best: 21.034, bestBoard: 65.5, bestRoute: 91.2, bestRidge: 0 }, race: { games: 1, wins: 1, best: 83.44, bestLap: 40.1, track: 2 },
   curling: { games: 2, wins: 1, best: 1, won: { easy: 1, mid: 0, hard: 0 }, lv: 0 }, snowfight: { games: 1, wins: 1, best: 12 }, dosenwerfen: { best: 34 }, glockenspiel: { best: 5 }, huskyrun: { best: 70.25, runs: 2 }, icerace: { bahn: 33.3, races: 1, wins: 0 }, packing: { best: 48, done: 1 }, npslide: { time: 25.5, stars: 3, n: 1 } };
 
 const rechner = async () => {
   const g = await open({ viewport: { width: 1100, height: 800 } }, ALL), { p } = g; let r = await g.rows();
-  const want = { 'Skisprung': '🥇 87,4 m', 'Torlauf (Ski)': '🥉 0:21.03', 'Torlauf (Brett)': '1:05.50', 'Um den Berg': '1:31.20', 'Schneemobil-Rennen': '1:23.4', 'Schnellste Rennrunde': '0:40.1', 'Eisstock, höchster Sieg': '🥉 1 Punkt', 'Schneeballschlacht': '🥉 12 Punkte', 'Dosenwerfen': '34 Punkte', 'Glockenspiel': '🥉 5 Töne', 'Huskyrennen': '1:10.3', 'Wettrutschen': '0:33.3', 'Geschenke packen': '🥈 0:48.0', 'Rutsche am Nordpol': '0:25.5' };
+  const want = { 'Skisprung': '🥇 170,0 m', 'Torlauf (Ski)': '🥉 0:21.03', 'Torlauf (Brett)': '1:05.50', 'Um den Berg': '1:31.20', 'Schneemobil-Rennen': '1:23.4', 'Schnellste Rennrunde': '0:40.1', 'Eisstock, höchster Sieg': '🥉 1 Punkt', 'Schneeballschlacht': '🥉 12 Punkte', 'Dosenwerfen': '34 Punkte', 'Glockenspiel': '🥉 5 Töne', 'Huskyrennen': '1:10.3', 'Wettrutschen': '0:33.3', 'Geschenke packen': '🥈 0:48.0', 'Rutsche am Nordpol': '0:25.5' };
   const diff = Object.keys({ ...want, ...r }).filter((k) => want[k] !== r[k]?.[0]); check('Alle Rekorde stehen mit Medaille im Heft, nie Gespieltes („Über den Kamm“) nicht', !diff.length, diff.map((k) => k + ': ' + r[k]).join(' | '));
   check('Alte Werte ohne Datum, Skisprung mit dem Datum der Rekordtafel', Object.entries(r).every(([k, [, t]]) => t === (k === 'Skisprung' ? '03.12.2026, 19:05 Uhr' : OLD)), r.Skisprung?.[1]);
   check('Zugeklappt eine Zeile über den Stickern, mit Platz und Punkten', await p.evaluate(() => { const d = document.querySelector('.al-rek'); return !d.open && d.nextElementSibling.className === 'al-h' && d.querySelector('summary').textContent === '🏆 Dorfmeisterschaft Platz 5 von 7 · 9 Punkte'; }));
