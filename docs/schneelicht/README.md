@@ -8,9 +8,9 @@
 
 ## Laternenweg
 
-| Bisher · Original | Jetzt · Spielvorschau | Vision · KI-Konzept |
-| --- | --- | --- |
-| [![Laternenweg · alt](weg-alt.jpg)](weg-alt.jpg) | [![Laternenweg · aktuell](weg-aktuell.jpg)](weg-aktuell.jpg) | [![Laternenweg · vision](weg-vision.png)](weg-vision.png) |
+| Bisher · Original | Jetzt · Spielvorschau |
+| --- | --- |
+| [![Laternenweg · alt](weg-alt.jpg)](weg-alt.jpg) | [![Laternenweg · aktuell](weg-aktuell.jpg)](weg-aktuell.jpg) |
 
 Der Weg schwingt zwischen den Laternen hindurch. Die niedrigen Schneeränder zeigen den Verlauf, die Schneehaufen an den Pfosten gehen weich in den Boden über. Die Fahrspuren sind in der Vorschau entfernt. Das Nordlicht erscheint wetterabhängig.
 
