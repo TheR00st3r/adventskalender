@@ -1,37 +1,46 @@
 # Schneelicht · Drei Orte im Winterdorf
 
-**Alt** zeigt den Originalmodus. **Aktuell** zeigt die spielbare Vorschau „Schneelicht“. **Vision** zeigt jeweils ein mit KI überarbeitetes Spielbild als Gestaltungsziel. Nur die ersten beiden Spalten sind Screenshots. Die Kamera steht pro Szene am selben Ort, während Figuren, Wetter und Licht weiterlaufen. Ein Klick öffnet das jeweilige Bild in voller Größe.
+**Sollen wir den Stil des Laternenwegs auf die übrige Spielwelt übertragen?** Der Weg ist unsere spielbare Referenz. Bevor wir weitere Modelle überarbeiten, möchten wir die Richtung gemeinsam abstimmen.
 
-## Dorfplatz
+[Einseiter zur Abstimmung öffnen (PDF)](Winterdorf.pdf)
 
-| Alt | Aktuell | Vision |
+**Bisher** und **Jetzt** sind Spielaufnahmen auf niedriger Grafikstufe mit gleicher Kamera und ausgeblendeter Bedienoberfläche. Figuren und Wetter bewegen sich weiter. **Vision** zeigt KI-generierte Entwürfe. Alle Bilder lassen sich einzeln öffnen.
+
+## Laternenweg
+
+| Bisher · Original | Jetzt · Spielvorschau | Vision · KI-Konzept |
 | --- | --- | --- |
-| [![Dorfplatz · alt](platz-alt.jpg)](platz-alt.jpg) | [![Dorfplatz · aktuell](platz-aktuell.jpg)](platz-aktuell.jpg) | [![Dorfplatz · vision](platz-vision.png)](platz-vision.png) |
+| [![Laternenweg · alt](weg-alt.jpg)](weg-alt.jpg) | [![Laternenweg · aktuell](weg-aktuell.jpg)](weg-aktuell.jpg) | [![Laternenweg · vision](weg-vision.png)](weg-vision.png) |
 
-Der rote Wichtel hebt sich mit gebogener Mütze, Schal und Rucksack besser vom Platz ab. Der Boden konkurriert noch mit dem Baum. In der Vision bleibt nur der eingeschneite Pflasterring. Dickere Schneepolster auf den Ästen, ausdrucksstärkere Rentiere und individuelle Buden geben dem Platz mehr Charakter.
+Der Weg schwingt zwischen den Laternen hindurch. Die niedrigen Schneeränder zeigen den Verlauf, die Schneehaufen an den Pfosten gehen weich in den Boden über. Die Fahrspuren sind in der Vorschau entfernt. Das Nordlicht erscheint wetterabhängig.
 
-## Schanzenweg
+## Weihnachtsbaum am Dorfplatz
 
-| Alt | Aktuell | Vision |
+| Bisher · Original | Jetzt · Spielvorschau | Vision · KI-Konzept |
 | --- | --- | --- |
-| [![Schanzenweg · alt](weg-alt.jpg)](weg-alt.jpg) | [![Schanzenweg · aktuell](weg-aktuell.jpg)](weg-aktuell.jpg) | [![Schanzenweg · vision](weg-vision.png)](weg-vision.png) |
+| [![Weihnachtsbaum am Dorfplatz · alt](platz-alt.jpg)](platz-alt.jpg) | [![Weihnachtsbaum am Dorfplatz · aktuell](platz-aktuell.jpg)](platz-aktuell.jpg) | [![Weihnachtsbaum am Dorfplatz · vision](platz-vision.png)](platz-vision.png) |
 
-Die parallelen Ränder sind weg. Die Laternen zeigen mit warmen Lichtinseln den Weg. In der Vision tragen die Tannen einzelne, schneebeladene Zweige. Die Laternen bekommen einen kräftigeren Sockel und einen hellen Kern. Das Nordlicht gehört zu dieser Aufnahme und bleibt ein gelegentliches Wetterereignis.
+Der Spielerwichtel, die Laternen und das Licht sind bereits überarbeitet. Als Nächstes könnten wir das Pflaster auf den Ring am Baum beschränken, mehr Schnee auf die Äste legen und den Rentieren und Marktständen eigene Formen geben.
 
 ## Schlittschuhteich
 
-| Alt | Aktuell | Vision |
+| Bisher · Original | Jetzt · Spielvorschau | Vision · KI-Konzept |
 | --- | --- | --- |
 | [![Schlittschuhteich · alt](eis-alt.jpg)](eis-alt.jpg) | [![Schlittschuhteich · aktuell](eis-aktuell.jpg)](eis-aktuell.jpg) | [![Schlittschuhteich · vision](eis-vision.png)](eis-vision.png) |
 
-Die Vorschau rundet die Bergsilhouetten und die Tannen ab. Am Ufer ist der Übergang zum Eis noch hart. Die Vision zeigt weiche Schneekanten, Spiegelungen auf dem Eis und Wichtel, deren Haltung die Bewegung auf den Kufen erkennen lässt.
+Die Vorschau zeigt weiche Schneepolster am Ufer, hellere Tannen und bewegliche Farbreflexe der Eisläufer. Für die Vision fehlen vor allem feinere Spiegelungen und ausdrucksstärkere Figuren.
 
 ## Im Spiel vergleichen
 
-Nach dem lokalen Start mit `npm start` die folgenden Pfade öffnen.
+Nach dem lokalen Start mit `npm start` mit **1** (Original) und **2** (Zelda) oder über die Schaltflächen wechseln.
 
-- `/?skipintro&stil=neu` startet im Dorf. Mit **1** und **2** wechselt die Darstellung am selben Standort. **3** wechselt beim Durchqueren der Dorfmitte zwischen den Stilen. Auf dem Handy gibt es dafür Schaltflächen.
-- `/?skipintro&stil=neu&weg&low` startet am Schanzenweg mit niedriger Grafikstufe.
+- `/?skipintro&stil=neu&weg&low` öffnet den Laternenweg.
+- `/?skipintro&stil=neu&low` startet im Dorf.
+- `/?skipintro&stil=neu&see&low` führt direkt ans Seeufer.
 - `/vergleich.html` zeigt die Modelle von Tanne und Laterne neben der Wegvorlage.
 
-Ohne `stil` bleibt die Vorschau aus. Die Zielbilder liegen nur in der Dokumentation. Wie gut sich die zusätzlichen Details auf echten Handys darstellen lassen, muss noch gemessen werden.
+Ohne `stil` bleibt die Vorschau aus. Die Bildrate auf echten Handys ist noch offen.
+
+## Rückmeldung
+
+Passt die Richtung für das ganze Dorf? Wenn ihr etwas ändern würdet, nennt bitte die Szene und das Detail.
