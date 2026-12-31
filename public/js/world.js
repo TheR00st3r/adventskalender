@@ -1345,13 +1345,21 @@ export function createWorld(canvas, opts) {
       return m;
     };
     const ice = new THREE.Mesh(iceG, iceMat(tex)); ice.position.set(skateArea.x, 0.08, skateArea.z); scene.add(ice);
+    if (winter) {
+      pondFx.skaters = [];
+      winter.ice(ice.material,pond,pondFx.skaters);
+    }
     const rimG = (p, off, w) => {   // Uferstreifen mit weichen Rändern (wie softRing, aber entlang der Stadionform)
       const pos = [], uv = [], idx = [];
       for (let i = 0; i <= NP; i++) { const q = stadiumAt(p, off, (i % NP) / NP); pos.push(q.x - q.nx * w - p.x, 0, q.z - q.nz * w - p.z, q.x + q.nx * w - p.x, 0, q.z + q.nz * w - p.z); uv.push(0, i / NP, 1, i / NP); if (i < NP) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
     };
     const rimM = powder(new THREE.MeshLambertMaterial({ map: shoreTex(), color: 0xe6eefc, transparent: true, depthWrite: false, side: THREE.DoubleSide }));   // Schnee wie ringsum, nimmt Schatten an, franst aus
-    for (const [p, off, w] of [[pond, 0.35, 0.75], [rinkS, 0.3, 0.6]]) { const rim = new THREE.Mesh(rimG(p, off, w), rimM); rim.position.set(p.x, 0.05, p.z); rim.receiveShadow = true; scene.add(rim); }
+    for (const [p, off, w] of [[pond, 0.35, 0.75], [rinkS, 0.3, 0.6]]) {
+      const rim = new THREE.Mesh(rimG(p, off, w), rimM);
+      rim.position.set(p.x, 0.05, p.z); rim.receiveShadow = true; scene.add(rim);
+      if (p === pond) winter?.swap(rim,null);
+    }
     // Eisstockbahn: eigenes Eis mit fester Leinwand (keine Kufenspuren, also nie nachgemalt) mit Bahnlinien, Abwurflinie und Zielkreisen um die Daube
     // Vor der Freischaltung liegt nur blankes Eis (ohne Linien) da, siehe unlockHooks.curling
     { const C = curling, R = RR, T0 = -R, T1 = RL + R, CW = 1024, CH = 512, mx = CW / (T1 - T0), my = CH / (2 * R), px = (t) => (t - T0) * mx, py = (q) => (q + R) * my;
@@ -1420,7 +1428,10 @@ export function createWorld(canvas, opts) {
         if (Math.abs(Math.atan2(Math.sin(a - benchA), Math.cos(a - benchA))) < 0.45 || Math.hypot(q.x - curling.stand.x, q.z - curling.stand.z) < 3.2) continue;   // Einstieg und Eisstock-Stand bleiben frei
         o.position.set(q.x, -0.01, q.z); o.rotation.set(0, turn, 0); o.scale.set(w * 2, h * 1.3, w * 1.4); o.updateMatrix(); bank.setMatrixAt(n++, o.matrix);
       }
-      bank.count = n; bank.userData.noCast = true; scene.add(bank); }
+      bank.count = n; bank.userData.noCast = true; scene.add(bank);
+      winter?.swap(bank,null);
+      winter?.shore(scene,pondAt,skateBench,curling.stand);
+    }
     blockers.push(...pondDisks(0.5)); keepClear.push(...pondDisks(3.2));
     // Holzbank am Ufer, darauf ein Paar Schlittschuhe: E = anziehen und los
     const bench = new THREE.Group(); bench.position.set(skateBench.x, 0, skateBench.z); bench.lookAt(pond.x0, 0, pond.z0); scene.add(bench);
@@ -2379,6 +2390,7 @@ export function createWorld(canvas, opts) {
   // Schlittschuhläufer auf dem Teich
   for (let i = 0; i < 2; i++) {
     const g = buildVillager({ coat: i ? 0x2f9e66 : 0xc23b3b, hat: pick(hats), scarf: pick(hats) }); scene.add(g);
+    pondFx.skaters?.push(g.position);
     const f = { g, snowman: false, name: i ? 'Flocke' : 'Zimt', speed: 1, state: 'walk', idle: 0, target: new THREE.Vector3(), phase: i * 3, hop: 0, wave: 0, walkTime: 0, targetHouse: null,
       orbit: { r: skateArea.r * (i ? 0.45 : 0.68), l: skateArea.L * (i ? 0.45 : 0.68), speed: (i ? -0.5 : 0.38), a: i * 2.5 }, quotes: ['Wheee! Das Eis ist heute perfekt!', 'Schau mal, eine Pirouette! ... ups.', 'Kommst du mit aufs Eis?'] };
     g.traverse((o) => { o.userData.fig = f; }); figures.push(f);
@@ -4752,7 +4764,7 @@ function takeTool(t) {
     perf.cpu += performance.now() - begun;
     requestAnimationFrame(frame);
   }
-  const compare = winter?.setup({ scene, lamps, glowTex, rocks:rockInst.rock, trees, peaks, mountains: berge, player, dome, ambient, moonLight, houses, pathSegs, roads: ROADS, ringOff, snowPts });
+  const compare = winter?.setup({ scene, lamps, glowTex, rocks:rockInst.rock, trees, peaks, mountains: berge, meshH, dome, ambient, moonLight, houses, pathSegs, roads: ROADS, ringOff, snowPts });
   function frameBody() {
     // Solange ein Türchen-Fenster offen ist, wird das Dorf dahinter nur sparsam gezeichnet (schont Akku, Minispiele laufen flüssig)
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;

@@ -25,7 +25,7 @@ footer{color:#c4d6ef;font-size:14px}a{text-underline-offset:4px}
 <script type="module">
 import * as T from 'three';
 import {lamp} from './js/handwerk.js';
-import {firModel} from './js/schneelicht.js';
+import {firModel,lampSnow} from './js/schneelicht.js';
 import {shadowField} from './js/schatten.js';
 const $=q=>document.querySelector(q), view=$('#view'), img=$('img');
 const renderer=new T.WebGLRenderer({antialias:true});
@@ -74,6 +74,7 @@ pool.rotation.x=-Math.PI/2;pool.position.y=.016;scene.add(pool);
 const tree=new T.Mesh(firModel(true,0),new T.MeshLambertMaterial({vertexColors:true}));
 tree.castShadow=tree.receiveShadow=true;scene.add(tree);
 const post=lamp(scene,0,0,0,glow);
+post.add(lampSnow([{x:0,z:0}],()=>0,field));
 let model;
 function paint(){renderer.render(scene,camera)}
 function choose(fir){

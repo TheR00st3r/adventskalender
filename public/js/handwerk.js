@@ -343,7 +343,8 @@ export function lamp(parent,x,y,z,glow) {
   if (!lantern) {
     const s=sculpt(), g=new T.Group();
     const timber=new T.Color(0x35222a), lit=new T.Color(0x6b371e);
-    s.box((x,y)=>timber.clone().lerp(lit,Math.pow(clamp(y/1.53,0,1),6)),0,.67,0,.181,1.79,.181,.016);
+    // Das Holz endet im dichten Kern der Verwehung, oberhalb des weichen Saums.
+    s.box((x,y)=>timber.clone().lerp(lit,Math.pow(clamp(y/1.53,0,1),6)),0,.865,0,.181,1.40,.181,.016);
     s.box(0x643321,0,1.56,0,.372,.083,.372,.03);
     s.box(0x592e21,0,2.033,0,.612,.106,.612,.032);
     for(const a of [-1,1]) {
@@ -362,14 +363,6 @@ export function lamp(parent,x,y,z,glow) {
     }
     cap.computeVertexNormals();
     s.put(cap,0xf6f7ff,0,2.089,0);
-    const drift=new T.SphereGeometry(1,32,14);
-    const dp=drift.attributes.position;
-    for(let i=0;i<dp.count;i++){
-      const u=dp.getX(i),v=dp.getY(i),w=dp.getZ(i);
-      dp.setXYZ(i,.42*u,.245*v-.08+.047*Math.sin(4*u-1)*v+.034*w,.39*w);
-    }
-    drift.computeVertexNormals();
-    s.put(drift,0xcedeff,0,0,0);
     const frame=new T.MeshLambertMaterial({vertexColors:true});
     frame.onBeforeCompile=sh=>{
       sh.vertexShader='varying vec3 vLamp;\n'+sh.vertexShader.replace('#include <begin_vertex>',
@@ -386,13 +379,7 @@ export function lamp(parent,x,y,z,glow) {
         wood+=amber*(.19*edge+.031*exp(-abs(y-1.48)*6.));
         wood*=.61+.39*smoothstep(.085,.35,y);
         vec3 frost=outgoingLight*.72+vec3(.039,.071,.165);
-        if(y>1.) {
-          frost+=vec3(.39,.133,.029)*exp(-max(y-2.071,0.)*15.)*(.25+.75*face);
-        } else {
-          float contact=smoothstep(.06,.27,length(vLamp.xz));
-          frost*=.43+.57*contact;
-          frost+=vec3(.96,.44,.103)*smoothstep(-.03,.22,y)*(.16+.96*face);
-        }
+        frost+=vec3(.39,.133,.029)*exp(-max(y-2.071,0.)*15.)*(.25+.75*face);
         outgoingLight=mix(wood,frost,snow);
         #include <opaque_fragment>`);
     };

@@ -707,10 +707,14 @@ async function boot() {
 
   ui.showIntro(state.config, (fresh) => {
     startMusic?.();
-    if (new URLSearchParams(location.search).has('stil')) {
+    const preview = new URLSearchParams(location.search);
+    if (preview.has('stil')) {
       world.setMode('walk');
       world.toggleView(true);
-      if (new URLSearchParams(location.search).has('weg')) {
+      if (preview.has('see')) {
+        const p = world.features.pond, d = p.r + 1.6;
+        world.setPlayer(p.x - p.az*d, p.z + p.ax*d, Math.atan2(-p.az, p.ax), -.08);
+      } else if (preview.has('weg')) {
         const way=world.schanzenweg().way, a=way.at(143), b=way.at(131);
         world.setPlayer(a.x,a.z,Math.atan2(a.x-b.x,a.z-b.z),-.08);
       } else world.setPlayer(7.5, 25.95, 1.735, -0.08);

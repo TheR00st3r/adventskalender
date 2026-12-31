@@ -2,7 +2,7 @@
 // Abstellplatz und ein Abzweig vor der Arena herum zur Talstation des Schrägaufzugs. Dazu das Anfeuern mit Kuhglocken und Ratschen von den Tribünen (schanzenanlage.js), auch wenn die Springer
 // (springer.js) dran sind. wegBoden() legt den Weg als ebene Trasse ins Gelände. Alles liegt in Stücken (chunk), die nur in Sichtweite gezeichnet werden.
 import * as THREE from 'three';
-import { winter } from './schneelicht.js';
+import { winter, lampSnow } from './schneelicht.js';
 import { lamp } from './handwerk.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drapeOnGrid } from './geom.js';
@@ -74,7 +74,9 @@ export function createSchanzenweg(env) {
     const im = g.getImageData(0, 0, w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = Math.min(x, w - 1 - x) / (w - 1), n = 0.03 * Math.sin(y * 0.147) + 0.02 * Math.sin(y * 0.393); im.data[(y * w + x) * 4 + 3] = 242 * ss(0.01, 0.14 + n, u); } g.putImageData(im, 0, 0);
   }); tex.wrapT = THREE.RepeatWrapping;
   const belag = lam(0xffffff, { map: tex, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, emissive: 0x1a2448, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const driftMat=winter && wallMat.clone();
   if (winter) {
+    winter.snowbank(driftMat);
     // Glatter, festgetretener Schnee mit weich auslaufenden Rändern.
     belag.onBeforeCompile=sh=>{
       sh.uniforms.uWinter=winter.amount;
@@ -82,9 +84,11 @@ export function createSchanzenweg(env) {
         #include <map_fragment>
         vec2 st=vMapUv;
         float x=abs(st.x-.5);
-        vec3 frost=vec3(.59,.685,.88);
-        float edge=.485+.014*sin(6.283*st.y+st.x*4.);
-        diffuseColor=mix(diffuseColor,vec4(frost,.64*(1.-smoothstep(.24,edge,x))),uWinter);`);
+        float meander=sin(st.y*2.7+st.x*5.)+.45*sin(st.y*8.6);
+        float edge=.465+.023*meander;
+        vec3 frost=vec3(.51,.605,.83)*(1.+.7*flakes(vTrail)+.026*meander);
+        float weight=.73-.26*smoothstep(8.,25.,length(vViewPosition));
+        diffuseColor=mix(diffuseColor,vec4(frost,weight*(1.-smoothstep(.10,edge,x))),uWinter);`);
       winter.roadLight(sh);
     };
   }
@@ -96,21 +100,89 @@ export function createSchanzenweg(env) {
   }
   const STUECK = 40, n = Math.ceil(way.len / STUECK), segs = [];
   for (let k = 0; k < n; k++) {
-    const d0 = way.len * k / n, d1 = way.len * (k + 1) / n, mid = way.at((d0 + d1) / 2), c = chunk(mid.x, mid.z, STUECK / 2 + 4), N = Math.ceil((d1 - d0) / 1.2), pos = [], uv = [], idx = []; segs.push({ d0, d1, c });
-    for (let i = 0; i <= N; i++) { const d = d0 + (d1 - d0) * i / N; for (const [o, u] of [[-0.5, 0], [0, 0.5], [0.5, 1]]) { const q = side(d, o * B); pos.push(q.x, 0, q.z); uv.push(u, d / 3); } if (i < N) for (const a of [i * 3, i * 3 + 1]) idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
-    flaeche(c.g, pos, uv, idx, (x, z) => ss(0, 2.5, Math.hypot(x - way.a.x, z - way.a.z)) * ss(0, 2.5, Math.hypot(x - way.b.x, z - way.b.z)));
-    // niedrige Schneewälle an den Rändern, am Gleis und an beiden Enden offen
-    const wall = [];
-    for (const s of [-1, 1]) {
-      let run = []; const M = 5, flush = () => { if (run.length > 8 || (run.length > 2 && (run[0] === d0 && k || run.at(-1) >= d1 && k < n - 1))) { const p = [], ix = [], L = run.length, vorn = run[0] === d0 && k > 0, hinten = run.at(-1) >= d1 && k < n - 1; run.forEach((d, i) => { const e = (vorn ? 1 : ss(0, 5, i)) * (hinten ? 1 : ss(0, 5, L - 1 - i)), h = (0.13 + 0.05 * Math.sin(d * 1.3 + s) + 0.03 * Math.sin(d * 3.1)) * e; for (let j = 0; j <= M; j++) { const t = j / M, q = side(d, s * (B / 2 - 0.12 + 0.75 * t)); p.push(q.x, H(q.x, q.z) - 0.02 - 0.14 * (1 - e) + h * Math.sin(Math.PI * t), q.z); } if (i < L - 1) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; ix.push(...(s > 0 ? [a, b, a + 1, b, b + 1, a + 1] : [a, a + 1, b, b, a + 1, b + 1])); } });
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); if (g.attributes.normal.getY(8) < 0) { for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]]; g.setIndex(ix); g.computeVertexNormals(); } wall.push([g, SCHNEE]); } run = []; };
-      for (let i = 0, m = Math.round((d1 - d0) / 0.5); i <= m; i++) { const d = i === m ? d1 : d0 + (d1 - d0) * i / m; const q = side(d, s * B / 2); if (d < 3 || d > way.len - 2 || Math.abs(q.z - platz.z) < platz.t / 2 && q.x < way.at(d).x || abzweig.pts.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 2) || rail(q.x, q.z) < 4 || !free(q.x, q.z, 0.3)) flush(); else run.push(d); }
-      flush();
-    }
-    if (wall.length) {
-      const bank=new THREE.Mesh(bake(wall),wallMat);
-      c.g.add(bank);
-      winter?.swap(bank,null);
+    const d0 = way.len*k/n, d1 = way.len*(k+1)/n, mid = way.at((d0+d1)/2);
+    const c = chunk(mid.x, mid.z, STUECK/2+4);
+    segs.push({d0,d1,c});
+    const original = strip(false);
+    if (winter) winter.swap(original,strip(true));
+
+    function strip(curved) {
+      const group = new THREE.Group();
+      c.g.add(group);
+      // Gemeinsamer Bogen für die Schneedecke und beide Ränder. An den
+      // Anschlüssen und am Bahnübergang bleibt die ursprüngliche Trasse.
+      function edge(d,s) {
+        if (!curved) return s*B/2;
+        const p=way.at(d);
+        const blend=ss(3,14,Math.min(d,way.len-d))*ss(4,10,rail(p.x,p.z));
+        const sway=.95*Math.sin(.18*d-.61)+.14*Math.sin(.31*d-.4);
+        const drift=.12*Math.cos(.36*d+s)+.05*Math.sin(.65*d+2*s);
+        return s*B/2+blend*(sway+s*drift);
+      }
+      const N=Math.ceil((d1-d0)/(curved ? .48:1.2)), pos=[], uv=[], idx=[];
+      for(let i=0;i<=N;i++){
+        const d=d0+(d1-d0)*i/N, left=edge(d,-1), right=edge(d,1);
+        for(const u of [0,.5,1]){
+          const q=side(d,left+(right-left)*u);
+          pos.push(q.x,0,q.z); uv.push(u,d/3);
+        }
+        if(i<N) for(const a of [i*3,i*3+1]) idx.push(a,a+1,a+3,a+1,a+4,a+3);
+      }
+      flaeche(group,pos,uv,idx,(x,z)=>ss(0,2.5,Math.hypot(x-way.a.x,z-way.a.z))*ss(0,2.5,Math.hypot(x-way.b.x,z-way.b.z)));
+      const wall=[];
+      for(const s of [-1,1]){
+        let run=[];
+        const M=curved?12:5;
+        function flush(){
+          const L=run.length, vorn=run[0]===d0 && k>0, hinten=run.at(-1)>=d1 && k<n-1;
+          if(L>8 || (L>2 && (vorn||hinten))){
+            const p=[],ix=[],weights=[];
+            run.forEach((d,i)=>{
+              const e=(vorn?1:ss(0,5,i))*(hinten?1:ss(0,5,L-1-i));
+              const h=curved ? .16+.041*Math.sin(d*.72+s)+.022*Math.sin(d*1.22-s)
+                : .13+.05*Math.sin(d*1.3+s)+.03*Math.sin(d*3.1);
+              const width=curved ? 1.34+.16*Math.sin(.61*d+s)+.09*Math.cos(d*1.12) : .75;
+              const start=edge(d,s);
+              for(let j=0;j<=M;j++){
+                const t=j/M, q=side(d,start+s*(width*t-(curved ? .34:.12)));
+                // Eine flache Tangente an beiden Füßen lässt die Kuppe auslaufen.
+                const arc=Math.sin(Math.PI*t), rise=curved?arc*arc:arc;
+                const y=curved ? .017+h*e*rise : -.02-.14*(1-e)+h*e*rise;
+                p.push(q.x,H(q.x,q.z)+y,q.z);
+                if(curved) weights.push(ss(0,.37,rise)*e);
+              }
+              if(i<L-1) for(let j=0;j<M;j++){
+                const a=i*(M+1)+j,b=a+M+1;
+                ix.push(...(s>0?[a,b,a+1,b,b+1,a+1]:[a,a+1,b,b,a+1,b+1]));
+              }
+            });
+            const g=new THREE.BufferGeometry();
+            g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+            if(curved) g.setAttribute('bankFade',new THREE.Float32BufferAttribute(weights,1));
+            g.setIndex(ix); g.computeVertexNormals();
+            if(g.attributes.normal.getY(8)<0){
+              for(let i=0;i<ix.length;i+=3) [ix[i+1],ix[i+2]]=[ix[i+2],ix[i+1]];
+              g.setIndex(ix); g.computeVertexNormals();
+            }
+            wall.push([g,SCHNEE]);
+          }
+          run=[];
+        }
+        for(let i=0,m=Math.round((d1-d0)/.5);i<=m;i++){
+          const d=i===m?d1:d0+(d1-d0)*i/m, q=side(d,edge(d,s));
+          if(d<3 || d>way.len-2 || Math.abs(q.z-platz.z)<platz.t/2 && q.x<way.at(d).x ||
+            abzweig.pts.some(p=>Math.hypot(p.x-q.x,p.z-q.z)<2) || rail(q.x,q.z)<4 || !free(q.x,q.z,.3)) flush();
+          else run.push(d);
+        }
+        flush();
+      }
+      if(wall.length){
+        const geo=curved ? mergeGeometries(wall.map(([g])=>g)) : bake(wall);
+        const bank=new THREE.Mesh(geo,curved?driftMat:wallMat);
+        if(curved) bank.renderOrder=3;
+        group.add(bank);
+      }
+      return group;
     }
   }
 
@@ -124,10 +196,12 @@ export function createSchanzenweg(env) {
         const g = new THREE.Group();
         c.old = { parts:[], warm:[], pools:c.pools, c:{g} };
         c.modern = new THREE.Group();
+        c.posts = [];
         c.c.g.add(g,c.modern);
         winter.swap(g,c.modern);
       }
       const post=lamp(c.modern,x,H(x,z),z,glowTex);
+      c.posts.push({x,z});
       winter.register(post.children[0].geometry,x,z);
       c=c.old;
     }
@@ -200,6 +274,7 @@ export function createSchanzenweg(env) {
   { const [x, z] = [182, -98.2]; schild(U.g, x, z, 0, '👏 Zur Tribüne', 1.6, 1.7); }
 
   for (const s of segs) {
+    if (s.posts) s.modern.add(lampSnow(s.posts,H));
     if (s.old) s.old.c.g.add(new THREE.Mesh(bake(s.old.parts),solid),
       new THREE.Mesh(mergeGeometries(s.old.warm.map(g=>g.index?g.toNonIndexed():g)),warm));
     if (s.parts.length) s.c.g.add(new THREE.Mesh(bake(s.parts), s.mat || solid)); if (s.warm.length) s.c.g.add(new THREE.Mesh(mergeGeometries(s.warm.map((g) => (g.index ? g.toNonIndexed() : g))), warm));

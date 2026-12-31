@@ -307,7 +307,6 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
       w.blob.renderOrder = k ? 6 : 2;
       if (w.blob.visible) {
         w.blob.scale.multiplyScalar(1+.45*k);
-        w.blob.position.y+=.023*k;
         w.blob.material.opacity *= 1+.55*k;
       }
     }
@@ -543,6 +542,7 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
   function giveBack() { camera.position.copy(fp.pos); camera.rotation.copy(fp.rot); if (camera.near !== fp.near || camera.fov !== fp.fov) { camera.near = fp.near; camera.fov = fp.fov; camera.updateProjectionMatrix(); } }
   function release() { if (!fp.saved) return; fp.saved = false; giveBack(); }   // zwischen zwei Bildern: Tasten und Klicks sollen von den Augen aus rechnen, nicht von der Kamera hinten
   function apply(dt, now = performance.now()) {
+    if (winter) winter.footprintLight.value.w=0;
     S.active0 = S.active; S.active = false; rc.off(); if (!S.on) { show(false); return; }
     const s = state(); if (!s || (s.hide && !s.figure)) { show(false); hadLast = false; S.ext = 0; S.key = ''; fo.on = false; return; }
     if (!W) { W = buildWichtel(); props = {}; const own = new Map(); W.root.traverse((o) => { if (o.isMesh && !Array.isArray(o.material)) { if (!own.has(o.material)) own.set(o.material, o.material.clone()); o.material = own.get(o.material); } });
@@ -579,6 +579,12 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
     const glide = slideT < 1 ? 1 - ss(0, 1, slideT) : 0; if (slideT < 1) { slideT = Math.min(1, slideT + dt / 0.45); r.position.addScaledVector(slideR, glide); r.rotation.y += slideY * glide; } shownR.copy(r.position); shownY = r.rotation.y;
     // Schattenfleck am Boden, am Hang geneigt, beim Springen kleiner
     W.blob.visible = !s.noBlob && !seated; if (W.blob.visible) { const h = (s.jump || 0) + (s.up || 0), q = 1 / (1 + h * 0.7); W.blob.position.set(r.position.x, fy + fh + 0.025, r.position.z); W.blob.scale.setScalar(0.92 * q); W.blob.material.opacity = q; if (s.slope) { const e = 0.3, nx = heightAt(r.position.x - e, r.position.z) - heightAt(r.position.x + e, r.position.z), nz = heightAt(r.position.x, r.position.z - e) - heightAt(r.position.x, r.position.z + e); W.blob.quaternion.setFromUnitVectors(UP, v3.set(nx, 2 * e, nz).normalize()); } else W.blob.quaternion.identity(); }
+    if (winter && W.blob.visible && s.slope && s.outdoor !== false && winter.amount.value>0) {
+      const k=winter.amount.value, q=W.blob.material.opacity;
+      winter.footprintLight.value.set(r.position.x,r.position.z,1/(.64*q),q*k);
+      W.blob.visible=k<1;
+      W.blob.material.opacity*=1-k;
+    }
     // Haltung, beim Wechsel weich überblendet
     const key = s.pose; if (key !== S.key) { S.from.set(cur); S.blend = S.key ? 0 : 1; if (S.key === 'jump' && key === 'walk') S.land = 1; S.key = key; }
     S.rev = fo.on && fo.v < -0.05 && raw < 0.3; tgt.fill(0); (POSES[key] || POSES.walk)(tgt, s, dt, fo.on ? Math.max(v, Math.abs(fo.v)) : v, { yaw: wrap(vy - S.yaw), pitch: viewPitch });
