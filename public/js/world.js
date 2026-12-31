@@ -73,6 +73,7 @@ import { unlockDays, openMap, upToFromIso, makeSign, shortDate } from './unlocks
 import { hasModel, instance, setModelEnv } from './models.js';
 import { buildVillager, buildSnowman, buildRabbit, buildBird, buildOwl, buildReindeer } from './characters.js';
 import { createThirdPerson, GEAR } from './thirdperson.js';
+import { winter } from './schneelicht.js';
 const _bc = new THREE.Color();
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;   // Wippen beim Gehen aus, wenn das System weniger Bewegung wünscht
 
@@ -154,11 +155,21 @@ function waveAt(x, z) {
   for (const w of _waves) { const dx = x - w.x, dz = z - w.z, d2 = dx * dx + dz * dz; if (d2 >= w.R * w.R) continue; const c = Math.cos(Math.sqrt(d2) / w.R * Math.PI / 2); h += w.H * c * c; }
   return h;
 }
-function naturalHeight(x, z) {
+function naturalHeight(x, z, soften = !!winter) {
   const r = Math.hypot(x, z), m = THREE.MathUtils.smoothstep(r, 46, 74);
   if (m <= 0) return 0;
   const n = Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.05 - 0.4) + 0.6 * Math.sin(x * 0.11 + z * 0.09) + 0.35 * Math.sin(z * 0.17 - x * 0.13 + 2);
-  const h = Math.max(0, (2.5 + n * 2.2) * m * (0.5 + Math.min(1.5, (r - 46) / 60)));
+  const rise = m * (0.5 + Math.min(1.5, (r - 46) / 60));
+  let h = Math.max(0, (2.5 + n * 2.2) * rise);
+  if (soften) {
+    // Tiefe Mulden im freien Gelände anheben, bevor Bahn und Pisten ihre Profile setzen.
+    // Im Osten läuft der Hang zum Schanzenweg als breiter, sanfter Rücken aus.
+    const east = THREE.MathUtils.smoothstep(x,79,111)*(1-THREE.MathUtils.smoothstep(x,157,179));
+    const trough = 1-THREE.MathUtils.smoothstep(n,-1.45,.38);
+    const lowland = THREE.MathUtils.smoothstep(r,57,90)*.46*trough;
+    const soft = (2.58+.57*n+.26*Math.cos(.047*x+.031*z))*rise;
+    h += (soft-h)*(lowland+(1-lowland)*east);
+  }
   return skiShape(x, z, _pond ? h * THREE.MathUtils.smoothstep(pondSd(x, z), 3, 9) : h);   // bis 3 m hinter dem Ufer flach, dann weich in den Hang; im Norden der Skihang (skihang.js)
 }
 const skiSite = planSki();   // Lage des Skihangs (rein rechnerisch): dort gilt die Weltgrenze r 96 nicht
@@ -244,7 +255,10 @@ const cobbleTex = () => _cobble ||= canvasTex(1024, (g, s) => {
   g.globalCompositeOperation = 'destination-in';                                                            // weicher Rand
   const m = g.createRadialGradient(c, c, c * 0.84, c, c, c); m.addColorStop(0, '#fff'); m.addColorStop(1, '#fff0'); g.fillStyle = m; g.fillRect(0, 0, s, s);
 });
-function trodMat(opacity = 1) { return bumped(new THREE.MeshLambertMaterial({ map: trodTex(), transparent: true, opacity, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), trodTex(), 1.0); }
+function trodMat(opacity = 1) {
+  const mat = bumped(new THREE.MeshLambertMaterial({ map: trodTex(), transparent: true, opacity, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), trodTex(), 1.0);
+  return winter ? winter.path(mat) : mat;
+}
 // gerader Weg von (x1,z1) nach (x2,z2); fadeStart/fadeEnd: Länge (in Metern), über die der Weg am Anfang/Ende ausläuft
 function trodStrip(x1, z1, x2, z2, w, { fadeStart = 0, fadeEnd = 0 } = {}) {
   const len = Math.hypot(x2 - x1, z2 - z1), seg = Math.max(2, Math.ceil(len / 0.5)), pos = [], uv = [], col = [], idx = [];
@@ -982,7 +996,8 @@ export function createWorld(canvas, opts) {
   const aurora = createAurora(auroraSky, { north: 0.349 + 1.9 });   // Weltnorden + 1,9 rad: 90° links vom Mond, damit nicht beide an derselben Stelle stehen; dort ist der Horizont niedrig und der Himmel frei (rechts hängt „Für dich“)
 
   // Licht
-  scene.add(new THREE.HemisphereLight(0x8aa4f0, 0x3b3f66, 0.95));
+  const ambient = new THREE.HemisphereLight(0x8aa4f0, 0x3b3f66, 0.95);
+  scene.add(ambient);
   const MOON_DIR = moon.position.clone().normalize();   // das Licht kommt aus der Richtung des sichtbaren Mondes (Schatten fallen vom Mond weg)
   const moonLight = new THREE.DirectionalLight(0xc4d4ff, 1.9); moonLight.position.copy(MOON_DIR).multiplyScalar(100); scene.add(moonLight, moonLight.target);
   // Schatten des Mondlichts: nur ein Fenster von 60 m um den Spieler (3,4 cm je Texel), folgt ihm; Schalter über setGraphics/degrade (siehe unten)
@@ -1012,6 +1027,7 @@ export function createWorld(canvas, opts) {
   };
   meshH.axis = gAxis;
   const ground = new THREE.Mesh(gg, terrain(drifts(sparkle(lambert(0xdce6fa, { map: snowTex, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }))))); scene.add(ground);   // Boden etwas nach hinten schieben: Wege, Eis und Spuren darüber flackern nicht mehr
+  winter?.snow(ground.material);
 
   // Berge am Horizont (zwei Reihen, Silhouetten im Dunst)
   const berge = [], mtn = [], wegS = planSchanzenweg().way.pts, imWeg = (x, z, rad) => wegS.some((p) => Math.hypot(p.x - x, p.z - z) < rad * 1.35 + 5);   // der Laternenweg zur Schanze führt zwischen den Bergen hindurch, nicht durch ihren Fuß
@@ -1036,7 +1052,8 @@ export function createWorld(canvas, opts) {
       if (stoert(x, z, rad)) continue; berge.push({ x, z, rad, hgt, r0: 180, rr });
       mtn.push(mountainGeometry(rad, hgt, r2(), { rock: 0x1b2450, snow: 0x3d4a80, haze: HORIZON, light: MOON_DIR }).translate(x, -4, z));
     } }
-  { const m = new THREE.Mesh(mergeGeometries(mtn), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); m.userData.noAO = true; scene.add(m); }   // alle Berge in einem Zeichenaufruf
+  const peaks = new THREE.Mesh(mergeGeometries(mtn), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  peaks.userData.noAO = true; scene.add(peaks);
   const GL = 700, glPos = new Float32Array(GL * 3);
   for (let i = 0; i < GL; i++) { const a = rng() * 6.283, r = Math.sqrt(rng()) * 40; glPos[i * 3] = Math.cos(a) * r; glPos[i * 3 + 1] = 0.04; glPos[i * 3 + 2] = Math.sin(a) * r; }
   const glGeo = new THREE.BufferGeometry(); glGeo.setAttribute('position', new THREE.BufferAttribute(glPos, 3));
@@ -1535,6 +1552,7 @@ export function createWorld(canvas, opts) {
     const tex = canvasTex(64, (g, s) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(s / 2, s * 0.36, s * 0.2, s * 0.3, 0, 0, 6.2832); g.fill(); g.beginPath(); g.ellipse(s / 2, s * 0.83, s * 0.15, s * 0.13, 0, 0, 6.2832); g.fill(); });
     const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.22, 0.46), new THREE.MeshBasicMaterial({ map: tex, color: 0x4a5a8a, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), prints.length), o = new THREE.Object3D(); o.rotation.order = 'YXZ';
     prints.forEach(([x, z, yaw], i) => { o.position.set(x, 0.045, z); o.rotation.set(-Math.PI / 2, yaw, 0); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); });
+    winter?.swap(mesh,null);
     scene.add(mesh); }
 
   // ---- Adventskranz (Kerzen nach echten Advents-Sonntagen), Wegweiser mit Countdown, Briefkasten für den Weihnachtsmann ----
@@ -2209,7 +2227,7 @@ export function createWorld(canvas, opts) {
   })();
   // ---- PolarXpress (train.js): Strecke rund ums Dorf planen, Boden entlang des Gleises angleichen, Zugangsweg zum Bahnhof. Bäume, Felsen und Stümpfe auf der Strecke
   // werden wie bei Arena und Backstube erst nach dem Würfeln verworfen; was nur der Bahn weicht, merkt sich trainSite.dropped (Rodelhang und Schneemobil-Parkplatz rechnen damit wie bisher)
-  const trainSite = planTrainSite({ natural: naturalHeight, spur: spurShape });
+  const trainSite = planTrainSite({ natural: (x,z)=>naturalHeight(x,z,false), spur: spurShape });
   _track = trainSite.ground;
   _run = umfGrade(rawHeight); resetBridge();   // Brückenrampe neu aus dem Gelände mit Gleis und Skiweg
   { const pa = gg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); pa.needsUpdate = true; gg.computeVertexNormals(); }
@@ -2512,7 +2530,7 @@ export function createWorld(canvas, opts) {
       u.windows.forEach((m) => m.color.copy(on ? WIN_ON : WIN_OFF));
       u.bulbs.forEach((b) => chain.setColorAt(b.i, on ? b.on : BULB_OFF)); chain.instanceColor.needsUpdate = true;
       u.lantern.material.color.copy(on ? hot(0xffc66a, 2.0) : BULB_OFF);
-      u.glowSprites.forEach((s) => { s.material.opacity = on ? s.userData.onOpacity : 0; s.visible = on; });   // Deckkraft 0 = unsichtbar: gar nicht erst zeichnen
+      u.glowSprites.forEach((s) => { s.material.opacity = on ? s.userData.onOpacity * (1 - .63*(winter?.amount.value || 0)) : 0; s.visible = on; });   // Deckkraft 0 = unsichtbar: gar nicht erst zeichnen
       u.groundGlow.material.opacity = d.opened ? 0.7 : on ? 0.45 : 0; u.groundGlow.visible = on; driftGlow();
       u.halo.visible = state !== 'locked'; u.smoke.forEach((s) => { s.visible = on; });
       u.doorway.material.color.copy(d.opened ? hot(0xffd890, 1.0) : new THREE.Color(0x2a1c14));
@@ -2625,11 +2643,13 @@ export function createWorld(canvas, opts) {
   // Fußspuren im Schnee (die letzten 160 bleiben liegen)
   const FP = 160, prints = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.26, 0.46), new THREE.MeshBasicMaterial({ color: 0x4b5788, map: canvasTex(64, (g, w) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(w * 0.5, w * 0.34, w * 0.22, w * 0.3, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(w * 0.5, w * 0.82, w * 0.15, w * 0.14, 0, 0, 7); g.fill(); }), transparent: true, opacity: 0.6, depthWrite: false }), FP);
   prints.count = 0; prints.frustumCulled = false; scene.add(prints);
+  winter?.swap(prints,null);
   let pn = 0, stride = 0, foot = 1; const _po = new THREE.Object3D(); _po.rotation.order = 'YXZ';
   function addPrint() {
     if (gasthof?.dielen) { audio?.woodStep?.(); return; }
     foot = -foot; const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), x = player.x + cy * 0.15 * foot, z = player.z - sy * 0.15 * foot;
-    _po.position.set(x, heightAt(x, z) + 0.035, z); _po.rotation.set(-Math.PI / 2, player.yaw, 0); _po.updateMatrix();
+    _po.position.set(x, heightAt(x, z) + 0.035, z); _po.rotation.set(-Math.PI / 2, player.yaw, 0);
+    _po.updateMatrix();
     audio?.step(Math.min(1, Math.hypot(player.vx, player.vz) / 7.5), Math.hypot(x, z) < 7.3 ? 'stone' : onPath(x, z, 0.3) ? 'path' : 'snow'); if (podest > 0.1) return; prints.setMatrixAt(pn % FP, _po.matrix); pn++; prints.count = Math.min(FP, pn); prints.instanceMatrix.needsUpdate = true;
   }
 
@@ -2832,7 +2852,7 @@ export function createWorld(canvas, opts) {
       player.x += player.vx * dt; player.z += player.vz * dt; collidePlayer(); if (snow.on) { snow.constrain(); collidePlayer(); }
       const sp = Math.hypot(player.vx, player.vz);
       if (ice) { walkIce.snd -= dt; if (walkIce.snd < 0 && sp > 1.2 && player.jy === 0) { walkIce.snd = 0.7; audio?.skate?.(Math.min(1, sp / 7)); } stride = 0; }   // keine Fußspuren auf dem Eis, nur Rutschgeräusch
-      else { stride += sp * dt; if (stride > 0.85) { stride = 0; addPrint(); } player.bob += sp * dt * 1.9; }
+      else { stride += sp * dt; if (stride > .85) { stride = 0; addPrint(); } player.bob += sp * dt * 1.9; }
       const slip = ice && !REDUCED ? Math.max(-0.09, Math.min(0.09, -(player.vx * Math.cos(player.yaw) - player.vz * Math.sin(player.yaw)) * 0.035)) : 0;   // seitliches Wegrutschen kippt den Blick leicht
       walkIce.roll += (slip - walkIce.roll) * Math.min(1, dt * 4);
     }
@@ -4347,6 +4367,7 @@ function takeTool(t) {
         gl_FragColor.rgb = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
         gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }   // Rauschen unter einer Farbstufe: keine Streifen im Nachthimmel
     ` + src.slice(end);
+    winter?.grade(out.material,composer.renderTarget2);
     composer.addPass(out);
   }
 
@@ -4576,7 +4597,7 @@ function takeTool(t) {
   // alle 2,5 s: unter 45 Bildern je Sekunde erst etwas weniger Pixel, dann eine Stufe tiefer; läuft es 20 s lang flüssig, eine Stufe höher versuchen. cpu: Rechenzeit je Bild in ms
   function measured(fps, now, cpu = 99) {
     if (prep.busy()) return;   // Wechsel läuft schon
-    const auto = gfx === 'auto', floor = perf.level > 1 ? Math.min(fps < 28 ? 1 : 1.25, perf.cap) : 0.8;
+    const auto = gfx === 'auto', floor = perf.level > 1 ? Math.min(fps < 28 ? 1 : 1.25, perf.cap) : winter && innerWidth*innerHeight<1050000 ? Math.min(1,perf.cap) : 0.8;
     if (auto && perf.trial > now && fps < 48) { autoLevel(perf.level - 1); return; }   // Versuch misslungen: zurück und nicht wieder probieren
     if (fps < 45 && !(perf.capped && fps > 28)) { perf.good = 0; perf.was ||= fps;
       if (perf.dpr > floor + 0.01) { perf.dpr = Math.max(floor, perf.dpr * 0.88); applyDpr(); return; }
@@ -4731,11 +4752,13 @@ function takeTool(t) {
     perf.cpu += performance.now() - begun;
     requestAnimationFrame(frame);
   }
+  const compare = winter?.setup({ scene, lamps, glowTex, rocks:rockInst.rock, trees, peaks, mountains: berge, player, dome, ambient, moonLight, houses, pathSegs, roads: ROADS, ringOff, snowPts });
   function frameBody() {
     // Solange ein Türchen-Fenster offen ist, wird das Dorf dahinter nur sparsam gezeichnet (schont Akku, Minispiele laufen flüssig)
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
     simT += dt;   // Spielzeit (dt begrenzt) – für Tests
+    if (compare) compare(!indoor.inside && (!np.active || np.over), bloom, lv.bloom);
     tp.begin();   // Ansicht von hinten: Ich-Kamera wiederherstellen, bevor etwas sie liest
     if (indoor.inside) updateRoom(now); else { roomAt = null; if (shadowsOn) updateShadow(now); if (!np.active || np.over) { if (lv.lamps) updateLampLights(now / 1000); if (shadowsOn) paceShadows(); } }
     if (contactJob) { const end = performance.now() + 3; let r; do r = contactJob.next(); while (!r.done && performance.now() < end);   // je Bild höchstens 3 ms
@@ -4813,7 +4836,7 @@ function takeTool(t) {
     if (strings.mesh && Math.floor(t * 8) !== strings.last) { strings.last = Math.floor(t * 8); const cc = new THREE.Color(); for (let i = 0; i < strings.n; i++) { cc.copy(hot(strings.cols[i], 1.05 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3 + i * 0.9)))); strings.mesh.setColorAt(i, cc); } strings.mesh.instanceColor.needsUpdate = true; }
     advent.candles.forEach((c, i) => { if (c.flame.visible) { const k = 1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 27 + i) * 0.08; c.flame.scale.set(1, k, 1); c.gl.material.opacity = 0.7 * k; } });
     tp.apply(dt, now);   // Wichtel stellen, Kamera nach hinten: nach allen Bewegungen, vor allem, was nach der Kamera fragt
-    updateForests(scene, camera, lv.fir, lv.moon ? lv.moon[0] * 2.5 : 0);
+    updateForests(scene, camera, lv.fir, lv.moon ? lv.moon[0] * 2.5 : 0, winter?.amount.value>=.5 ? winter.firModel : null);
     camera.getWorldDirection(_shv); const fl = Math.hypot(_shv.x, _shv.z) || 1, mk = village.place.market || stall;
     audio?.murmur?.(mk.x, mk.z);
     audio?.update({ gust, indoor: !!church?.inside() || !!gasthof?.here, fireDist: Math.min(Math.hypot(camera.position.x - fire.x, camera.position.z - fire.z), cabin?.fireDist() ?? 99, gasthof?.fireDist() ?? 99, huettenweg?.fireDist() ?? 99), fireAt: fire, listener: { x: camera.position.x, z: camera.position.z, fx: _shv.x / fl, fz: _shv.z / fl }, sleighDist: fly.bellDist() });   // der Schlitten am Himmel fliegt lautlos
@@ -4873,6 +4896,7 @@ function takeTool(t) {
     }
 
     const lodZoom = Math.tan(camera.fov * Math.PI / 360) / Math.tan(25 * Math.PI / 180);   // beim Heranzoomen zählt die scheinbare Größe
+    const glow = winter?.amount.value || 0;
     const bulbTick = t - bulbLast > 0.08; if (bulbTick) bulbLast = t;   // Lichterketten nur ~12x pro Sekunde neu färben (spart Buffer-Uploads)
     for (let n = 1; n <= 24; n++) {
       const h = houses[n], u = h.userData;
@@ -4882,6 +4906,7 @@ function takeTool(t) {
       // Türschild: pulsierendes Leuchten, wenn das Türchen offen werden darf
       const pulse = 0.5 + Math.sin(t * 3 + n) * 0.5;
       if (u.state !== 'locked') { u.halo.material.opacity = u.state === 'available' ? 0.45 + pulse * 0.45 : 0.18; if (u.haloState !== u.state) { u.haloState = u.state; u.halo.material.color.set(u.state === 'opened' ? 0x6dffb0 : 0xffd25a); } }
+      if (glow && u.state !== 'locked') u.halo.material.opacity *= 1 - .78*glow;
       u.plaque.scale.setScalar(u.state === 'available' ? 1 + pulse * 0.06 : 1);
       // Rauch
       if (u.on) for (const s of u.smoke) {
@@ -4901,7 +4926,7 @@ function takeTool(t) {
     perchOwl();   // der Uhu wippt mit seiner Birke
     star.rotation.y = Math.atan2(camera.position.x, camera.position.z) + Math.sin(t * 0.9) * 0.25;   // Stern zeigt immer zur Kamera (nie als Balken von der Seite) starGlow.material.opacity = 0.32 + Math.sin(t * 3) * 0.08;
     if (bulbTick) treeBulbs.forEach((b, i) => b.shine(0.72 + 0.28 * Math.sin(t * 3.2 - i * 0.35)));
-    for (const L of lamps) { const fl = L.userData.flicker, k = 1 + Math.sin(t * 7 + fl.ph) * 0.04 + Math.sin(t * 19 + fl.ph * 2) * 0.03; fl.halo.material.opacity = 0.41 * k; fl.spark.scale.setScalar(0.6 * k); fl.pool.material.opacity = 0.38 * k; }
+    for (const L of lamps) { const fl = L.userData.flicker, k = 1 + Math.sin(t * 7 + fl.ph) * 0.04 + Math.sin(t * 19 + fl.ph * 2) * 0.03; fl.halo.material.opacity = (0.41 - .23*glow) * k; fl.spark.scale.setScalar(0.6 * k); fl.pool.material.opacity = (0.38 + .17*glow) * k; }
     treeLight.intensity = 40 + Math.sin(t * 5) * 3;
     glitter.material.opacity = 0.65 + Math.sin(t * 2.2) * 0.25;
 

@@ -1,6 +1,7 @@
 // Gestaltete Wege vom Dorf zum Blockhaus und zum Bahnhof: geschwungen statt schnurgerade, mit eigenem Belag, Schneewällen,
 // Laternen mit Lichtkegel und etwas Schmuck je Ziel. Eigener Zufall (fester Startwert): das übrige Dorf verschiebt sich nicht.
 import * as THREE from 'three';
+import { winter } from './schneelicht.js';
 import { mergeStatic, mergeCells, tierGeo, tierSnow, snowHeap } from './geom.js';
 import { powder } from './detail.js';
 import { bushGeometry, bushSnowGeometry, bushBerryGeometry } from './props.js';
@@ -328,6 +329,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   {
     const geo = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), mat = new THREE.MeshBasicMaterial({ color: 0x232b55, transparent: true, opacity: station ? 0.5 : 0.65, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     const prints = new THREE.Group(); root.add(prints);
+    winter?.swap(prints,null);
     for (const [off, size] of station ? [[-0.3, 1], [0.34, 0.9]] : [[-0.43, 1], [0.45, 0.82]]) for (let d = 1.6 + off, k = 0; d < len - 1.2; d += 0.42 * (0.9 + size * 0.1), k++) {
       const q = side(d, off + (k % 2 ? 0.085 : -0.085) + Math.sin(d * 0.9 + off * 4) * 0.05);
       put(geo, mat, q.x, q.y + 0.01, q.z, 0.052 * size, 1, 0.098 * size, prints).rotation.y = Math.atan2(q.p.tx, q.p.tz);

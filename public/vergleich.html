@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,"><title>Am Schanzenweg · Modellvergleich</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1427;color:#edf4ff;font:15px system-ui}
+main{width:min(920px,96%);margin:24px auto}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1{font-size:clamp(19px,3vw,26px);margin:0}button,a{color:inherit;font:inherit;cursor:pointer}button{border:none;background:#203253;padding:10px 16px;border-radius:20px}button[aria-pressed=true]{color:#10203a;background:#ffda90}
+section{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:20px 0}
+figure{margin:0;min-width:0}figcaption{font-weight:600;margin:0 0 9px 2px}
+.panel{width:100%;aspect-ratio:3/4;border-radius:14px;overflow:hidden;position:relative}
+img{position:absolute}canvas{display:block;touch-action:none;cursor:grab}
+footer{color:#c4d6ef;font-size:14px}a{text-underline-offset:4px}
+</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+<main>
+<header><h1>Am Schanzenweg</h1><nav><button id="licht">Laterne</button><button id="baum">Tanne</button></nav></header>
+<section>
+<figure><figcaption>Originalbild</figcaption><div class="panel"><img src="schanzenweg-vorlage.png" alt="Ausschnitt aus dem ursprünglichen Wegbild"></div></figure>
+<figure><figcaption>3D-Modell</figcaption><div class="panel" id="view"></div></figure>
+</section>
+<footer><span>Zum Drehen am Modell ziehen.</span><button id="reset">Zurücksetzen</button><a href="schanzenweg-vorlage.png">Ganzes Wegbild</a><a href="/?skipintro&stil=neu">Ins Dorf</a></footer>
+</main>
+<script type="module">
+import * as T from 'three';
+import {lamp} from './js/handwerk.js';
+import {firModel} from './js/schneelicht.js';
+import {shadowField} from './js/schatten.js';
+const $=q=>document.querySelector(q), view=$('#view'), img=$('img');
+const renderer=new T.WebGLRenderer({antialias:true});
+renderer.shadowMap.enabled=false;
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));view.append(renderer.domElement);
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(18,.75,.03,60);
+const light=new T.DirectionalLight(0xc0dcff,2.55); light.position.set(-6,5,1.8);
+light.castShadow=true;light.shadow.mapSize.set(1024,1024);light.shadow.normalBias=.012;light.shadow.bias=-.0002;light.shadow.radius=4;
+scene.add(light,new T.HemisphereLight(0x8fb1ff,0x776b98,1.32));
+function texture(draw){
+ const c=document.createElement('canvas');c.width=c.height=256;
+ const g=c.getContext('2d');draw(g);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
+}
+const glow=()=>texture(g=>{
+ const grad=g.createRadialGradient(128,128,0,128,128,128);
+ grad.addColorStop(0,'white');grad.addColorStop(.25,'#ffffffaa');grad.addColorStop(1,'#ffffff00');
+ g.fillStyle=grad;g.fillRect(0,0,256,256);
+});
+scene.fog=new T.FogExp2(0x33578c,.021);
+const terrain=new T.PlaneGeometry(30,34,120,136).rotateX(-Math.PI/2);
+const points=terrain.attributes.position;
+for(let i=0;i<points.count;i++){
+ const x=points.getX(i),z=points.getZ(i),far=Math.max(0,-z-.7);
+ points.setY(i,far*(.215-.031*x+.012*Math.sin(z*1.52+x*.7))+
+   .12*Math.sin(2.4*x-z*.85)*Math.min(1,Math.hypot(x,z)*.39));
+}
+terrain.computeVertexNormals();
+const ground=new T.Mesh(terrain,new T.MeshLambertMaterial({color:0x9abbee}));
+const warmth={value:1};
+const field=shadowField(light.position,-9,-9,18,18,48);
+ground.material.onBeforeCompile=sh=>{
+  sh.uniforms.warmth=warmth;
+  sh.vertexShader='varying vec3 bank;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bank=position;');
+  sh.fragmentShader='varying vec3 bank; uniform float warmth;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',`
+    float r=length(bank.xz*vec2(.94,1.08));
+    float cone=exp(-r*r*.74)*warmth;
+    outgoingLight*=vec3(.69,.78,.92);
+    outgoingLight*=.49+.51*smoothstep(.22,.62,r);
+    #include <opaque_fragment>`);
+  field.shader(sh,'bank.xz','1.');
+};
+ground.receiveShadow=true;scene.add(ground);
+const wash=new T.PointLight(0xffae50,.21,2.7,2);wash.position.set(.03,1.55,.09);scene.add(wash);
+const pool=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:glow(),color:0x101e49,transparent:true,opacity:.63,depthWrite:false}));
+pool.rotation.x=-Math.PI/2;pool.position.y=.016;scene.add(pool);
+const tree=new T.Mesh(firModel(true,0),new T.MeshLambertMaterial({vertexColors:true}));
+tree.castShadow=tree.receiveShadow=true;scene.add(tree);
+const post=lamp(scene,0,0,0,glow);
+let model;
+function paint(){renderer.render(scene,camera)}
+function choose(fir){
+ $('#baum').setAttribute('aria-pressed',fir);$('#licht').setAttribute('aria-pressed',!fir);
+ const [x,y,h]=fir?[1484,117,233]:[286,456,518],w=h*.75;
+ img.style.cssText='width:'+1672/w*100+'%;left:'+(50-x/w*100)+'%;top:'+(50-y/h*100)+'%';
+ scene.background?.dispose();scene.background=texture(g=>{
+   const grad=g.createLinearGradient(0,0,0,256);
+   grad.addColorStop(0,fir?'#031d40':'#133263');grad.addColorStop(1,fir?'#127eb7':'#6d91ce');
+   g.fillStyle=grad;g.fillRect(0,0,256,256);
+ });
+ tree.visible=fir;post.visible=!fir;model=fir?tree:post;model.rotation.y=fir?.68:-.535;
+ field.rebuild([{geo:fir?tree.geometry:post.children[0].geometry,x:0,z:0,fir}]);
+ warmth.value=fir?0:1;ground.scale.y=fir?.20:1;wash.visible=!fir;pool.scale.setScalar(fir?3.4:1.28);
+ ground.position.y=fir?-.018:0;
+ camera.position.set(0,fir?1.08:1.38,fir?13.85:9.55);
+ camera.lookAt(0,fir?1.84:1.137,0);paint();
+}
+$('#baum').onclick=()=>location.hash='tanne';$('#licht').onclick=()=>location.hash='laterne';
+onhashchange=$('#reset').onclick=()=>choose(location.hash==='#tanne');
+let start;view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);start=e.clientX};
+view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId)){model.rotation.y+=(e.clientX-start)*.015;start=e.clientX;paint()}};
+new ResizeObserver(()=>{renderer.setSize(view.clientWidth,view.clientHeight);paint()}).observe(view);
+onhashchange();
+</script></html>

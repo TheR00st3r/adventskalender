@@ -6,6 +6,8 @@
 //   held()   direkt vor dem Zeichnen: blendet aus, was in der Ich-Ansicht vor der Kamera hängt (Axt, Tasse, Laterne …)
 // Welche Haltung gerade gilt, sagt world.js über state() (siehe tpState dort).
 import * as THREE from 'three';
+import { winter } from './schneelicht.js';
+import { outfit } from './handwerk.js';
 import { buildVillager } from './characters.js';
 import { gearGeo, poleGeo } from './skihang.js';
 import { createRoomCam } from './raumkamera.js';
@@ -268,6 +270,20 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
   function put(p) {
     const w = W; w.tilt.position.set(0, HIP + p[I.hy], p[I.hz]); w.tilt.rotation.set(p[I.tx], p[I.ty], p[I.tz]); w.hips.position.set(0, 0, 0);
     w.chest.rotation.set(p[I.cx], p[I.cy], p[I.cz]); w.head.rotation.set(p[I.nx], p[I.ny], p[I.nz]);
+    if (winter) {
+      const k = winter.amount.value;
+      w.costume(k >= .5,S.idle,S.wind);
+      w.head.position.y = HEADY + .037*k;
+      w.pack.position.y = .23-.016*k;
+      w.L.sh.position.x = SHX+.023*k;
+      w.R.sh.position.x = -SHX-.023*k;
+      w.blob.renderOrder = k ? 6 : 2;
+      if (w.blob.visible) {
+        w.blob.scale.multiplyScalar(1+.45*k);
+        w.blob.position.y+=.023*k;
+        w.blob.material.opacity *= 1+.55*k;
+      }
+    }
     for (const k of ['L', 'R']) {
       const a = I['a' + k], b = I['b' + k], q = w[k]; q.sh.rotation.set(p[a], -q.s * p[a + 3], q.s * p[a + 1]); q.el.rotation.x = p[a + 2];
       q.hip.rotation.set(p[b], 0, q.s * p[b + 1]); q.kn.rotation.x = p[b + 2]; const f = I['f' + k]; q.ft.rotation.set(p[b + 3], q.s * p[f], q.s * p[f + 1]);
@@ -502,7 +518,9 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
   function apply(dt, now = performance.now()) {
     S.active0 = S.active; S.active = false; rc.off(); if (!S.on) { show(false); return; }
     const s = state(); if (!s || (s.hide && !s.figure)) { show(false); hadLast = false; S.ext = 0; S.key = ''; fo.on = false; return; }
-    if (!W) { W = buildWichtel(); props = {}; const own = new Map(); W.root.traverse((o) => { if (o.isMesh && !Array.isArray(o.material)) { if (!own.has(o.material)) own.set(o.material, o.material.clone()); o.material = own.get(o.material); } }); }   // eigene Materialien: in Räumen lösen sich fremde vor der Figur auf, ihre nie
+    if (!W) { W = buildWichtel(); props = {}; const own = new Map(); W.root.traverse((o) => { if (o.isMesh && !Array.isArray(o.material)) { if (!own.has(o.material)) own.set(o.material, o.material.clone()); o.material = own.get(o.material); } });
+      if (winter) W.costume = outfit(W);
+    }   // eigene Materialien: in Räumen lösen sich fremde vor der Figur auf, ihre nie
     S.idle += dt; S.throwT += dt;
     const sp = s.space || scene; if (W.root.parent !== sp) { sp.add(W.root, W.blob); hadLast = false; }
     show(true);

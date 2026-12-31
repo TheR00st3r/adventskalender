@@ -27,13 +27,30 @@ function build(f) {
   base.computeBoundingSphere(); f.far.boundingSphere = f.tiny.boundingSphere = base.boundingSphere; base.visible = false;
 }
 /** D: Umkreis in Metern (0 = überall einfach), reach: so weit neben und hinter der Kamera werfen Bäume noch Schatten ins Bild. Rechnet nur, wenn sich die Kamera merklich bewegt oder gedreht hat. */
-export function updateForests(scene, camera, D, reach = 0) {
-  const cam = camera.position, key = [scene.id, D, reach, camera.fov.toFixed(0), camera.aspect.toFixed(2)].join();
+export function updateForests(scene, camera, D, reach = 0, winterFir = null) {
+  const cam = camera.position, key = [scene.id, D, reach, !!winterFir, camera.fov.toFixed(0), camera.aspect.toFixed(2)].join();
   if (key === lastKey && cam.distanceToSquared(last) < 2.25 && Math.abs(lastQ.dot(camera.quaternion)) > TURN) return; last.copy(cam); lastQ.copy(camera.quaternion); lastKey = key;
   { const v = Math.min(1.5, camera.fov * Math.PI / 360 + EDGE), h = Math.min(1.5, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + EDGE), t = Math.tan(v) * 0.1, r = Math.tan(h) * 0.1; _view.compose(cam, camera.quaternion, _one).invert().premultiply(_m.makePerspective(-r, r, t, -t, 0.1, camera.far)); }
   const cap = Math.min(MAX, D * PER_M);
   for (const f of forests) {
     if (!f.base.parent) continue; if (!f.scene) { let q = f.base; while (q.parent) q = q.parent; f.scene = q; } if (f.scene !== scene) continue; if (!f.far) build(f);
+    if (winterFir && !f.round) {
+      // Die verschiedenen Wälder verwenden unterschiedliche lokale Maße.
+      const source = f.base.geometry;
+      source.computeBoundingBox();
+      const size = source.boundingBox.getSize(new THREE.Vector3());
+      const shape = segments => {
+        const geo = winterFir(true, 1, segments);
+        geo.computeBoundingBox();
+        const dim = geo.boundingBox.getSize(new THREE.Vector3());
+        return geo.scale(size.x/dim.x,size.y/dim.y,size.z/dim.z).translate(0,source.boundingBox.min.y,0);
+      };
+      f.round = { near:shape(24), mid:shape(9) };
+    }
+    if (f.round) {
+      f.near.geometry = winterFir ? f.round.near : f.fine;
+      f.mid.geometry = winterFir ? f.round.mid : f.base.geometry;
+    }
     f.base.updateWorldMatrix(true, false); const c = f.base.worldToLocal(_c.copy(cam)), B = f.base.instanceMatrix.array, C = f.base.instanceColor?.array, n = f.base.count, dist = f.dist ||= new Float32Array(n), out = f.out ||= new Uint8Array(n); _f.setFromProjectionMatrix(_m.multiplyMatrices(_view, f.base.matrixWorld)); let b = 0;
     const inside = []; for (let i = 0; i < n; i++) { const o = i * 16; dist[i] = Math.hypot(B[o + 12] - c.x, B[o + 13] - c.y, B[o + 14] - c.z); if (D && dist[i] < D + SLACK) inside.push(dist[i]); }
     // dichter Wald: der Umkreis schrumpft, bis die Höchstzahl reicht – so sind es immer die nächsten Bäume

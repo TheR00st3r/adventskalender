@@ -2,6 +2,8 @@
 // Abstellplatz und ein Abzweig vor der Arena herum zur Talstation des Schrägaufzugs. Dazu das Anfeuern mit Kuhglocken und Ratschen von den Tribünen (schanzenanlage.js), auch wenn die Springer
 // (springer.js) dran sind. wegBoden() legt den Weg als ebene Trasse ins Gelände. Alles liegt in Stücken (chunk), die nur in Sichtweite gezeichnet werden.
 import * as THREE from 'three';
+import { winter } from './schneelicht.js';
+import { lamp } from './handwerk.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drapeOnGrid } from './geom.js';
 import { kotaWay } from './kota.js';
@@ -56,7 +58,7 @@ export function createSchanzenweg(env) {
   const chunk = (x, z, r) => { const g = new THREE.Group(); scene.add(g); const c = { g, x, z, r }; chunks.push(c); return c; };
   const glowMat = new Map(), glow = (g, x, y, z, s, o) => { let m = glowMat.get(o); if (!m) glowMat.set(o, (m = new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb050, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending }))); const sp = new THREE.Sprite(m); sp.position.set(x, y, z); sp.scale.set(s, s, 1); g.add(sp); };
   const solid = lam(0xffffff, { vertexColors: true }), wallMat = lam(0xffffff, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), warm = new THREE.MeshBasicMaterial({ color: hot(0xffc766, 1.9) });
-  const poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffa850, transparent: true, opacity: 0.24, depthWrite: false, blending: THREE.AdditiveBlending });   // ohne polygonOffset: sonst schiene der Lichtfleck durch Schneehügel, Wälle und Pfostenfüße
+  const poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffa850, transparent: true, opacity: winter ? .08 : .24, depthWrite: false, blending: THREE.AdditiveBlending });   // ohne polygonOffset: sonst schiene der Lichtfleck durch Schneehügel, Wälle und Pfostenfüße
 
   // Auflage auf dem gezeichneten Boden: auf feinem Boden (0,5 m) auch in dessen Dreiecke zerlegt, sonst stäche er durch
   function auflage(src, lift) {
@@ -72,6 +74,20 @@ export function createSchanzenweg(env) {
     const im = g.getImageData(0, 0, w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = Math.min(x, w - 1 - x) / (w - 1), n = 0.03 * Math.sin(y * 0.147) + 0.02 * Math.sin(y * 0.393); im.data[(y * w + x) * 4 + 3] = 242 * ss(0.01, 0.14 + n, u); } g.putImageData(im, 0, 0);
   }); tex.wrapT = THREE.RepeatWrapping;
   const belag = lam(0xffffff, { map: tex, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, emissive: 0x1a2448, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  if (winter) {
+    // Glatter, festgetretener Schnee mit weich auslaufenden Rändern.
+    belag.onBeforeCompile=sh=>{
+      sh.uniforms.uWinter=winter.amount;
+      sh.fragmentShader='uniform float uWinter;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec2 st=vMapUv;
+        float x=abs(st.x-.5);
+        vec3 frost=vec3(.59,.685,.88);
+        float edge=.485+.014*sin(6.283*st.y+st.x*4.);
+        diffuseColor=mix(diffuseColor,vec4(frost,.64*(1.-smoothstep(.24,edge,x))),uWinter);`);
+      winter.roadLight(sh);
+    };
+  }
   const side = (d, off) => { const p = way.at(d); return { x: p.x + p.nx * off, z: p.z + p.nz * off, p }; };
   function flaeche(g, pos, uv, idx, fade) {
     const src = new THREE.BufferGeometry(); src.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); src.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); src.setIndex(idx);
@@ -91,7 +107,11 @@ export function createSchanzenweg(env) {
       for (let i = 0, m = Math.round((d1 - d0) / 0.5); i <= m; i++) { const d = i === m ? d1 : d0 + (d1 - d0) * i / m; const q = side(d, s * B / 2); if (d < 3 || d > way.len - 2 || Math.abs(q.z - platz.z) < platz.t / 2 && q.x < way.at(d).x || abzweig.pts.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 2) || rail(q.x, q.z) < 4 || !free(q.x, q.z, 0.3)) flush(); else run.push(d); }
       flush();
     }
-    if (wall.length) c.g.add(new THREE.Mesh(bake(wall), wallMat));
+    if (wall.length) {
+      const bank=new THREE.Mesh(bake(wall),wallMat);
+      c.g.add(bank);
+      winter?.swap(bank,null);
+    }
   }
 
   // ---- Laternen: hohe Pfosten, abwechselnd links und rechts, keine echten Lichtquellen ----
@@ -99,6 +119,18 @@ export function createSchanzenweg(env) {
   // Schneehügel um den Pfosten: jeder Punkt folgt dem gezeichneten Boden, am Hang steht so kein Rand in der Luft
   const haufen = (x, z) => { const g = new THREE.SphereGeometry(0.42, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = x + p.getX(i), v = z + p.getZ(i); p.setXYZ(i, u, H(u, v) - 0.03 + p.getY(i) * 0.36, v); } g.computeVertexNormals(); return g; };
   function laterne(c, x, z, h = 2.15) {
+    if (winter) {
+      if (!c.old) {
+        const g = new THREE.Group();
+        c.old = { parts:[], warm:[], pools:c.pools, c:{g} };
+        c.modern = new THREE.Group();
+        c.c.g.add(g,c.modern);
+        winter.swap(g,c.modern);
+      }
+      const post=lamp(c.modern,x,H(x,z),z,glowTex);
+      winter.register(post.children[0].geometry,x,z);
+      c=c.old;
+    }
     const y = H(x, z); c.parts.push([cyl(0.055, 0.08, h + 0.3, x, y + h / 2 - 0.15, z), HOLZ], [box(0.3, 0.05, 0.3, x, y + h, z), EISEN], [new THREE.ConeGeometry(0.27, 0.2, 4).rotateY(Math.PI / 4).translate(x, y + h + 0.44, z), SCHNEE], [new THREE.TorusGeometry(0.1, 0.03, 5, 10).rotateX(Math.PI / 2).translate(x, y + h - 0.2, z), ROT], [haufen(x, z), WARM]);
     c.warm.push(box(0.2, 0.28, 0.2, x, y + h + 0.17, z)); c.pools.push(auflage(new THREE.PlaneGeometry(5.4, 5.4).rotateX(-Math.PI / 2).translate(x, 0, z), 0.004)); glow(c.c.g, x, y + h + 0.17, z, 2.3, 0.36);
     playerBlockers.push({ x, z, r: 0.16 }); lamps.push({ x, z });
@@ -110,6 +142,33 @@ export function createSchanzenweg(env) {
       const q = side(d + dd, sd * (B / 2 + 2.3)); if (rail(q.x, q.z) < 4.5 || Math.abs(q.z - platz.z) < platz.t / 2 + 1 && Math.abs(q.x - platz.x) < 8 || !free(q.x, q.z, 0.4) || [...way.pts, ...abzweig.pts].some((p) => Math.hypot(p.x - q.x, p.z - q.z) < B / 2 + 0.4)) continue;
       laterne(segs.find((s) => d + dd <= s.d1) || segs.at(-1), q.x, q.z); done = true; break;
     } if (done) break; }
+  }
+
+  // Junge Tannen als durchlaufbares Unterholz außerhalb der Fahrspur.
+  if (winter) {
+    const pine = winter.firModel(false,1,18);
+    for (const s of segs) {
+      const poses = [];
+      for (let d=s.d0+4;d<s.d1-3;d+=12.6) {
+        if (d<15 || d>way.len-30) continue;
+        const sign = Math.sin(d*1.7)>0?1:-1;
+        for (const [delta,off,size] of [[0,6.6,1.35],[2.7,5,.81],[-2.8,8.2,1.02]]) {
+          const {x,z} = side(d+delta,sign*(B/2+off+1.1*Math.sin(d)));
+          if (rail(x,z)<5 || !free(x,z,1) || lamps.some(l=>Math.hypot(l.x-x,l.z-z)<1.5)) continue;
+          const o = new THREE.Object3D();
+          o.position.set(x,H(x,z)-.13,z); o.rotation.y=d;
+          o.scale.setScalar(size*(1+.24*Math.cos(x))); o.updateMatrix();
+          poses.push(o.matrix);
+          winter.register(pine,x,z,o.scale.y,true);
+        }
+      }
+      if (poses.length) {
+        const firs = new THREE.InstancedMesh(pine,solid,poses.length);
+        poses.forEach((m,i)=>firs.setMatrixAt(i,m));
+        s.c.g.add(firs);
+        winter.swap(null,firs);
+      }
+    }
   }
 
   // ---- Abstellplatz ----
@@ -141,6 +200,8 @@ export function createSchanzenweg(env) {
   { const [x, z] = [182, -98.2]; schild(U.g, x, z, 0, '👏 Zur Tribüne', 1.6, 1.7); }
 
   for (const s of segs) {
+    if (s.old) s.old.c.g.add(new THREE.Mesh(bake(s.old.parts),solid),
+      new THREE.Mesh(mergeGeometries(s.old.warm.map(g=>g.index?g.toNonIndexed():g)),warm));
     if (s.parts.length) s.c.g.add(new THREE.Mesh(bake(s.parts), s.mat || solid)); if (s.warm.length) s.c.g.add(new THREE.Mesh(mergeGeometries(s.warm.map((g) => (g.index ? g.toNonIndexed() : g))), warm));
     if (s.pools.length) { const m = new THREE.Mesh(mergeGeometries(s.pools), poolMat); m.renderOrder = 3; s.c.g.add(m); }
   }

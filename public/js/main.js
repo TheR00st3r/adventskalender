@@ -5,6 +5,7 @@ import { showPostOffice } from './nppost.js';
 import { api } from './api.js';
 import { openBigMap, closeBigMap, isMapOpen, drawMap, startMiniMap } from './bigmap.js';
 import { createWorld } from './world.js';
+import { fitting } from './handwerk.js';
 import * as ui from './ui.js';
 import { createAudio } from './audio.js';
 import { loadModels } from './models.js';
@@ -685,6 +686,17 @@ async function boot() {
 
   ui.showIntro(state.config, (fresh) => {
     startMusic?.();
+    if (new URLSearchParams(location.search).has('stil')) {
+      world.setMode('walk');
+      world.toggleView(true);
+      if (new URLSearchParams(location.search).has('weg')) {
+        const way=world.schanzenweg().way, a=way.at(143), b=way.at(131);
+        world.setPlayer(a.x,a.z,Math.atan2(a.x-b.x,a.z-b.z),-.08);
+      } else world.setPlayer(7.5, 25.95, 1.735, -0.08);
+      fitting(world);
+      window.__posReady();
+      return;
+    }
     const t = todayDoor();
     let saved = null; try { saved = JSON.parse(localStorage.getItem('pos') || 'null'); } catch { /* egal */ }
     const newest = state.doors.filter((d) => d.unlocked).pop(), waiting = newest && !newest.opened;   // nur das neueste: ein früher verpasstes zieht nicht bei jedem Neuladen dorthin
