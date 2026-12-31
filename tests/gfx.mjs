@@ -45,6 +45,10 @@ try {
     check('Automatik: flüssig = Stufe höher, Versuch misslungen = zurück und dort bleiben', r.start === 3 && r.hoch === 4 && r.zurueck === 3 && r.bleibt === 3, JSON.stringify(r));
     check('Automatik: bei Ruckeln bis zum Notbetrieb hinunter, Ergebnis gemerkt; feste Wahl bleibt', r.tief === 0 && r.gemerkt.lvl === r.wieder && r.fest === 2, JSON.stringify(r));
     check('Automatik: 35 Bilder je Sekunde sind zu wenig; hält das Gerät die Bildrate selbst niedrig, bleibt die Stufe', r.zaeh === 1 && r.gedeckelt === 3, JSON.stringify(r)); }
+  // Offene Seite: Eine gescheiterte Stufe darf nicht alle zehn Minuten wiederkommen (stockte sonst, bis man neu lud)
+  { const r = await p.evaluate(() => { const w = window.__advent.world, now = performance.now.bind(performance), run = (fps, n) => { let l; for (let k = 0; k < n; k++) l = w.gfxMeasure(fps, 20); return l; }; let plus = 0; performance.now = () => now() + plus;
+      try { w.setGraphics('auto'); while (w.shadowInfo().level > 1) run(15, 1); run(15, 3); plus += 11 * 60000; const einmal = run(60, 12), zurueck = run(40, 1), spaeter = []; for (let k = 0; k < 3; k++) { plus += 11 * 60000; spaeter.push(run(60, 40)); } return { einmal, zurueck, spaeter, gemerkt: JSON.parse(localStorage.getItem('gfxAuto')) }; } finally { delete performance.now; } });
+    check('Automatik: nach zehn Minuten ein zweiter Versuch, scheitert er, bleibt es dabei', r.einmal === r.zurueck + 1 && r.spaeter.every((l) => l === r.zurueck) && r.gemerkt.fix === true, JSON.stringify(r)); }
   // Automatik im laufenden Betrieb: Die neue Stufe wird nebenher übersetzt, bis dahin bleibt die alte stehen
   await p.close(); p = await open('&shadows');
   { const lvl = () => p.evaluate(() => window.__advent.world.shadowInfo().level), sofort = await p.evaluate(() => { let l; for (let k = 0; k < 2; k++) l = window.__advent.world.gfxMeasure(35, 20, true); return l; }); let nach = sofort; for (let k = 0; k < 200 && nach === sofort; k++) { await sleep(100); nach = await lvl(); }

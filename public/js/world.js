@@ -9,7 +9,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { GTAOPass } from './gtao/GTAOPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic, perMaterial, snowRoof, snowMound, bulbGeometry, mountainGeometry, tierGeo, tierSnow, softSnow, boxGeo, snowBox, solidParts, farMesh } from './geom.js';
 import { createMist } from './nebel.js';
@@ -60,7 +60,7 @@ import { createWaitingRoom } from './waitingroom.js';
 import { createChurch } from './church.js';
 import { createKicksleds } from './schlitten.js';
 import { umfGrade, createSki, planSki, skiShape, skiMask, spurShape } from './skihang.js';
-import { nearJump } from './skisprung.js';
+import { nearJump, QUER } from './skisprung.js';
 import { createPistenbully } from './pistenbully.js';
 import { WELT } from './plaetze.js';
 import { createApreSki } from './apreski.js';
@@ -4584,14 +4584,14 @@ function takeTool(t) {
     perf.was = 0; perf.capped = false;
     perf.bad = perf.good = 0; perf.warm = performance.now() + 4000; perf.t0 = 0;   // neue Shader übersetzen: erst danach wieder messen
   }
-  // Automatik: Startstufe nach Gerät, danach entscheidet die gemessene Bildrate. Das Ergebnis merkt sich der Browser drei Tage lang, samt der Stufe, ab der es ruckelte (am Rechner darf sie nach zehn Minuten noch einmal versucht werden).
-  const AUTO = { lvl: isTouch ? ((navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 2) : 3, max: isTouch ? 3 : 4, no: 9, noAt: 0 };
-  if (perf.auto) try { const o = JSON.parse(localStorage.getItem('gfxAuto') || 'null'); if (o && Date.now() - o.t < 3 * 864e5) { AUTO.lvl = Math.max(1, Math.min(AUTO.max, o.lvl | 0)); AUTO.no = o.no | 0 || 9; } } catch { /* egal */ }
+  // Automatik: Startstufe nach Gerät, danach entscheidet die gemessene Bildrate. Das Ergebnis merkt sich der Browser drei Tage lang, samt der Stufe, ab der es ruckelte (am Rechner darf sie nach zehn Minuten genau einmal noch versucht werden: fix = scheiterte im Versuch oder zum zweiten Mal, dann bleibt es dabei. Sonst stockte es alle zehn Minuten aufs Neue).
+  const AUTO = { lvl: isTouch ? ((navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 2) : 3, max: isTouch ? 3 : 4, no: 9, noAt: 0, fix: false };
+  if (perf.auto) try { const o = JSON.parse(localStorage.getItem('gfxAuto') || 'null'); if (o && Date.now() - o.t < 3 * 864e5) { AUTO.lvl = Math.max(1, Math.min(AUTO.max, o.lvl | 0)); AUTO.no = o.no | 0 || 9; AUTO.fix = !!o.fix; } } catch { /* egal */ }
   if (navigator.webdriver) AUTO.lvl = /[?&]shadows\b/.test(location.search) ? 3 : 2;
   function autoLevel(n) {
-    const higher = n > perf.level; if (!higher) { AUTO.no = perf.level; AUTO.noAt = performance.now(); }
+    const higher = n > perf.level; if (!higher) { AUTO.fix = perf.trial > performance.now() || perf.level === AUTO.no; AUTO.no = perf.level; AUTO.noAt = performance.now(); }
     prep.shaders((next) => litAs(next ? levelOf(n) : lv), () => { setLevel(n, true); perf.trial = higher ? performance.now() + 16000 : 0; });
-    AUTO.lvl = n; try { localStorage.setItem('gfxAuto', JSON.stringify({ lvl: n, no: AUTO.no, t: Date.now() })); } catch { /* egal */ }
+    AUTO.lvl = n; try { localStorage.setItem('gfxAuto', JSON.stringify({ lvl: n, no: AUTO.no, fix: AUTO.fix, t: Date.now() })); } catch { /* egal */ }
     console.info('Grafikstufe', n);
   }
   // alle 2,5 s: unter 45 Bildern je Sekunde erst etwas weniger Pixel, dann eine Stufe tiefer; läuft es 20 s lang flüssig, eine Stufe höher versuchen. cpu: Rechenzeit je Bild in ms
@@ -4606,7 +4606,7 @@ function takeTool(t) {
       if (auto && (perf.level > 1 || (perf.level && fps < 26))) autoLevel(perf.level - 1);
       return; }
     perf.bad = perf.was = 0; if (fps < 56) { perf.good = 0; return; }
-    if (perf.dpr < perf.cap - 0.01) { perf.dpr = Math.min(perf.cap, perf.dpr * 1.1); applyDpr(); } else if (auto && ++perf.good >= 8 && perf.level < AUTO.max && (perf.level + 1 < AUTO.no || (!isTouch && now - AUTO.noAt > 6e5))) autoLevel(perf.level + 1);
+    if (perf.dpr < perf.cap - 0.01) { perf.dpr = Math.min(perf.cap, perf.dpr * 1.1); applyDpr(); } else if (auto && ++perf.good >= 8 && perf.level < AUTO.max && (perf.level + 1 < AUTO.no || (!isTouch && !AUTO.fix && now - AUTO.noAt > 6e5))) autoLevel(perf.level + 1);
   }
   function setGraphics(mode) {
     if (!GFX.includes(mode)) return gfx; gfx = mode; try { localStorage.setItem('gfx', mode); } catch { /* egal */ }
@@ -4662,10 +4662,10 @@ function takeTool(t) {
     if (bully?.on) { const q = bully.tp; return { pose: 'sit', at, yaw: q.h, own: [q.g], v: q.v, hands: 'bar', dist: 9.5, high: 1.2 }; }
     if (ski?.busy) {
       const q = ski.tp, foot = { x: q.x, y: q.y + EYE, z: q.z };
-      if (q.state === 'jump') {   // Skispringen: die Ski gehören zur Schanze, der Wichtel steht darauf
+      if (q.state === 'jump') {   // Skispringen: der Wichtel hat eigene Sprungski an den Füßen, die Ski der Ich-Ansicht sind ausgeblendet
         if (ski.jump.riding) return tpOwn;   // im Schrägaufzug und Turmaufzug schaut man selbst hinaus
-        const j = ski.jump.tp, air = j.phase === 'flight' || j.phase === 'flare', crash = j.phase === 'crash' || j.phase === 'crashed';
-        return { pose: 'skijump', phase: j.phase, at: { x: j.x, y: j.y + EYE, z: j.z }, floor: j.y + 0.06, yaw: 0, viewYaw: Math.PI, viewPitch: crash ? -0.3 : Math.max(-0.75, j.look + 0.12), pitch: j.pitch, bank: j.roll, h: j.h, wob: j.wob, fell: j.fell, v: j.phase === 'result' ? 0 : 12, noBlob: air || crash, dist: air ? 5.6 : 4.6, high: 0.55, rays: false };
+        const j = ski.jump.tp, air = j.phase === 'flight' || j.phase === 'flare', gleitet = j.phase === 'outrun' || j.phase === 'crashed';
+        return { pose: 'skijump', hideObj: j.mesh, phase: j.phase, at: { x: j.x, y: j.y + EYE, z: j.z }, floor: j.y, yaw: j.turn, quer: j.turn / QUER, viewYaw: Math.PI, viewPitch: Math.max(-0.75, j.look + 0.12), pitch: j.pitch * Math.cos(j.turn), bank: j.roll + j.pitch * Math.sin(j.turn) - j.lean, h: j.h, wob: j.wob, fell: j.fell, v: j.phase === 'result' ? 0 : gleitet ? Math.min(12, j.vh) : 12, noBlob: air || j.phase === 'crash', dist: air ? 5.6 : 4.6, high: 0.55, rays: false };
       }
       if (q.state === 'gondel') return ski.gondel.ansteht ? { pose: 'walk', at, v: 0 } : tpOwn;   // am Steig warten; in der engen Kabine schaut man selbst hinaus
       if (q.state === 'lift') return { gear: q.gear, hideObj: q.mesh, pose: 'sit', at, yaw: q.yaw, v: 2, hands: 'rail', seat: 0.72, back: 0.24, dist: 4.6, high: 0.5, rays: false };
