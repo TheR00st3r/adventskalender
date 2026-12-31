@@ -12,7 +12,7 @@ const points = count('Punkt', 'Punkte'), time = (s) => fmtTime(s);   // time/met
 const meter = (m) => fmtM(m);
 // [Schlüssel, Name, Bestwert (leer oder 0: noch keiner), Anzeige, eigener Zeitpunkt des Spiels]
 const LIST = [
-  ['sprung', '🎿 Skisprung', () => rd('skisprung').best, meter, () => rd('skisprung').top?.[0]?.t],
+  ['sprung', '🎿 Skisprung', () => rd('skisprung').sum, meter, () => rd('skisprung').sumT],
   ['ski', '⛷️ Torlauf (Ski)', () => rd('ski').best, hundredths],
   ['brett', '🏂 Torlauf (Brett)', () => rd('ski').bestBoard, hundredths],
   ['umfahrung', '⛰️ Um den Berg', () => rd('ski').bestRoute, hundredths],
@@ -30,7 +30,7 @@ const LIST = [
 ];
 // Marken aus dem Dorf: Bronze, Silber, Gold. Ist die goldene Marke kleiner als die bronzene, gewinnt die kürzere Zeit. Ohne Eintrag (Rennrunde): nur Rekord
 const MARKS = {
-  sprung: [['Moni', 60], ['Korbi', 74], ['Monis Opa', 84]],
+  sprung: [['Moni', 148], ['Korbi', 158], ['Monis Opa', 165]],   // beide Sprünge eines Wettkampfs zusammen, wie auf der Dorfrekorde-Tafel (DORFREKORDE in skisprung.js)
   ski: [['Gitti', 26], ['Sepp', 20.5], ['Skilehrerin Vroni', 17]],
   brett: [['Lisi', 27], ['Bene', 21], ['Skilehrerin Vroni', 17.5]],
   umfahrung: [['Gitti', 34], ['Sepp', 26], ['Skilehrerin Vroni', 19]],
@@ -52,7 +52,7 @@ export const MEDAL = ['', '🥉', '🥈', '🥇'];
 // Eisstock misst sich an den besiegten Gegnern, alles andere am Bestwert
 const value = (key) => (key === 'eisstock' ? Object.values(rd('curling').won || { easy: rd('curling').wins }).filter(Boolean).length : +BY[key][2]() || 0);
 const medalOf = (key) => { const M = MARKS[key], v = value(key); return M && v ? M.filter(([, q]) => (M[0][1] > M[2][1] ? v <= q : v >= q)).length : 0; };
-// Was als Nächstes zu holen ist, für Meldungen und Anzeigen: „Ziel: 🥈 Korbi, 74,0 m“, kurz: „🥈 74,0 m“
+// Was als Nächstes zu holen ist, für Meldungen und Anzeigen: „Ziel: 🥈 Korbi, 158,0 m“, kurz: „🥈 158,0 m“
 export function goal(key, short) {
   const n = medalOf(key), next = MARKS[key][n];
   if (short) return next ? MEDAL[n + 1] + ' ' + BY[key][3](next[1]) : MEDAL[3];
@@ -63,7 +63,7 @@ export function standing() {
   return { pts, place, of: DORF.length + 1, n: [1, 2, 3].map((k) => m.filter((x) => x === k).length), table: [...DORF, ['Du', pts]].sort((a, b) => b[1] - a[1] || (a[0] === 'Du' ? -1 : 1)) };
 }
 
-// Läuft alle paar Sekunden mit: ein geänderter Bestwert bekommt den jetzigen Zeitpunkt. Rückgabe: neu gewonnene Medaillen [{ name, medal, who }]
+// Läuft alle paar Sekunden mit: ein geänderter Bestwert bekommt den jetzigen Zeitpunkt. Rückgabe: neu gewonnene Medaillen [{ key, name, medal, who }]
 export function noteRecords() {
   const news = [];
   try {
@@ -71,7 +71,7 @@ export function noteRecords() {
     for (const [k, name, best, , at] of LIST) {
       const v = +best() || 0, was = seen[k], m = medalOf(k); if (!v) continue;
       now[k] = { v, t: was?.v === v ? was.t : at?.() || (old ? Date.now() : 0), m };
-      if (m > (was ? was.m ?? m : old ? 0 : m)) news.push({ name, medal: m, who: MARKS[k][m - 1][0] });   // Medaillen für Werte von früher kommen ohne Fanfare
+      if (m > (was ? was.m ?? m : old ? 0 : m)) news.push({ key: k, name, medal: m, who: MARKS[k][m - 1][0] });   // Medaillen für Werte von früher kommen ohne Fanfare
     }
     const s = JSON.stringify(now); if (s !== old) localStorage.setItem('rekorde', s);
   } catch { /* egal */ }

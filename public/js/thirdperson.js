@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { buildVillager } from './characters.js';
 import { gearGeo, poleGeo } from './skihang.js';
 import { createRoomCam } from './raumkamera.js';
+import { SPUR } from './skisprung.js';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k;
 const ss = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -20,7 +21,7 @@ export const EYE = 1.65;
 const UP = new THREE.Vector3(0, 1, 0);
 
 // ---------- Maße des Wichtels (Blick nach +z, linke Seite = +x) ----------
-const HIP = 0.52, THIGH = 0.235, SHIN = 0.225, ANKLE = 0.065, HIPX = 0.095, SHY = 0.41, SHX = 0.215, UPPER = 0.2, FORE = 0.185, HEADY = 0.685;
+const HIP = 0.52, THIGH = 0.235, SHIN = 0.225, ANKLE = 0.065, HIPX = 0.095, BALL = 0.1, SHY = 0.41, SHX = 0.215, UPPER = 0.2, FORE = 0.185, HEADY = 0.685;
 
 function buildWichtel() {
   const lam = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92, metalness: 0, ...o });
@@ -84,6 +85,8 @@ function reach(p, k, dz, dy, toe = 0, side = 0) {
   const kn = PI - Math.acos(clamp((THIGH * THIGH + SHIN * SHIN - d * d) / (2 * THIGH * SHIN), -1, 1)), h = Math.acos(clamp((THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d), -1, 1));
   leg(p, k, -(a + h), side, kn, (a + h) - kn + toe);
 }
+/** Seitlicher Beinwinkel, damit der Fuß dx weiter außen steht als die Hüfte; bei gebeugtem Knie zählt nur, was in Richtung des Oberschenkels liegt */
+const spreiz = (dx, dy, dz) => Math.asin(clamp(dx / (THIGH + (dy * dy + dz * dz - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH)), -1, 1));
 
 // ---------- Gegenstände, die es im Dorf nicht als Modell gibt ----------
 const bx = (g, w, h, d, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.x = rx; o.castShadow = true; g.add(o); return o; };
@@ -136,6 +139,17 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
   const onBoard = (g) => {   // Brett unter beiden Füßen (Spitze rechts, Zehenkante vorn); folgt den Füßen auch in der Luft und im Lift
     inRoot(W.L.ft, _t); inRoot(W.R.ft, _u); g.position.set((_t.x + _u.x) / 2, (_t.y + _u.y) / 2 - ANKLE - BOARD_Y + 0.004, (_t.z + _u.z) / 2 + 0.03); g.rotation.set(0, PI / 2, 0);
   };
+  // Sprungski: länger als die Pistenski, ohne Stöcke. Sie liegen immer in der Ebene der Figur (= Hang bzw. Flugbahn), der Fußballen steht in der Bindung, die Ferse darf sich heben.
+  const mkJumpSki = () => { const g = MGEAR(gearGeo('ski', 0xe5484d, 0xffffff, { single: true, nobind: true })), m = g.children[0], b = new THREE.MeshLambertMaterial({ color: 0x30343f }); m.rotation.y = PI; m.position.z = 0.16; m.scale.x = 1.15; bx(g, 0.075, 0.009, 0.25, b, 0, 0.0305, 0.045); bx(g, 0.08, 0.045, 0.03, b, 0, 0.045, 0.185); g.name = 'sprungski'; return g; };
+  const _jQ = new THREE.Quaternion(), _jE = new THREE.Euler(0, 0, 0, 'YXZ');
+  const jumpSki = (sg) => (g) => {
+    const k = sg > 0 ? 'L' : 'R', ft = W[k].ft, q = S.jp; if (!q) return;
+    W.root.getWorldQuaternion(_q2).invert(); ft.getWorldQuaternion(_jQ).premultiply(_q2);                          // Fuß, wie ihn die Haltung stellt (nur im Sturz gültig)
+    g.quaternion.setFromEuler(_jE.set(0, sg * q.v, 0)).slerp(_jQ, q.cr); _q.setFromEuler(_jE.set(q['h' + k] * (1 - q.cr), 0, 0)).premultiply(g.quaternion);
+    ft.quaternion.copy(ft.parent.getWorldQuaternion(_jQ).premultiply(_q2).invert()).multiply(_q);
+    inRoot(ft, g.position).add(_t.set(0, -ANKLE, BALL).applyQuaternion(_q)).add(_t.set(0, -SKI_Y, -BALL).applyQuaternion(g.quaternion));
+  };
+  const JUMP_SET = [{ key: 'jumpL', on: 'root', make: mkJumpSki, at: jumpSki(1) }, { key: 'jumpR', on: 'root', make: mkJumpSki, at: jumpSki(-1) }];
   const SKI_SET = [{ key: 'skiL', on: 'footL', make: mkSki, at: footSki }, { key: 'skiR', on: 'footR', make: mkSki, at: footSki }, { key: 'poleL', on: 'L', make: () => mkPole(), at: pole(1) }, { key: 'poleR', on: 'R', make: () => mkPole(), at: pole(-1) }];
   const mkPole = () => { const g = MGEAR(poleGeo(0xe5484d)); g.children[0].scale.setScalar(POLE); g.rotation.order = 'YXZ'; return g; };
   const BOARD_SET = [{ key: 'board', on: 'root', make: () => { const g = MGEAR(gearGeo('board', 0x2a62d6, 0xffc83d, { look: 1, small: true })); g.scale.setScalar(0.84); return g; }, at: onBoard }];
@@ -239,13 +253,26 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
       if (q > 0) arm(p, 'R', mix(-0.3, -0.75, q), mix(0.85, 0.1, q), -0.45 * (1 - q)); else if (S.pu > 0.01) { const o = Math.sin(S.pp * 2 * PI) * S.pu; p[I.tz] = o * 0.12; p[I.hy] -= Math.abs(o) * 0.03; }   // Anschieben: mit dem Körper wippen
       p[I.ny] += clamp(l.yaw - PI / 2 * (1 - c), -1.3, 1.15) * mix(0.95, 0.8, c); p[I.nx] += clamp(-l.pitch, -0.6, 0.55) * 0.6;
     },
-    skijump: (p, s) => {   // Skispringen: Hocke mit Armen nach hinten, gestreckt über die Ski gelegt, Telemark, Auslauf
-      const f = s.phase; let b = 0.05;
-      if (f === 'flight') { p[I.tx] = 0.72; p[I.tz] = clamp(-s.wob * 0.5, -0.4, 0.4); p[I.cx] = 0.12; for (const [k, sg] of [['L', 1], ['R', -1]]) { reach(p, k, -0.02, HIP - ANKLE, 0, 0.1); arm(p, k, 0.12 + s.wob * sg * 0.5, 0.22 + Math.abs(s.wob) * 0.7, -0.1); } p[I.nx] = -0.62; return; }
-      if (f === 'crash' || f === 'crashed') { p[I.tx] = 0.3; p[I.hy] = -0.12; for (const [k, sg] of [['L', 1], ['R', -1]]) { leg(p, k, -0.7 - sg * 0.3, 0.3, 1.0, 0); arm(p, k, -1.4 + sg * 0.7 * Math.sin(S.idle * 13), 1.0, -0.5); } return; }
-      if (f === 'flare' || (f === 'outrun' && !s.fell)) { b = f === 'flare' ? 0.1 : 0.15; p[I.hy] = -b; p[I.tx] = 0.04; for (const [k, dz, toe] of [['L', 0.17, 0], ['R', -0.2, 0.5]]) { reach(p, k, dz, HIP - ANKLE - b, toe, 0.06); arm(p, k, -0.1, 1.35, -0.12); } p[I.nx] = 0.05; return; }
-      if (f === 'result') { p[I.hy] = -0.03; legsStand(p, 0.02, 0.07); const j = Math.sin(S.idle * 7) * 0.12; for (const k of ['L', 'R']) s.fell ? arm(p, k, -0.1, 0.15, -0.2) : arm(p, k, -2.7, 0.4 + j, -0.25); p[I.nx] = s.fell ? 0.35 : -0.15; return; }
-      const c = 1 - clamp(s.h, 0, 1); b = 0.04 + 0.2 * c; p[I.hy] = -b; p[I.hz] = -0.08 * c; p[I.tx] = 0.2 + 0.75 * c; p[I.cx] = 0.08 + 0.3 * c; for (const k of ['L', 'R']) { reach(p, k, 0.04 + 0.06 * c, HIP - ANKLE - b, 0, 0.05); arm(p, k, mix(-0.3, 0.55, c), 0.12, mix(-0.4, -0.08, c)); } p[I.nx] = -(p[I.tx] + p[I.cx]) * 0.72;
+    // Skispringen: gerechnet wird mit Hüfte und Füßen über den Ski (d: Hüfte über dem Knöchel, hz: Hüfte vor dem Knöchel, st: Schrittlänge, hL/hR: Ferse hoch, side: Beine breit, v: V-Stellung).
+    // Alle Werte laufen weich ineinander, die Füße bleiben dabei immer auf den Ski; die Ski selbst legt jumpSki() an.
+    skijump: (p, s, dt) => {
+      const f = s.phase; if (f !== S.jf) { S.jf = f; S.jt = 0; } S.jt += dt; let z, rate = 9;
+      const crash = f === 'crash' || f === 'crashed', wob = clamp(s.wob || 0, -1, 1), STAND = { d: 0.4, hz: -0.01, st: 0, hL: 0, hR: 0, side: 0.05, v: 0, tx: 0.2, cx: 0.06, nx: -0.16, ax: -0.12, az: 0.42, ae: -0.35 };
+      if (f === 'ready' || f === 'inrun') { const c = clamp((1 - s.h) / 0.75, 0, 1), d = mix(0.41, 0.245, c), hz = mix(-0.02, -0.12, c); rate = 14; z = { d, hz, st: 0, hL: 0, hR: 0, side: spreiz(SPUR.x - HIPX, d, hz), v: 0, tx: mix(0.22, 0.98, c), cx: mix(0.06, 0.3, c), nx: mix(-0.2, -0.95, c), ax: mix(-0.1, 0.32, c), az: 0.13, ae: mix(-0.35, -0.06, c) }; }   // Hocke: Hüfte tief und hinten, Rücken flach, Arme am Körper nach hinten
+      else if (f === 'flight') { rate = 7; z = { d: 0.32, hz: 0.28, st: 0, hL: 0.25, hR: 0.25, side: 0.3, v: 0.25, tx: 0.92, cx: 0.05, nx: -0.62, ax: 0.14, az: 0.2, ae: -0.05 }; }   // gestreckt von den Knöcheln bis zum Kopf über die Ski gelegt
+      else if (f === 'flare' || (f === 'outrun' && S.jt < 1.3 && !s.quer)) { z = { d: f === 'flare' ? 0.36 : 0.275, hz: 0, st: 0.2, hL: 0, hR: 0.55, side: 0.05, v: 0, tx: 0.06, cx: 0.02, nx: 0, ax: -0.1, az: 1.32, ae: -0.12 }; }   // Telemark: ein Ski vorn, einer hinten
+      else if (f === 'result') { const j = Math.sin(S.idle * 7) * 0.12; z = { ...STAND, d: 0.43, tx: 0.02, cx: 0.02, ...(s.fell ? { nx: 0.35, ax: -0.1, az: 0.15, ae: -0.2 } : { nx: -0.15, ax: -2.7, az: -0.45 - j, ae: -0.25 }) }; }
+      else if (crash) z = { ...STAND, d: 0.34, v: 0.3, side: 0.25 };
+      else if (s.quer) { rate = 8; z = { ...STAND, d: 0.3, hz: -0.03, side: 0.09, tx: 0.3, cx: 0.12, ax: -0.55, az: 0.8, ae: -0.45 }; }   // quer abschwingen: tief in den Knien, Arme zum Ausgleichen weit
+      else { rate = 4; z = STAND; }
+      const q = S.jp ||= { ...z, cr: 0 }, e = S.key !== S.jk ? 1 : ease(rate, dt); S.jk = S.key; for (const k in z) q[k] += (z[k] - q[k]) * e; q.cr += ((crash ? 1 : 0) - q.cr) * (e === 1 ? 1 : ease(8, dt));
+      p[I.hy] = ANKLE + SKI_Y + q.d - HIP; p[I.hz] = q.hz; p[I.tx] = q.tx; p[I.cx] = q.cx; p[I.nx] = q.nx; p[I.tz] = f === 'flight' ? clamp(-wob * 0.5, -0.4, 0.4) : 0; if (s.quer) { p[I.cy] = -0.4 * s.quer; p[I.ny] = -0.75 * s.quer; }   // Ski quer, Brust und Blick bleiben talwärts
+      for (const [k, sg] of [['L', 1], ['R', -1]]) {
+        const h = q['h' + k], up = ANKLE * (Math.cos(h) - 1) + BALL * Math.sin(h), fwd = BALL * (1 - Math.cos(h)) + ANKLE * Math.sin(h), w = Math.cos(q.side);   // Ferse hoch: der Fuß dreht um den Ballen
+        reach(p, k, (sg * q.st + fwd - q.hz) / w, (q.d - up) / w, 0, q.side);
+        arm(p, k, q.ax + (f === 'flight' ? wob * sg * 0.5 : 0), q.az + (f === 'flight' ? Math.abs(wob) * 0.7 : 0), q.ae);
+        if (q.cr > 0.01) { const i = I['b' + k], a = I['a' + k], c = q.cr, sw = Math.sin(S.idle * 13); for (const [n, to] of [[i, -0.7 - sg * 0.35], [i + 1, 0.3], [i + 2, 1], [i + 3, 0], [a, -1.4 + sg * 0.7 * sw], [a + 1, 1], [a + 2, -0.5]]) p[n] = mix(p[n], to, c); }
+      }
     },
     fish: (p, s, dt, v, l) => { legsStand(p, 0.02, 0.06); const j = s.pull || 0; p[I.tx] = -0.12 * j; arm(p, 'R', -0.85 - 0.5 * j, 0.06, -0.75 - 0.4 * j, 0.15); arm(p, 'L', -0.95 - 0.5 * j, 0.02, -0.85 - 0.4 * j, 0.3); p[I.cx] = 0.06 + Math.sin(S.idle * 1.5) * 0.012; headLook(p, l, 1); },
     chop: (p, s, dt, v, l) => {   // Axt: weit ausholen, zuschlagen, zurückfedern (k 0…1, Treffer bei hit)
@@ -539,7 +566,7 @@ export function createThirdPerson({ scene, camera, player, heightAt, trees, stat
     S.rev = fo.on && fo.v < -0.05 && raw < 0.3; tgt.fill(0); (POSES[key] || POSES.walk)(tgt, s, dt, fo.on ? Math.max(v, Math.abs(fo.v)) : v, { yaw: wrap(vy - S.yaw), pitch: viewPitch });
     if (S.land > 0) { S.land = Math.max(0, S.land - dt * 4.5); const q = Math.sin(S.land * PI) * 0.09; tgt[I.hy] -= q; for (const k of ['L', 'R']) { const i = I['b' + k]; tgt[i] -= q * 4; tgt[i + 2] += q * 8; tgt[i + 3] -= q * 4; } }   // in die Knie beim Aufkommen
     throwing(tgt); if (fo.on && fo.a > 0) focusPose(tgt, fy + fh); if (S.blend < 1) { S.blend = Math.min(1, S.blend + dt / (s.quick ? 0.12 : 0.24)); const q = ss(0, 1, S.blend); for (let i = 0; i < N; i++) cur[i] = S.from[i] + (tgt[i] - S.from[i]) * q; } else cur.set(tgt);
-    put(cur); focusHand(sp, fy + fh); W.pack.visible = !(s.noPack || key === 'lie' || key === 'lay'); scarf(dt, s.v !== undefined ? Math.abs(s.v) : S.sp); W.root.updateMatrixWorld(true); setProps(s.gear ? (s.gear === 'board' ? BOARD_SET : SKI_SET) : s.props);
+    put(cur); focusHand(sp, fy + fh); W.pack.visible = !(s.noPack || key === 'lie' || key === 'lay'); scarf(dt, s.v !== undefined ? Math.abs(s.v) : S.sp); W.root.updateMatrixWorld(true); setProps(s.pose === 'skijump' ? JUMP_SET : s.gear ? (s.gear === 'board' ? BOARD_SET : SKI_SET) : s.props);
     if (s.hide) return;   // Spiel mit eigener Kamera: der Wichtel steht nur dabei
     // Kamera: Ausleger vom Kopf nach hinten, Blickrichtung wie in der Ich-Ansicht
     const bp = clamp(viewPitch, -1.15, s.lookUp ?? 0.1); let pitch = viewPitch - (s.down || 0);   // down: in engen Räumen schaut die Kamera etwas tiefer, damit der Wichtel ganz zu sehen ist

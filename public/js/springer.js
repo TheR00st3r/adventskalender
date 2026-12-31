@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic } from './geom.js';
 import { raiseArm } from './characters.js';
-import { JUMP, inrunStep, flightStep, jumpDist, TUNE, fmtM } from './skisprung.js';
+import { JUMP, SPUR, spurTief, inrunStep, flightStep, jumpDist, TUNE, fmtM, QUER, auslauf0, auslaufStep } from './skisprung.js';
 import { TURM, SCHRAEG, AUSLAUF } from './schanzenanlage.js';
 
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o }), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a);
@@ -96,18 +96,18 @@ export function createSpringer(env) {
       dreh(n, 0, dt, 8); n.an = n.t > 1.1; if (oben()) inStube(n, sofort()); else if (n.t > 3.4 && frei()) { wechsel(n, 'anlauf'); n.r = { s: 165, v: 0.6, y: platY }; n.q = rnd(0.75, 1); n.auf = rnd(0.55, 1); n.aq = rnd(0.6, 1); n.drift = rnd(-0.8, 0.8); n.wackel = Math.random() < 0.18; B.laut = Math.random() < 0.6; B.n++; }
     } else if (st === 'anlauf') {
       const r = n.r; if (r.s > JUMP.sTop) { r.v += 0.8 * dt; r.s -= r.v * dt; r.y = platY; } else { const k = Math.ceil(dt * 120); for (let i = 0; i < k; i++) if (inrunStep(r, dt / k, inrun, n.q)) break; }
-      n.x = X; n.z = Z(r.s); n.y = r.y + 0.02; n.yaw = 0; n.nick = r.s > JUMP.sTop ? 0 : Math.atan(inrun.grade(r.s));
+      n.x = X; n.z = Z(r.s); n.y = r.y + 0.02 - spurTief(r.s > JUMP.sTop ? 0 : inrun.grade(r.s)) * clamp(n.t / 0.6, 0, 1); n.yaw = 0; n.nick = r.s > JUMP.sTop ? 0 : Math.atan(inrun.grade(r.s));
       if (r.s <= JUMP.sLip) { const g = inrun.grade(JUMP.sLip), c = Math.sqrt(1 + g * g); n.fl = { s: JUMP.sLip, y: jump.yLip, vh: r.v / c, vy: -r.v * g / c + TUNE.takeVy * n.auf, t: 0, flare: false }; n.sx = 0; wechsel(n, 'flug'); }
     } else if (st === 'flug') {
       const f = n.fl, k = Math.ceil(dt * 120); for (let i = 0; i < k && f.y > JP.yAt(f.s) - 0.001 || i < 1; i++) flightStep(f, dt / k, n.aq); quer(n, X + n.drift, dt, 0.7);
       const g = JP.yAt(f.s); n.hoehe = f.y - g; n.z = Z(f.s); n.y = Math.max(f.y, g); n.nick = Math.atan2(-f.vy, f.vh); dreh(n, Math.atan2(n.sx, f.vh), dt, 6);
-      if (f.y <= g) { n.dist = jumpDist(f.s, g, jump.yLip); n.spruenge++; B.letzte = { name: n.name, dist: n.dist }; n.o = { s: f.s, vh: f.vh }; n.halt = rnd(-3, 8); n.ziel = rnd(207, 211); if (n.wackel) n.roll = 0.35; puff?.(_v.set(n.x, n.y + 0.2, n.z), 8); wechsel(n, 'auslauf'); tafel(fmtM(n.dist), n.name); }
+      if (f.y <= g) { n.dist = jumpDist(f.s, g, jump.yLip); n.spruenge++; B.letzte = { name: n.name, dist: n.dist }; n.o = auslauf0(f.s, f.vh); n.halt = rnd(-3, 8); n.ziel = rnd(207, 211); if (n.wackel) n.roll = 0.35; puff?.(_v.set(n.x, n.y + 0.2, n.z), 8); wechsel(n, 'auslauf'); tafel(fmtM(n.dist), n.name); }
     } else if (st === 'auslauf') {
-      const o = n.o; if (o.s > 62) o.vh += (clamp(o.vh, 19, 24) - o.vh) * Math.min(1, dt); else o.vh = Math.max(0, o.vh - Math.max(0.8, o.vh * o.vh / (2 * Math.max(0.5, o.s - n.halt))) * dt);
-      quer(n, o.s < 70 ? n.ziel : X + n.drift, dt, Math.min(2.6, o.vh * 0.25)); o.s -= o.vh * dt; n.z = Z(o.s); n.y = Math.max(JP.yAt(o.s), meshH(n.x, n.z)) + 0.05; n.nick = Math.atan((JP.yAt(o.s + 1) - JP.yAt(o.s - 1)) / 2);
-      dreh(n, o.vh < 5 ? 1.15 * (1 - o.vh / 5) + Math.atan2(n.sx, 5) : Math.atan2(n.sx, o.vh), dt, 5); if (o.vh > 4 && o.vh < 5.2 && !n.staub) { n.staub = true; puff?.(_v.set(n.x, n.y + 0.2, n.z + 0.5), 8); }
-      if (o.vh < 0.25) { n.staub = false; wechsel(n, 'ab'); }
-    } else if (st === 'ab') { n.nick = 0; if (n.t > 1.8) n.an = false; if (n.t > 2.8) { n.stiege = false; los(n, [P(11.6, 21.2), ...tor, schlange(0)]); wechsel(n, 'hin'); } }
+      const o = n.o; if (o.s > 62) { o.vh += (clamp(o.vh, 19, 24) - o.vh) * Math.min(1, dt); o.s -= o.vh * dt; } else auslaufStep(o, dt, n.halt);
+      quer(n, o.s < 70 ? n.ziel : X + n.drift, dt, Math.min(2.6, o.vh * 0.25)); n.z = Z(o.s); n.y = Math.max(JP.yAt(o.s), meshH(n.x, n.z)) + 0.05; n.nick = Math.atan((JP.yAt(o.s + 1) - JP.yAt(o.s - 1)) / 2);
+      if (o.q) n.yaw = Math.max(n.yaw, o.turn); else dreh(n, Math.atan2(n.sx, o.vh), dt, 5); jump.fahne.wirf(o, dt, n.x, n.y, n.z);
+      if (o.vh < 0.25) wechsel(n, 'ab');
+    } else if (st === 'ab') { n.nick = 0; n.o.lean *= Math.exp(-dt * 6); if (n.t > 1.8) n.an = false; if (n.t > 2.8) { n.stiege = false; los(n, [P(11.6, 21.2), ...tor, schlange(0)]); wechsel(n, 'hin'); } }
     else if (st === 'hin') { if (gehen(n, dt)) wechsel(n, 'warten'); }
     else if (st === 'warten') {
       const vor = leute.filter((m) => m.state === 'warten' && m.t > n.t).length, [a, b] = schlange(vor), d = Math.hypot(a - n.x, b - n.z);
@@ -130,17 +130,17 @@ export function createSpringer(env) {
     const st = n.state, p = n.pose, w = st === 'weg' || st === 'hin' || st === 'platz' || st === 'vor' || (st === 'lift' && n.bob !== n.bob0), z = { ...NULL };
     if (st === 'anlauf') { z.sk = n.nick; z.k = n.nick + 0.62; z.ax = 1.05; z.az = 0.1; z.h = -0.75; z.y = -0.1; }
     else if (st === 'flug') { const auf = clamp(n.t / 0.45, 0, 1), ab = n.hoehe < 2.6 && n.t > 1 ? 1 - n.hoehe / 2.6 : 0; z.sk = (n.nick - 0.32) * (1 - ab) + n.nick * ab; z.v = 0.3 * auf * (1 - ab); z.k = z.sk + 1.02 * auf * (1 - ab) + 0.05; z.ax = 0.35 * (1 - ab); z.az = 0.22 + 1.1 * ab; z.h = -0.7 * (1 - ab); }
-    else if (st === 'auslauf') { const te = clamp(1.9 - n.t, 0, 1), br = n.o.vh < 6 ? 1 : 0; z.sk = n.nick; z.k = n.nick * 0.5 + (te ? 0.05 : 0.28); z.az = te ? 1.45 : 0.5; z.sp = te * 0.34; z.bein = te * 0.55; z.y = -0.07 * te; z.ax = te ? 0 : -0.4; z.v = br ? 0 : 0.01; }
+    else if (st === 'auslauf') { const br = n.o.turn / QUER, te = clamp(1.9 - n.t, 0, 1 - br), eben = n.nick * Math.cos(n.yaw); z.sk = eben; z.k = eben * 0.5 + (te ? 0.05 : 0.28); z.az = te ? 1.45 : 0.5 + 0.35 * br; z.sp = te * 0.34; z.bein = te * 0.55; z.y = -0.07 * te; z.ax = te ? 0 : -0.4; z.v = br ? 0 : 0.01; }
     else if (st === 'ab') { z.k = n.t < 1.8 ? 0.85 : 0; z.ax = n.t < 1.8 ? -0.9 : -0.1; }
     else if (st === 'balken') { if (n.t > 1.9) { z.b = -1.2; z.ax = 0.35; z.y = 0.3; z.k = 0.12; } else { z.k = 0.6; z.ax = -0.8; } }
     const q = dt > 0 ? 1 - Math.exp(-dt * (st === 'flug' ? 9 : 7)) : 1; for (const k in z) p[k] = (p[k] ?? z[k]) + (z[k] - (p[k] ?? z[k])) * q; if (st === 'auslauf') p.sk = z.sk;   // die Ski liegen auf dem Hang
     const { P, fig, sk, ski } = n, s = w || (st === 'warten' && n.bob !== n.bob0) ? Math.sin(n.bob) : 0; n.bob0 = n.bob; const wa = n.state === 'auslauf' && n.wackel && n.t < 1.8 ? Math.sin(n.t * 13) * (1.8 - n.t) * 0.5 : 0;
-    n.g.position.set(n.x, n.y, n.z); n.g.rotation.set(0, n.yaw, n.state === 'auslauf' ? n.roll * Math.sin(n.t * 9) + (n.o.vh < 6 && n.o.vh > 1 ? 0.16 : 0) : 0);
+    n.g.position.set(n.x, n.y, n.z); n.g.rotation.set(0, n.yaw, n.state === 'auslauf' ? n.roll * Math.sin(n.t * 9) + n.nick * Math.sin(n.yaw) - n.o.lean : n.state === 'ab' ? -n.o.lean : 0);
     fig.position.y = p.y + Math.abs(s) * 0.03; fig.rotation.x = p.k; sk.rotation.x = n.an ? p.sk : 0;
     if (P.legL) { P.legL.rotation.x = p.b - p.bein + s * 0.55; P.legR.rotation.x = p.b + p.bein - s * 0.55; }
     const traegt = !n.an; if (P.armL) { raiseArm(P.armL, -1, p.ax - s * 0.45 + wa, -p.az - Math.abs(wa)); if (traegt) raiseArm(P.armR, 1, -1.15, 0.12); else raiseArm(P.armR, 1, p.ax - wa, p.az + Math.abs(wa)); }
     if (P.head) P.head.rotation.set(p.h, 0, 0);
-    ski.forEach((k, i) => { const o = i ? 1 : -1; if (!traegt) { k.position.set(o * 0.13, 0.02, k.userData.heck + (i ? -1 : 1) * p.sp); k.rotation.set(0, o * p.v, 0); } else if (w && !n.stiege) { k.position.set(0.3 + i * 0.09, 0.5, 0.62); k.rotation.set(-0.62, Math.PI, 0); } else { k.position.set(0.4 + i * 0.09, 0.02, 0.22); k.rotation.set(-1.5, Math.PI, 0); } });   // geschultert bzw. senkrecht in der Hand (Starthaus, Aufzug)
+    ski.forEach((k, i) => { const o = i ? 1 : -1; if (!traegt) { k.position.set(o * SPUR.x, 0.02, k.userData.heck + (i ? -1 : 1) * p.sp); k.rotation.set(0, o * p.v, 0); } else if (w && !n.stiege) { k.position.set(0.3 + i * 0.09, 0.5, 0.62); k.rotation.set(-0.62, Math.PI, 0); } else { k.position.set(0.4 + i * 0.09, 0.02, 0.22); k.rotation.set(-1.5, Math.PI, 0); } });   // geschultert bzw. senkrecht in der Hand (Starthaus, Aufzug)
   }
 
   // ---- Startaufstellung: zwei im Starthaus, einer an der Talstation, einer auf dem Weg zum Turm, einer davor ----
