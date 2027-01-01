@@ -104,24 +104,36 @@ function portrait({oval,cord,put}) {
   cord(0x762e24,.006,[[-.052,-.09,.247],[0,-.107,.249],[.052,-.09,.247]]);
 }
 
-// Gebogene Zipfelmütze. Jeder Stoffring steht quer zur Kurve des Zipfels.
+// Innen- und Außenkante getrennt führen, damit sich der Stoff unter dem Zipfel faltet.
 function cap() {
-  const pts = [[0,.09,0],[.008,.24,0],[.068,.399,-.016],[.19,.47,-.047],[.315,.438,-.085],[.386,.35,-.118]];
-  const path = new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p)));
-  const geo = new T.TubeGeometry(path,34,1,36,false), p = geo.attributes.position;
-  for(let i=0;i<=34;i++){
-    const t=i/34, center=path.getPointAt(t), r=.302*Math.pow(1-t,.93)+.012;
-    for(let j=0;j<=36;j++){
-      const k=i*37+j, a=j*PI/18;
-      const v=new T.Vector3().fromBufferAttribute(p,k).sub(center);
-      v.multiplyScalar(r*(1+.012*Math.sin(7*a+t*8)+.035*Math.sin(t*23+Math.cos(a)*2)*(1-t)));
-      v.z*=.94; v.add(center);
-      // Mehr Platz über dem Hinterkopf, glatt in den gebogenen Zipfel übergehen.
-      const rear=T.MathUtils.smoothstep(-v.z,.01,.23);
-      v.z-=rear*(.049+.062*T.MathUtils.smoothstep(t,0,.19))*(1-T.MathUtils.smoothstep(t,.22,.52));
-      p.setXYZ(k,v.x,v.y,v.z);
+  // Außenkante (x,y), Innenkante (x,y) und halbe Stoffbreite.
+  const rings = [
+    [-.302,.112, .316,.112, .299],
+    [-.27,.232, .319,.224, .288],
+    [-.194,.35, .29,.286, .258],
+    [-.075,.445, .243,.322, .208],
+    [ .067,.511, .226,.35, .166],
+    [ .196,.548, .25,.365, .132],
+    [ .307,.554, .309,.391, .101],
+    [ .418,.522, .392,.456, .043]
+  ];
+  const curve = offset => new T.CatmullRomCurve3(rings.map(r=>new T.Vector3(r[offset],r[offset+1],r[4])),false,'catmullrom');
+  const outer=curve(0), inner=curve(2);
+  const steps=(rings.length-1)*5, sides=36, positions=[], indices=[];
+  for(let i=0;i<=steps;i++){
+    const t=i/steps, a=outer.getPoint(t), b=inner.getPoint(t);
+    for(let j=0;j<sides;j++){
+      const angle=j*2*PI/sides, f=(1+Math.sin(angle))*.5;
+      positions.push(T.MathUtils.lerp(a.x,b.x,f),T.MathUtils.lerp(a.y,b.y,f),a.z*Math.cos(angle));
+      if(i){
+        const k=i*sides+j, next=i*sides+(j+1)%sides;
+        indices.push(k,k-sides,next, k-sides,next-sides,next);
+      }
     }
   }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
 }
@@ -217,12 +229,13 @@ export function outfit(w) {
   const leather=0x904820, edge=0x4c261c, brass=0xffbb4a;
   let face=piece(w.head,portrait), applied=version;
   const hat=piece(w.head,({put,oval,turn})=>{
-    put(cap(),red,0,0,0);
+    const yaw=1.04;   // Zipfel nach hinten, leicht zur linken Schulter
+    put(cap(),red,0,0,0,0,yaw);
     turn(cream,[[.237,.06],[.294,.043],[.323,.055],[.342,.089],[.343,.138],[.328,.172],[.297,.19],[.25,.17]],1.062,0,-.027);
-    oval(cream,.388,.312,-.119,.107,.107,.107);
+    oval(cream,.444*Math.cos(yaw),.492,-.444*Math.sin(yaw),.123,.123,.123);
   });
   // Schräg aufgesetzt. Vorne bleibt die Stirn frei, hinten liegt die Krempe im Haar.
-  hat.rotation.set(-.255,0,-.106);
+  hat.rotation.set(-.255,0,-.18);
   hat.position.set(0,-.053,.019);
   piece(w.chest,({turn,box,oval,cord})=>{
     turn(red,[[0,-.072],[.258,-.072],[.27,-.036],[.246,.065],[.217,.18],[.225,.32],[.219,.383],[.179,.431],[.109,.468],[0,.47]],.86);
