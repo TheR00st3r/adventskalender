@@ -270,7 +270,7 @@ function ice(mat,pond,skaters) {
 }
 
 // Gedrechselte Formen mit weichen Rundungen. Profile verlaufen von unten nach oben.
-function surfaces() {
+export function surfaces() {
   const pos = [], col = [], idx = [], masks = [];
   function layer(profile, segments, shape) {
     const start = pos.length / 3;
@@ -334,12 +334,14 @@ export function firModel(slim, variant, segments = query.has('low') ? 24 : 36) {
   return g.finish();
 }
 
+// Helles Himmelslicht auf den Schneekuppen aller Tannen.
+export const firCapLight = 'mix(vec3(.07,.16,.17),vec3(.26,.205,.28),smoothstep(.22,.96,diffuseColor.b))';
+
 function roundedWorld(scene, lamps, glowTex, rocks, trees, peaks, mountains,meshH) {
   const pairs = [], cache = new Map(), paint = new THREE.MeshLambertMaterial({vertexColors:true});
   paint.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      float capLight=smoothstep(.22,.96,diffuseColor.b);
-      outgoingLight += diffuseColor.rgb * mix(vec3(.07,.16,.17),vec3(.26,.205,.28),capLight);
+      outgoingLight += diffuseColor.rgb * ${firCapLight};
       #include <opaque_fragment>`);
   };
   foliageSnow(paint,true);
