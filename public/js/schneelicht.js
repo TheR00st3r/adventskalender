@@ -2,9 +2,22 @@
 import * as THREE from 'three';
 
 import { shadowField } from './schatten.js';
+import { snowSurface, snowControls, snowTint } from './schnee.js';
 import { lamp } from './handwerk.js';
 
-const fixed=[], swaps = [];
+const fixed=[], swaps = [], styleChanges = [], villageSpills = [];
+let villageContacts = [], fieldDirty = false;
+function groundSpill(old, angle, w, d) {
+  const { x, z } = old.getWorldPosition(new THREE.Vector3());
+  villageSpills.push({ x, z, angle, w, d });
+  fieldDirty = true;
+  swap(old, null);
+}
+function groundContacts(contacts) {
+  villageContacts = contacts.filter(p => Math.hypot(p.x, p.z) < 38);
+  fieldDirty = true;
+}
+const onStyle = fn => styleChanges.push(fn);
 let field;
 function register(geo,x,z,scale=1,fir=false,owner=null){
   fixed.push({geo,x,z,scale,fir,owner});
@@ -18,7 +31,7 @@ function swap(old,modern) {
 const query = new URLSearchParams(globalThis.location?.search);
 const amount = { value: 0 };
 const footprintLight = { value: new THREE.Vector4(0,0,1,0) };
-export const winter = query.has('stil') ? { setup, snow, grade, path, house, swap, register, firModel, amount, roadLight, shore, ice, footprintLight, snowbank } : null;
+export const winter = query.has('stil') ? { setup, snow, grade, path, house, swap, register, firModel, amount, roadLight, ice, footprintLight, onStyle, villageFade, groundSpill, groundContacts, foliageSnow, snowTint } : null;
 
 // Der Schatten liegt direkt auf jeder sichtbaren Schnee- und Wegfläche.
 // Eine separate Ebene würde an Hügeln und an den Uferpolstern abgeschnitten.
@@ -34,63 +47,10 @@ function contactShadow(sh) {
     #include <opaque_fragment>`);
 }
 
-function snowbank(mat, lampBase=false, lighting=field) {
-  mat.vertexColors=false;
-  mat.color.setHex(0xf0f5ff);
-  mat.transparent=true;
-  mat.depthWrite=false;
-  shade(mat,lampBase?'winter-lamp-base':'winter-snowbank',sh=>{
-    roadLight(sh,lighting);
-    sh.vertexShader='attribute float bankFade; varying float vBankFade;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vBankFade=bankFade;');
-    sh.fragmentShader='varying float vBankFade;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      diffuseColor.a*=vBankFade;
-      diffuseColor.rgb*=vec3(1.24,1.02,1.09)+flakes(vTrail);`);
-    sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>',`
-      outgoingLight+=vec3(.073,.051,.098)*.63;
-      #include <opaque_fragment>`);
-    if(lampBase) {
-      sh.vertexShader='attribute float bankLight; varying float vBankLight;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vBankLight=bankLight;');
-      sh.fragmentShader='varying float vBankLight;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',`
-        vec3 cold=vec3(.17,.22,.52)+vec3(.18,.14,.12)*max(0.,normal.y);
-        outgoingLight=mix(outgoingLight,cold,vBankFade*.64)*vBankLight;
-        #include <opaque_fragment>`);
-    }
-  });
-}
-
-// Derselbe weiche Fuß wie am Wegrand. Ein gemeinsames Netz je Wegabschnitt.
-export function lampSnow(posts,height,lighting=field) {
-  const g=surfaces(), fade=[], light=[], white=new THREE.Color();
-  const profile=Array.from({length:13},(_,i)=>{
-    const r=1-i/12;
-    return [r,Math.cos(r*Math.PI/2)**2];
-  });
-  for(const {x,z} of posts) {
-    const phase=x*.73+z*.51;
-    g.layer(profile,32,(r,rise,a)=>{
-      const radius=r*(.81+.08*Math.sin(3*a+phase)+.055*Math.cos(2*a-phase));
-      const u=x+radius*Math.cos(a), v=z+radius*Math.sin(a);
-      const h=rise*(.255+.052*r*Math.cos(a+phase));
-      fade.push(THREE.MathUtils.smoothstep(rise,0,.42));
-      light.push((.49+.51*THREE.MathUtils.smoothstep(radius,.08,.24))*(1.18-.48*Math.sin(r*Math.PI)**2));
-      return [u,height(u,v)+.017+h,v,white];
-    });
-  }
-  const geo=g.finish();
-  geo.deleteAttribute('color');
-  geo.setAttribute('bankFade',new THREE.Float32BufferAttribute(fade,1));
-  geo.setAttribute('bankLight',new THREE.Float32BufferAttribute(light,1));
-  const mat=new THREE.MeshLambertMaterial();
-  snowbank(mat,true,lighting);
-  const mesh=new THREE.Mesh(geo,mat);
-  mesh.renderOrder=4;
-  return mesh;
-}
-
 // Ein gemeinsames, ortsfestes Korn für Pulverschnee, Ufer und Weg.
 // Die Mipmaps mitteln es bei flachem Blickwinkel und in der Ferne aus.
 let grain;
+const freshSnow = 'vec3(1.015, 1.005, 1.045)';
 function crystals(sh) {
   if (!grain) {
     let seed=783;
@@ -114,6 +74,35 @@ function crystals(sh) {
   `+sh.fragmentShader;
 }
 
+function foliageSnow(mat, masked=false, allSnow=false) {
+  shade(mat, mat.customProgramCacheKey() + '-winter-snow-grain-'+masked+'-'+allSnow, sh => {
+    snowSurface(sh);
+    sh.vertexShader = 'varying vec3 vFirSnow;\n' + sh.vertexShader.replace(
+      '#include <project_vertex>', `#include <project_vertex>
+      {
+        vec4 firSnowPosition = vec4(transformed, 1.);
+        #ifdef USE_INSTANCING
+          firSnowPosition = instanceMatrix * firSnowPosition;
+        #endif
+        vFirSnow = (modelMatrix * firSnowPosition).xyz;
+      }`);
+    sh.fragmentShader = 'varying vec3 vFirSnow;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float cap = ${allSnow ? '1.' : masked ? 'vSnowMask' : 'smoothstep(.20,.68,diffuseColor.b)*smoothstep(-.075,.012,diffuseColor.b-diffuseColor.g)'};
+      vec3 snowLight = powderFinish(outgoingLight,vFirSnow,normal,0.,.52);
+      // Schneehauben unterhalb der Bloom-Schwelle weich ausrollen lassen.
+      // So bleibt das Grün unter hellen Zweigen auch bei Mondlicht dunkel.
+      float luminance = dot(snowLight,vec3(.2126,.7152,.0722));
+      float peak = max(0.,luminance-.76);
+      snowLight *= (min(luminance,.76)+.22*peak/(.22+peak))/max(.0001,luminance);
+      outgoingLight = mix(outgoingLight,snowLight,uWinter*cap);
+      #include <opaque_fragment>`);
+    if (masked) {
+      sh.vertexShader = 'attribute float snowMask; varying float vSnowMask;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSnowMask=snowMask;');
+      sh.fragmentShader = 'varying float vSnowMask;\n'+sh.fragmentShader;
+    }
+  });
+}
+
 function roadLight(sh,lighting=field) {
   crystals(sh);
   sh.vertexShader='varying vec2 vTrail;\n'+sh.vertexShader.replace('#include <begin_vertex>',
@@ -128,12 +117,23 @@ function shade(mat, name, edit) {
   mat.onBeforeCompile = function (sh, renderer) {
     before.call(this, sh, renderer);
     sh.uniforms.uWinter = amount;
-    sh.fragmentShader = 'uniform float uWinter;\n' + sh.fragmentShader;
+    if (!sh.fragmentShader.includes('uniform float uWinter;')) sh.fragmentShader = 'uniform float uWinter;\n' + sh.fragmentShader;
     edit(sh);
   };
   mat.customProgramCacheKey = () => name;
 }
 
+// Blend existing outward paths into the village terrain at the edge of the district.
+function villageFade(mat, soft = false) {
+  const priorKey = mat.customProgramCacheKey();
+  shade(mat, priorKey + (soft ? '-village-outlet' : '-village-detail'), sh => {
+    sh.vertexShader = 'varying vec2 vVillageXZ;\n' + sh.vertexShader.replace(
+      '#include <project_vertex>', '#include <project_vertex>\nvVillageXZ = (modelMatrix * vec4(transformed, 1.)).xz;');
+    sh.fragmentShader = 'varying vec2 vVillageXZ;\n' + sh.fragmentShader.replace('#include <alphatest_fragment>', soft
+      ? 'diffuseColor.a *= mix(1., smoothstep(29., 35., length(vVillageXZ)), uWinter);\n#include <alphatest_fragment>'
+      : 'if (uWinter >= .5 && length(vVillageXZ) < 32.) discard;\n#include <alphatest_fragment>');
+  });
+}
 // Einmal gemaltes, längs nahtloses Pflaster. Die Weggeometrie behält alle Kurven und Ausläufe.
 function paving() {
   const c = document.createElement('canvas');
@@ -192,16 +192,29 @@ function path(mat) {
 }
 
 // Windverwehungen, kühles Streulicht im Schatten und feine Schneekristalle.
-function snow(mat) {
-  shade(mat, 'winter-ground', sh => {
-    crystals(sh);
+function snow(mat, village = false) {
+  shade(mat, village ? 'winter-village-snow' : 'winter-ground', sh => {
+    if (village) {
+      sh.vertexShader = 'attribute float packedSnow, driftCurve; varying float vPackedSnow, vDriftCurve;\n' + sh.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nvPackedSnow = packedSnow; vDriftCurve = driftCurve;');
+      sh.fragmentShader = 'varying float vPackedSnow, vDriftCurve;\n' + sh.fragmentShader.replace(
+        '#include <dithering_fragment>', `
+          #include <dithering_fragment>
+          // Die verdichtete Fläche hebt sich im Vordergrund kühl vom Pulverschnee ab.
+          float nearPath = 1. - smoothstep(9., 23., length(vViewPosition));
+          vec3 packedTint = mix(vec3(.86,.90,.96), vec3(.73,.82,.955), nearPath);
+          gl_FragColor.rgb *= mix(vec3(1.), packedTint, vPackedSnow);`);
+    }
+    snowSurface(sh);
+    sh.fragmentShader=sh.fragmentShader.replace('if (uSpark > 0.5) {','if (uSpark > 0.5 && uWinter < .5) {');
     sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>',`
       float softSnow = uWinter*(1.-gRa);
       float distanceFill = smoothstep(9.,42.,length(vViewPosition));
       float crest = smoothstep(.15,.92,roll);
-      outgoingLight += mix(vec3(.073,.051,.098),vec3(.134,.094,.145),crest)
+      outgoingLight += mix(vec3(.102,.110,.134),vec3(.162,.168,.192),crest)
                      *softSnow*(.44+distanceFill);
-      outgoingLight *= 1.+softSnow*flakes(vSw.xz);
+      vec3 finishedSnow = powderFinish(outgoingLight,vSw,normal,${village?'vDriftCurve,1.-.85*vPackedSnow':'0.,1.'});
+      outgoingLight = mix(outgoingLight,finishedSnow,softSnow);
       #include <opaque_fragment>`);
     field.shader(sh,'vSw.xz','uWinter');
     contactShadow(sh);
@@ -211,65 +224,15 @@ function snow(mat) {
       float roll = tN(wind + tN(vSw.xz*.19)*1.25);
       float rim = smoothstep(.59,.9,roll);
       float light = .80 + .25*smoothstep(.14,.78,roll) + .07*rim;
-      vec3 powder = vec3(.96,.80,1.)*light + rim*vec3(.095,.06,.02);
+      vec3 powder = ${freshSnow}*light + rim*vec3(.073,.065,.044);
       diffuseColor.rgb = mix(diffuseColor.rgb, powder, .88*uWinter*(1.-gRa));`);
     sh.fragmentShader = sh.fragmentShader.replace('float nz = length(vViewPosition), h = dH(vSw.xz) * 0.32', 'float nz = length(vViewPosition), h = dH(vSw.xz) * mix(.32,.08,uWinter)');
   });
-}
-
-// Ein zusammenhängender Schneesaum entlang der tatsächlichen Uferlinie.
-// Die Höhe läuft vor den Einstiegen aus. Die Spielfläche bleibt unverändert.
-function shore(scene, at, bench, stand) {
-  const g=surfaces();
-  // Zwei versetzte Reihen von Verwehungen in einem Netz. Die Mulden
-  // bekommen schon beim Aufbau einen bläulichen Kontaktschatten.
-  const count=1024;
-  const columns=Array.from({length:count},(_,i)=>{
-    const a=2*Math.PI*i/count, q=at(0,i/count);
-    const clear=THREE.MathUtils.smoothstep(Math.min(Math.hypot(q.x-bench.x,q.z-bench.z),Math.hypot(q.x-stand.x,q.z-stand.z)),2.6,4.2);
-    const crest=.5+.5*Math.cos(97*a+1.6*Math.sin(21*a));
-    const roll=.5+.5*Math.sin(36*a+1.7*Math.cos(17*a));
-    const drift=.5+.5*Math.cos(123*a+1.9*Math.sin(27*a));
-    return {q,clear,crest,roll,drift,offset:.12*Math.sin(19*a)-.13*crest};
-  });
-  const profile=Array.from({length:20},(_,i)=>[1.69-i*.105,0]);
-  const bell=x=>Math.exp(-x*x);
-  g.layer(profile,count,(r,t,a)=>{
-    const {q,clear,crest,roll,drift,offset}=columns[Math.round(a*count/(2*Math.PI))];
-    const d=r+offset*THREE.MathUtils.smoothstep(1.6-r,0,1.3);
-    const back=bell((r-.12-.07*roll)/(.25+.14*crest));
-    const front=bell((d-1.13+.14*roll)/(.215+.08*roll));
-    const h=(.065*bell((d-.46)/.79)+(.061+.074*crest+.026*roll)*back+
-      (.008+.162*drift*(.63+.37*roll))*front)*clear;
-    const color=new THREE.Color(.47,.47,.85).lerp(new THREE.Color(1,.97,1),Math.min(1,4.7*h));
-    return [q.x+q.nx*d,h-.012,q.z+q.nz*d,color];
-  });
-  const mat=new THREE.MeshLambertMaterial({vertexColors:true});
-  mat.onBeforeCompile=sh=>{
-    crystals(sh);
-    const varyings='varying vec3 vBank; varying vec3 vBankNormal;\n';
-    sh.vertexShader=varyings+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBank=position; vBankNormal=normal;');
-    sh.fragmentShader=varyings+sh.fragmentShader.replace('#include <opaque_fragment>',`
-      vec3 n=normalize(vBankNormal);
-      float moon=smoothstep(.17,.91,dot(n,vec3(.15,.55,.81)));
-      vec3 fill=mix(vec3(.075,.062,.22),vec3(.65,.53,.73),moon);
-      outgoingLight=outgoingLight*.63+diffuseColor.rgb*fill;
-      outgoingLight*=1.+flakes(vBank.xz);
-      diffuseColor.a*=smoothstep(.005,.073,vBank.y);
-      #include <opaque_fragment>`);
-    contactShadow(sh);
-  };
-  const mesh=new THREE.Mesh(g.finish(),mat);
-  mat.transparent=true;
-  mat.depthWrite=false;
-  mesh.renderOrder=1;
-  mesh.receiveShadow=true;
-  scene.add(mesh);
-  swap(null,mesh);
+  return mat;
 }
 
 // Helle Spiegelstreifen der Uferzone im bestehenden Eis-Shader.
-// Die Kufenspuren sowie Mond und Laternen bleiben sichtbar.
+// Mond und Laternen spiegeln sich auch auf dem glatten Eis.
 function ice(mat,pond,skaters) {
   shade(mat,'winter-pond',sh=>{
     contactShadow(sh);
@@ -278,6 +241,9 @@ function ice(mat,pond,skaters) {
     sh.fragmentShader='uniform vec2 uPondSize; uniform vec3 uSkaters[2];\n'+sh.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 localIce=(vMapUv*2.-1.)*uPondSize;
       float shoreDist=uPondSize.y-length(vec2(max(0.,abs(localIce.x)-uPondSize.x+uPondSize.y),localIce.y));
+      // Das transparente Eis gibt entlang der Kante die echte Schneedecke frei.
+      float fringe=.28+.09*sin(vIce.x*3.6+vIce.z*2.7)+.045*sin(vIce.z*8.7-vIce.x*6.2);
+      diffuseColor.a*=mix(1.,smoothstep(.0,fringe,shoreDist),uWinter);
       vec3 eyeRay=normalize(vIce-cameraPosition);
       float angle=atan(eyeRay.x,eyeRay.z);
       float shimmer=.002*sin(vIce.x*13.+vIce.z*9.);
@@ -305,14 +271,14 @@ function ice(mat,pond,skaters) {
 
 // Gedrechselte Formen mit weichen Rundungen. Profile verlaufen von unten nach oben.
 function surfaces() {
-  const pos = [], col = [], idx = [];
+  const pos = [], col = [], idx = [], masks = [];
   function layer(profile, segments, shape) {
     const start = pos.length / 3;
     profile.forEach(([r,y], row) => {
       for (let j = 0; j < segments; j++) {
         const a = j * 2 * Math.PI / segments;
-        const [x,h,z,c] = shape(r,y,a,row);
-        pos.push(x,h,z); col.push(c.r,c.g,c.b);
+        const [x,h,z,c,mask=0] = shape(r,y,a,row);
+        pos.push(x,h,z); col.push(c.r,c.g,c.b); masks.push(mask);
         if (!row) continue;
         const b = start + row * segments, p = b + j, q = b + (j+1)%segments;
         idx.push(p-segments,p,q, p-segments,q,q-segments);
@@ -323,6 +289,7 @@ function surfaces() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
     geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    geo.setAttribute('snowMask',new THREE.Float32BufferAttribute(masks,1));
     geo.setIndex(idx); geo.computeVertexNormals();
     return geo;
   }
@@ -334,7 +301,9 @@ export function firModel(slim, variant, segments = query.has('low') ? 24 : 36) {
   const g=surfaces(), wood=new THREE.Color(0x573b33);
   g.layer([[.165,-.1],[.12,1.3]],9,(r,y,a)=>[r*Math.cos(a),y,r*Math.sin(a),wood]);
   const green=new THREE.Color([0x155045,0x18494a,0x21584b][variant]);
-  const ice=new THREE.Color(1.45,1.31,1.44), blue=new THREE.Color(0x8296dc);
+  // Das blaue Nachtlicht färbt die Hauben bereits. Die Oberseiten bleiben
+  // neutral, nur die Unterkante und der Bereich zwischen zwei Etagen sind kühl.
+  const ice=new THREE.Color(1.64,1.72,1.33), blue=new THREE.Color(.44,.55,.72);
   const levels=slim ? [[1.2,.35],[1.04,1.23],[.724,2.08],[.36,2.97]]
     : [[1.2,.39],[.99,1.08],[.74,1.83],[.422,2.56]];
   const needles=[[0,-.08],[.59,-.025],[.89,.01],[1,.09],[.86,.34],[.54,.64],[.18,.83],[0,.91]];
@@ -355,10 +324,10 @@ export function firModel(slim, variant, segments = query.has('low') ? 24 : 36) {
         const y=base+h*(t+(snowy?0:-.043*r)-(lower?.143*r:0)+r*r*dip);
         // Der nächste Astkranz schattet die Mitte der Schneedecke ab.
         const exposed=top?1:THREE.MathUtils.smoothstep(r+.10*tip,.34,.99);
-        const c=snowy?blue.clone().lerp(ice,Math.min(1,.05+1.12*t+.28*tip))
-          .multiplyScalar((.26+.74*exposed)*(.30+.70*THREE.MathUtils.smoothstep(t,.16,.32)))
+        const c=snowy?blue.clone().lerp(ice,THREE.MathUtils.smoothstep(t+.084*tip,.165,.49))
+          .multiplyScalar((.36+.64*exposed)*(.36+.64*THREE.MathUtils.smoothstep(t,.16,.32)))
           :green.clone().multiplyScalar((lower?.87:1.22)*(.3+.81*tip)*(.46+.54*r));
-        return [length*Math.cos(a)+.045*Math.sin(y*1.7),y,length*Math.sin(a),c];
+        return [length*Math.cos(a)+.045*Math.sin(y*1.7),y,length*Math.sin(a),c,Number(snowy)];
       });
     }
   });
@@ -373,6 +342,7 @@ function roundedWorld(scene, lamps, glowTex, rocks, trees, peaks, mountains,mesh
       outgoingLight += diffuseColor.rgb * mix(vec3(.07,.16,.17),vec3(.26,.205,.28),capLight);
       #include <opaque_fragment>`);
   };
+  foliageSnow(paint,true);
   const g = surfaces();
   for (const {x,z,rad,hgt,r0} of mountains) {
     const far = r0 > 240;
@@ -389,10 +359,18 @@ function roundedWorld(scene, lamps, glowTex, rocks, trees, peaks, mountains,mesh
       const color = base.clone().lerp(top,.015+.07*sun+.06*t+.065*fold*(1-light)+.12*shoulder+light*(.13+.25*sun+.25*t));
       const line = (.047*Math.cos(a*4+x)+.026*Math.sin(a*7+z))*Math.max(0,1-Math.abs(t-.73)*4)
         +.10*Math.sin(3*a+z)*Math.max(0,1-Math.abs(t-.4)*3);
-      return [x+b*Math.cos(a)+rad*.12*t*Math.sin(z),-4+hgt*.82*(t+line),z+b*Math.sin(a),color];
+      return [x+b*Math.cos(a)+rad*.12*t*Math.sin(z),-4+hgt*.82*(t+line),z+b*Math.sin(a),color,light];
     });
   }
   const hills = new THREE.Mesh(g.finish(),new THREE.MeshBasicMaterial({vertexColors:true,fog:false}));
+  // Entfernte Gipfel behalten ihre gemalte Schattierung und den blauen Dunst.
+  hills.material.onBeforeCompile = sh => {
+    snowTint(sh);
+    sh.vertexShader = 'attribute float snowMask; varying float vPeak;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPeak=snowMask;');
+    sh.fragmentShader = 'varying float vPeak;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight *= mix(vec3(1.),uPowderTint*uPowderLight.x,.65*vPeak);
+      #include <opaque_fragment>`);
+  };
   hills.userData.noAO = true;
   scene.add(hills);
   pairs.push([[peaks],hills]);
@@ -411,14 +389,10 @@ function roundedWorld(scene, lamps, glowTex, rocks, trees, peaks, mountains,mesh
   });
   for (const L of lamps) {
     const old = L.children.filter(o=>o!==L.userData.flicker.pool);
-    const post=lamp(L,0,0,0,glowTex);
-    register(post.children[0].geometry,L.position.x,L.position.z);
+    const post=lamp(L,0,0,0,glowTex,foliageSnow);
+    const p = L.userData.villagePosition || L.position;
+    register(post.children[0].geometry,p.x,p.z);
     pairs.push([old,post]);
-  }
-  if(lamps.length) {
-    const bases=lampSnow(lamps.map(l=>l.position),meshH);
-    scene.add(bases);
-    swap(null,bases);
   }
   const [stone,cap] = rocks, slate = surfaces();
   // Die zweite Instanzmatrix enthält die Hangposition ohne Kippwinkel.
@@ -428,7 +402,7 @@ function roundedWorld(scene, lamps, glowTex, rocks, trees, peaks, mountains,mesh
       const y = v+.16*r*Math.cos(a+.48);
       const shade = ice ? new THREE.Color(0xf4f8ff).multiplyScalar(.82+.21*v)
         : new THREE.Color(0x50516a).lerp(new THREE.Color(0x938991),Math.max(0,.66+.35*v+.12*Math.sin(3*a)));
-      return [x+b*Math.cos(a),size*(y+1.43)-1.43,z+b*Math.sin(a),shade];
+      return [x+b*Math.cos(a),size*(y+1.43)-1.43,z+b*Math.sin(a),shade,Number(ice)];
     });
     layer([[.83,-2.2],[1,-1.47],[1.09,-.87],[1.07,-.52],[.86,.3],[.58,.59],[0,.66]],false);
     layer([[0,.04],[.92,-.05],[1,.08],[.98,.36],[.81,.74],[.53,.94],[0,1.04]],true);
@@ -453,14 +427,13 @@ function roundedWorld(scene, lamps, glowTex, rocks, trees, peaks, mountains,mesh
 // Mondlicht an den Schneekanten, wärmere Schatten an den Holzbalken.
 function house(mat, kind) {
   shade(mat, 'bau-' + kind, sh => {
+    snowSurface(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       if (vSf.w > 1.5) {
         outgoingLight += uWinter * (vec3(.027,.008,.001) + diffuseColor.rgb*vec3(.22,.067,.017));
       } else if (vSf.w > .5) {
-        float s = dot(normal, mat3(viewMatrix)*normalize(vec3(-.6,.64,-.52)));
-        float cut = smoothstep(.16,.27,s)*.33 + smoothstep(.64,.76,s)*.38;
-        vec3 blue = mix(vec3(.092,.202,.42),vec3(.48,.79,1.),cut);
-        outgoingLight = mix(outgoingLight,blue,.42*uWinter);
+        vec3 baseSnow = outgoingLight*vec3(1.15,1.10,1.) + vec3(.065,.055,.075);
+        outgoingLight = mix(outgoingLight,powderFinish(baseSnow,vBw,normal,0.,.60),uWinter);
       }
       #include <opaque_fragment>`);
   });
@@ -500,83 +473,7 @@ function grade(mat,target) {
 
 // Weiche, unterschiedlich hohe Schneesäume, an den Abzweigungen offen.
 // Die Dachkanten und der Straßenrand teilen sich ein einziges Netz.
-function banks(scene, houses, roads, ringOff, pathSegs) {
-  const pos = [], col = [], idx = [], rest = [], v = new THREE.Vector3();
-  const point = (x,y,z,shade, matrix) => {
-    v.set(x,y,z);
-    if (matrix) v.applyMatrix4(matrix);
-    if (matrix) {
-      const base = matrix.elements;
-      rest.push(base[12]+.82*(v.x-base[12]), v.y-.15, base[14]+.82*(v.z-base[14]));
-    } else rest.push(v.x,-.035,v.z);
-    pos.push(v.x,v.y,v.z); col.push(shade*.86, shade*.97, shade);
-  };
-  function strip(n, profile, sample) {
-    const offset = pos.length / 3;
-    for (let i=0; i<=n; i++) {
-      const row = sample(i/n);
-      profile.forEach(([s,h,c], j) => {
-        row(s,h,c);
-        if (!i || !j) return;
-        const b = offset + i*profile.length + j, a = b - profile.length;
-        idx.push(a-1,a,b, a-1,b,b-1);
-      });
-    }
-  }
-  for (const r of roads) for (const side of [-1,1]) {
-    strip(Math.ceil(r*19), [[-.37,0,.53],[-.26,.56,.7],[-.14,.91,.94],[.03,1,1],[.21,.82,.98],[.46,.38,.91],[.69,0,.79]], t => {
-      const a = t*Math.PI*2*side, cs = Math.cos(a), sn = Math.sin(a);
-      const half = (r < 10 ? 1.2 : 1.4) * (1+.14*Math.sin(5*a+r*1.3)+.06*Math.sin(11*a+r));
-      const radius = r+ringOff(r,a)+side*(half*.88+.05*Math.sin(21*a));
-      const x = cs*radius, z = sn*radius;
-      let h = (.14+.066*Math.sin(13*a+r)+.043*Math.sin(31*a)+.02*Math.sin(52*a+r))*THREE.MathUtils.smoothstep(Math.sin(8*a+r),-.97,.19);
-      for (const {ax,az,bx,bz,hw} of pathSegs) {
-        const dx = bx-ax, dz = bz-az;
-        const u = THREE.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz || 1),0,1);
-        h *= THREE.MathUtils.smoothstep(Math.hypot(x-ax-u*dx,z-az-u*dz),hw-.18,hw+.85);
-      }
-      return (s,k,c) => point(cs*(radius+side*s),h*k-.033,sn*(radius+side*s),.27+.73*c);
-    });
-  }
-  for (const house of Object.values(houses)) {
-    const {w,d,h,n,rh} = house.userData;
-    house.updateMatrix();
-    // Eine durchgehende Schneehaube mit gerundetem First und weichem Übergang zur Traufe.
-    strip(64, [[0,1.15,1],[.09,1.136,1],[.19,1.085,1],[.35,.96,1],[.53,.76,1],[.72,.52,1],[.84,.36,1],[.95,.225,.98],[1,.15,.94],[1.015,.064,.85],[.99,.018,.72]], t => {
-      const a = -t*2*Math.PI;
-      const scale = (Math.cos(a)**6+Math.sin(a)**6)**(-1/6);
-      return (r,y,c) => point((w+.57)*.5*r*Math.cos(a)*scale,h-.016+rh*y+.023*r*Math.sin(7*a+n),
-        (d+.57)*.5*r*Math.sin(a)*scale,c,house.matrix);
-    });
-    for (let face=0; face<4; face++) {
-      const ex = ((face%2 ? d : w)+.5)/2, ez = ((face%2 ? w : d)+.5)/2;
-      const matrix = house.matrix.clone().multiply(new THREE.Matrix4().makeRotationY(face*Math.PI/2));
-      strip(52, [[-.48,.30,1],[-.29,.29,1],[-.11,.22,.99],[.04,.138,.96],[.104,.056,.89],[.106,-.01,.71],[.068,-.07,.58],[-.04,-.075,.52],[-.16,.01,.58]], t => {
-        const end = Math.pow(Math.abs(2*t-1),10);
-        const wave = .023*Math.sin(t*19+n)+.013*Math.cos(t*42+face);
-        const drape = Math.pow(.5+.5*Math.sin(50*t+n+face+Math.sin(15*t)),2);
-        return (s,k,c) => point((t-.5)*2*(ex+.03),h+.055+k*(1-.63*end)+wave-.042*drape*(k<.06?1:.28),
-          ez+s-.11*end+.35*wave,c,matrix);
-      });
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
-  geo.setAttribute('rest',new THREE.Float32BufferAttribute(rest,3));
-  geo.setIndex(idx); geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
-  mesh.material.onBeforeCompile = sh => {
-    sh.uniforms.uWinter = amount;
-    sh.vertexShader = 'attribute vec3 rest; uniform float uWinter;\n' + sh.vertexShader.replace(
-      '#include <begin_vertex>', 'vec3 transformed = mix(rest, position, uWinter);');
-  };
-  mesh.userData.solo = true; mesh.userData.noCast = true; mesh.receiveShadow = true;
-  scene.add(mesh);
-  return mesh;
-}
-
-function controls() {
+function controls(ambient, moonLight) {
   const group = document.createElement('div');
   group.id = 'winter-preview'; group.setAttribute('role','group'); group.setAttribute('aria-label','Grafikvorschau');
   const buttons = ['Original','Zelda'].map((label, i) => {
@@ -600,15 +497,15 @@ function controls() {
         e.target.closest?.('input,textarea,select,[contenteditable]') || !document.getElementById('modal').hidden) return;
     select(Number(e.code.slice(-1))-1);
   });
-  return () => mode;
+  const lighting = snowControls(ambient,moonLight,select);
+  return {sample:()=>mode, lighting};
 }
 
-function setup({ scene, lamps, glowTex, rocks, trees, peaks, mountains, meshH, dome, ambient, moonLight, houses, pathSegs, roads, ringOff, snowPts }) {
+function setup({ scene, lamps, glowTex, rocks, trees, peaks, mountains, meshH, dome, ambient, moonLight, houses, snowPts }) {
   field=shadowField(moonLight.position);
   let bakedCount=-1, bakedTrees=-1;
-  const sample = controls();
+  const {sample, lighting} = controls(ambient,moonLight);
   const rounded = roundedWorld(scene, lamps, glowTex, rocks, trees, peaks, mountains,meshH);
-  const extras = banks(scene, houses, roads, ringOff, pathSegs);
   const sky = dome.material.uniforms;
   const colors = [
     [sky.top.value,0x020d2c], [sky.mid.value,0x032859], [sky.hor.value,0x105485],
@@ -623,18 +520,18 @@ function setup({ scene, lamps, glowTex, rocks, trees, peaks, mountains, meshH, d
   return (outside, bloom, gain) => {
     const k = outside ? sample() : 0;
     bloom.strength = gain*(1-.56*k);
-    if(k>0 && (bakedCount!==fixed.length || bakedTrees!==trees.length)){
-      field.rebuild(fixed.filter(item=>!item.owner || item.owner.parent));
+    if(k>0 && (fieldDirty || bakedCount!==fixed.length || bakedTrees!==trees.length)){
+      field.rebuild(fixed.filter(item=>!item.owner || item.owner.parent), villageSpills, villageContacts);
+      fieldDirty = false;
       bakedCount=fixed.length; bakedTrees=trees.length;
     }
     if (k === last) return;
     amount.value = last = k;
     for (const [old,modern] of swaps) { if(modern) modern.visible=k>=.5; if (old) old.visible=k<.5; }
-    extras.visible = k > .001;
+    for (const fn of styleChanges) fn(k >= .5);
     rounded(k >= .5);
     for (const [color,from,to] of colors) color.lerpColors(from,to,k);
-    ambient.intensity = .95 + .32*k;
-    moonLight.intensity = 1.9 + .46*k;
+    lighting(k >= .5);
     snowPts.material.opacity = .95-.31*k;
     for (const h of Object.values(houses)) {
       const u = h.userData;

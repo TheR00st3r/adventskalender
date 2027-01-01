@@ -163,7 +163,22 @@ export function createVillage(env) {
     mergeStatic(g, true);
     glow(g, 0xffb860, 0.16, 3.0, 1.9, 0, 1.5, -2.0);
     glows.push(glow(g, 0xffb860, 0.24, 4.2, 2.8, -0.4, 1.4, 2.0));
-    { const front = lightSpill(5.2, 3.8, 0.42); front.position.set(-0.3, 0.07, 1.65); g.add(front); for (const s of [-1, 1]) { const side = lightSpill(2.6, 2.2, 0.3); side.position.set(s * 2.05, 0.07, 0); side.rotation.y = s * Math.PI / 2; side.renderOrder = -1.5; side.userData.onDrift = 'spill'; g.add(side); } } glow(g, 0xffc070, 0.4, 1.6, 1.6, 1.1, 2.2, 1.8);
+    {
+      const front = lightSpill(5.2, 3.8, 0.42);
+      front.position.set(-0.3, 0.07, 1.65);
+      g.add(front);
+      env.groundSpill?.(front, site.rot, 5.2, 3.8);
+      for (const sign of [-1, 1]) {
+        const side = lightSpill(2.6, 2.2, 0.3);
+        side.position.set(sign * 2.05, 0.07, 0);
+        side.rotation.y = sign * Math.PI / 2;
+        side.renderOrder = -1.5;
+        side.userData.onDrift = 'spill';
+        g.add(side);
+        env.groundSpill?.(side, site.rot + side.rotation.y, 2.6, 2.2);
+      }
+    }
+    glow(g, 0xffc070, 0.4, 1.6, 1.6, 1.1, 2.2, 1.8);
     g.updateMatrixWorld(true);
     const at = (x, z) => g.localToWorld(new THREE.Vector3(x, 0, z));
     for (const x of [-0.85, 0.85]) { const p = at(x, 0); block(p.x, p.z, 1.65); env.figBlockers.push({ x: p.x, z: p.z, r: 2.0 }); }
@@ -315,6 +330,7 @@ export function createVillage(env) {
   for (const p of [env.stall, SPOTS.cans, ...stalls]) {   // Lichtschein vor jeder Bude, zur Marktmitte hin
     const a = Math.atan2(mid.x - p.x, mid.z - p.z), s = lightSpill(3.8, 3.0, 0.36); s.rotation.y = a;
     s.position.set(p.x + Math.sin(a) * 0.55, heightAt(p.x, p.z) + 0.07, p.z + Math.cos(a) * 0.55); scene.add(s);
+    env.groundSpill?.(s, a, 3.8, 3.0);
   }
   // Standpersonal: hinter dem Tresen auf einem Podest (up), in der Dosenbude seitlich neben den Dosen, außerhalb der Wurfbahn
   const vendors = [];
@@ -368,6 +384,8 @@ export function createVillage(env) {
   function paving(g, x, z, r, rot = 0, y = 0.047) {
     if (!paveTexs.has(r)) { const t = paveTex(r); t.anisotropy = 8; paveTexs.set(r, t); }
     const m = new THREE.Mesh(new THREE.CircleGeometry(r, 56), new THREE.MeshLambertMaterial({ map: paveTexs.get(r), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.userData.dyn = !!env.dorf;
+    env.oldSurface(m);
     m.renderOrder = 3; m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(x, heightAt(x, z) + y, z); g.add(m); return m;
   }
   function garland(g, a, b, sag = 0.35) {   // durchhängende Lichterkette von a nach b ({x, y, z})
@@ -381,21 +399,57 @@ export function createVillage(env) {
     const all = [env.stall, SPOTS.cans, ...stalls], cx = mid.x, cz = mid.z, ac = stallA;
     market = { x: cx, z: cz, arches: [], tables: [] };
     const g = new THREE.Group(); scene.add(g);
+    env.dorf?.square(mid, ac, 2.75, 4.65);
+    if (env.dorf) for (const p of all) {
+      const r = Math.hypot(p.x, p.z);
+      const front = { x: p.x * (mr / r), z: p.z * (mr / r) };
+      const target = p.front || front;
+      env.dorf.strip(front, target, 1.05, 1.18);
+      env.dorf.approach(front, 16.9, 1.12);
+      env.dorf.apron(target, 1.1);
+    }
     paving(g, cx, cz, 6.6, Math.atan2(-Math.cos(ac), -Math.sin(ac)));   // Reihen längs zum Ringweg
     const wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), red = lam(0xc6303a), white = lam(0xf4efe6);
     const polar = (a, r) => ({ x: Math.cos(a) * r, z: Math.sin(a) * r });
     const tops = [];
     for (const side of [-1, 1]) {   // zwei Eingangsbögen über dem Ringweg, dicht an den Ständen: die Türchen der Nachbarhäuser bleiben frei
       const a = ac + side * 0.295, inner = polar(a, 15.1), outer = polar(a, 18.7), mid = polar(a, 16.9), arch = new THREE.Group(); arch.position.set(mid.x, heightAt(mid.x, mid.z), mid.z); arch.rotation.y = Math.atan2(side * Math.sin(a), -side * Math.cos(a)); g.add(arch);   // Schild schaut nach außen, dem Ankommenden entgegen
+      const posts = [];
+      if (env.dorf) arch.userData.dyn = true;
       for (const p of [inner, outer]) { const post = new THREE.Group(); post.position.set(p.x, heightAt(p.x, p.z), p.z); g.add(post);
-        for (let i = 0; i < 10; i++) box(post, 0.17, 0.32, 0.17, i % 2 ? white : red, 0, 0.16 + i * 0.32, 0); box(post, 0.26, 0.1, 0.26, snow, 0, 3.25, 0); block(p.x, p.z, 0.2); env.figBlockers.push({ x: p.x, z: p.z, r: 0.45 }); }
+        for (let i = 0; i < 10; i++) box(post, 0.17, 0.32, 0.17, i % 2 ? white : red, 0, 0.16 + i * 0.32, 0); box(post, 0.26, 0.1, 0.26, snow, 0, 3.25, 0);
+        const player = block(p.x, p.z, 0.2), figure = { x: p.x, z: p.z, r: 0.45 };
+        env.figBlockers.push(figure);
+        if (env.dorf) {
+          mergeStatic(post, true);
+          post.userData.dyn = true;
+          posts.push({ post, p, player, figure });
+        }
+      }
       box(arch, 3.75, 0.13, 0.15, wood, 0, 3.12, 0); box(arch, 3.8, 0.07, 0.2, snow, 0, 3.22, 0);
       const tex = signTex('Weihnachtsmarkt', '', '#6e2a1c');
       for (const f of [1, -1]) { const b = board(arch, tex, 2.3, 0.67, 0, 2.7, f * 0.09); if (f < 0) b.rotation.y = Math.PI; }
       box(arch, 2.42, 0.78, 0.14, wood, 0, 2.7, 0);
       for (let i = 0; i < 15; i++) for (const f of [1, -1]) { const m = new THREE.Mesh(bulbGeometry(0.038), bulb(BULBS[i % 5])); m.position.set(-1.54 + i * 0.22, 2.24 - Math.abs(Math.sin(i * 0.9)) * 0.04, f * 0.08); arch.add(m); }
       tops.push({ a, outer: { x: outer.x, y: 3.15, z: outer.z } });
-      market.arches.push({ x: mid.x, z: mid.z, posts: [inner, outer] });
+      const portal = { x: mid.x, z: mid.z, posts: [inner, outer] };
+      market.arches.push(portal);
+      if (env.dorf) {
+        mergeStatic(arch, true);
+        const centre = env.dorf.ringAt(16.9, a), dx = centre.x - mid.x, dz = centre.z - mid.z;
+        env.onDorfStyle(modern => {
+          const x = modern ? centre.x : mid.x, z = modern ? centre.z : mid.z;
+          arch.position.set(x, heightAt(x, z), z);
+          Object.assign(portal, { x, z });
+          portal.posts = posts.map(({ post, p, player, figure }) => {
+            const q = { x: p.x + (modern ? dx : 0), z: p.z + (modern ? dz : 0) };
+            for (const marker of [player, figure]) Object.assign(marker, q);
+            // Keep the post tops level with the crossbar when the snow is higher at the foot.
+            post.position.set(q.x, arch.position.y, q.z);
+            return q;
+          });
+        });
+      }
     }
     // Lichterketten im Bogen: von Eingang zu Eingang über die Stände und die Dosenbude (innen steht das Nachbarhaus zu nah)
     const ang = (p) => angDiff(ac, Math.atan2(p.z, p.x)), roof = (p) => ({ x: p.x, y: p === SPOTS.cans ? 3.05 : 2.95, z: p.z });
@@ -411,14 +465,40 @@ export function createVillage(env) {
       const face = new THREE.Mesh(new THREE.CircleGeometry(0.385, 24).rotateX(-Math.PI / 2), ringM); face.position.y = 1.052; t.add(face);
       for (const [dx, dz, c] of [[0.15, 0.08, 0xd43a3f], [-0.13, -0.1, 0x2f6fb3]]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.12, 10), lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.3) })); cup.position.set(dx, 1.11, dz); t.add(cup); }
       const c = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8), lam(0xf3ead6)); c.position.set(0.02, 1.1, 0.16); t.add(c); const fl = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), lit(0xffc860, 2.2)); fl.position.set(0.02, 1.18, 0.16); t.add(fl);
-      block(p.x, p.z, 0.42); env.figBlockers.push({ x: p.x, z: p.z, r: 0.7 }); market.tables.push(p);
+      const player = block(p.x, p.z, 0.42), figure = { x: p.x, z: p.z, r: 0.7 };
+      env.figBlockers.push(figure); market.tables.push(p);
+      if (env.dorf) {
+        mergeStatic(t, true);
+        t.userData.dyn = true;
+        let target;
+        function tableShoulder() {
+          for (let r = .5; r <= 4.5; r += .25) for (let i = 0; i < 32; i++) {
+            const a = i * Math.PI / 16, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+            if (env.dorf.distance(x, z) < .75 || env.dorf.houseDistance(x, z) < .75) continue;
+            if (env.playerBlockers.some(b => b !== player && Math.hypot(x - b.x, z - b.z) < b.r + .64)) continue;
+            if (shops.some(s => {
+              const bounds = s.k || SHOP;
+              const [u, v] = toShop(s, x, z);
+              return Math.abs(u) < bounds.hx + .63 && v > bounds.z0 - .63 && v < bounds.z1 + .63;
+            })) continue;
+            return { x, z };
+          }
+          return p;
+        }
+        env.onDorfStyle(modern => {
+          const q = modern ? (target ??= tableShoulder()) : p;
+          t.position.set(q.x, heightAt(q.x, q.z), q.z);
+          Object.assign(player, q); Object.assign(figure, q);
+          market.tables[d < 0 ? 0 : 1] = q;
+        });
+      }
     }
     mergeStatic(g, true);
     glow(scene, 0xffb860, 0.16, 11, 4.5, cx, 1.6, cz);
   }
 
   // ---------- Vorplätze vor Café und Buchhandlung ----------
-  for (const s of [cafe, bookshop]) if (s) { const x = s.x + Math.sin(s.rot) * 2.55, z = s.z + Math.cos(s.rot) * 2.55; paving(scene, x, z, 2.5, s.rot, 0.049); }
+  for (const s of [cafe, bookshop]) if (s) { const x = s.x + Math.sin(s.rot) * 2.55, z = s.z + Math.cos(s.rot) * 2.55; paving(scene, x, z, 2.5, s.rot, 0.049); env.dorf?.approach({ x, z }, Math.hypot(x, z) < 13 ? 8.6 : 16.9, 1.08); env.dorf?.apron({ x, z }, 1.6); }
 
   // ---------- Schneefüchse ----------
   const foxes = [];
@@ -539,12 +619,15 @@ export function createVillage(env) {
     const a = loop.pts[lo], b = loop.pts[(lo + 1) % loop.pts.length], k = (d - loop.s[lo]) / (loop.s[lo + 1] - loop.s[lo] || 1);
     out.x = a[0] + (b[0] - a[0]) * k; out.z = a[1] + (b[1] - a[1]) * k; return out;
   }
+  let followSnow = false;
   if (loop) {
     // Spur im Schnee: zwei schmale Rillen entlang der Loipe, dem Gelände angeschmiegt
-    const n = Math.ceil(loop.len / 0.6), pos = [], idx = [], p = {}, q = {};
+    const n = Math.ceil(loop.len / .6), pos = [], idx = [], p = {}, q = {};
     for (const off of [-0.13, 0.13]) { const base = pos.length / 3; for (let i = 0; i <= n; i++) { loopAt(i / n * loop.len, p); loopAt(i / n * loop.len + 0.8, q); const L = Math.hypot(q.x - p.x, q.z - p.z) || 1, nx = -(q.z - p.z) / L, nz = (q.x - p.x) / L; for (const w of [off - 0.055, off + 0.055]) { const x = p.x + nx * w, z = p.z + nz * w; pos.push(x, heightAt(x, z) + 0.035, z); } if (i < n) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } } }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
     const tracks = new THREE.Mesh(geo, lam(0x9fb0d8, { transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); tracks.frustumCulled = false; scene.add(tracks);
+    env.oldSurface(tracks);
+    env.onDorfStyle?.(modern => { followSnow=modern; });
     const skiM = lam(0x8e1d26), poleM = lam(0x3a2a20);
     for (let i = 0; i < 4; i++) {
       const g = buildVillager({ coat: [0xd98b2b, 0x2f6fb3, 0xc2587a, 0x2f9e66][i], hat: [0x4a8bff, 0xe5484d, 0x3fbf7f, 0xffc83d][i], scarf: 0xffffff, hair: [0x6a4a30, 0x3a2a20, 0xc9a45a][i % 3] });
@@ -584,6 +667,7 @@ export function createVillage(env) {
     }
     for (let i = 0; i + 1 < cribWay.length; i++) { const a = cribWay[i], b = cribWay[i + 1], end = i === cribWay.length - 2; cribWayG.add(env.trod(a.x, a.z, b.x, b.z, end ? 2.0 : 1.5, { fadeStart: i ? 0 : 0.8, fadeEnd: end ? 1.2 : 0 })); }
     paving(cribWayG, front.x, front.z, 2.4, cribSite.rot, 0.05);
+    env.dorf?.apron(front, 1.55);
     const wood = lam(0x4a2f1c), lamps = new THREE.Group(); cribWayG.add(lamps);
     let side = 1, left = 0.5;
     for (let i = 0; i + 1 < cribWay.length; i++) {
@@ -658,7 +742,7 @@ export function createVillage(env) {
       const g = new THREE.Group(); g.position.set(spot.x, heightAt(spot.x, spot.z), spot.z); scene.add(g);
       const pole = new THREE.Group(); g.add(pole);
       box(pole, 0.12, 2.2, 0.12, wood, 0, 1.1, 0); const top = new THREE.Mesh(snowLump(1), powder(lam(0xf6f9ff))); top.scale.set(0.12, 0.11, 0.12); top.position.y = 2.19; pole.add(top);
-      { const m = new THREE.Mesh(snowHeap(1), powder(lam(0xf6f9ff))); m.position.y = -0.015; m.scale.set(0.55, 0.16, 0.55); pole.add(m); }
+      { const m = new THREE.Mesh(snowHeap(1), powder(lam(0xf6f9ff))); m.position.y = -0.015; m.scale.set(0.55, 0.16, 0.55); g.add(m); env.oldSurface?.(m); }
       mergeStatic(pole, true);
       const post = { ...spot, g, mid, boards: [], block: block(spot.x, spot.z, 0.18), thing: null };
       post.boards = group.filter((t) => !t.later).map((t) => entry(post, t));
@@ -679,6 +763,27 @@ export function createVillage(env) {
 
   let dist = 0, wait = 0, speed = 0;
   const _p = {}, _q = {};
+  // Jeder Ski folgt dem Gefälle an seiner aktuellen Stelle, auch im
+  // Wechselschritt. Auf Kuppen bestimmt der höchste Kontaktpunkt die Auflage.
+  function fitSkis(g, skis) {
+    const dx=Math.sin(g.rotation.y), dz=Math.cos(g.rotation.y), scale=g.scale.x;
+    for (const ski of skis) {
+      const x=g.position.x+scale*(dz*ski.position.x+dx*ski.position.z);
+      const z=g.position.z+scale*(-dx*ski.position.x+dz*ski.position.z);
+      const sample=d=>heightAt(x+dx*d*scale,z+dz*d*scale);
+      const back=sample(-.545), front=sample(.705);
+      const slope=(front-back)/(1.25*scale);
+      let y=back+.545*scale*slope;
+      for (let i=1;i<5;i++) {
+        const d=-.545+i*.25;
+        y=Math.max(y,sample(d)-d*scale*slope);
+      }
+      ski.rotation.x=-Math.atan(slope);
+      ski.position.y=y+.012;
+    }
+    g.position.y=(skis[0].position.y+skis[1].position.y)*.5;
+    for (const ski of skis) ski.position.y=(ski.position.y-g.position.y)/scale;
+  }
   function tickSkiers(t, dt) {
     if (!loop) return;
     // Steht man vor jemandem aus der Gruppe in der Spur, halten alle an
@@ -690,8 +795,10 @@ export function createVillage(env) {
     for (const [i, s] of skiers.entries()) {
       const d = dist + s.off; loopAt(d, _p); loopAt(d + 0.9, _q); const g = s.g, P = g.userData.parts, ph = d * 2.6 + i * 0.4, sw = Math.sin(ph) * k;
       g.position.set(_p.x, heightAt(_p.x, _p.z) + 0.03, _p.z); g.rotation.y += angDiff(g.rotation.y, Math.atan2(_q.x - _p.x, _q.z - _p.z)) * Math.min(1, dt * 6);
-      g.rotation.x = 0.1 * k;
+      g.rotation.x = followSnow ? 0 : 0.1 * k;
       s.skis[0].position.z = sw * 0.24; s.skis[1].position.z = -sw * 0.24;
+      if (followSnow) fitSkis(g,s.skis);
+      else for (const ski of s.skis) ski.position.y=ski.rotation.x=0;
       P.legL.rotation.x = -sw * 0.45; P.legR.rotation.x = sw * 0.45;
       s.fig.wave = Math.max(0, s.fig.wave - dt); s.fig.hop = 0;
       P.armL.rotation.x = -0.45 + sw * 0.6; P.armR.rotation.x = s.fig.wave > 0 ? 0.55 : -0.45 - sw * 0.6;   // winkend nach vorn, nicht nach hinten

@@ -8,6 +8,7 @@
 // Lokale Koordinaten: s = Meter hangaufwärts ab der Talkante (z = ZB - s), w = Meter quer (x = XC + w). Talwärts = +z.
 // Der Zufallsstrom `rng` der Welt wird hier nie benutzt.
 import * as THREE from 'three';
+import { winter } from './schneelicht.js';
 import { hasModel, instance } from './models.js';
 import { nearForest } from './waldlod.js';
 import { mergeStatic, drapeOnGrid, tierGeo, tierSnow, softSnow, snowBox } from './geom.js';
@@ -639,7 +640,7 @@ export function createSki(env) {
   // Spuren im Schnee (Ringpuffer): zwei Rillen für Ski, eine breite fürs Brett
   const TN = 360, trkTex = cvs(32, 32, (g, w) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.3, '#fff'); gr.addColorStop(0.7, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
   const trk = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.42), new THREE.MeshBasicMaterial({ color: 0x4b5788, map: trkTex, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), TN * 2);
-  trk.count = 0; trk.frustumCulled = false; grp.add(trk); const trkS = { n: 0, lx: 0, lz: 0, o: new THREE.Object3D() }; trkS.o.rotation.order = 'YXZ';
+  trk.count = 0; trk.frustumCulled = false; grp.add(trk); winter?.swap(trk,null); const trkS = { n: 0, lx: 0, lz: 0, o: new THREE.Object3D() }; trkS.o.rotation.order = 'YXZ';
 
   // ---- Knöpfe und Anzeige ----
   const $ = (id) => document.getElementById(id);
@@ -828,7 +829,7 @@ export function createSki(env) {
     _cam.set(R.x, R.y + R.eye + shake, R.z);   // Augen über den Bindungen
     camera.position.copy(_cam); camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch + Math.atan(slope) * 0.45 + flipAngle(), player.yaw + T.spin, R.grind ? -R.grind.bal * 0.14 : -R.steer * gr.roll * Math.min(1, sp / 6));
     R.lastYaw = player.yaw; player.x = R.x; player.z = R.z; player.y = camera.position.y;
-    poseGear(dt, sp); tracks(sp);
+    poseGear(dt, sp); if(trk.visible) tracks(sp);
     // Geräusche und Schneestaub
     R.snd -= dt; if (!R.air && sp > 1.2 && R.snd < 0) { R.snd = 0.13; audio?.carve?.(Math.min(1, sp / 18), brake); }
     R.spray -= dt; if (!R.air && ((brake > 0.3 && sp > 3) || (Math.abs(R.steer) > 0.6 && sp > 9)) && R.spray < 0) { R.spray = 0.07; puff(_v.set(R.x + fx * 0.6, R.y + 0.25, R.z + fz * 0.6), 2); }

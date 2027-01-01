@@ -2,6 +2,7 @@
 // eine Rastbank mit Laterne. Alles prozedural mit festen Startwerten, keine Wirkung auf den Zufall der übrigen Welt.
 // Ereignisse (Album): marmot, eagle, ibex, rest. Orte hängen am Wegverlauf (PLAETZE.gletscher), nicht an festen Weltkoordinaten.
 import * as THREE from 'three';
+import { winter } from './schneelicht.js';
 import { PLAETZE } from './plaetze.js';
 import { kotaWay } from './kota.js';
 import { fur } from './schneetroll.js';
@@ -137,7 +138,7 @@ export function createTrailLife({ scene, player, ground, playerBlockers, clearAr
     { const a0 = at(TOTAL * 0.45, 7), a1 = at(TOTAL * 0.52, 8); add(a0.x, a0.z, a1.x, a1.z, 'fox', 1.7); }
     const m = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6b7ca6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), tr.length), o = new THREE.Object3D();
     tr.forEach(([x, z, h, rx, rz], i) => { o.position.set(x, ground(x, z) + 0.02, z); o.rotation.set(0, h, 0); o.scale.set(rx * 1.5, 1, rz * 1.5); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
-    m.frustumCulled = false; root.add(m);
+    m.frustumCulled = false; root.add(m); winter?.swap(m,null);
   }
 
   ticks.push(() => { for (const f of furRegs) { const on = near(f.g.position.x, f.g.position.z) < 30; if (f.on !== on) { f.on = on; for (const m of f.reg) m.visible = on; } } });   // Fell nur in der Nähe

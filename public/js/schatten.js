@@ -35,13 +35,27 @@ export function shadowField(dir, x0=-120,z0=-144,width=352,height=272,density=5)
   const texture=new T.CanvasTexture(field);
   texture.flipY=false;
   const cache=new Map();
-  function rebuild(items){
+  function ellipse(x,z,rx,rz,angle,color,alpha) {
+    g.save();
+    g.translate((x-x0)*density,(z-z0)*density);
+    g.rotate(angle);
+    g.scale(rx*density,rz*density);
+    const gradient=g.createRadialGradient(0,0,0,0,0,1);
+    gradient.addColorStop(0,'rgba('+color+','+alpha+')');
+    gradient.addColorStop(.52,'rgba('+color+','+alpha*.47+')');
+    gradient.addColorStop(1,'rgba('+color+',0)');
+    g.fillStyle=gradient;
+    g.fillRect(-1,-1,2,2);
+    g.restore();
+  }
+  function rebuild(items, spills=[], contacts=[]){
     g.fillStyle='black';g.fillRect(0,0,field.width,field.height);
     for(const {geo,x,z,scale=1,fir} of items){
       if(!cache.has(geo))cache.set(geo,stamp(geo,dir,fir));
       const {out,origin,side}=cache.get(geo),r=origin*scale,w=side*scale*density;
       g.drawImage(out,(x-x0-r)*density,(z-z0-r)*density,w,w);
     }
+    for (const {x,z,rx,rz,a} of contacts) ellipse(x,z,rx*1.3,rz*1.3,0,'255,255,255',a);
     // Das rote Zusatzsignal bleibt in derselben Textur wie die Schatten.
     g.globalCompositeOperation='lighter';
     for(const item of items) {
@@ -52,6 +66,10 @@ export function shadowField(dir, x0=-120,z0=-144,width=352,height=272,density=5)
       pool.addColorStop(.37,'#680000');pool.addColorStop(.62,'#1e0000');
       pool.addColorStop(.82,'#070000');pool.addColorStop(1,'#000000');
       g.fillStyle=pool;g.fillRect(x-r,z-r,2*r,2*r);
+    }
+    for (const {x,z,angle,w,d} of spills) {
+      const along=d*.38;
+      ellipse(x+Math.sin(angle)*along,z+Math.cos(angle)*along,w*.61,d*.67,-angle,'255,0,0',.46);
     }
     g.globalCompositeOperation='source-over';
     texture.needsUpdate=true;

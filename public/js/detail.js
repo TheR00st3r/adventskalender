@@ -274,6 +274,7 @@ export function foliage(mat) {
 #endif`);
   };
   mat.customProgramCacheKey = () => 'foliage';
+  winter?.foliageSnow(mat);
   mat.needsUpdate = true; return mat;
 }
 

@@ -339,12 +339,12 @@ export function fitting(world) {
 
 // Laterne vom Schanzenweg. Der Lichtverlauf wird einmal in die Scheiben gemalt.
 let lantern;
-export function lamp(parent,x,y,z,glow) {
+export function lamp(parent,x,y,z,glow,applySnow) {
   if (!lantern) {
     const s=sculpt(), g=new T.Group();
     const timber=new T.Color(0x35222a), lit=new T.Color(0x6b371e);
     // Das Holz endet im dichten Kern der Verwehung, oberhalb des weichen Saums.
-    s.box((x,y)=>timber.clone().lerp(lit,Math.pow(clamp(y/1.53,0,1),6)),0,.865,0,.181,1.40,.181,.016);
+    s.box((x,y)=>timber.clone().lerp(lit,Math.pow(clamp(y/1.53,0,1),6)),0,.715,0,.181,1.70,.181,.016);
     s.box(0x643321,0,1.56,0,.372,.083,.372,.03);
     s.box(0x592e21,0,2.033,0,.612,.106,.612,.032);
     for(const a of [-1,1]) {
@@ -383,6 +383,7 @@ export function lamp(parent,x,y,z,glow) {
         outgoingLight=mix(wood,frost,snow);
         #include <opaque_fragment>`);
     };
+    applySnow?.(frame);
     const body=s.finish(g,frame);
     body.castShadow=true;
     const glass=new T.CylinderGeometry(.287,.226,.402,4,1,true,Math.PI/4);

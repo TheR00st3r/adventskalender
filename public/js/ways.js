@@ -102,7 +102,8 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       if (i < n) for (const c of [i * 3, i * 3 + 1]) idx.push(c, c + 1, c + 3, c + 1, c + 4, c + 3);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
-    const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; band.userData.flat = true; root.add(band);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
+    const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; band.userData.flat = true; root.add(band);
+    if (winter && way.pts.some(p => Math.hypot(p.x, p.z) < 35)) winter.villageFade(band.material, true);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
   }
   const UP = new THREE.Vector3(0, 1, 0);
   const lean = (o, x, z, e = 0.2) => o.quaternion.setFromUnitVectors(UP, new THREE.Vector3(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize());   // schräg am Hang wie der Boden darunter
@@ -127,6 +128,9 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       if (rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snowS, Math.cos(a) * r * 0.72, 0.07, Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34, step).rotation.y = -a + Math.PI / 2; }
     }
     mergeStatic(steps);
+    if (winter && way.pts.some(p => Math.hypot(p.x, p.z) < 32)) {
+      steps.traverse(mesh => { if (mesh.isMesh) winter.villageFade(mesh.material); });
+    }
   } else {   // Bordsteine
     const stone = [lam(0x7d7f94), lam(0x91909f), lam(0x6c6f88)];
     for (const k of [-1, 1]) for (let d = 1.4; d < len - 0.3; d += 0.36) { const q = side(d, k * (width(d) / 2 - 0.12)); if (!free(q.x, q.z, 0.15)) continue; const yaw = Math.atan2(q.p.tx, q.p.tz) + (rnd() - 0.5) * 0.2, h = 0.07 + rnd() * 0.035; put(lumps[(rnd() * 2) | 0], stone[(rnd() * 3) | 0], q.x, q.y + 0.03, q.z, 0.1 + rnd() * 0.035, h, 0.16 + rnd() * 0.04).rotation.y = yaw; if (rnd() < 0.4) put(lumps[0], snow, q.x, q.y + 0.03 + h * 0.85, q.z, 0.075, 0.03, 0.11).rotation.y = yaw; }
@@ -339,6 +343,17 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     if (pools.length) root.add(new THREE.Mesh(mergeGeometries(pools), poolMat));
   }
 
+  if(winter) {
+    // Separate Bodenhäufchen und aufgesetzte Schneewälle nur im Original.
+    const oldSnow=new THREE.Group(), parts=[];
+    root.add(oldSnow);
+    solid.traverse(o=>{
+      if(o.geometry===heap || o.geometry?.attributes.aFade && o.material===snow) parts.push(o);
+    });
+    for(const o of parts) oldSnow.attach(o);
+    mergeCells(oldSnow,true);
+    winter.swap(oldSnow,null);
+  }
   mergeCells(solid, true);
   return {
     way, len,

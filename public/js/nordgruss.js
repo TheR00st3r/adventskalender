@@ -2,6 +2,7 @@
 // mürrische Nachricht an. Die Texte stehen in gruesse.js. Immer nur ein Gruß auf einmal, der Reihe nach: Wer ein paar Tage nicht da war,
 // verpasst nichts. Gemerkt wird, wie viele gelesen sind (localStorage 'npgruss', beim Server als Zähler 'npgruss').
 import * as THREE from 'three';
+import { winter } from './schneelicht.js';
 import { snowBox } from './geom.js';
 import { powder } from './detail.js';
 import { GREETINGS, SENDER } from './gruesse.js';
@@ -45,6 +46,7 @@ export function createGreetings(env) {
   }
   // Abdrücke im Schnee von hinten bis zum Fundort
   function trail(g, spot, kind) {
+    const marks=new THREE.Group(); g.add(marks); winter?.swap(marks,null);
     const m = new THREE.MeshBasicMaterial({ color: kind === 'paw' ? 0x46588f : 0x1b2248, transparent: true, opacity: kind === 'paw' ? 0.8 : 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
     const el = (x, y, rx, ry) => { const s = new THREE.Shape(); s.absellipse(x, y, rx, ry, 0, Math.PI * 2); return s; };
     const shapes = kind === 'paw' ? [el(0, -0.03, 0.14, 0.12), el(-0.13, 0.13, 0.05, 0.065), el(-0.045, 0.17, 0.05, 0.07), el(0.045, 0.17, 0.05, 0.07), el(0.13, 0.13, 0.05, 0.065)] : [el(0, 0.08, 0.15, 0.24), el(0, -0.25, 0.12, 0.105)];
@@ -52,7 +54,7 @@ export function createGreetings(env) {
     for (let d = 0.8, k = 0; d < len; d += step, k++) {
       const a = spot.a - d / R, p = at(a), q = at(a + 0.02), yaw = Math.atan2(q.x - p.x, q.z - p.z), side = k % 2 ? 0.2 : -0.2;
       const o = new THREE.Mesh(geo, m), x = p.x + Math.cos(yaw) * side, z = p.z - Math.sin(yaw) * side;
-      o.position.set(x, heightAt(x, z) + 0.05, z); o.rotation.y = yaw; g.add(o);
+      o.position.set(x, heightAt(x, z) + 0.05, z); o.rotation.y = yaw; marks.add(o);
     }
   }
 

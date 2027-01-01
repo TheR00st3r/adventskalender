@@ -711,9 +711,24 @@ async function boot() {
     if (preview.has('stil')) {
       world.setMode('walk');
       world.toggleView(true);
-      if (preview.has('see')) {
+      const market = preview.get('pflaster') === 'markt' ? world.villageInfo().market : null;
+      if (preview.has('eisstock')) {
+        const { rink } = world.features;
+        world.setPlayer(rink.x0-5.8*rink.ax,rink.z0-5.8*rink.az,Math.atan2(-rink.ax,-rink.az),-.24);
+      } else if (preview.has('lichtung')) {
+        world.setPlayer(19.4, 44.2, -1.14, -.105);
+      } else if (market) {
+        world.toggleView(false);
+        const angle = Math.atan2(-market.x, -market.z);
+        world.setPlayer(market.x * .87, market.z * .87, angle, -.25);
+      } else if (preview.get('pflaster') === 'baum') {
+        world.setPlayer(8.1, 4, 1.08, -.22);
+      } else if (preview.has('see')) {
         const p = world.features.pond, d = p.r + 1.6;
         world.setPlayer(p.x - p.az*d, p.z + p.ax*d, Math.atan2(-p.az, p.ax), -.08);
+      } else if (preview.get('weg') === 'probe') {
+        const way=world.schanzenweg().way, a=way.at(4), b=way.at(11);
+        world.setPlayer(a.x,a.z,Math.atan2(a.x-b.x,a.z-b.z),-.08);
       } else if (preview.has('weg')) {
         const way=world.schanzenweg().way, a=way.at(143), b=way.at(131);
         world.setPlayer(a.x,a.z,Math.atan2(a.x-b.x,a.z-b.z),-.08);
