@@ -112,7 +112,7 @@ function massiv(x, z, h) {
   return h + Math.max(0, tgt - h) * w;
 }
 // Brückenrampen: Damm unter dem Deck, Böschung seitlich; Endhöhen kommen aus dem Gelände vor der Rampe (base), nicht aus ground() (sonst Kreislauf)
-const BRL = 16, BFL = 3.2;
+const BRL = S.bridge.halfLength, BFL = 3.2;
 let _br = null;
 function bridgeY(base) {
   if (_br || !base) return _br;

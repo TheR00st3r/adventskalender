@@ -285,10 +285,15 @@ export function createSki(env) {
       for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(Math.random() * w, Math.random() * h, 6 + Math.random() * 14, 1.5); }
       const im = g.getImageData(0, 0, w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = x / (w - 1); im.data[(y * w + x) * 4 + 3] = Math.min(1, Math.min(u, 1 - u) * 9) * 255 * 0.92; } g.putImageData(im, 0, 0);
     }); tex.wrapT = THREE.RepeatWrapping;
+    // Dieselben Mittellinien und Breiten halten die präparierten Flächen
+    // in der Schneedecke frei, auch in den Kehren der Umfahrung.
     const strip = (s0, s1, center, half) => {
+    const run = env.snowRuns && [];
+    if (run) env.snowRuns.push(run);
     const list = Array.isArray(s0) ? s0 : null, K = 14, pos = [], uv = [], idx = [], n = list ? list.length - 1 : s1 - s0;
     if (list) { half = s1; s0 = list[n].s; s1 = list[0].s; }
     for (let i = 0; i <= n; i++) { const s = list ? list[i].s : s1 - i, c = list ? list[i].w : center(s), hw = list ? half : half(s), ns = list ? list[i].ns : 0, nw = list ? list[i].nw : 1;
+      if (run) run.push({ ...W(s, c), half: hw });
       for (let k = 0; k <= K; k++) { const o = (k / K * 2 - 1) * hw, p = W(s + o * ns, c + o * nw); pos.push(p.x, 0, p.z); uv.push(k / K, i / 5); } }
     for (let i = 0; i < n; i++) for (let k = 0; k < K; k++) { const a = i * (K + 1) + k, b = a + 1, c = a + K + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);

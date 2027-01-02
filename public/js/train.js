@@ -13,6 +13,7 @@ import { station as buildStation } from './dorfarchitektur.js';
 import * as THREE from 'three';
 import { lookScore, pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
+import { winter } from './schneelicht.js';
 import { buildPath } from './trainpath.js';
 import { PLAETZE } from './plaetze.js';
 import { mergeStatic } from './geom.js';
@@ -289,6 +290,15 @@ export function createTrain(opts) {
     const platforms = new THREE.Group();
     stG.add(platforms);
     buildStation(platforms, DECK, TREADS, SN);
+    if (winter) {
+      const trees = new THREE.Group();
+      root.add(trees);
+      winter.swap(null, trees);
+      for (const [lx, lz, h] of [[11.7, -5.3, 2.6], [11.5, -7.4, 2], [-6.25, -6.1, 2.3], [-.8, -7.7, 1.7]]) {
+        const { x, z } = STA.world(lx, lz);
+        winter.plantFir(trees, x, 0, z, h / 3.3, lx);
+      }
+    }
     mergeStatic(platforms);
     for(const [x,z] of [[-25.35,-.65],[-9.5,-3.05],[-18,-3.05]]) {
       const gl = glow(0xffd090, .55, 1.5);
@@ -387,6 +397,7 @@ export function createTrain(opts) {
     for (const [s, q] of [[S_ST - 12, -2.7], [S_ST + 12, -2.7], [VA0 - 2, 2.7], [VA0 - 2, -2.7], [VA1 + 2, 2.7], [VA1 + 2, -2.7], [ST - TL / 2 - 3, -3.0], [ST + TL / 2 + 3, -3.0]]) {
       const b = besides(s, q), g = T ? part('lantern') : new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.4, 0.15).translate(0, 0.7, 0), lam(0x2a2a33)); g.position.set(b.x, b.y, b.z); g.rotation.y = b.yaw; root.add(g);
       const gl = glow(0xffc870, 0.7, 1.4); gl.position.set(b.x, b.y + 1.13, b.z); root.add(gl); lanterns.push(gl);
+      if (s === S_ST - 12 || s === S_ST + 12) { opts.oldSurface?.(g); opts.oldSurface?.(gl); }
     }
     // Wölfe auf verschneiten Felsen (Plätze stehen schon fest, siehe wolfSpots)
     { const rock = lam(0x7b84a0), snowM = powder(lam(0xf4f8ff));

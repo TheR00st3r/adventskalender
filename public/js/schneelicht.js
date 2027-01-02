@@ -13,6 +13,10 @@ function groundSpill(old, angle, w, d) {
   fieldDirty = true;
   swap(old, null);
 }
+function groundPool(x,z,size) {
+  villageSpills.push({x,z,radius:size*.64});
+  fieldDirty=true;
+}
 function groundContacts(contacts) {
   villageContacts = contacts.filter(p => Math.hypot(p.x, p.z) < 38);
   fieldDirty = true;
@@ -31,7 +35,7 @@ function swap(old,modern) {
 const query = new URLSearchParams(globalThis.location?.search);
 const amount = { value: 0 };
 const footprintLight = { value: new THREE.Vector4(0,0,1,0) };
-export const winter = query.has('stil') ? { setup, snow, grade, path, house, swap, register, firModel, amount, roadLight, ice, footprintLight, onStyle, villageFade, groundSpill, groundContacts, foliageSnow, snowTint } : null;
+export const winter = query.has('stil') ? { setup, snow, grade, house, swap, register, firModel, plantFir, amount, roadLight, ice, footprintLight, onStyle, groundSpill, groundPool, groundContacts, foliageSnow, snowTint } : null;
 
 // Der Schatten liegt direkt auf jeder sichtbaren Schnee- und Wegfläche.
 // Eine separate Ebene würde an Hügeln und an den Uferpolstern abgeschnitten.
@@ -123,79 +127,13 @@ function shade(mat, name, edit) {
   mat.customProgramCacheKey = () => name;
 }
 
-// Blend existing outward paths into the village terrain at the edge of the district.
-function villageFade(mat, soft = false) {
-  const priorKey = mat.customProgramCacheKey();
-  shade(mat, priorKey + (soft ? '-village-outlet' : '-village-detail'), sh => {
-    sh.vertexShader = 'varying vec2 vVillageXZ;\n' + sh.vertexShader.replace(
-      '#include <project_vertex>', '#include <project_vertex>\nvVillageXZ = (modelMatrix * vec4(transformed, 1.)).xz;');
-    sh.fragmentShader = 'varying vec2 vVillageXZ;\n' + sh.fragmentShader.replace('#include <alphatest_fragment>', soft
-      ? 'diffuseColor.a *= mix(1., smoothstep(29., 35., length(vVillageXZ)), uWinter);\n#include <alphatest_fragment>'
-      : 'if (uWinter >= .5 && length(vVillageXZ) < 32.) discard;\n#include <alphatest_fragment>');
-  });
-}
-// Einmal gemaltes, längs nahtloses Pflaster. Die Weggeometrie behält alle Kurven und Ausläufe.
-function paving() {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 1024;
-  const g = c.getContext('2d');
-  let seed = 1342;
-  const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const bed = g.createLinearGradient(0, 0, c.width, 0);
-  for (const [t, color] of [[0,'#eaf6ff00'], [.12,'#bedaf5bb'], [.21,'#92aed9ee'], [.34,'#abb7c8'], [.5,'#c7c7d0'], [.66,'#abb7c8'], [.79,'#92aed9ee'], [.88,'#bedaf5bb'], [1,'#eaf6ff00']]) bed.addColorStop(t, color);
-  g.fillStyle = bed; g.fillRect(0, 0, 512, 1024);
-  for (let i = 0; i < 10; i++) {
-    const n = rand() > .6 ? 3 : 2, dx = 21 * Math.sin(i * 1.45);
-    let x = 119 + dx + rand() * 37;
-    const end = 392 + dx - rand() * 38;
-    for (let j = 0; j < n; j++) {
-      const w = (end - x) / (n - j) * (j === n - 1 ? 1 : .75 + rand() * .5);
-      const h = 78 + rand() * 16, y = (i + .5) * 1024 / 10 + rand() * 10 - 5;
-      const pts = Array.from({ length: 10 }, (_, k) => {
-        const a = k * Math.PI / 5, curve = v => Math.sign(v) * Math.pow(Math.abs(v), .67) * (.85 + .15 * rand());
-        return [curve(Math.cos(a)) * (w - 5) / 2, curve(Math.sin(a)) * h / 2];
-      });
-      g.save(); g.translate(x + w * .5, y); g.rotate(rand() * .28 - .14);
-      const stone = new Path2D();
-      for (let k = 0; k <= pts.length; k++) {
-        const [px, py] = pts[k % pts.length], [nx, ny] = pts[(k+1) % pts.length];
-        if (!k) stone.moveTo((px+nx)/2, (py+ny)/2);
-        else stone.quadraticCurveTo(px, py, (px+nx)/2, (py+ny)/2);
-      }
-      stone.closePath();
-      g.globalAlpha = .84 + .16 * rand();
-      g.fillStyle = '#776572'; g.translate(0, 6); g.fill(stone); g.translate(0, -6);
-      const ink = g.createLinearGradient(-10,-h/2,10,h/2);
-      ink.addColorStop(0, '#fff0d6'); ink.addColorStop(.14, ['#ebc8a9','#dbb392','#ccaea0','#e0c3ad','#e6cebb'][Math.floor(rand()*5)]);
-      ink.addColorStop(1, '#b49281'); g.fillStyle = ink; g.fill(stone);
-      g.restore(); x += w;
-    }
-  }
-  const map = new THREE.CanvasTexture(c);
-  map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  return map;
-}
-
-let stones;
-function path(mat) {
-  stones ||= paving();
-  shade(mat, 'winter-path', sh => {
-    contactShadow(sh);
-    sh.uniforms.uStones = { value: stones };
-    sh.fragmentShader = 'uniform sampler2D uStones;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
-      vec4 paving = texture2D(uStones, vMapUv);
-      paving.rgb *= vec3(1.35, 1.09, .99);
-      paving.a *= .87;
-      diffuseColor *= mix(texture2D(map, vMapUv), paving, uWinter);`);
-  });
-  return mat;
-}
-
 // Windverwehungen, kühles Streulicht im Schatten und feine Schneekristalle.
 function snow(mat, village = false) {
   shade(mat, village ? 'winter-village-snow' : 'winter-ground', sh => {
     if (village) {
-      sh.vertexShader = 'attribute float packedSnow, driftCurve; varying float vPackedSnow, vDriftCurve;\n' + sh.vertexShader.replace(
+      // Die Felsgrenze folgt dem Hang, unabhängig von der Steigung einer Wehe.
+      sh.vertexShader = sh.vertexShader.replace('vNw = normalize(mat3(modelMatrix) * objectNormal);','vNw = vec3(0., groundUp, 0.);');
+      sh.vertexShader = 'attribute float packedSnow, driftCurve, groundUp; varying float vPackedSnow, vDriftCurve;\n' + sh.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\nvPackedSnow = packedSnow; vDriftCurve = driftCurve;');
       sh.fragmentShader = 'varying float vPackedSnow, vDriftCurve;\n' + sh.fragmentShader.replace(
         '#include <dithering_fragment>', `
@@ -332,6 +270,22 @@ export function firModel(slim, variant, segments = query.has('low') ? 24 : 36) {
     }
   });
   return g.finish();
+}
+
+// Kleine Tannen am Weg und am Blockhaus nutzen dieselben Astkränze wie der Wald.
+let youngFir;
+function plantFir(parent,x,y,z,scale,rotation) {
+  if(!youngFir) {
+    const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+    foliageSnow(mat,true);
+    youngFir=new THREE.Mesh(firModel(false,1,18),mat);
+  }
+  const tree=youngFir.clone();
+  tree.position.set(x,y-.05,z);
+  tree.rotation.y=rotation;
+  tree.scale.setScalar(scale);
+  parent.add(tree);
+  register(tree.geometry,x,z,scale,true);
 }
 
 function roundedWorld(scene, lamps, glowTex, rocks, trees, peaks, mountains,meshH) {
@@ -502,7 +456,7 @@ function controls(ambient, moonLight) {
 }
 
 function setup({ scene, lamps, glowTex, rocks, trees, peaks, mountains, meshH, dome, ambient, moonLight, houses, snowPts }) {
-  field=shadowField(moonLight.position);
+  field=shadowField(moonLight.position,-150,-384,408,512);
   let bakedCount=-1, bakedTrees=-1;
   const {sample, lighting} = controls(ambient,moonLight);
   const rounded = roundedWorld(scene, lamps, glowTex, rocks, trees, peaks, mountains,meshH);
