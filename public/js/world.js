@@ -75,6 +75,7 @@ import { unlockDays, openMap, upToFromIso, makeSign, shortDate } from './unlocks
 import { hasModel, instance, setModelEnv } from './models.js';
 import { buildVillager, buildSnowman, buildRabbit, buildBird, buildOwl, buildReindeer } from './characters.js';
 import { createThirdPerson, GEAR } from './thirdperson.js';
+import { festtanne } from './festtanne.js';
 import { winter } from './schneelicht.js';
 import { snowHouse } from './schneehaus.js';
 const _bc = new THREE.Color();
@@ -1097,10 +1098,12 @@ export function createWorld(canvas, opts) {
   const mist = createMist(scene, heightAt);
 
   // Weihnachtsbaum in der Mitte: groß, sechs gewellte Etagen mit Schnee auf den Zweigen, Girlanden, bunte Lichter, Kugeln, Baumrock, Geschenke
-  const xmas = new THREE.Group(), plazaGifts = [];
+  const xmas = new THREE.Group(), festiveGifts = [];
   const TIERS = [[3.15, 2.5, 2.0], [2.75, 2.4, 3.15], [2.35, 2.3, 4.25], [1.95, 2.1, 5.3], [1.5, 1.9, 6.25], [1.05, 1.7, 7.05]];   // [Radius, Höhe, Mitte-y]
   const tierR = (ti, y) => { const [r, hh, ty] = TIERS[ti], v = (y - (ty - hh / 2)) / hh; return r * Math.pow(Math.max(0, 1 - v), 1.25); };   // Radius der Etage in Höhe y
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.72, 1.7, 10), lambert(0x6a4326)); trunk.position.y = 0.85; xmas.add(trunk);
+  const classic = new THREE.Group();
+  xmas.add(classic);
   const gDark = new THREE.Color(0x0e4a36), gLight = new THREE.Color(0x35a066), gWhite = new THREE.Color(0xf2f7ff), cTmp = new THREE.Color();
   TIERS.forEach(([r, hh, y], ti) => {
     const pts = [[0, hh / 2], [r * 0.2, hh * 0.22], [r * 0.5, -hh * 0.12], [r * 0.82, -hh * 0.38], [r, -hh / 2 + 0.06], [r * 0.93, -hh / 2], [r * 0.6, -hh / 2 + 0.16], [0, -hh / 2 + 0.3]].reverse().map(([x, yy]) => new THREE.Vector2(x, yy));
@@ -1119,7 +1122,7 @@ export function createWorld(canvas, opts) {
       colArr[i * 3] = cTmp.r; colArr[i * 3 + 1] = cTmp.g; colArr[i * 3 + 2] = cTmp.b;
     }
     tg.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
-    const c = new THREE.Mesh(tg, lambert(0xffffff, { vertexColors: true, emissive: 0x07190f })); winter?.foliageSnow(c.material); c.position.y = y; c.scale.set(0.82, 0.96, 0.82); xmas.add(c);   // Kern, die Silhouette machen die Zweige
+    const c = new THREE.Mesh(tg, lambert(0xffffff, { vertexColors: true, emissive: 0x07190f })); winter?.foliageSnow(c.material); c.position.y = y; c.scale.set(0.82, 0.96, 0.82); classic.add(c);   // Kern, die Silhouette machen die Zweige
   });
   { // Zweige je Etage in vier Reihen, unten lang und flach, oben kurz; Zufall aus dem Index (die Zufallsfolge der Welt bleibt gleich)
     const list = []; let k = 0;
@@ -1135,9 +1138,9 @@ export function createWorld(canvas, opts) {
     const inst = new THREE.InstancedMesh(firFrond(), needles, list.length), o = new THREE.Object3D(), col = new THREE.Color();
     o.rotation.order = 'YZX';
     list.forEach((f, i) => { o.position.set(f.x, f.y, f.z); o.rotation.set(f.roll, -f.a, f.tilt); o.scale.set(f.len, f.len, f.len * 1.05); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); inst.setColorAt(i, col.setScalar(f.shade)); });
-    xmas.add(inst);
+    classic.add(inst);
   }
-  { const cap = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.95, 24), POWDER); cap.position.y = 7.6; xmas.add(cap); }
+  { const cap = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.95, 24), POWDER); cap.position.y = 7.6; classic.add(cap); }
   const star = new THREE.Mesh(facetStar(0.9, 0.38, 0.24), new THREE.MeshBasicMaterial({ color: hot(0xffd84a, 1.25), vertexColors: true })); star.position.y = 8.35; xmas.add(star);
   const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd84a, transparent: true, opacity: 0.24, depthWrite: false, blending: THREE.AdditiveBlending })); starGlow.scale.set(3.0, 3.0, 1); starGlow.position.y = 8.35; xmas.add(starGlow);
 
@@ -1149,13 +1152,13 @@ export function createWorld(canvas, opts) {
       const a = (i / 120) * Math.PI * 2, y = base + 0.1 - 0.3 * Math.abs(Math.sin((a * SW) / 2)), rad = tierR(ti, y) + 0.13;
       pts.push(new THREE.Vector3(Math.cos(a) * rad, y, Math.sin(a) * rad));
     }
-    const curve = new THREE.CatmullRomCurve3(pts, true); xmas.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 160, 0.014, 4, true), treeCord));
+    const curve = new THREE.CatmullRomCurve3(pts, true); classic.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 160, 0.014, 4, true), treeCord));
     { const tw = []; for (let i = 0; i <= 360; i++) { const u = (i % 360) / 360, q = curve.getPointAt(u), w = u * Math.PI * 2 * 46, n = Math.hypot(q.x, q.z) || 1, o = Math.cos(w) * 0.035; tw.push(new THREE.Vector3(q.x + (q.x / n) * o, q.y + Math.sin(w) * 0.035, q.z + (q.z / n) * o)); }   // feines Goldband, um die Schnur gewickelt
-      xmas.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tw, true), 720, 0.011, 3, true), garlandMat)); }
+      classic.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tw, true), 720, 0.011, 3, true), garlandMat)); }
     const nb = Math.round(r * 15);
     for (let i = 0; i < nb; i++) { const p = curve.getPointAt(i / nb); p.y -= 0.05; bulbData.push({ p, c: hot(BULB_COLORS[(i + ti) % 5], 1.25) }); }
   });
-  treeBulbs.push(...instSet(xmas, bulbGeometry(0.066), bulbData, new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true })));
+  treeBulbs.push(...instSet(classic, bulbGeometry(0.066), bulbData, new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true })));
   // Kugeln am unteren Rand jeder Etage (ein Instanz-Mesh) + goldene Kappen
   const orns = [], ornCols = [0xe5484d, 0xffc83d, 0x4a8bff, 0xf1e4c6, 0xd96bff, 0x3fbf7f], ornData = [], capData = [];
   TIERS.forEach(([r, hh, ty], ti) => {
@@ -1167,8 +1170,14 @@ export function createWorld(canvas, opts) {
     }
   });
   // glänzend und geschattet (Phong) statt flach (Basic): so wirken die Kugeln rund, mit Lichtreflex; mehr Segmente gegen kantige Silhouetten
-  orns.push(...instSet(xmas, new THREE.SphereGeometry(0.17, 20, 14), ornData, new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 110, specular: 0xbfc8e0 })));
-  instSet(xmas, new THREE.CylinderGeometry(0.035, 0.035, 0.07, 6), capData, lambert(0xd9b24a));
+  orns.push(...instSet(classic, new THREE.SphereGeometry(0.17, 20, 14), ornData, new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 110, specular: 0xbfc8e0 })));
+  instSet(classic, new THREE.CylinderGeometry(0.035, 0.035, 0.07, 6), capData, lambert(0xd9b24a));
+  const festive = winter && festtanne(TIERS, instSet, new URLSearchParams(location.search).has('low'));
+  if (festive) {
+    xmas.add(festive.group);
+    winter.swap(classic, festive.group);
+    orns.push(...festive.orns);
+  }
   // Baumrock + Schneehügel am Fuß
   { const skirt = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.15, 0.14, 48), lambert(0xb02a30)); skirt.position.y = 0.2; xmas.add(skirt); winter?.swap(skirt, null);
     const trim = new THREE.Mesh(new THREE.TorusGeometry(3.12, 0.13, 8, 64), lambert(0xf6f3ea)); trim.rotation.x = Math.PI / 2; trim.position.y = 0.22; xmas.add(trim); winter?.swap(trim, null);
@@ -1177,6 +1186,7 @@ export function createWorld(canvas, opts) {
   xmas.scale.setScalar(1.22);
   scene.add(xmas);
   // Geschenke unter dem Baum
+  const giftClusters = [.22,.47,.69,2.29,2.55,2.79,4.37,4.61,4.84];
   const GIFTCOLS = [0xe5484d, 0x4a8bff, 0xffc83d, 0x3fbf7f, 0xd96bff, 0xff8a3d];
   [[0.2, 3.2, 0, 1], [0.9, 3.9, 1, 0.8], [1.6, 3.4, 2, 1.1], [2.3, 4.0, 3, 0.75], [3.0, 3.3, 4, 0.95], [3.8, 3.9, 5, 0.85], [4.5, 3.3, 0, 0.8], [5.2, 4.0, 1, 1.05], [5.8, 3.5, 2, 0.7]].forEach(([a, rd, ci, s], i) => {
     const c = GIFTCOLS[ci], g = new THREE.Group(); g.position.set(Math.cos(a) * rd, 0.12, Math.sin(a) * rd); g.rotation.y = i * 1.3;
@@ -1184,7 +1194,26 @@ export function createWorld(canvas, opts) {
     g.add(box(bw, bh, bw, lambert(c, { map: paperTex(i) }), 0, bh / 2, 0)); g.add(box(bw * 1.06, 0.12 * s, bw * 1.06, lambert(dark.getHex()), 0, bh - 0.06 * s, 0));
     g.add(box(0.12 * s, bh + 0.01, bw * 1.08, ribbon, 0, bh / 2, 0)); g.add(box(bw * 1.08, bh + 0.01, 0.12 * s, ribbon, 0, bh / 2, 0));
     for (const k of [-1, 1]) { const bow = new THREE.Mesh(new THREE.TorusGeometry(0.1 * s, 0.03 * s, 8, 16), ribbon); bow.position.set(k * 0.1 * s, bh + 0.08 * s, 0); bow.rotation.z = k * 0.9; g.add(bow); }
-    g.add(box(0.08 * s, 0.08 * s, 0.08 * s, ribbon, 0, bh + 0.04 * s, 0)); mergeStatic(g); scene.add(g); plazaGifts.push(g);
+    g.add(box(0.08 * s, 0.08 * s, 0.08 * s, ribbon, 0, bh + 0.04 * s, 0));
+    if (festive) {
+      const wrapped = new THREE.Group();
+      for (const part of g.children) {
+        const copy = part.clone();
+        if (part.geometry.type === 'BoxGeometry') {
+          const { width, height, depth } = part.geometry.parameters;
+          copy.geometry = new RoundedBoxGeometry(width, height, depth, 1, .045*s);
+        } else if (part.geometry.type === 'TorusGeometry') copy.scale.set(1.3,1.08,1.35);
+        wrapped.add(copy);
+      }
+      mergeStatic(wrapped);
+      festive.group.add(wrapped);
+      festiveGifts.push(wrapped);
+      const angle = giftClusters[i], distance = i%3 === 1 ? 3.48 : 3.18;
+      wrapped.position.set(distance*Math.cos(angle),0,distance*Math.sin(angle));
+      wrapped.rotation.y = g.rotation.y;
+      winter.swap(g, null);
+    }
+    mergeStatic(g); scene.add(g);
   });
   // Laternen im Rund: neben dem inneren Ringweg, nicht mitten auf dem Pflaster
   const lamps = [], lampSpots = [];
@@ -5051,9 +5080,9 @@ function takeTool(t) {
     for (let i = 0; i < trees.length; i++) { const tr = trees[i]; tr.rotation.z = Math.sin(t * 0.7 + i * 1.3) * (0.008 + gust * 0.016) * tr.userData.sway; tr.rotation.x = Math.cos(t * 0.55 + i) * 0.008 * tr.userData.sway; }
     perchOwl();   // der Uhu wippt mit seiner Birke
     star.rotation.y = Math.atan2(camera.position.x, camera.position.z) + Math.sin(t * 0.9) * 0.25;   // Stern zeigt immer zur Kamera (nie als Balken von der Seite) starGlow.material.opacity = 0.32 + Math.sin(t * 3) * 0.08;
-    if (bulbTick) treeBulbs.forEach((b, i) => b.shine(0.72 + 0.28 * Math.sin(t * 3.2 - i * 0.35)));
+    if (bulbTick && classic.visible) treeBulbs.forEach((b, i) => b.shine(0.72 + 0.28 * Math.sin(t * 3.2 - i * 0.35)));
     for (const L of lamps) { const fl = L.userData.flicker, k = 1 + Math.sin(t * 7 + fl.ph) * 0.04 + Math.sin(t * 19 + fl.ph * 2) * 0.03; fl.halo.material.opacity = (0.41 - .23*glow) * k; fl.spark.scale.setScalar(0.6 * k); fl.pool.material.opacity = (0.38 + .17*glow) * k; }
-    treeLight.intensity = 40 + Math.sin(t * 5) * 3;
+    treeLight.intensity = classic.visible ? 40 + Math.sin(t * 5) * 3 : 0;
     glitter.material.opacity = 0.65 + Math.sin(t * 2.2) * 0.25;
 
     const arr = snowGeo.attributes.position.array, cx = camera.position.x, cz = camera.position.z;
@@ -5745,6 +5774,11 @@ function takeTool(t) {
       return Math.max(h,.065*(1-smooth(-.39,.03,dorf.distance(x,z)))*paving);
     };
 
+    // Die Geschenke erben Maßstab und Höhe des Baums, lift liefert Weltmaße.
+    const treeBase = lift(0, 0);
+    for (const { position: p } of festiveGifts) {
+      p.y = (lift(p.x * xmas.scale.x, p.z * xmas.scale.z) - treeBase) / xmas.scale.y;
+    }
     const { group, block, thing } = sign;
     const lampsMoved = [];
     for (let i = 0; i < lamps.length; i++) {
@@ -5789,8 +5823,7 @@ function takeTool(t) {
       group.lookAt(0, group.position.y, 0);
       for (const entry of [block, thing, signMarker]) if (entry) Object.assign(entry, p);
       block.r = modern ? 1.65 : 1.4;
-      xmas.position.y = modern ? lift(0, 0) : 0;
-      for (const gift of plazaGifts) gift.position.y = modern ? lift(gift.position.x, gift.position.z) : .12;
+      xmas.position.y = modern ? treeBase : 0;
     });
   }
   compare = winter?.setup({ scene, lamps, glowTex, rocks:rockInst.rock, trees, peaks, mountains: berge, meshH, dome, ambient, moonLight, houses, snowPts });
