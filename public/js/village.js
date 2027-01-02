@@ -1,3 +1,4 @@
+import { storefront } from './dorfarchitektur.js';
 // Lebendigeres Dorf (immer offen): Café und Buchhandlung, drei weitere Weihnachtsmarktstände, Schneefüchse, Eichhörnchen zum Füttern und eine Gruppe Skilangläufer auf einer Rundloipe.
 // Wird ganz am Ende des Weltaufbaus angelegt, wenn alle anderen Orte feststehen: Es sucht sich freie Plätze und räumt dort höchstens Bäume und Felsen weg.
 // Der Zufallsstrom der Welt (rng) wird nie benutzt, hier gilt ein eigener Zufall: Das übrige Dorf bleibt unverändert.
@@ -96,18 +97,6 @@ export function createVillage(env) {
     }
   }
   let bookDoor = null, cafeDoor = null;   // Türknöpfe der Buchhandlung und des Cafés (ruhen, solange man drinnen ist)
-  function windowTex(kind) {
-    return canvas(256, 192, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e8bd74'); gr.addColorStop(1, '#b8702f'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      if (kind === 'door') {   // Türfenster: Spitzengardine an der Stange, Sprossenkreuz
-        g.fillStyle = 'rgba(255,248,230,.75)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, 0); g.lineTo(w, h * 0.42); for (let i = 8; i > 0; i--) g.quadraticCurveTo(w * (i - 0.5) / 8, h * 0.58, w * (i - 1) / 8, h * 0.42); g.fill();
-        g.strokeStyle = 'rgba(150,95,45,.35)'; g.lineWidth = 5; for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(w * i / 12, 0); g.lineTo(w * i / 12, h * 0.44); g.stroke(); }
-        g.strokeStyle = '#4a2f18'; g.lineWidth = 12; g.beginPath(); g.moveTo(0, h * 0.62); g.lineTo(w, h * 0.62); g.stroke();
-      } else if (kind === 'books') for (let row = 0; row < 3; row++) { let x = 10; while (x < w - 18) { const bw = 8 + ((x * 7 + row * 13) % 11), bh = 34 + ((x * 3 + row * 5) % 16); g.fillStyle = ['#8e2f2f', '#2f5f8e', '#2f6e4c', '#7a4a8e', '#a8782f'][(x + row * 2) % 5]; g.fillRect(x, 60 + row * 58 - bh, bw, bh); x += bw + 2; } g.fillStyle = '#5a3a22'; g.fillRect(0, 60 + row * 58, w, 7); }
-      else { g.fillStyle = '#5a3a22'; g.fillRect(0, 140, w, 52); for (let i = 0; i < 3; i++) { const x = 38 + i * 82; g.fillStyle = '#fff'; g.fillRect(x, 108, 34, 32); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(x + 36, 122, 9, -1.4, 1.4); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 4; g.beginPath(); g.moveTo(x + 17, 100); g.bezierCurveTo(x + 2, 80, x + 32, 70, x + 17, 46); g.stroke(); } }
-      g.strokeStyle = '#4a2f18'; g.lineWidth = 12; g.strokeRect(0, 0, w, h); g.lineWidth = 6; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
-    });
-  }
   // Bretter in Metern statt je Fläche gestreckt: die Textur hat 6 Bretter, je 20 cm
   const PW6 = 1.2;
   function boards(m) {
@@ -117,58 +106,30 @@ export function createVillage(env) {
   }
   function shop(kind, site) {
     const cafe = kind === 'cafe', g = new THREE.Group(); g.position.set(site.x, site.y, site.z); g.rotation.y = site.rot; scene.add(g);
-    const wall = env.planks(cafe ? 0xc86c48 : 0x4a7a8a), wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), stone = lam(0x6a6f80);
-    box(g, 4.1, 0.2, 3.3, stone, 0, 0.1, 0); boards(box(g, 3.9, 2.5, 3.1, wall, 0, 1.45, 0));
-    for (const sx of [-1.95, 1.95]) for (const sz of [-1.55, 1.55]) box(g, 0.16, 2.5, 0.16, wood, sx, 1.45, sz);
-    // Satteldach mit Schnee, Giebel vorne
-    { const sh = new THREE.Shape(); sh.moveTo(-1.95, 0); sh.lineTo(1.95, 0); sh.lineTo(0, 1.35); sh.closePath(); const gb = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 3.1, bevelEnabled: false }), wall); const uv = gb.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / PW6, uv.getY(i) / PW6); gb.position.set(0, 2.7, -1.55); g.add(gb);
-      const ang = Math.atan2(1.35, 1.95), len = Math.hypot(1.95, 1.35) + 0.35;
-      for (const s of [-1, 1]) { const mx = s * (0.975 + Math.cos(ang) * 0.15), my = 3.375 - Math.sin(ang) * 0.15; box(g, len, 0.14, 3.6, wood, mx, my + 0.06, 0).rotation.z = -s * ang; box(g, len, 0.16, 3.55, snow, mx + s * 0.05, my + 0.2, 0).rotation.z = -s * ang; }
-      box(g, 0.22, 0.2, 3.6, snow, 0, 4.24, 0); }
-    // Tür, Schaufenster, Markise, Schild
-    box(g, 0.9, 1.75, 0.08, wood, 1.1, 1.07, 1.58); board(g, windowTex('door'), 0.5, 0.5, 1.1, 1.62, 1.63); box(g, 0.08, 0.08, 0.06, lam(0xe8b13a), 0.8, 1.0, 1.65);
-    board(g, windowTex(cafe ? 'cups' : 'books'), 1.85, 1.25, -0.62, 1.32, 1.575); box(g, 2.0, 0.1, 0.22, snow, -0.62, 0.64, 1.62);
-    for (let i = 0; i < 8; i++) { const s = box(g, 0.26, 0.06, 0.62, lam(i % 2 ? 0xf4f1e8 : cafe ? 0xc4262e : 0x1f3f6e), -1.53 + i * 0.26, 2.1, 1.82); s.rotation.x = 0.42; }
-    board(g, signTex(cafe ? 'Café Zimtstern' : 'Buchhandlung', cafe ? 'Kakao & Kuchen' : 'Eulenfeder', cafe ? '#6e2a1c' : '#1d3550'), 2.3, 0.67, 0, 2.62, 1.6);
-    board(g, windowTex(cafe ? 'cups' : 'books'), 0.6, 0.45, 0, 3.2, 1.575);
-    for (const s of [-1, 1]) { const w = board(g, windowTex(cafe ? 'cups' : 'books'), 0.9, 0.8, s * 1.96, 1.45, 0); w.rotation.y = s * Math.PI / 2; }
-    box(g, 0.4, 1.1, 0.4, stone, -1.1, 3.85, -0.8); box(g, 0.5, 0.12, 0.5, snow, -1.1, 4.45, -0.8);
-    if (cafe) {   // zwei Tischchen mit Stühlen vor dem Fenster (am Rand, der Eingang bleibt frei); am linken kann man sich setzen
-      const cloth = lam(0xc4262e), cushion = lam(0x2f6e4c);
-      for (const x of [-1.45, -0.35]) {
-        box(g, 0.07, 0.72, 0.07, wood, x, 0.36, 2.4); box(g, 0.4, 0.05, 0.4, wood, x, 0.03, 2.4);
-        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.045, 20), wood); top.position.set(x, 0.74, 2.4); g.add(top);
-        const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.012, 20), cloth); cover.position.set(x, 0.769, 2.4); g.add(cover);
-        // Stuhl hinter dem Tisch: Blick über den Tisch aufs Dorf
-        box(g, 0.42, 0.06, 0.4, wood, x, 0.46, 1.86); box(g, 0.36, 0.05, 0.34, cushion, x, 0.51, 1.86); for (const dx of [-0.17, 0.17]) for (const dz of [-0.16, 0.16]) box(g, 0.05, 0.44, 0.05, wood, x + dx, 0.22, 1.86 + dz);
-        box(g, 0.42, 0.3, 0.05, wood, x, 0.86, 1.66); for (const dx of [-0.18, 0.18]) box(g, 0.05, 0.5, 0.05, wood, x + dx, 0.7, 1.67);
-      }
-      { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.048, 0.11, 12), lam(0x2f6fb3)); cup.position.set(-0.45, 0.83, 2.44); g.add(cup); }
-    } else {   // Bücherkiste und Bank
-      box(g, 0.8, 0.35, 0.5, wood, -1.35, 0.18, 2.05); for (let i = 0; i < 5; i++) box(g, 0.11, 0.3, 0.34, lam([0x8e2f2f, 0x2f5f8e, 0x2f6e4c, 0x7a4a8e, 0xa8782f][i]), -1.62 + i * 0.135, 0.48, 2.05).rotation.z = (i - 2) * 0.06;
-      box(g, 1.1, 0.09, 0.35, wood, -0.1, 0.45, 1.9); for (const x of [-0.55, 0.35]) box(g, 0.08, 0.42, 0.3, wood, x, 0.21, 1.9);
-    }
-    for (let i = 0; i < 13; i++) { const b = new THREE.Mesh(bulbGeometry(0.043), bulb([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5])); b.position.set(-1.8 + i * 0.3, 2.3 - Math.abs(Math.sin(i * 1.05)) * 0.07, 2.12); g.add(b); }
-    // Rückseite: zwei Fenster mit Läden, Holzstapel (Café) bzw. Kisten (Buchhandlung)
-    const back = windowTex(cafe ? 'cups' : 'books');
-    for (const x of [-0.95, 0.95]) { const w = board(g, back, 0.85, 0.75, x, 1.55, -1.575); w.rotation.y = Math.PI; box(g, 1.0, 0.09, 0.18, snow, x, 1.12, -1.62); for (const s of [-1, 1]) box(g, 0.17, 0.8, 0.07, lam(cafe ? 0x2f6e4c : 0xa8442f), x + s * 0.54, 1.55, -1.6); }
-    { const w = board(g, back, 0.55, 0.42, 0, 3.15, -1.575); w.rotation.y = Math.PI; }
-    if (cafe) for (let r = 0; r < 3; r++) for (let i = 0; i < 6 - r; i++) { const x = -0.75 + i * 0.27 + r * 0.135, y = 0.14 + r * 0.23; const l = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.6, 9), lam(0x6b4527)); l.rotation.x = Math.PI / 2; l.position.set(x, y, -1.95); g.add(l); const e = new THREE.Mesh(new THREE.CircleGeometry(0.095, 9), lam(0xd9a86a)); e.rotation.y = Math.PI; e.position.set(x, y, -2.26); g.add(e); }
-    else for (const [x, y, s, ry] of [[-0.45, 0.27, 0.54, 0.1], [0.18, 0.22, 0.44, -0.2], [-0.3, 0.72, 0.36, 0.45]]) { box(g, s, s, s, lam(0x8a6236), x, y, -1.92).rotation.y = ry; box(g, s + 0.02, 0.07, s + 0.02, wood, x, y, -1.92).rotation.y = ry; }
-    // Fensterläden an den Seiten, Eiszapfen an den Traufen
-    for (const s of [-1, 1]) for (const z of [-0.57, 0.57]) box(g, 0.07, 0.86, 0.17, lam(cafe ? 0x2f6e4c : 0xa8442f), s * 1.985, 1.45, z);
-    const ice = lam(0xdcefff, { emissive: 0x24425c });
-    for (const s of [-1, 1]) for (let i = 0; i < 17; i++) { const h = 0.1 + ((i * 7 + (s > 0 ? 3 : 0)) % 5) * 0.045, c = new THREE.Mesh(new THREE.ConeGeometry(0.028, h, 5), ice); c.rotation.x = Math.PI; c.position.set(s * 2.2, 2.55 - h / 2, -1.7 + i * 0.212); g.add(c); }
-    { const k = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.055, 8, 20), lam(0x1f6a40, { emissive: 0x0a2414 })); k.position.set(1.1, 1.1, 1.68); g.add(k); box(g, 0.14, 0.08, 0.05, lam(0xd43a3f, { emissive: 0x3a0c0e }), 1.1, 0.94, 1.73); for (const a of [0.7, 2.3, 4.4]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), lit(0xff5a4a, 1.2)); b.position.set(1.1 + Math.cos(a) * 0.17, 1.1 + Math.sin(a) * 0.17, 1.74); g.add(b); } }
-    mergeStatic(g, true);
+    storefront(g,cafe);
+    mergeStatic(g);
     glow(g, 0xffb860, 0.16, 3.0, 1.9, 0, 1.5, -2.0);
-    glows.push(glow(g, 0xffb860, 0.24, 4.2, 2.8, -0.4, 1.4, 2.0));
-    { const front = lightSpill(5.2, 3.8, 0.42); front.position.set(-0.3, 0.07, 1.65); g.add(front); for (const s of [-1, 1]) { const side = lightSpill(2.6, 2.2, 0.3); side.position.set(s * 2.05, 0.07, 0); side.rotation.y = s * Math.PI / 2; side.renderOrder = -1.5; side.userData.onDrift = 'spill'; g.add(side); } } glow(g, 0xffc070, 0.4, 1.6, 1.6, 1.1, 2.2, 1.8);
+    glows.push(glow(g, 0xffb860, 0.09, 3.1, 2.1, -0.4, 1.4, 2.0));
+    {
+      const front = lightSpill(5.2, 3.8, 0.42);
+      front.position.set(-0.3, 0.07, 1.65);
+      g.add(front);
+      env.groundSpill?.(front, site.rot, 5.2, 3.8);
+      for (const sign of [-1, 1]) {
+        const side = lightSpill(2.6, 2.2, 0.3);
+        side.position.set(sign * 2.05, 0.07, 0);
+        side.rotation.y = sign * Math.PI / 2;
+        side.renderOrder = -1.5;
+        side.userData.onDrift = 'spill';
+        g.add(side);
+        env.groundSpill?.(side, site.rot + side.rotation.y, 2.6, 2.2);
+      }
+    }
     g.updateMatrixWorld(true);
     const at = (x, z) => g.localToWorld(new THREE.Vector3(x, 0, z));
     for (const x of [-0.85, 0.85]) { const p = at(x, 0); block(p.x, p.z, 1.65); env.figBlockers.push({ x: p.x, z: p.z, r: 2.0 }); }
     if (cafe) { const p = at(-0.9, 2.4); block(p.x, p.z, 0.55); makeSeat(g, site); }
-    const top = g.localToWorld(new THREE.Vector3(-1.1, 4.6, -0.8));
+    const top = g.localToWorld(new THREE.Vector3(-1.1, 4.29, -0.8));
     if (cafe) for (let i = 0; i < 5; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe3ee, transparent: true, opacity: 0, depthWrite: false })); s.userData = { ph: i / 5, p: top }; scene.add(s); smokes.push(s); }
     shops.push({ x: site.x, z: site.z, rot: site.rot });
     const door = at(1.1, 2.4), win = g.localToWorld(new THREE.Vector3(1.1, 2.4, 1.9));
@@ -196,7 +157,7 @@ export function createVillage(env) {
       const h = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.011, 8, 14), lam(0xd43a3f, { emissive: 0x3a0c0e })); h.position.set(0.07, 0.06, 0); mug.add(h);
       const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.085, 0.015, 18), lam(0xf4f1e8, { emissive: 0x33312c })); plate.position.set(-0.17, 0.008, 0.03); mug.add(plate);
       for (let i = 0; i < 3; i++) { const star = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.016, 5), lam(0xc88a45, { emissive: 0x3a240e })); star.position.set(-0.17 + (i - 1) * 0.028, 0.025 + i * 0.012, 0.03 + (i % 2) * 0.025); star.rotation.y = i; mug.add(star); } }
-    const mp = w(-1.37, 0.776, 2.5); mug.position.copy(mp); mug.rotation.y = site.rot;
+    const mp = w(-1.11, 0.776, 2.5); mug.position.copy(mp); mug.rotation.y = site.rot;
     const steam = []; for (let i = 0; i < 4; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 4; mug.add(s); steam.push(s); }
     const sit = w(-1.45, 0, 1.9), out = w(-1.4, 0, 3.05);
     Object.assign(seat, { ready: true, mug, steam, x: sit.x, z: sit.z, y: site.y + 1.24, yaw: site.rot + Math.PI, out: { x: out.x, z: out.z } });
@@ -315,6 +276,7 @@ export function createVillage(env) {
   for (const p of [env.stall, SPOTS.cans, ...stalls]) {   // Lichtschein vor jeder Bude, zur Marktmitte hin
     const a = Math.atan2(mid.x - p.x, mid.z - p.z), s = lightSpill(3.8, 3.0, 0.36); s.rotation.y = a;
     s.position.set(p.x + Math.sin(a) * 0.55, heightAt(p.x, p.z) + 0.07, p.z + Math.cos(a) * 0.55); scene.add(s);
+    env.groundSpill?.(s, a, 3.8, 3.0);
   }
   // Standpersonal: hinter dem Tresen auf einem Podest (up), in der Dosenbude seitlich neben den Dosen, außerhalb der Wurfbahn
   const vendors = [];
@@ -368,6 +330,8 @@ export function createVillage(env) {
   function paving(g, x, z, r, rot = 0, y = 0.047) {
     if (!paveTexs.has(r)) { const t = paveTex(r); t.anisotropy = 8; paveTexs.set(r, t); }
     const m = new THREE.Mesh(new THREE.CircleGeometry(r, 56), new THREE.MeshLambertMaterial({ map: paveTexs.get(r), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.userData.dyn = !!env.dorf;
+    env.oldSurface(m);
     m.renderOrder = 3; m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(x, heightAt(x, z) + y, z); g.add(m); return m;
   }
   function garland(g, a, b, sag = 0.35) {   // durchhängende Lichterkette von a nach b ({x, y, z})
@@ -381,21 +345,57 @@ export function createVillage(env) {
     const all = [env.stall, SPOTS.cans, ...stalls], cx = mid.x, cz = mid.z, ac = stallA;
     market = { x: cx, z: cz, arches: [], tables: [] };
     const g = new THREE.Group(); scene.add(g);
+    env.dorf?.square(mid, ac, 2.75, 4.65);
+    if (env.dorf) for (const p of all) {
+      const r = Math.hypot(p.x, p.z);
+      const front = { x: p.x * (mr / r), z: p.z * (mr / r) };
+      const target = p.front || front;
+      env.dorf.strip(front, target, 1.05, 1.18);
+      env.dorf.approach(front, 16.9, 1.12);
+      env.dorf.apron(target, 1.1);
+    }
     paving(g, cx, cz, 6.6, Math.atan2(-Math.cos(ac), -Math.sin(ac)));   // Reihen längs zum Ringweg
     const wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), red = lam(0xc6303a), white = lam(0xf4efe6);
     const polar = (a, r) => ({ x: Math.cos(a) * r, z: Math.sin(a) * r });
     const tops = [];
     for (const side of [-1, 1]) {   // zwei Eingangsbögen über dem Ringweg, dicht an den Ständen: die Türchen der Nachbarhäuser bleiben frei
       const a = ac + side * 0.295, inner = polar(a, 15.1), outer = polar(a, 18.7), mid = polar(a, 16.9), arch = new THREE.Group(); arch.position.set(mid.x, heightAt(mid.x, mid.z), mid.z); arch.rotation.y = Math.atan2(side * Math.sin(a), -side * Math.cos(a)); g.add(arch);   // Schild schaut nach außen, dem Ankommenden entgegen
+      const posts = [];
+      if (env.dorf) arch.userData.dyn = true;
       for (const p of [inner, outer]) { const post = new THREE.Group(); post.position.set(p.x, heightAt(p.x, p.z), p.z); g.add(post);
-        for (let i = 0; i < 10; i++) box(post, 0.17, 0.32, 0.17, i % 2 ? white : red, 0, 0.16 + i * 0.32, 0); box(post, 0.26, 0.1, 0.26, snow, 0, 3.25, 0); block(p.x, p.z, 0.2); env.figBlockers.push({ x: p.x, z: p.z, r: 0.45 }); }
+        for (let i = 0; i < 10; i++) box(post, 0.17, 0.32, 0.17, i % 2 ? white : red, 0, 0.16 + i * 0.32, 0); box(post, 0.26, 0.1, 0.26, snow, 0, 3.25, 0);
+        const player = block(p.x, p.z, 0.2), figure = { x: p.x, z: p.z, r: 0.45 };
+        env.figBlockers.push(figure);
+        if (env.dorf) {
+          mergeStatic(post, true);
+          post.userData.dyn = true;
+          posts.push({ post, p, player, figure });
+        }
+      }
       box(arch, 3.75, 0.13, 0.15, wood, 0, 3.12, 0); box(arch, 3.8, 0.07, 0.2, snow, 0, 3.22, 0);
       const tex = signTex('Weihnachtsmarkt', '', '#6e2a1c');
       for (const f of [1, -1]) { const b = board(arch, tex, 2.3, 0.67, 0, 2.7, f * 0.09); if (f < 0) b.rotation.y = Math.PI; }
       box(arch, 2.42, 0.78, 0.14, wood, 0, 2.7, 0);
       for (let i = 0; i < 15; i++) for (const f of [1, -1]) { const m = new THREE.Mesh(bulbGeometry(0.038), bulb(BULBS[i % 5])); m.position.set(-1.54 + i * 0.22, 2.24 - Math.abs(Math.sin(i * 0.9)) * 0.04, f * 0.08); arch.add(m); }
       tops.push({ a, outer: { x: outer.x, y: 3.15, z: outer.z } });
-      market.arches.push({ x: mid.x, z: mid.z, posts: [inner, outer] });
+      const portal = { x: mid.x, z: mid.z, posts: [inner, outer] };
+      market.arches.push(portal);
+      if (env.dorf) {
+        mergeStatic(arch, true);
+        const centre = env.dorf.ringAt(16.9, a), dx = centre.x - mid.x, dz = centre.z - mid.z;
+        env.onDorfStyle(modern => {
+          const x = modern ? centre.x : mid.x, z = modern ? centre.z : mid.z;
+          arch.position.set(x, heightAt(x, z), z);
+          Object.assign(portal, { x, z });
+          portal.posts = posts.map(({ post, p, player, figure }) => {
+            const q = { x: p.x + (modern ? dx : 0), z: p.z + (modern ? dz : 0) };
+            for (const marker of [player, figure]) Object.assign(marker, q);
+            // Keep the post tops level with the crossbar when the snow is higher at the foot.
+            post.position.set(q.x, arch.position.y, q.z);
+            return q;
+          });
+        });
+      }
     }
     // Lichterketten im Bogen: von Eingang zu Eingang über die Stände und die Dosenbude (innen steht das Nachbarhaus zu nah)
     const ang = (p) => angDiff(ac, Math.atan2(p.z, p.x)), roof = (p) => ({ x: p.x, y: p === SPOTS.cans ? 3.05 : 2.95, z: p.z });
@@ -411,14 +411,40 @@ export function createVillage(env) {
       const face = new THREE.Mesh(new THREE.CircleGeometry(0.385, 24).rotateX(-Math.PI / 2), ringM); face.position.y = 1.052; t.add(face);
       for (const [dx, dz, c] of [[0.15, 0.08, 0xd43a3f], [-0.13, -0.1, 0x2f6fb3]]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.12, 10), lam(c, { emissive: new THREE.Color(c).multiplyScalar(0.3) })); cup.position.set(dx, 1.11, dz); t.add(cup); }
       const c = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8), lam(0xf3ead6)); c.position.set(0.02, 1.1, 0.16); t.add(c); const fl = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), lit(0xffc860, 2.2)); fl.position.set(0.02, 1.18, 0.16); t.add(fl);
-      block(p.x, p.z, 0.42); env.figBlockers.push({ x: p.x, z: p.z, r: 0.7 }); market.tables.push(p);
+      const player = block(p.x, p.z, 0.42), figure = { x: p.x, z: p.z, r: 0.7 };
+      env.figBlockers.push(figure); market.tables.push(p);
+      if (env.dorf) {
+        mergeStatic(t, true);
+        t.userData.dyn = true;
+        let target;
+        function tableShoulder() {
+          for (let r = .5; r <= 4.5; r += .25) for (let i = 0; i < 32; i++) {
+            const a = i * Math.PI / 16, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+            if (env.dorf.distance(x, z) < .75 || env.dorf.houseDistance(x, z) < .75) continue;
+            if (env.playerBlockers.some(b => b !== player && Math.hypot(x - b.x, z - b.z) < b.r + .64)) continue;
+            if (shops.some(s => {
+              const bounds = s.k || SHOP;
+              const [u, v] = toShop(s, x, z);
+              return Math.abs(u) < bounds.hx + .63 && v > bounds.z0 - .63 && v < bounds.z1 + .63;
+            })) continue;
+            return { x, z };
+          }
+          return p;
+        }
+        env.onDorfStyle(modern => {
+          const q = modern ? (target ??= tableShoulder()) : p;
+          t.position.set(q.x, heightAt(q.x, q.z), q.z);
+          Object.assign(player, q); Object.assign(figure, q);
+          market.tables[d < 0 ? 0 : 1] = q;
+        });
+      }
     }
     mergeStatic(g, true);
     glow(scene, 0xffb860, 0.16, 11, 4.5, cx, 1.6, cz);
   }
 
   // ---------- Vorplätze vor Café und Buchhandlung ----------
-  for (const s of [cafe, bookshop]) if (s) { const x = s.x + Math.sin(s.rot) * 2.55, z = s.z + Math.cos(s.rot) * 2.55; paving(scene, x, z, 2.5, s.rot, 0.049); }
+  for (const s of [cafe, bookshop]) if (s) { const x = s.x + Math.sin(s.rot) * 2.55, z = s.z + Math.cos(s.rot) * 2.55; paving(scene, x, z, 2.5, s.rot, 0.049); env.dorf?.approach({ x, z }, Math.hypot(x, z) < 13 ? 8.6 : 16.9, 1.08); env.dorf?.apron({ x, z }, 1.6); }
 
   // ---------- Schneefüchse ----------
   const foxes = [];
@@ -539,12 +565,15 @@ export function createVillage(env) {
     const a = loop.pts[lo], b = loop.pts[(lo + 1) % loop.pts.length], k = (d - loop.s[lo]) / (loop.s[lo + 1] - loop.s[lo] || 1);
     out.x = a[0] + (b[0] - a[0]) * k; out.z = a[1] + (b[1] - a[1]) * k; return out;
   }
+  let followSnow = false;
   if (loop) {
     // Spur im Schnee: zwei schmale Rillen entlang der Loipe, dem Gelände angeschmiegt
-    const n = Math.ceil(loop.len / 0.6), pos = [], idx = [], p = {}, q = {};
+    const n = Math.ceil(loop.len / .6), pos = [], idx = [], p = {}, q = {};
     for (const off of [-0.13, 0.13]) { const base = pos.length / 3; for (let i = 0; i <= n; i++) { loopAt(i / n * loop.len, p); loopAt(i / n * loop.len + 0.8, q); const L = Math.hypot(q.x - p.x, q.z - p.z) || 1, nx = -(q.z - p.z) / L, nz = (q.x - p.x) / L; for (const w of [off - 0.055, off + 0.055]) { const x = p.x + nx * w, z = p.z + nz * w; pos.push(x, heightAt(x, z) + 0.035, z); } if (i < n) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } } }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
     const tracks = new THREE.Mesh(geo, lam(0x9fb0d8, { transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); tracks.frustumCulled = false; scene.add(tracks);
+    env.oldSurface(tracks);
+    env.onDorfStyle?.(modern => { followSnow=modern; });
     const skiM = lam(0x8e1d26), poleM = lam(0x3a2a20);
     for (let i = 0; i < 4; i++) {
       const g = buildVillager({ coat: [0xd98b2b, 0x2f6fb3, 0xc2587a, 0x2f9e66][i], hat: [0x4a8bff, 0xe5484d, 0x3fbf7f, 0xffc83d][i], scarf: 0xffffff, hair: [0x6a4a30, 0x3a2a20, 0xc9a45a][i % 3] });
@@ -584,6 +613,7 @@ export function createVillage(env) {
     }
     for (let i = 0; i + 1 < cribWay.length; i++) { const a = cribWay[i], b = cribWay[i + 1], end = i === cribWay.length - 2; cribWayG.add(env.trod(a.x, a.z, b.x, b.z, end ? 2.0 : 1.5, { fadeStart: i ? 0 : 0.8, fadeEnd: end ? 1.2 : 0 })); }
     paving(cribWayG, front.x, front.z, 2.4, cribSite.rot, 0.05);
+    env.dorf?.apron(front, 1.55);
     const wood = lam(0x4a2f1c), lamps = new THREE.Group(); cribWayG.add(lamps);
     let side = 1, left = 0.5;
     for (let i = 0; i + 1 < cribWay.length; i++) {
@@ -658,7 +688,7 @@ export function createVillage(env) {
       const g = new THREE.Group(); g.position.set(spot.x, heightAt(spot.x, spot.z), spot.z); scene.add(g);
       const pole = new THREE.Group(); g.add(pole);
       box(pole, 0.12, 2.2, 0.12, wood, 0, 1.1, 0); const top = new THREE.Mesh(snowLump(1), powder(lam(0xf6f9ff))); top.scale.set(0.12, 0.11, 0.12); top.position.y = 2.19; pole.add(top);
-      { const m = new THREE.Mesh(snowHeap(1), powder(lam(0xf6f9ff))); m.position.y = -0.015; m.scale.set(0.55, 0.16, 0.55); pole.add(m); }
+      { const m = new THREE.Mesh(snowHeap(1), powder(lam(0xf6f9ff))); m.position.y = -0.015; m.scale.set(0.55, 0.16, 0.55); g.add(m); env.oldSurface?.(m); }
       mergeStatic(pole, true);
       const post = { ...spot, g, mid, boards: [], block: block(spot.x, spot.z, 0.18), thing: null };
       post.boards = group.filter((t) => !t.later).map((t) => entry(post, t));
@@ -679,6 +709,27 @@ export function createVillage(env) {
 
   let dist = 0, wait = 0, speed = 0;
   const _p = {}, _q = {};
+  // Jeder Ski folgt dem Gefälle an seiner aktuellen Stelle, auch im
+  // Wechselschritt. Auf Kuppen bestimmt der höchste Kontaktpunkt die Auflage.
+  function fitSkis(g, skis) {
+    const dx=Math.sin(g.rotation.y), dz=Math.cos(g.rotation.y), scale=g.scale.x;
+    for (const ski of skis) {
+      const x=g.position.x+scale*(dz*ski.position.x+dx*ski.position.z);
+      const z=g.position.z+scale*(-dx*ski.position.x+dz*ski.position.z);
+      const sample=d=>heightAt(x+dx*d*scale,z+dz*d*scale);
+      const back=sample(-.545), front=sample(.705);
+      const slope=(front-back)/(1.25*scale);
+      let y=back+.545*scale*slope;
+      for (let i=1;i<5;i++) {
+        const d=-.545+i*.25;
+        y=Math.max(y,sample(d)-d*scale*slope);
+      }
+      ski.rotation.x=-Math.atan(slope);
+      ski.position.y=y+.012;
+    }
+    g.position.y=(skis[0].position.y+skis[1].position.y)*.5;
+    for (const ski of skis) ski.position.y=(ski.position.y-g.position.y)/scale;
+  }
   function tickSkiers(t, dt) {
     if (!loop) return;
     // Steht man vor jemandem aus der Gruppe in der Spur, halten alle an
@@ -690,8 +741,10 @@ export function createVillage(env) {
     for (const [i, s] of skiers.entries()) {
       const d = dist + s.off; loopAt(d, _p); loopAt(d + 0.9, _q); const g = s.g, P = g.userData.parts, ph = d * 2.6 + i * 0.4, sw = Math.sin(ph) * k;
       g.position.set(_p.x, heightAt(_p.x, _p.z) + 0.03, _p.z); g.rotation.y += angDiff(g.rotation.y, Math.atan2(_q.x - _p.x, _q.z - _p.z)) * Math.min(1, dt * 6);
-      g.rotation.x = 0.1 * k;
+      g.rotation.x = followSnow ? 0 : 0.1 * k;
       s.skis[0].position.z = sw * 0.24; s.skis[1].position.z = -sw * 0.24;
+      if (followSnow) fitSkis(g,s.skis);
+      else for (const ski of s.skis) ski.position.y=ski.rotation.x=0;
       P.legL.rotation.x = -sw * 0.45; P.legR.rotation.x = sw * 0.45;
       s.fig.wave = Math.max(0, s.fig.wave - dt); s.fig.hop = 0;
       P.armL.rotation.x = -0.45 + sw * 0.6; P.armR.rotation.x = s.fig.wave > 0 ? 0.55 : -0.45 - sw * 0.6;   // winkend nach vorn, nicht nach hinten

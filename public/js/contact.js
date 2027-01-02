@@ -6,8 +6,19 @@ import * as THREE from 'three';
 const _t = new THREE.Box3(), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
 const bad = (m) => !m || m.blending === THREE.AdditiveBlending || (m.transparent && m.depthWrite === false);   // Leuchtflächen und Bodenauflagen zählen nicht zur Grundfläche
 
-export function createContacts({ scene, ground, tex, skip: covered = () => false }) {
+export function createContacts({ scene, ground, tex, skip: covered = () => false, winter }) {
   const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  if (winter) {
+    mat.onBeforeCompile = shader => {
+      shader.uniforms.uVillageWinter = winter.amount;
+      shader.vertexShader = 'varying vec2 vContactXZ;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nvContactXZ = position.xz;');
+      shader.fragmentShader = 'uniform float uVillageWinter; varying vec2 vContactXZ;\n' +
+        shader.fragmentShader.replace('#include <alphatest_fragment>',
+          'diffuseColor.a *= mix(1., smoothstep(32., 36., length(vContactXZ)), uVillageWinter);\n#include <alphatest_fragment>');
+    };
+    mat.customProgramCacheKey = () => 'village-contact-fade';
+  }
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); mesh.renderOrder = 4; mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
   let cand = [];
   const skip = (o) => !o.visible || o.isLight || o.isSprite || o.isPoints || o.isLine || o.isCamera || o.isSkinnedMesh || o === mesh || o.userData.dyn || o.userData.fig || o.userData.hasContact;
@@ -43,9 +54,10 @@ export function createContacts({ scene, ground, tex, skip: covered = () => false
     // Beides häppchenweise (yield), der Aufrufer verteilt es auf viele Bilder: am Stück stand das Bild auf dem Handy über eine Sekunde
     *collect() { cand = []; for (const c of scene.children.slice()) { visit(c, cand); yield; } },
     *build() {   // nach dem Wartebild: Dinge, die sich bewegt haben (Figuren, Tiere), fallen heraus
-      const pos = [], uv = [], col = [], idx = []; let n = 0, blots = 0;
+      const pos = [], uv = [], col = [], idx = [], groundBlots = []; let n = 0, blots = 0;
       for (const c of cand) {
         yield; if (c.o) { c.o.getWorldPosition(_p); if (Math.hypot(_p.x - c.px, _p.y - c.py, _p.z - c.pz) > 0.02 || !c.o.visible) continue; }
+        if (winter) groundBlots.push(c);
         const ex = c.rx * 1.3, ez = c.rz * 1.3;
         const h = (sx, sz) => ground(c.x + sx * ex, c.z + sz * ez), mid = h(0, 0), H = [h(-1, -1), h(1, -1), h(-1, 1), h(1, 1)];
         const N = Math.max(Math.abs(H[0] + H[3] - 2 * mid), Math.abs(H[1] + H[2] - 2 * mid)) > 0.06 ? 6 : 1;   // auf gewölbtem Boden in Felder teilen, sonst verschwindet der Fleck halb im Schnee und zeigt eine harte Kante
@@ -55,6 +67,7 @@ export function createContacts({ scene, ground, tex, skip: covered = () => false
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx);
       mesh.geometry.dispose(); mesh.geometry = g; mesh.visible = n > 0; cand = [];
+      winter?.groundContacts(groundBlots);
       return blots;
     },
   };

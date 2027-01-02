@@ -2,6 +2,7 @@
 // Ein Schalter für alles: setDetail(false) = niedrige Qualität (Uniform auf 0, kein Neu-Kompilieren; der Rauschen-Zweig im Shader entfällt komplett).
 // Start niedrig mit ?low in der Adresse; world.js schaltet bei zu niedriger Bildrate ebenfalls ab (degrade).
 import * as THREE from 'three';
+import { winter } from './schneelicht.js';
 
 // Dunst nach Höhe: in Bodennähe dichter, Gipfel und hohe Hänge bleiben klarer (gilt für alle Materialien mit Nebel)
 THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', '- mvPosition.z * mix(1.1, 0.7, smoothstep(0.0, 45.0, dot(viewMatrix[1].xyz, mvPosition.xyz) + cameraPosition.y))');
@@ -224,6 +225,7 @@ export function bau(mat, kind = 'mix') {
   if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - sign(det) * (dFdx(bH) * r1 + dFdy(bH) * r2)); }`);
   };
   mat.customProgramCacheKey = () => 'bau-' + kind;
+  winter?.house(mat, kind);
   mat.needsUpdate = true; return mat;
 }
 /** Einzelnes Schneematerial im Ton des Schneebodens. */
@@ -272,6 +274,7 @@ export function foliage(mat) {
 #endif`);
   };
   mat.customProgramCacheKey = () => 'foliage';
+  winter?.foliageSnow(mat);
   mat.needsUpdate = true; return mat;
 }
 

@@ -30,6 +30,16 @@ try {
   const i0 = await info();
   check('Kirche steht, Tür zu', !!f && i0.door.open === false && i0.door.k === 0);
 
+  // Die drei Entfernungen liegen auch bei niedriger Qualität außerhalb der Umschaltbereiche.
+  const geometry = [];
+  for (const z of [65, 32, 10]) {
+    await put(0, z, 0, 0);
+    geometry.push((await info()).geometry);
+  }
+  const [far, mid, near] = geometry;
+  check('Kirche wechselt mit der Kamera die Detailstufe', geometry.map(g => g.level).join() === 'far,mid,near', JSON.stringify(geometry));
+  check('Fernmodell spart mindestens 90 % der Dreiecke', far.triangles < near.triangles * .1 && far.triangles < mid.triangles && mid.triangles < near.triangles);
+
   // ---- Tür zu: man kommt nicht hinein
   await put(0, 7.5, 0, 4.3); await shot('aussen-zu');
   let tr = await hold(3);

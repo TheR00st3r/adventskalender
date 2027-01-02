@@ -5,6 +5,7 @@ import { showPostOffice } from './nppost.js';
 import { api } from './api.js';
 import { openBigMap, closeBigMap, isMapOpen, drawMap, startMiniMap } from './bigmap.js';
 import { createWorld } from './world.js';
+import { fitting } from './handwerk.js';
 import * as ui from './ui.js';
 import { createAudio } from './audio.js';
 import { loadModels } from './models.js';
@@ -457,7 +458,7 @@ async function boot() {
     : ['W A S D zum Laufen, Maus zum Umschauen (Klick aktiviert die Maus, Esc gibt sie frei).', 'Mit T siehst du alle Türchen auf einen Blick.', 'Es gibt sieben goldene Sterne im Dorf zu finden.', 'Manchmal fliegt der Weihnachtsmann über das Dorf.', 'Im Westen wartet ein Schneemobil-Rennen gegen Schneemann und Wichtel.'];
   if (tipEl) tipEl.textContent = '💡 ' + TIPS[Math.floor(Math.random() * TIPS.length)];
   progress(0.05);
-  await loadModels(['owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof', 'snowmobile', 'pistenbully', 'ridesleigh', 'catch', 'tools', 'decor', 'skates', 'bakery', 'blockhaus', 'fox', 'cat', 'squirrel', 'ox', 'donkey', 'sheep', 'baby', 'maria', 'josef', 'shepherd', 'shepherdess', 'angel', 'griesgram', 'funpark', 'maerchen', 'ibex', 'gondel', 'snowbike', 'gasthof'], (d, n) => progress(0.05 + 0.55 * d / n));
+  await loadModels(['kirche', 'owl', 'villager', 'reindeer', 'snowman', 'rabbit', 'bird', 'sleigh', 'houseroof', 'snowmobile', 'pistenbully', 'ridesleigh', 'catch', 'tools', 'decor', 'skates', 'bakery', 'blockhaus', 'fox', 'cat', 'squirrel', 'ox', 'donkey', 'sheep', 'baby', 'maria', 'josef', 'shepherd', 'shepherdess', 'angel', 'griesgram', 'funpark', 'maerchen', 'ibex', 'gondel', 'snowbike', 'gasthof'], (d, n) => progress(0.05 + 0.55 * d / n));
   progress(0.62); await frame(); await frame();
   // Hinweise für Dorfbewohner (Sprechblasen): heutiges Türchen und was heute im Dorf neu aufgemacht hat; auch für Tests erreichbar (window.__advent.hints)
   const hintsNow = () => {
@@ -706,6 +707,36 @@ async function boot() {
 
   ui.showIntro(state.config, (fresh) => {
     startMusic?.();
+    const preview = new URLSearchParams(location.search);
+    if (preview.has('stil')) {
+      world.setMode('walk');
+      world.toggleView(true);
+      const market = preview.get('pflaster') === 'markt' ? world.villageInfo().market : null;
+      if (preview.has('eisstock')) {
+        const { rink } = world.features;
+        world.setPlayer(rink.x0-5.8*rink.ax,rink.z0-5.8*rink.az,Math.atan2(-rink.ax,-rink.az),-.24);
+      } else if (preview.has('lichtung')) {
+        world.setPlayer(19.4, 44.2, -1.14, -.105);
+      } else if (market) {
+        world.toggleView(false);
+        const angle = Math.atan2(-market.x, -market.z);
+        world.setPlayer(market.x * .87, market.z * .87, angle, -.25);
+      } else if (preview.get('pflaster') === 'baum') {
+        world.setPlayer(8.1, 4, 1.08, -.22);
+      } else if (preview.has('see')) {
+        const p = world.features.pond, d = p.r + 1.6;
+        world.setPlayer(p.x - p.az*d, p.z + p.ax*d, Math.atan2(-p.az, p.ax), -.08);
+      } else if (preview.get('weg') === 'probe') {
+        const way=world.schanzenweg().way, a=way.at(4), b=way.at(11);
+        world.setPlayer(a.x,a.z,Math.atan2(a.x-b.x,a.z-b.z),-.08);
+      } else if (preview.has('weg')) {
+        const way=world.schanzenweg().way, a=way.at(143), b=way.at(131);
+        world.setPlayer(a.x,a.z,Math.atan2(a.x-b.x,a.z-b.z),-.08);
+      } else world.setPlayer(7.5, 25.95, 1.735, -0.08);
+      fitting(world);
+      window.__posReady();
+      return;
+    }
     const t = todayDoor();
     let saved = null; try { saved = JSON.parse(localStorage.getItem('pos') || 'null'); } catch { /* egal */ }
     const newest = state.doors.filter((d) => d.unlocked).pop(), waiting = newest && !newest.opened;   // nur das neueste: ein früher verpasstes zieht nicht bei jedem Neuladen dorthin

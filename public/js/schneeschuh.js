@@ -2,6 +2,7 @@
 // Sie gehen im Gänsemarsch, rasten unterwegs (Aussicht, Tee), lassen Spuren im Schnee, grüßen und machen dem Spieler und dem Schneemobil Platz.
 // Kein eigener Zufall aus world.js (Math.random nur für Sprüche und Kleinigkeiten), keine Hindernis-Kreise: man bleibt nie an ihnen hängen.
 import * as THREE from 'three';
+import { winter } from './schneelicht.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVillager } from './characters.js';
 
@@ -119,9 +120,10 @@ function gruppe({ scene, camera, player, say, audio, heightAt, glowTex, vehicle,
 
   // ---- Spuren: flache Abdrücke im Ringpuffer ----
   const PN = 700, prints = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x232b55, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), PN);
-  prints.count = 0; prints.frustumCulled = false; prints.renderOrder = 1; prints.userData.noCast = true; scene.add(prints);
+  prints.count = 0; prints.frustumCulled = false; prints.renderOrder = 1; prints.userData.noCast = true; scene.add(prints); winter?.swap(prints,null);
   let pn = 0; const po = new THREE.Object3D(); po.rotation.order = 'YXZ';
   function abdruck(x, z, yaw, k) {
+    if(!prints.visible) return;
     const sy = Math.sin(yaw), cy = Math.cos(yaw), steig = (heightAt(x + sy * 0.2, z + cy * 0.2) - heightAt(x - sy * 0.2, z - cy * 0.2)) / 0.4;
     po.position.set(x, heightAt(x, z) + 0.022, z); po.rotation.set(-Math.atan(steig), yaw, 0); po.scale.set(0.1 * k, 1, 0.23 * k); po.updateMatrix();
     prints.setMatrixAt(pn % PN, po.matrix); pn++; prints.count = Math.min(PN, pn); prints.instanceMatrix.needsUpdate = true;
@@ -295,7 +297,7 @@ function gruppe({ scene, camera, player, say, audio, heightAt, glowTex, vehicle,
     bewege(dt);
     // weit weg: nur die Wegstrecke weiterzählen, nichts zeichnen
     at(walkers[1].s, q); const d = Math.hypot(camera.position.x - q.x, camera.position.z - q.z), weg = d > (fern ? FERN - 5 : FERN);
-    if (weg !== fern) { fern = weg; for (const w of walkers) { w.g.visible = !weg; if (!weg) { at(w.s, q); w.yaw = Math.atan2(q.tx, q.tz); w.lat = 0; } } prints.visible = !weg; }
+    if (weg !== fern) { fern = weg; for (const w of walkers) { w.g.visible = !weg; if (!weg) { at(w.s, q); w.yaw = Math.atan2(q.tx, q.tz); w.lat = 0; } } prints.visible = !weg && !(winter?.amount.value>=.5); }
     if (fern) { for (const w of walkers) { at(w.s, hand); w.g.position.set(hand.x, w.g.position.y, hand.z); w.halt = 0; } return; }
     ausweichen(dt);
     for (const w of walkers) pose(w, dt);

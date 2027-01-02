@@ -1,6 +1,8 @@
 // Gestaltete Wege vom Dorf zum Blockhaus und zum Bahnhof: geschwungen statt schnurgerade, mit eigenem Belag, Schneewällen,
 // Laternen mit Lichtkegel und etwas Schmuck je Ziel. Eigener Zufall (fester Startwert): das übrige Dorf verschiebt sich nicht.
 import * as THREE from 'three';
+import { lamp } from './handwerk.js';
+import { winter } from './schneelicht.js';
 import { mergeStatic, mergeCells, tierGeo, tierSnow, snowHeap } from './geom.js';
 import { powder } from './detail.js';
 import { bushGeometry, bushSnowGeometry, bushBerryGeometry } from './props.js';
@@ -65,15 +67,24 @@ function plant(key, parts) {   // parts: [Geometrie, Material, y, Drehung]
   return plants.get(key);
 }
 
-export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free, lampBack = style === 'laden' ? 3.2 : 0 }) {
+export function buildWay({ scene, heightAt, way, style, paved = false, glowTex, playerBlockers, clearArea, free, lampBack = style === 'laden' ? 3.2 : 0 }) {
   const station = style === 'station', rnd = seeded(station ? 4711 : 1224), W = station ? 2.0 : 1.7, { len, at } = way;
   const root = new THREE.Group(), solid = new THREE.Group(); root.add(solid); scene.add(root);
+  const renew = winter && (paved || style==='stamm' || style==='ski');
+  const original = new THREE.Group(), modern = new THREE.Group();
+  if (renew) {
+    root.add(original,modern);
+    winter.swap(original,modern);
+  }
+  // Den alten Schmuck weiter auswürfeln, damit die übrigen Standorte gleich bleiben.
+  let classic=false;
+  const lanternSites=[];
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
   const snow = powder(lam(0xffffff)), wood = lam(0x6a4326), dark = lam(0x3c2a1c), green = lam(0x1f5c3c), red = lam(0xc4262e), iron = lam(0x1d3b34), gold = lam(0xd8a83c);
   const warm = new THREE.MeshBasicMaterial({ color: hot(0xffc766, 1.9) });
   const bulbs = [0xffd27a, 0xff6a5a, 0x7ae08a, 0x7ab8ff].map((c) => new THREE.MeshBasicMaterial({ color: hot(c, 1.25) }));
   const ball = new THREE.SphereGeometry(1, 12, 8), box = new THREE.BoxGeometry(1, 1, 1), heap = snowHeap(1);
-  const put = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, parent = solid) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); parent.add(o); return o; };
+  const put = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, parent = classic ? original : solid) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); parent.add(o); return o; };
   const side = (d, off) => { const p = at(d), x = p.x + p.nx * off, z = p.z + p.nz * off; return { x, z, y: heightAt(x, z), p }; };
   // unregelmäßige Schneehaufen (zwei Formen), damit die Wälle nicht nach aufgereihten Kugeln aussehen
   const lumps = [0, 1].map((v) => { const g = new THREE.SphereGeometry(1, 11, 5, 0, Math.PI * 2, 0, Math.PI * 0.62), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.2 * Math.sin(3.1 * x + v * 2) * Math.sin(2.7 * z + 1 + v) + 0.12 * Math.sin(5.3 * z + 4.1 * y + v * 3) + 0.08 * Math.sin(7 * x - 3 * z); P.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g; });
@@ -82,12 +93,23 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   // (2,1 = mehr als die größte halbe Wegbreite: spart die Wurzel und width() für fast alle Punkte)
   const onPath = (q, d, m) => trail.some((t) => Math.abs(t.d - d) > 2.5 && Math.abs(t.x - q.x) < 2.1 + m && Math.hypot(t.x - q.x, t.z - q.z) < width(t.d) / 2 + m);
   const room = (q, r) => free(q.x, q.z, r) && taken.every((t) => Math.hypot(t.x - q.x, t.z - q.z) > t.r + r);
-  const claim = (q, r, block = 0) => { taken.push({ x: q.x, z: q.z, r }); clearArea(q.x, q.z, r + 0.3); if (block) playerBlockers.push({ x: q.x, z: q.z, r: block }); };
+  const claim = (q, r, block = 0) => {
+    taken.push({ x: q.x, z: q.z, r });
+    clearArea(q.x, q.z, r + 0.3);
+    if (!block) return;
+    const blocker = { x: q.x, z: q.z, r: block };
+    playerBlockers.push(blocker);
+    if (classic) winter.onStyle(on => { blocker.gone = on && !blocker.reused; });
+    return blocker;
+  };
   const glows = [];
-  const glow = (x, y, z, s, o, color = 0xffb050) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(x, y, z); sp.scale.set(s, s, 1); sp.userData.o = o; root.add(sp); glows.push(sp); return sp; };
+  const glow = (x, y, z, s, o, color = 0xffb050) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(x, y, z); sp.scale.set(s, s, 1); sp.userData.o = o; (classic ? original : root).add(sp); glows.push(sp); return sp; };
   const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffa850, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending });   // ohne polygonOffset: sonst liegt der Fleck auch ÜBER den Trittscheiben und lässt sie glühen
   const pools = [];   // Lichtflecken auf dem Schnee: am Ende ein gemeinsames Mesh
-  const pool = (x, z, s) => pools.push(poolGeo.clone().scale(s, 1, s).translate(x, heightAt(x, z) + 0.06, z));
+  const pool = (x, z, s) => {
+    pools.push(poolGeo.clone().scale(s, 1, s).translate(x, heightAt(x, z) + 0.06, z));
+    if (!classic) winter?.groundPool(x,z,s);
+  };
 
   for (let d = 0; d <= len; d += 1.4) { const p = at(d); clearArea(p.x, p.z, 1.6); }
 
@@ -101,7 +123,8 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       if (i < n) for (const c of [i * 3, i * 3 + 1]) idx.push(c, c + 1, c + 3, c + 1, c + 4, c + 3);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
-    const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; band.userData.flat = true; root.add(band);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
+    const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; band.userData.flat = true; root.add(band);
+    winter?.swap(band, null);
   }
   const UP = new THREE.Vector3(0, 1, 0);
   const lean = (o, x, z, e = 0.2) => o.quaternion.setFromUnitVectors(UP, new THREE.Vector3(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize());   // schräg am Hang wie der Boden darunter
@@ -126,10 +149,13 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       if (rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snowS, Math.cos(a) * r * 0.72, 0.07, Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34, step).rotation.y = -a + Math.PI / 2; }
     }
     mergeStatic(steps);
+    winter?.swap(steps, null);
   } else {   // Bordsteine
+    classic=renew;
     const stone = [lam(0x7d7f94), lam(0x91909f), lam(0x6c6f88)];
     for (const k of [-1, 1]) for (let d = 1.4; d < len - 0.3; d += 0.36) { const q = side(d, k * (width(d) / 2 - 0.12)); if (!free(q.x, q.z, 0.15)) continue; const yaw = Math.atan2(q.p.tx, q.p.tz) + (rnd() - 0.5) * 0.2, h = 0.07 + rnd() * 0.035; put(lumps[(rnd() * 2) | 0], stone[(rnd() * 3) | 0], q.x, q.y + 0.03, q.z, 0.1 + rnd() * 0.035, h, 0.16 + rnd() * 0.04).rotation.y = yaw; if (rnd() < 0.4) put(lumps[0], snow, q.x, q.y + 0.03 + h * 0.85, q.z, 0.075, 0.03, 0.11).rotation.y = yaw; }
   }
+  classic=false;
   // Schneewälle links und rechts: weiche, unregelmäßige Rücken in einem Stück, an Querungen (Loipe) und Spitzkehren offen
   for (const k of [-1, 1]) {
     const D0 = 1.2, D1 = len - (station ? 2.4 : 3.2), ok = (d) => { const q = side(d, k * (width(d) / 2 + 0.2)); return free(q.x, q.z, 0.12) && !onPath(q, d, 0.25); }, runs = [];
@@ -153,10 +179,10 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
 
   // ---------- Tore und Schilder am Anfang ----------
   if (style === 'laden') {   // Lichtergirlanden links und rechts am Weg, an versetzten Pfosten (quer über den Weg hingen sie vor dem Ladenschild)
-    const H = 2.55, start = 0.7, end = len - 2.2, n = Math.max(3, Math.round((end - start) / 1.6) + 1), posts = [];
+    const H = 2.55, start = 0.7, end = len - 3.45, n = Math.max(3, Math.round((end - start) / 1.6) + 1), posts = [];
     for (let i = 0; i < n; i++) {
       const d = start + (end - start) * i / (n - 1), k = i % 2 ? -1 : 1;
-      let q = null; for (const [dd, o] of [[0, 0.3], [0, 0.55], [0.35, 0.3], [-0.35, 0.3], [0, 0.12]]) { const c = side(d + dd, k * (width(d + dd) / 2 + o)); if (room(c, 0.16)) { q = c; break; } }
+      let q = null; for (const [dd, o] of [[0, 0.3], [0, 0.55], [0.35, 0.3], [-0.35, 0.3], [0, 0.12]]) { const c = side(d + dd, k * (width(d + dd) / 2 + o + 1.65)); if (room(c, 0.16)) { q = c; break; } }
       if (!q) continue;
       const { x, y, z } = q;
       put(new THREE.CylinderGeometry(0.05, 0.075, H, 8), wood, x, y + H / 2, z);
@@ -211,14 +237,16 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   }
 
   // ---------- Laternen ----------
+  classic=renew;
   if (!station) {
     for (let d = len - 1.4 - lampBack, k = 0; d > 2.2 && k < 5; d -= 3.1, k++) {
       const q = side(d, (k % 2 ? 1 : -1) * (width(d) / 2 + 0.36)); if (!room(q, 0.3)) continue;
+      classic=renew && (style!=='ski' || d<12);
       const { x, y, z } = q;
       put(new THREE.CylinderGeometry(0.045, 0.065, 0.86, 7), wood, x, y + 0.43, z); put(box, dark, x, y + 0.86, z, 0.2, 0.035, 0.2); put(box, warm, x, y + 0.98, z, 0.14, 0.2, 0.14);
       put(new THREE.ConeGeometry(0.17, 0.14, 4), snow, x, y + 1.15, z).rotation.y = Math.PI / 4; put(heap, snow, x, y - 0.015, z, 0.4, 0.09, 0.4);
       put(new THREE.TorusGeometry(0.075, 0.022, 6, 12), red, x, y + 0.72, z).rotation.x = Math.PI / 2;
-      glow(x, y + 0.98, z, 1.5, 0.34); pool(x, z, 3.0); claim(q, 0.35, 0.3);
+      glow(x, y + 0.98, z, 1.5, 0.34); pool(x, z, 3.0); lanternSites.push({q,d,block:claim(q, 0.35, 0.3)});
     }
   } else {   // eiserne Bahnhofslaternen auf einer Seite, dazwischen Girlanden mit bunten Lichtern
     const posts = [];
@@ -230,12 +258,13 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       put(box, warm, x, y + 2.08, z, 0.19, 0.24, 0.19); put(box, iron, x, y + 1.94, z, 0.25, 0.035, 0.25); put(new THREE.ConeGeometry(0.2, 0.15, 4), iron, x, y + 2.27, z).rotation.y = Math.PI / 4; put(ball, snow, x, y + 2.34, z, 0.09, 0.05, 0.09);
       for (const k of [-1, 1]) { put(ball, red, x + k * q.p.tx * 0.085, y + 1.72, z + k * q.p.tz * 0.085, 0.075, 0.055, 0.075); put(box, red, x + k * q.p.tx * 0.04, y + 1.6, z + k * q.p.tz * 0.04, 0.03, 0.18, 0.03); }
       put(heap, snow, x, y - 0.015, z, 0.42, 0.09, 0.42);
-      glow(x, y + 2.08, z, 1.8, 0.34); pool(x + q.p.nx * 0.8, z + q.p.nz * 0.8, 3.6); claim(q, 0.35, 0.25); posts.push({ x, y: y + 1.86, z });
+      glow(x, y + 2.08, z, 1.8, 0.34); pool(x + q.p.nx * 0.8, z + q.p.nz * 0.8, 3.6); lanternSites.push({q,d,block:claim(q, 0.35, 0.25)}); posts.push({ x, y: y + 1.86, z });
     }
     for (let i = 0; i + 1 < posts.length; i++) {
       const a = posts[i], b = posts[i + 1]; if (!a || !b) continue;
       for (let j = 1; j < 18; j++) { const t = j / 18, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y = a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.38; put(ball, green, x, y, z, 0.075, 0.065, 0.075); if (j % 2) put(ball, bulbs[(j >> 1) % 4], x, y - 0.085, z, 0.036, 0.048, 0.036); }
     }
+    classic=false;
     // Zuckerstangen auf der anderen Seite
     const stripes = canvas(32, 128, (g) => { g.fillStyle = '#f6f2ea'; g.fillRect(0, 0, 32, 128); g.fillStyle = '#c8222e'; for (let y = -32; y < 160; y += 24) { g.beginPath(); g.moveTo(0, y); g.lineTo(32, y + 20); g.lineTo(32, y + 31); g.lineTo(0, y + 11); g.fill(); } });
     const candy = lam(0xffffff, { map: stripes, emissive: 0xffffff, emissiveMap: stripes, emissiveIntensity: 0.22 });
@@ -247,6 +276,18 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       const g = new THREE.Group(); g.position.set(q.x, q.y, q.z); g.rotation.y = Math.atan2(q.p.tx, q.p.tz); solid.add(g);
       put(new THREE.CylinderGeometry(0.045, 0.045, 0.62, 8), candy, 0, 0.31, 0, 1, 1, 1, g); put(new THREE.TorusGeometry(0.12, 0.045, 8, 14, Math.PI), candyArc, 0.12, 0.62, 0, 1, 1, 1, g);
       put(heap, snow, 0, -0.01, 0, 0.32, 0.12, 0.32, g); claim(q, 0.25, 0.15);
+    }
+  }
+
+  classic=false;
+  if (renew && paved) {
+    // Ein hoher Lichtpunkt pro Arm lässt die Gabelung und die Treppe frei.
+    const site=lanternSites.sort((a,b)=>Math.abs(a.d-len*.5)-Math.abs(b.d-len*.5))[0];
+    if(site) {
+      const {x,y,z}=site.q;
+      site.block.reused=true;
+      const post=lamp(modern,x,y,z,glowTex,winter.foliageSnow);
+      winter.register(post.children[0].geometry,x,z);
     }
   }
 
@@ -280,6 +321,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     const outer = new THREE.Color(0.27, 0.32, 0.56), mid = new THREE.Color(0.78, 0.42, 0.27), inner = new THREE.Color(1.9, 0.92, 0.27), c = new THREE.Color(), unit = new THREE.SphereGeometry(1, 16, 12);
     for (const [f, o] of [[0.48, 1.45], [0.7, -1.5], [0.14, -1.6]]) {
       const q = spot([f, f + 0.06, f - 0.06], o, 0.34); if (!q) continue;
+      classic=renew && (style!=='ski' || len*f<12);
       const balls = [];
       const ballAt = (x, y, z, r) => {
         const g = unit.clone(), P = g.attributes.position, N = g.attributes.normal, col = new Float32Array(N.count * 3), to = new THREE.Vector3(-x, 0.13 - y, -z).normalize(), low = 1 - Math.min(1, y / 0.42);
@@ -299,12 +341,13 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       }
       ballAt((rnd() - 0.5) * 0.03, 0.412, (rnd() - 0.5) * 0.03, 0.062);
       for (const a of [rnd() * 6.283, rnd() * 6.283]) { const r = 0.05 + rnd() * 0.015; put(lumps[0], snow, q.x + Math.cos(a) * 0.41, q.y + 0.03, q.z + Math.sin(a) * 0.41, r, r * 0.9, r); }   // zwei Bälle, die noch danebenliegen
-      const dome = new THREE.Mesh(mergeGeometries(balls, false), snowGlow); dome.position.set(q.x, q.y, q.z); root.add(dome);
-      put(ball, core, q.x, q.y + 0.12, q.z, 0.12, 0.15, 0.12, root);
+      const dome = new THREE.Mesh(mergeGeometries(balls, false), snowGlow); dome.position.set(q.x, q.y, q.z); (classic ? original : root).add(dome);
+      put(ball, core, q.x, q.y + 0.12, q.z, 0.12, 0.15, 0.12, classic ? original : root);
       put(heap, snow, q.x, q.y - 0.015, q.z, 0.6, 0.06, 0.6);
       glow(q.x, q.y + 0.18, q.z, 0.85, 0.22, 0xffa040); pool(q.x, q.z, 2.1); claim(q, 0.36, 0.3);
     }
   }
+  classic=false;
   // kleine Tannen und Stechpalmen, locker abwechselnd
   const leaf = lam(0x24553a);
   for (let d = 2.6, k = 0; d < len - 3.4; d += 1.5 + rnd() * 0.9, k++) {
@@ -312,9 +355,13 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     q.y = Math.min(q.y, ...[[0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]].map(([x, z]) => heightAt(q.x + x, q.z + z) + 0.05));   // am Hang bis zur Talseite eingesunken
     if (rnd() < 0.55) {
       const s = 0.75 + rnd() * 0.55;
+      const replace=renew && (style!=='ski' || d<15);
+      if(replace) winter.plantFir(modern,q.x,q.y,q.z,.67*s,k);
+      classic=replace;
       put(new THREE.CylinderGeometry(0.06, 0.08, 0.22, 7), wood, q.x, q.y + 0.1, q.z);
       const parts = plant('tanne' + k % 3, () => [[0.4, 0.5, 0.38], [0.31, 0.45, 0.64], [0.21, 0.4, 0.89]].flatMap(([r, h, y], i) => [[tierGeo(r, h, 8), green, y, i * 2.1], [tierSnow(r, h, 8, (k + i) % 3), snow, y, i * 2.1]]));
-      for (const o of parts) put(o.geometry, o.material, q.x, q.y, q.z, s, s, s, root).rotation.y = k;
+      for (const o of parts) put(o.geometry, o.material, q.x, q.y, q.z, s, s, s, replace ? original : root).rotation.y = k;
+      classic=false;
     } else {
       const s = 0.55 + rnd() * 0.16, turn = rnd() * 6.283;
       const parts = plant('busch', () => [[bushGeometry(true), leaf, 0], [bushBerryGeometry(), red, 0], [bushSnowGeometry(), snow, 0.03 / 0.85]]);
@@ -328,18 +375,35 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   {
     const geo = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), mat = new THREE.MeshBasicMaterial({ color: 0x232b55, transparent: true, opacity: station ? 0.5 : 0.65, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     const prints = new THREE.Group(); root.add(prints);
+    winter?.swap(prints,null);
     for (const [off, size] of station ? [[-0.3, 1], [0.34, 0.9]] : [[-0.43, 1], [0.45, 0.82]]) for (let d = 1.6 + off, k = 0; d < len - 1.2; d += 0.42 * (0.9 + size * 0.1), k++) {
       const q = side(d, off + (k % 2 ? 0.085 : -0.085) + Math.sin(d * 0.9 + off * 4) * 0.05);
       put(geo, mat, q.x, q.y + 0.01, q.z, 0.052 * size, 1, 0.098 * size, prints).rotation.y = Math.atan2(q.p.tx, q.p.tz);
     }
     mergeStatic(prints);   // gut 200 Abdrücke: ein Zeichenaufruf statt je einer
     prints.children.forEach((o) => { o.renderOrder = 3; o.userData.flat = true; });   // nach dem Belag (2), sonst übermalt er sie
-    if (pools.length) root.add(new THREE.Mesh(mergeGeometries(pools), poolMat));
+    if (pools.length) {
+      const lights=new THREE.Mesh(mergeGeometries(pools), poolMat);
+      root.add(lights);
+      winter?.swap(lights,null);
+    }
   }
 
+  if(winter) {
+    // Separate Bodenhäufchen und aufgesetzte Schneewälle nur im Original.
+    const oldSnow=new THREE.Group(), parts=[];
+    root.add(oldSnow);
+    solid.traverse(o=>{
+      if(o.geometry===heap || o.geometry?.attributes.aFade && o.material===snow) parts.push(o);
+    });
+    for(const o of parts) oldSnow.attach(o);
+    mergeCells(oldSnow,true);
+    winter.swap(oldSnow,null);
+  }
+  if(renew) mergeStatic(original,true);
   mergeCells(solid, true);
   return {
-    way, len,
+    way, len, width, paved,
     update(t) { glows.forEach((sp, i) => { sp.material.opacity = sp.userData.o * (1 + Math.sin(t * 4.6 + i * 2.1) * 0.1); }); },
     info: () => ({ style, len, pts: way.pts, items: taken.length }),
   };

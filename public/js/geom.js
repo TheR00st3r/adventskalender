@@ -305,7 +305,7 @@ export function mergeStatic(root, build = false) {   // build: Gebautes im Freie
     const merged = mergeGeometries(list, false); if (!merged) continue;
     const nm = mat.clone(); nm.color.set(0xffffff); nm.vertexColors = true; nm.needsUpdate = true; if (b) bau(nm);
     const out = new THREE.Mesh(merged, nm); root.add(out);
-    if (fade) { nm.transparent = true; nm.depthWrite = false; out.renderOrder = 5; }   // Schneehaufen: laufen am Rand weich in den Boden aus, gezeichnet nach Lichtflecken und Kontaktschatten (die sonst als Kante hindurchschneiden)
+    if (fade) { out.userData.snowHeap = true; nm.transparent = true; nm.depthWrite = false; out.renderOrder = 5; }   // Schneehaufen: laufen am Rand weich in den Boden aus, gezeichnet nach Lichtflecken und Kontaktschatten (die sonst als Kante hindurchschneiden)
   }
   for (const o of gone) o.parent.remove(o);
 }

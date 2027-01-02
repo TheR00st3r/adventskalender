@@ -170,7 +170,7 @@ const CROWD_LINES = ['So ein Feuer! Da wird einem bis in die Zehen warm.', 'Ab m
 const WARM_LINES = ['🔥 Du hältst die Hände ans Feuer. Die Hitze schlägt dir ins Gesicht, hinter dir ist es eiskalt – Sonnwende eben.', '🔥 Ein Scheit bricht zusammen, ein Funkenregen steigt in den Nachthimmel. „Ooooh!“, macht der ganze Kreis.',
   '🔥 Längste Nacht, hellstes Feuer. Ab morgen holt sich die Sonne jeden Tag ein Stückchen zurück.', '🔥 Es riecht nach Harz, Rauch und Glühwein. Irgendwer stimmt ein Lied an.'];
 
-export function createSonnwend({ scene, camera, player, things, playerBlockers, figBlockers, audio, glowTex, softTex, heightAt, clearArea, say, onThing, site, loop = [], date = '', reduced = false }) {
+export function createSonnwend({ oldSurface, scene, camera, player, things, playerBlockers, figBlockers, audio, glowTex, softTex, heightAt, clearArea, say, onThing, site, loop = [], date = '', reduced = false }) {
   const F = { x: site.x, z: site.z }, baseY = heightAt(F.x, F.z), rnd = seeded(2112);
   const root = new THREE.Group(); root.position.set(F.x, baseY, F.z); scene.add(root);
   clearArea(F.x, F.z, site.r);   // Platz frei: keine Bäume und Felsen im Kreis
@@ -184,7 +184,7 @@ export function createSonnwend({ scene, camera, player, things, playerBlockers, 
       gr.addColorStop(0, 'rgba(150,160,200,0.55)'); gr.addColorStop(0.7, 'rgba(160,170,210,0.4)'); gr.addColorStop(1, 'rgba(170,180,220,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s);
       for (let i = 0; i < 520; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * s * 0.46, x = s / 2 + Math.cos(a) * d, y = s / 2 + Math.sin(a) * d; g.fillStyle = r() < 0.5 ? 'rgba(70,80,130,0.22)' : 'rgba(110,120,170,0.16)'; g.beginPath(); g.ellipse(x, y, 2 + r() * 2, 4 + r() * 3, r() * 3, 0, 7); g.fill(); }
     }) }));
-  trod.renderOrder = 1; root.add(trod);
+  trod.renderOrder = 1; root.add(trod); oldSurface?.(trod);
   const ring = new THREE.Group(); root.add(ring);
   for (let i = 0; i < 36; i++) {
     const a = i / 36 * 6.283 + (rnd() - 0.5) * 0.1, k = 0.2 + rnd() * 0.1, rr = 4.3 + (rnd() - 0.5) * 0.2, x = Math.cos(a) * rr, z = Math.sin(a) * rr, y = heightAt(F.x + x, F.z + z) - baseY;
