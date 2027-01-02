@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { lookScore, pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
+import { winter } from './schneelicht.js';
 import { buildPath } from './trainpath.js';
 import { PLAETZE } from './plaetze.js';
 import { mergeStatic, snowHeap } from './geom.js';
@@ -278,6 +279,40 @@ export function createTrain(opts) {
   }
   setTimeout(() => ensureModels(), 1200);   // im Hintergrund nachladen: das Dorf ist schon zu sehen (Handy: ~2,6 MB später, nicht beim Start)
 
+  // Die vier Tannen aus trainscenery.py sind Teil des Bahnsteig-Meshs.
+  // Nur den Index wechseln, damit der Modellcache und die alte Ansicht intakt bleiben.
+  function stationFirs(model) {
+    const body = model.getObjectByName('station'), geo = body?.geometry;
+    if (!geo?.index) return;
+    const sites = [[11.7, -5.3, 2.6], [11.5, -7.4, 2], [-6.25, -6.1, 2.3], [-.8, -7, 1.7]];
+    const p = geo.attributes.position, indices = geo.index.array, keep = [];
+    const site = new Uint8Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      site[i] = 1 + sites.findIndex(([x, z, h]) =>
+        p.getY(i) < h && Math.hypot(p.getX(i) - x, p.getZ(i) - z) < .33 * h);
+    }
+    const counts = [0, 0, 0, 0];
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i], b = indices[i + 1], c = indices[i + 2];
+      if (site[a] && site[a] === site[b] && site[a] === site[c]) counts[site[a] - 1]++;
+      else keep.push(a, b, c);
+    }
+    if (counts.some(n => n !== 168)) return; // Bei geändertem Modell keine Löcher schneiden.
+    const bare = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(geo.attributes)) bare.setAttribute(name, attr);
+    bare.setIndex(keep);
+    const apply = active => { body.geometry = active ? bare : geo; };
+    winter.onStyle(apply);
+    apply(winter.amount.value >= .5);
+    const trees = new THREE.Group();
+    root.add(trees);
+    winter.swap(null, trees);
+    for (const [lx, lz, h] of sites) {
+      const { x, z } = STA.world(lx, lz);
+      winter.plantFir(trees, x, 0, z, h / 3.3, lx);
+    }
+  }
+
   function buildScenery() {
     if (sceneryBuilt) return; sceneryBuilt = true;
     // wartende Fahrgäste: eine auf der Bank, einer steht (Kollision: ONDECK bzw. POSTS)
@@ -287,6 +322,7 @@ export function createTrain(opts) {
     // Bahnhof
     if (models.station) {
       const m = instance('station'); fixMats(m); stG.add(m);
+      if (winter) stationFirs(m);
       { const snow = powder(lam(0xf6f9ff)), heaps = new THREE.Group(); stG.add(heaps); opts.oldSurface?.(heaps);   // Schneehaufen an Treppen, Haus und Bahnsteigrückwand
         [[-26.1, -3, 1.2, 0.95, 0.34], [6, -3.1, 1.3, 1, 0.36], [-6.5, -4.6, 0.9, 1.3, 0.3], [6.6, -4.1, 0.9, 1.1, 0.2], [0.5, -3.9, 1.6, 0.9, 0.34], [2.6, -3.9, 1.5, 0.8, 0.26]].forEach(([x, z, rx, rz, h], i) => { const o = new THREE.Mesh(snowHeap(i), snow); o.position.set(x, -0.02, z); o.scale.set(rx, h, rz); heaps.add(o); }); mergeStatic(heaps); }
       for (const n of ['clock_hour', 'clock_minute', 'station_door', 'smoke_station']) SN[n] = m.getObjectByName(n);
@@ -380,6 +416,7 @@ export function createTrain(opts) {
     for (const [s, q] of [[S_ST - 12, -2.7], [S_ST + 12, -2.7], [VA0 - 2, 2.7], [VA0 - 2, -2.7], [VA1 + 2, 2.7], [VA1 + 2, -2.7], [ST - TL / 2 - 3, -3.0], [ST + TL / 2 + 3, -3.0]]) {
       const b = besides(s, q), g = T ? part('lantern') : new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.4, 0.15).translate(0, 0.7, 0), lam(0x2a2a33)); g.position.set(b.x, b.y, b.z); g.rotation.y = b.yaw; root.add(g);
       const gl = glow(0xffc870, 0.7, 1.4); gl.position.set(b.x, b.y + 1.13, b.z); root.add(gl); lanterns.push(gl);
+      if (s === S_ST - 12 || s === S_ST + 12) { opts.oldSurface?.(g); opts.oldSurface?.(gl); }
     }
     // Wölfe auf verschneiten Felsen (Plätze stehen schon fest, siehe wolfSpots)
     { const rock = lam(0x7b84a0), snowM = powder(lam(0xf4f8ff));

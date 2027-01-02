@@ -1,7 +1,7 @@
 // node tests/schneelandschaft.mjs
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { planDorfwege, snowTrail } from '../public/js/dorfwege.js';
+import { planDorfwege, snowTrail, dorfPflaster } from '../public/js/dorfwege.js';
 import { landscapeSnow } from '../public/js/landschaft.js';
 import { PLAETZE } from '../public/js/plaetze.js';
 import { kotaWay } from '../public/js/kota.js';
@@ -15,10 +15,27 @@ plan.connectTrail(way);
 const branch=curve([[-28,0],[-46,0],[-64,0],[-90,0]]);
 plan.strip(branch.at(0),branch.at(8),.9);
 const flat=()=>0;
+const north=[curve([[5,-28],[8,-37]]),curve([[8,-37],[13,-43],[16,-49]]),
+  curve([[8,-37],[0,-39],[-5,-45]])];
+for(const road of north) plan.paveWay(road,()=>1.9);
+const stones=dorfPflaster(plan,flat,new THREE.MeshLambertMaterial());
+const ray=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+for(const road of north) {
+  let gap=0;
+  for(let d=0;d<road.len;d+=.1) {
+    const {x,z}=road.at(d);
+    assert.equal(plan.pavingWeight(x,z),1);
+    ray.ray.origin.set(x,1,z);
+    gap=ray.intersectObjects(stones.children).some(hit=>hit.point.y>.04) ? 0 : gap+.1;
+    assert(gap<.5,'Unterbrechung im Pflaster bei '+[x,z]);
+  }
+}
+assert.equal(plan.pavingWeight(8,-45),0,'Pflaster auf dem Skiweg');
+for(const m of stones.children) m.geometry.dispose();
 const rail=curve([[-80,-55],[80,-55]]);
 const options={
   plan,trail,base:flat,fine:[],material:new THREE.MeshLambertMaterial(),shore:()=>Infinity,
-  ways:[{way:branch,width:()=>1.8}],trees:[],structures:[],rocks:[],pads:[],
+  ways:[{way:branch,width:()=>1.8},...north.map(way=>({way,width:()=>1.9}))],trees:[],structures:[],rocks:[],pads:[],
   trainSite:{path:rail,station:{local:(x,z)=>({x:x-5,z:z+55})}},
   raceSite:{pts:[[-40,55],[-60,55],[-70,55],[-80,65],[-40,65]]},raceWidth:3,
   snowArena:{x:-36,z:-19},bakeSite:{x:37,z:4},bonfire:PLAETZE.sonnwend,
@@ -32,6 +49,13 @@ for(const reduced of [true,false]) {
     assert(Math.min(...heights)>.015 && Math.max(...heights)-Math.min(...heights)>.035,
       'Flache oder fehlende Verwehungen bei '+[x,z]);
   }
+  for(const road of north) for(let d=0;d<road.len;d+=.25) {
+    const {x,z}=road.at(d);
+    assert(lift(x,z)<.06,'Pflaster überweht bei '+[x,z]);
+  }
+  assert.equal(lift(11,-56),0,'Schnee auf der Bahnhofstreppe');
+  const bank=Array.from({length:32},(_,i)=>lift(-12+i*.5,-62));
+  assert(Math.max(...bank)-Math.min(...bank)>.14,'Neben dem Bahnhof fehlen Verwehungen');
   assert(Math.abs(lift(21,45)-landscapeHeight(21,45))<1e-6,'Die Lichtung hat sich verändert');
   for(let x=-86;x<=-36;x+=.5) {
     assert(Math.abs(lift(x,0)-.039)<1e-5,'Nebenweg überweht');

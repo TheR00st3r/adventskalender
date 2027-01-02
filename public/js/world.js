@@ -5255,7 +5255,6 @@ function takeTool(t) {
   { // gestaltete Wege zum Bahnhof und zum Blockhaus (nach Dorf und Häuschen: Loipe, Häuser und Lampen bleiben frei)
     const loop = village.place.loop || [];
     const free = (x, z, r) => loop.every(([lx, lz]) => Math.hypot(lx - x, lz - z) >= r + 0.9) && houseObstacles.every((h) => Math.hypot(h.x - x, h.z - z) >= r + 2.6) && lampSpots.every((l) => Math.hypot(l.x - x, l.z - z) >= r + 0.6);
-    const add = (style, way, ok = free) => ways.push(buildWay({ scene, heightAt, way, style, glowTex, playerBlockers, clearArea, free: ok }));
     // Ein gemeinsamer Stamm vom Ringweg, an der Gabelung zweigen Häuschen, Bahnhof und Skihang ab
     const a = trainSite.access, fork = { x: 8, z: -37.5 }, trunk = curveWay({ x: 5.2, z: -28.2 }, fork, { s: 0.7 });
     const back = trunk.at(trunk.len - 1.2);   // die Zweige beginnen ein Stück im Stamm, damit der Belag ohne Naht anschließt
@@ -5263,9 +5262,10 @@ function takeTool(t) {
     const branches = [trunk, curveWay(back, { x: a.ax, z: a.az }, { s: -0.6, bow: -1.5 }), cabin && kotaWay([back, cabin.place.at(5, 11.8), cabin.place.at(1.2, 9.6), cabin.place.door]), cabin && kotaWay([cabin.place.at(0.1, 8.4), cabin.place.at(1.5, 6.6), cabin.place.at(3.2, 6.4), cabin.place.kat(5.8, 4.5), cabin.place.klo]), skiWay];
     // Schneewälle und Schmuck eines Zweigs liegen nicht quer über den anderen
     const clear = (me) => { const other = branches.filter((w) => w && w !== me).flatMap((w) => Array.from({ length: Math.ceil(w.len / 0.5) + 1 }, (_, i) => w.at(i * 0.5))); return (x, z, r) => free(x, z, r) && other.every((q) => Math.hypot(q.x - x, q.z - z) >= r + 1.05); };
-    add('stamm', trunk, clear(trunk));
-    add('station', branches[1], clear(branches[1]));
-    if (cabin) add('cabin', branches[2], clear(branches[2]));
+    const add = (style, way, ok = free, paved = false) => ways.push(buildWay({ scene, heightAt, way, style, paved, glowTex, playerBlockers, clearArea, free: ok }));
+    add('stamm', trunk, clear(trunk), true);
+    add('station', branches[1], clear(branches[1]), true);
+    if (cabin) add('cabin', branches[2], clear(branches[2]), true);
     if (cabin) add('stamm', branches[3], clear(branches[3]));
     skiFree = clear(skiWay);
     for (let i = 0; i < ways.length; i++) { const pts = ways[i].way.pts; for (let j = 1; j < pts.length; j++) pathSegs.push({ ax: pts[j - 1].x, az: pts[j - 1].z, bx: pts[j].x, bz: pts[j].z, hw: 0.95 }); }
@@ -5687,7 +5687,8 @@ function takeTool(t) {
     const fixed = playerBlockers.filter(p => p !== sign.block && p.r > 0 && !p.gone);
     const clearance = (x, z) => fixed.reduce((d, p) => Math.min(d, Math.hypot(x - p.x, z - p.z) - p.r), pondSd(x, z));
     for (let i = 1; i < ROADS.length; i++) dorf.connect(ROADS[i - 1], ROADS[i], clearance);
-    for (const w of ways) for (let i = 1; i < w.way.pts.length; i++) {
+    for (const w of ways) if(w.paved) dorf.paveWay(w.way,w.width);
+    for (const w of ways) if(!w.paved) for (let i = 1; i < w.way.pts.length; i++) {
       const a = w.way.pts[i - 1], b = w.way.pts[i];
       if (Math.min(Math.hypot(a.x, a.z), Math.hypot(b.x, b.z)) < 36 && w.way !== zumSprung?.way) dorf.strip(a, b, .92);
     }

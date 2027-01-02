@@ -60,10 +60,10 @@ export function snowTrail({way,abzweig,breite,platz,frei}, rail) {
 export function planDorfwege(roads, ringOff) {
   const segments = [], centres = [], doors = [], crossings = [], squares = [];
   const ringAt = (r, a) => polar(a, r + ringOff(r, a));
-  function strip(a, b, half, end = half) {
+  function strip(a, b, half, end = half, target = segments) {
     if (![a.x, a.z, b.x, b.z, half, end].every(Number.isFinite)) throw new Error('UngÃ¼ltiger Abschnitt im Dorfwegenetz');
     const dx = b.x - a.x, dz = b.z - a.z;
-    segments.push({ a, b, dx, dz, den: dx * dx + dz * dz || 1, half, end });
+    target.push({ a, b, dx, dz, den: dx * dx + dz * dz || 1, half, end });
   }
   // Pflaster und Laufhöhe laufen gemeinsam aus. Am Schanzenweg führt
   // eine schmaler werdende Zunge vom äußeren Ring bis in die erste Kurve.
@@ -79,9 +79,31 @@ export function planDorfwege(roads, ringOff) {
     }
     exit=a;
   }
+  // Die nördliche Gabelung bekommt dasselbe Steinraster wie der Ringweg.
+  const north=[];
+  function paveWay(way,width) {
+    const n=Math.ceil(way.len/.75);
+    for(let i=0;i<n;i++) {
+      const d=way.len*i/n, e=way.len*(i+1)/n;
+      strip(way.at(d),way.at(e),width(d)/2,width(e)/2,north);
+    }
+  }
+  function stripDistance(x,z,s) {
+    const t=clamp(((x-s.a.x)*s.dx+(z-s.a.z)*s.dz)/s.den,0,1);
+    return Math.hypot(x-s.a.x-t*s.dx,z-s.a.z-t*s.dz)-s.half-(s.end-s.half)*t;
+  }
+  function northDistance(x,z) {
+    if(z> -25) return Infinity;
+    let d=Infinity;
+    for(const s of north) {
+      if(Math.abs(x-s.a.x)>4 || Math.abs(z-s.a.z)>4) continue;
+      d=Math.min(d,stripDistance(x,z,s));
+    }
+    return d;
+  }
   function pavingWeight(x,z) {
     const r=Math.hypot(x,z);
-    const plain=1-smoothstep(r,31.5,35);
+    const plain=Math.max(1-smoothstep(r,31.5,35),1-smoothstep(northDistance(x,z),.12,.58));
     if(!exit || r<31.5) return plain;
     const end=Math.hypot(exit.x,exit.z);
     const taper=1-smoothstep(r+.20*Math.sin(z*3+x),end-2.2,end+.35);
@@ -100,11 +122,8 @@ export function planDorfwege(roads, ringOff) {
       const v = (dz * square.c - dx * square.s) / square.width;
       d = Math.min(d, (Math.hypot(u, v) - 1) * square.depth);
     }
-    for (const s of segments) {
-      const t = clamp(((x - s.a.x) * s.dx + (z - s.a.z) * s.dz) / s.den, 0, 1);
-      const w = s.half + (s.end - s.half) * t;
-      d = Math.min(d, Math.hypot(x - s.a.x - t * s.dx, z - s.a.z - t * s.dz) - w);
-    }
+    d = Math.min(d, northDistance(x, z));
+    for (const s of segments) d=Math.min(d,stripDistance(x,z,s));
     return d + .065 * Math.sin(x * 1.34 + z * .72) + .045 * Math.cos(z * 1.57 - x * .49);
   }
   function house(h) {
@@ -173,7 +192,7 @@ export function planDorfwege(roads, ringOff) {
   const apron = (p, width) => strip(p, p, width);
   const approach = (p, road, width = .91) => strip(ringAt(road, angle(p)), p, width, width + .16);
   const square = (p, heading, depth, width) => squares.push({ ...p, c: Math.cos(heading), s: Math.sin(heading), depth, width });
-  return { segments, connectTrail, pavingWeight, strip, square, house, connect, distance, houseDistance, sideSnow, ringAt, approach, apron, doors, crossings };
+  return { segments, north, northDistance, paveWay, connectTrail, pavingWeight, strip, square, house, connect, distance, houseDistance, sideSnow, ringAt, approach, apron, doors, crossings };
 }
 
 // Die Schneedecke folgt den Dreiecken des sichtbaren Geländes.
@@ -263,6 +282,12 @@ export function dorfSchnee(plan, base, fine, material, reduced, trail, shore = (
       highlight=1-blend*rim*(1-.82*swell);
     }
     loose=Math.min(loose,.044)+Math.max(0,loose-.044)*Math.min(tree(x,z),rock(x,z));
+    // Nur ein dünner Schneefilm zwischen den Steinen, auch an der Gabelung.
+    if(radius>30 && z< -25) {
+      const road=(1-village)*(1-smoothstep(plan.northDistance(x,z)+snowEdge(x,z)*.75,-.18,.52));
+      loose=THREE.MathUtils.lerp(loose,.036,road);
+      path=Math.max(path,road);
+    }
     const bank=smoothstep(ice,.55,2.15);
     const lip=.069*smoothstep(ice,-.9,-.15);
     return [active*(lip*(1-bank)+(loose+packed)*bank),path,highlight];
@@ -416,11 +441,18 @@ export function dorfPflaster(plan, ground, roadLight) {
   const size = .53, limit = 68;
   const chunks = new Map();
   const palette = [0xa99999, 0xb6a6a4, 0xa999a2, 0xb3a19e, 0xb3a4aa, 0xa69aa1].map(c => new THREE.Color(c));
-  let seed = 1987;
+  let seed = 1987, villageSeed;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const sites = new Map(), pitch = 2 * limit + 5;
   const key = (i, j) => (j + limit + 2) * pitch + i + limit + 2;
-  for (let j = -limit - 2; j <= limit + 2; j++) for (let i = -limit - 2; i <= limit + 2; i++) {
+  // Zusätzliche Reihen erst hinter dem Dorf erzeugen, damit dessen
+  // Zufallsfolge und alle gemeinsamen Zellkanten erhalten bleiben.
+  const north=Math.min(-limit,...plan.north.map(s=>Math.floor(s.a.z/size)-6));
+  function* rows(pad) {
+    for(let j=-limit-pad;j<=limit+pad;j++) yield j;
+    for(let j=-limit-pad-1;j>=north-pad;j--) yield j;
+  }
+  for (const j of rows(2)) for (let i = -limit - 2; i <= limit + 2; i++) {
     const x = (i + .5 * (j & 1) + .58 * (random() - .5)) * size;
     const z = (j + .61 * (random() - .5)) * size;
     // Unterschiedliche Gewichte verschieben die gemeinsame Kante zum kleineren Stein.
@@ -428,8 +460,10 @@ export function dorfPflaster(plan, ground, roadLight) {
     const weight = roll < .25 ? -.05 - .025 * random()
       : roll > .78 ? .065 + .035 * random() : .034 * (random() - .5);
     sites.set(key(i, j), { x, z, weight });
+    if(j===limit+2 && i===limit+2) villageSeed=seed;
   }
-  for (let j = -limit; j <= limit; j++) for (let i = -limit; i <= limit; i++) {
+  seed=villageSeed;
+  for (const j of rows(0)) for (let i = -limit; i <= limit; i++) {
     const { x, z, weight } = sites.get(key(i, j));
     const weightAtSite=plan.pavingWeight(x,z);
     if (!weightAtSite || plan.distance(x, z) > .56) continue;
@@ -463,6 +497,7 @@ export function dorfPflaster(plan, ground, roadLight) {
     const height = (.061 + .020 * random()) * weightAtSite;
     const tilt = .050 * (random() - .5), center = pos.length / 3, n = rim.length;
     const floor = ground(x, z);
+    const follow = z < -34 && plan.northDistance(x,z)<1;
     function vertex(a, b, y, shade, rimFrost) {
       const px = x + a, pz = z + b;
       // Das Pflaster bleibt unter der Schneeschulter auf seiner ursprünglichen Höhe.
@@ -470,7 +505,7 @@ export function dorfPflaster(plan, ground, roadLight) {
       const film = .5 + .5 * Math.sin(9.4 * px + 6.7 * pz + 1.6 * Math.sin(11.9 * pz));
       const bury = .074 * smoothstep(plan.distance(px, pz) + snowEdge(px, pz) * .75, -.19, .40);
       frost.push(Math.min(.92, rimFrost * (.62 + .38 * film) + .21 * edge));
-      pos.push(px, floor + y + tilt * a - bury, pz);
+      pos.push(px, (follow ? ground(px,pz) : floor) + y + tilt * a - bury, pz);
       colors.push(color.r * shade, color.g * shade, color.b * shade);
     }
     vertex(cx, cz, height + .002, 1, .07);

@@ -112,7 +112,11 @@ export function landscapeSnow(options) {
       w*=smoothstep(track,0,2.1+.36*Math.sin(.82*x+.54*z));
       w*=smoothstep(course.distance(x,z),0,2.5);
       const p=trainSite.station.local(x,z);
-      w*=smoothstep(box(p.x,p.z,-30,11,-9.5,2),0,2);
+      // Nur Bahnsteig, Stufen und Bahnhofshaus bleiben eben. Zwischen den
+      // Gebäuden und neben der Treppe läuft der Schnee bis an den Sockel.
+      const station=Math.min(box(p.x,p.z,-25.6,5.6,-3.4,0),
+        box(p.x,p.z,-27,7,-2.4,-.3),box(p.x,p.z,-5.2,-1,-6.2,-3));
+      w*=smoothstep(station,.04,1.3);
       w*=smoothstep(Math.hypot(x-snowArena.x,z-snowArena.z),8.6,11);
       if(bonfire) w*=smoothstep(Math.hypot(x-bonfire.x,z-bonfire.z),4.6,bonfire.r);
       w*=smoothstep(Math.hypot(x-bakeSite.x,z-bakeSite.z),2.6,4.6);

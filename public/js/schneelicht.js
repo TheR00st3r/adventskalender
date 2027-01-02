@@ -35,7 +35,7 @@ function swap(old,modern) {
 const query = new URLSearchParams(globalThis.location?.search);
 const amount = { value: 0 };
 const footprintLight = { value: new THREE.Vector4(0,0,1,0) };
-export const winter = query.has('stil') ? { setup, snow, grade, house, swap, register, firModel, amount, roadLight, ice, footprintLight, onStyle, groundSpill, groundPool, groundContacts, foliageSnow, snowTint } : null;
+export const winter = query.has('stil') ? { setup, snow, grade, house, swap, register, firModel, plantFir, amount, roadLight, ice, footprintLight, onStyle, groundSpill, groundPool, groundContacts, foliageSnow, snowTint } : null;
 
 // Der Schatten liegt direkt auf jeder sichtbaren Schnee- und Wegfläche.
 // Eine separate Ebene würde an Hügeln und an den Uferpolstern abgeschnitten.
@@ -270,6 +270,22 @@ export function firModel(slim, variant, segments = query.has('low') ? 24 : 36) {
     }
   });
   return g.finish();
+}
+
+// Kleine Tannen am Weg und am Blockhaus nutzen dieselben Astkränze wie der Wald.
+let youngFir;
+function plantFir(parent,x,y,z,scale,rotation) {
+  if(!youngFir) {
+    const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+    foliageSnow(mat,true);
+    youngFir=new THREE.Mesh(firModel(false,1,18),mat);
+  }
+  const tree=youngFir.clone();
+  tree.position.set(x,y-.05,z);
+  tree.rotation.y=rotation;
+  tree.scale.setScalar(scale);
+  parent.add(tree);
+  register(tree.geometry,x,z,scale,true);
 }
 
 function roundedWorld(scene, lamps, glowTex, rocks, trees, peaks, mountains,meshH) {
