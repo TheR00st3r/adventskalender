@@ -287,7 +287,7 @@ export function createTrain(opts) {
     // Bahnhof
     if (models.station) {
       const m = instance('station'); fixMats(m); stG.add(m);
-      { const snow = powder(lam(0xf6f9ff)), heaps = new THREE.Group(); stG.add(heaps);   // Schneehaufen an Treppen, Haus und Bahnsteigrückwand
+      { const snow = powder(lam(0xf6f9ff)), heaps = new THREE.Group(); stG.add(heaps); opts.oldSurface?.(heaps);   // Schneehaufen an Treppen, Haus und Bahnsteigrückwand
         [[-26.1, -3, 1.2, 0.95, 0.34], [6, -3.1, 1.3, 1, 0.36], [-6.5, -4.6, 0.9, 1.3, 0.3], [6.6, -4.1, 0.9, 1.1, 0.2], [0.5, -3.9, 1.6, 0.9, 0.34], [2.6, -3.9, 1.5, 0.8, 0.26]].forEach(([x, z, rx, rz, h], i) => { const o = new THREE.Mesh(snowHeap(i), snow); o.position.set(x, -0.02, z); o.scale.set(rx, h, rz); heaps.add(o); }); mergeStatic(heaps); }
       for (const n of ['clock_hour', 'clock_minute', 'station_door', 'smoke_station']) SN[n] = m.getObjectByName(n);
       for (let i = 1; i <= 6; i++) { const l = m.getObjectByName('lamp_' + i); if (l) { const gl = glow(0xffd090, 0.55, 1.5); gl.position.copy(l.position); stG.add(gl); lampGlows.push(gl); } }

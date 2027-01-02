@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { landscapeHeight, landscapeWeight } from './lichtung.js';
+import { landscapeHeight } from './lichtung.js';
 
 const { smoothstep, clamp } = THREE.MathUtils;
 const tau = 2 * Math.PI;
@@ -173,22 +173,27 @@ export function planDorfwege(roads, ringOff) {
   const apron = (p, width) => strip(p, p, width);
   const approach = (p, road, width = .91) => strip(ringAt(road, angle(p)), p, width, width + .16);
   const square = (p, heading, depth, width) => squares.push({ ...p, c: Math.cos(heading), s: Math.sin(heading), depth, width });
-  return { connectTrail, pavingWeight, strip, square, house, connect, distance, houseDistance, sideSnow, ringAt, approach, apron, doors, crossings };
+  return { segments, connectTrail, pavingWeight, strip, square, house, connect, distance, houseDistance, sideSnow, ringAt, approach, apron, doors, crossings };
 }
 
 // Die Schneedecke folgt den Dreiecken des sichtbaren Geländes.
 export function dorfSchnee(plan, base, fine, material, reduced, trail, shore = () => Infinity,
-  trees = [], { rocks=[], structures=[], groundNormals, groundPositions } = {}) {
-  const x0=-36, z0=trail?-135:-36, x1=trail?246:54, z1=81, step=reduced ? .375 : .25;
+  trees = [], { rocks=[], structures=[], groundNormals, groundPositions, tile, weight, footpath } = {}) {
+  // Ein Überstand für die Normalen und den Höhenvergleich an den Kachelgrenzen.
+  const step=tile?.step ?? (reduced ? .375 : .25);
+  const border=tile ? Math.ceil(1.5/step) : 0, pad=border*step;
+  const x0=tile ? tile.x-pad : -36, z0=tile ? tile.z-pad : (trail?-135:-36);
+  const x1=tile ? tile.x+tile.size+pad : (trail?246:54), z1=tile ? tile.z+tile.size+pad : 81;
   const nx=(x1-x0)/step, nz=(z1-z0)/step, stride=nx+1;
   const lifts=new Float32Array(stride*(nz+1)), idx=[];
   const pos=new Float32Array(lifts.length*3), uv=new Float32Array(lifts.length*2), surface=new Float32Array(lifts.length);
   const covered=new Uint8Array(nx*nz);
-  const local=p=>p.r>0 && !p.gone && p.x>x0-p.r-3 && p.x<x1+p.r+3 && p.z>z0-p.r-3 && p.z<z1+p.r+3;
+
   function obstacles(items,inner,span) {
     const bins=new Map(),key=(i,j)=>1000*i+j;
-    for(const p of items.filter(local)) {
+    for(const p of items) {
       const r=inner*p.r+span;
+      if(!(p.r>0) || p.gone || p.x<x0-r || p.x>x1+r || p.z<z0-r || p.z>z1+r) continue;
       for(let i=Math.floor((p.x-r)/6);i<=Math.floor((p.x+r)/6);i++)
         for(let j=Math.floor((p.z-r)/6);j<=Math.floor((p.z+r)/6);j++){
           const k=key(i,j);
@@ -214,12 +219,15 @@ export function dorfSchnee(plan, base, fine, material, reduced, trail, shore = (
   function layer(x,z) {
     const radius=Math.hypot(x,z), ice=shore(x,z), route=trail ? trail(x,z) : null;
     const village=1-smoothstep(radius,30,35.5);
-    const active=Math.max(village,landscapeWeight(x,z,ice),route?.weight||0);
+    let side=footpath && radius>30 ? footpath(x,z) : Infinity;
+    if(side<2.5) side+=.7*snowEdge(x,z);
+    const active=weight ? weight(x,z,radius) : (route?.weight ?? 1);
     // Keine Wellen auf dem Eis. Am Ufer liegt die Decke knapp unter der
     // Eisoberfläche (8 cm), erst außerhalb der Bande steigt sie weich an.
     if (!active || ice<-.9) return [0,0];
     const wind=landscapeHeight(x,z);
-    let loose=wind*solid(x,z), packed=0, path=0, paved=0;
+    const drift=wind*solid(x,z);
+    let loose=drift, packed=0, path=0, paved=0;
     if(village>0) {
       const d=plan.distance(x,z), nearWall=1-smoothstep(plan.houseDistance(x,z),.15,1.55);
       const verge=1-smoothstep(d,.45,1.6);
@@ -229,20 +237,30 @@ export function dorfSchnee(plan, base, fine, material, reduced, trail, shore = (
       packed=(.040+.008*Math.sin(x*2.4-z*1.8))*(1-smoothstep(d,-.44,.03));
       paved=1-smoothstep(d,-.22,.72);
       path=village*paved;
+      // Am Ende der Pflasterzunge übernimmt der gewalzte Weg. Erst
+      // jenseits der Schulter darf die volle Windhöhe zurückkehren.
+      const distance=Math.min(side,route?.edge ?? Infinity);
+      const fade=THREE.MathUtils.lerp(1,village,smoothstep(distance,.5,1.8));
+      loose=THREE.MathUtils.lerp(drift,loose,fade);
+      packed*=fade;
     }
     let highlight=1;
-    if(route && route.edge<2) {
+    const branch=side<2 && side<(route?.edge ?? Infinity);
+    if(branch || (route && route.edge<2)) {
       // Wo beide Wege zusammentreffen, bleibt das Pflaster frei.
-      const e=route.edge, rim=1-smoothstep(e,.46,1.85);
+      const e=branch ? side : route.edge, rim=1-smoothstep(e,.46,1.85);
       const rise=smoothstep(e,-.17,.54);
       const swell=smoothstep(wind,.10,.45);
       const shoulder=Math.max(loose,.209+.16*swell);
       const profile=THREE.MathUtils.lerp(.039,THREE.MathUtils.lerp(loose,shoulder,rim),rise);
-      loose=THREE.MathUtils.lerp(profile,loose,paved);
-      packed*=1-rim*(1-paved);
-      path=Math.max(path,route.weight*(1-smoothstep(e,-.24,.39)));
+      const blend=branch ? 1-village : 1;
+      const transition=branch ? blend : 1-paved*village;
+      loose=THREE.MathUtils.lerp(loose,profile,transition);
+      packed*=1-rim*transition;
+      const tread=1-smoothstep(e,-.24,.39);
+      path=branch ? path+blend*tread : Math.max(path,route.weight*tread);
       // Licht nur auf einzelnen höheren Kuppen, kein weißer Saum.
-      highlight=1-rim*(1-.82*swell);
+      highlight=1-blend*rim*(1-.82*swell);
     }
     loose=Math.min(loose,.044)+Math.max(0,loose-.044)*Math.min(tree(x,z),rock(x,z));
     const bank=smoothstep(ice,.55,2.15);
@@ -262,7 +280,7 @@ export function dorfSchnee(plan, base, fine, material, reduced, trail, shore = (
   }
   const xs=samples(x0,nx),zs=samples(z0,nz);
   const normals=groundNormals && axis ? new Float32Array(lifts.length*3) : null;
-  const curve=new Float32Array(lifts.length);
+  const curve=new Float32Array(lifts.length), up=new Float32Array(lifts.length).fill(1);
   const a=new THREE.Vector3(), b=new THREE.Vector3();
   for(let j=0;j<=nz;j++) for(let i=0;i<=nx;i++) {
     const k=j*stride+i, x=x0+i*step, z=z0+j*step;
@@ -278,7 +296,7 @@ export function dorfSchnee(plan, base, fine, material, reduced, trail, shore = (
     for(const box of patches) {
       if(x<box[0] || x>box[1] || z<box[2] || z>box[3]) continue;
       ({width,gp,gn}=box.snowGround);
-      const u=(x-box[0])*2,v=(z-box[2])*2;
+      const spacing=box.snowGround.spacing ?? .5, u=(x-box[0])/spacing,v=(z-box[2])/spacing;
       ix=Math.min(width-2,Math.floor(u)); iz=Math.min(gp.count/width-2,Math.floor(v));
       t=u-ix; s=v-iz; break;
     }
@@ -292,42 +310,78 @@ export function dorfSchnee(plan, base, fine, material, reduced, trail, shore = (
       pos[k*3+1]-=excess;
       lifts[k]=Math.max(0,h-excess);
     }
-    if (!normals || h>=.05) continue;
+    if (!normals) continue;
     a.fromBufferAttribute(gn,p+1).multiplyScalar(Math.min(t,1-s));
     a.addScaledVector(b.fromBufferAttribute(gn,p+width),Math.min(s,1-t));
     a.addScaledVector(b.fromBufferAttribute(gn,diag),Math.abs(1-t-s));
-    a.toArray(normals,3*k);
+    up[k]=a.y;
+    if(h<.05) a.toArray(normals,3*k);
   }
+  // An einer groben Nachbarkachel liegen sowohl die Höhe als auch die
+  // Lichtwerte der Zwischenpunkte genau auf der Verbindung ihrer Enden.
+  function midpoints(visit) {
+    if(!tile) return;
+    for(const [edge,coarse] of tile.edges.entries()) {
+      if(!coarse) continue;
+      const delta=edge<2 ? stride : 1;
+      const start=border*(stride+1)+[0,nx-2*border,0,(nz-2*border)*stride][edge];
+      for(let i=1;i<nx-2*border;i+=2) visit(start+i*delta,delta);
+    }
+  }
+  midpoints((k,d)=>{
+    pos[3*k+1]=(pos[3*(k-d)+1]+pos[3*(k+d)+1])*.5;
+    for(const field of [lifts,surface,up]) field[k]=(field[k-d]+field[k+d])*.5;
+  });
   for(let j=0;j<nz;j++) for(let i=0;i<nx;i++) {
     const k=j*stride+i;
     if (!(lifts[k] || lifts[k+1] || lifts[k+stride] || lifts[k+stride+1])) continue;
     covered[j*nx+i]=1;
+    if(j<border || j>=nz-border || i<border || i>=nx-border) continue;
     idx.push(k,k+stride,k+1,k+1,k+stride,k+stride+1);
   }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
   geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  geo.setAttribute('groundUp',new THREE.BufferAttribute(up,1));
   geo.setAttribute('packedSnow',new THREE.BufferAttribute(surface,1));
-  const r=Math.round(1.125/step), row=r*stride;
+  const r=Math.round(1.125/step);
+  const neighborStep=tile ? tile.coarseStep/step : 1;
+  const edgeSample=(i,j)=>tile && (i===border || i===nx-border || j===border || j===nz-border);
   for(let j=r;j<=nz-r;j++) for(let i=r;i<=nx-r;i++){
     const k=j*stride+i,h=lifts[k];
-    const mean=(lifts[k-r]+lifts[k+r]+lifts[k-row]+lifts[k+row])*.25;
+    const offset=edgeSample(i,j) ? neighborStep*2 : r, row=offset*stride;
+    const mean=(lifts[k-offset]+lifts[k+offset]+lifts[k-row]+lifts[k+row])*.25;
     const relief=clamp((h-mean)*4.7+(h-.13)*.85,-.45,.8);
     curve[k]=relief*(relief>0?curve[k]:1)*smoothstep(h,.01,.07)*(1-surface[k]);
   }
   geo.setAttribute('driftCurve',new THREE.BufferAttribute(curve,1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  // Beide Kacheln verwenden auf der gemeinsamen Linie dieselbe zentrale Differenz.
+  if(tile) {
+    const n=geo.attributes.normal;
+    for(let j=border;j<=nz-border;j++) for(let i=border;i<=nx-border;i++) {
+      if(!edgeSample(i,j)) continue;
+      const k=j*stride+i,d=neighborStep,row=d*stride;
+      a.set(pos[3*(k-d)+1]-pos[3*(k+d)+1],2*step*d,pos[3*(k-row)+1]-pos[3*(k+row)+1]).normalize();
+      n.setXYZ(k,a.x,a.y,a.z);
+    }
+  }
   if (normals) for(let k=0;k<lifts.length;k++) {
     if (lifts[k]>=.05) continue;
     a.fromBufferAttribute(geo.attributes.normal,k).lerp(b.fromArray(normals,k*3),1-smoothstep(lifts[k],.012,.05)).normalize();
     geo.attributes.normal.setXYZ(k,a.x,a.y,a.z);
   }
+  midpoints((k,d)=>{
+    const normal=geo.attributes.normal.array;
+    for(let i=0;i<3;i++) normal[k*3+i]=(normal[(k-d)*3+i]+normal[(k+d)*3+i])*.5;
+    curve[k]=(curve[k-d]+curve[k+d])*.5;
+  });
   // Nur belegte Punkte an die GPU schicken. Für die Laufhöhe genügt
   // anschließend ein Höhenwert je Punkt im regelmäßigen Raster.
   const heights=new Float32Array(lifts.length);
   for(let k=0;k<lifts.length;k++) heights[k]=pos[3*k+1];
-  if(trail) {
+  if(tile || trail) {
     const ids=new Uint32Array(lifts.length);
     for(const k of idx) ids[k]=1;
     let count=0;
@@ -342,8 +396,9 @@ export function dorfSchnee(plan, base, fine, material, reduced, trail, shore = (
     for(let k=0;k<indices.length;k++) indices[k]=ids[indices[k]]-1;
   }
   const mesh=new THREE.Mesh(geo,material);
-  mesh.name='Schneedecke vom See bis zur Schanze';
+  mesh.name='Schneedecke';
   mesh.userData.noCast=true;
+  mesh.userData.snowGround=true;
   // Genau dieselben Dreiecke für Laufhöhe, Skier und Spuren verwenden.
   function lift(x,z,ground) {
     const u=(x-x0)/step,v=(z-z0)/step,i=Math.floor(u),j=Math.floor(v);

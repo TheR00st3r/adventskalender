@@ -29,11 +29,6 @@ function outerDrifts(x,z) {
   return .052+.245*bell(1.7*(1-a))+.16*bell(1.95*(1-b))+.046*(1+c);
 }
 
-export function landscapeWeight(x,z,ice) {
-  const edge = Math.min(x-9,54-x,z-27,63-z);
-  return Math.max(smoothstep(edge,0,3.8),1-smoothstep(ice,4.2,8.5));
-}
-
 export function landscapeHeight(x,z) {
   const outer = smoothstep(Math.hypot((x-25.5)/12,(z-43.5)/9),.63,1.14);
   if (outer===1) return outerDrifts(x,z);

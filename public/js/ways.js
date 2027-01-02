@@ -88,7 +88,10 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   const glow = (x, y, z, s, o, color = 0xffb050) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(x, y, z); sp.scale.set(s, s, 1); sp.userData.o = o; root.add(sp); glows.push(sp); return sp; };
   const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffa850, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending });   // ohne polygonOffset: sonst liegt der Fleck auch ÜBER den Trittscheiben und lässt sie glühen
   const pools = [];   // Lichtflecken auf dem Schnee: am Ende ein gemeinsames Mesh
-  const pool = (x, z, s) => pools.push(poolGeo.clone().scale(s, 1, s).translate(x, heightAt(x, z) + 0.06, z));
+  const pool = (x, z, s) => {
+    pools.push(poolGeo.clone().scale(s, 1, s).translate(x, heightAt(x, z) + 0.06, z));
+    winter?.groundPool(x,z,s);
+  };
 
   for (let d = 0; d <= len; d += 1.4) { const p = at(d); clearArea(p.x, p.z, 1.6); }
 
@@ -103,7 +106,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
     const band = new THREE.Mesh(g, lam(0xffffff, { map: surface(station ? 'cobble' : 'snow'), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); band.renderOrder = 2; band.userData.flat = true; root.add(band);
-    if (winter && way.pts.some(p => Math.hypot(p.x, p.z) < 35)) winter.villageFade(band.material, true);   // feste Reihenfolge: sonst wechselt die Überdeckung mit dem Kameraabstand
+    winter?.swap(band, null);
   }
   const UP = new THREE.Vector3(0, 1, 0);
   const lean = (o, x, z, e = 0.2) => o.quaternion.setFromUnitVectors(UP, new THREE.Vector3(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize());   // schräg am Hang wie der Boden darunter
@@ -128,9 +131,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
       if (rnd() < 0.7) { const a = rnd() * 6.283; put(lumps[k % 2], snowS, Math.cos(a) * r * 0.72, 0.07, Math.sin(a) * r * 0.72, r * 0.52, 0.026, r * 0.34, step).rotation.y = -a + Math.PI / 2; }
     }
     mergeStatic(steps);
-    if (winter && way.pts.some(p => Math.hypot(p.x, p.z) < 32)) {
-      steps.traverse(mesh => { if (mesh.isMesh) winter.villageFade(mesh.material); });
-    }
+    winter?.swap(steps, null);
   } else {   // Bordsteine
     const stone = [lam(0x7d7f94), lam(0x91909f), lam(0x6c6f88)];
     for (const k of [-1, 1]) for (let d = 1.4; d < len - 0.3; d += 0.36) { const q = side(d, k * (width(d) / 2 - 0.12)); if (!free(q.x, q.z, 0.15)) continue; const yaw = Math.atan2(q.p.tx, q.p.tz) + (rnd() - 0.5) * 0.2, h = 0.07 + rnd() * 0.035; put(lumps[(rnd() * 2) | 0], stone[(rnd() * 3) | 0], q.x, q.y + 0.03, q.z, 0.1 + rnd() * 0.035, h, 0.16 + rnd() * 0.04).rotation.y = yaw; if (rnd() < 0.4) put(lumps[0], snow, q.x, q.y + 0.03 + h * 0.85, q.z, 0.075, 0.03, 0.11).rotation.y = yaw; }
@@ -340,7 +341,11 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
     }
     mergeStatic(prints);   // gut 200 Abdrücke: ein Zeichenaufruf statt je einer
     prints.children.forEach((o) => { o.renderOrder = 3; o.userData.flat = true; });   // nach dem Belag (2), sonst übermalt er sie
-    if (pools.length) root.add(new THREE.Mesh(mergeGeometries(pools), poolMat));
+    if (pools.length) {
+      const lights=new THREE.Mesh(mergeGeometries(pools), poolMat);
+      root.add(lights);
+      winter?.swap(lights,null);
+    }
   }
 
   if(winter) {
@@ -356,7 +361,7 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
   }
   mergeCells(solid, true);
   return {
-    way, len,
+    way, len, width,
     update(t) { glows.forEach((sp, i) => { sp.material.opacity = sp.userData.o * (1 + Math.sin(t * 4.6 + i * 2.1) * 0.1); }); },
     info: () => ({ style, len, pts: way.pts, items: taken.length }),
   };

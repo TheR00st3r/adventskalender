@@ -35,7 +35,7 @@ import { createBakery } from './bakery.js';
 import { planTrainSite, createTrain } from './train.js';
 import { createNorthPole, ICE_GRIP } from './northpole.js';
 import { createVillage, marketSpots } from './village.js';
-import { planDorfwege, dorfSchnee, dorfPflaster, snowTrail } from './dorfwege.js';
+import { planDorfwege, dorfPflaster, snowTrail } from './dorfwege.js';
 import { createDrunk } from './drunk.js';
 import { createGriesgram } from './griesgram.js';
 import { createLostGift } from './lostgift.js';
@@ -63,6 +63,7 @@ import { createKicksleds } from './schlitten.js';
 import { umfGrade, createSki, planSki, skiShape, skiMask, spurShape } from './skihang.js';
 import { nearJump, QUER } from './skisprung.js';
 import { createPistenbully } from './pistenbully.js';
+import { landscapeSnow } from './landschaft.js';
 import { WELT } from './plaetze.js';
 import { createApreSki } from './apreski.js';
 import { createGasthof, createHuettenweg, lichtung } from './gasthof.js';
@@ -262,8 +263,7 @@ const cobbleTex = () => _cobble ||= canvasTex(1024, (g, s) => {
   const m = g.createRadialGradient(c, c, c * 0.84, c, c, c); m.addColorStop(0, '#fff'); m.addColorStop(1, '#fff0'); g.fillStyle = m; g.fillRect(0, 0, s, s);
 });
 function trodMat(opacity = 1) {
-  const mat = bumped(new THREE.MeshLambertMaterial({ map: trodTex(), transparent: true, opacity, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), trodTex(), 1.0);
-  return winter ? winter.path(mat) : mat;
+  return bumped(new THREE.MeshLambertMaterial({ map: trodTex(), transparent: true, opacity, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), trodTex(), 1.0);
 }
 // gerader Weg von (x1,z1) nach (x2,z2); fadeStart/fadeEnd: Länge (in Metern), über die der Weg am Anfang/Ende ausläuft
 function trodStrip(x1, z1, x2, z2, w, { fadeStart = 0, fadeEnd = 0 } = {}) {
@@ -1992,7 +1992,7 @@ export function createWorld(canvas, opts) {
     Object.assign(grove, { a: best.a, ux, uz, x: cx, z: cz });
     const at = (u, v) => ({ x: cx + ux * u + vx * v, z: cz + uz * u + vz * v });   // u = radial nach außen, v = seitlich
     keepClear.push({ x: cx, z: cz, r: 8.6 }); blockers.push({ x: cx + ux * 1.5, z: cz + uz * 1.5, r: 6.2 });   // keine Waldbäume/Felsen; Dorfbewohner laufen außen herum
-    { const p0 = at(-GR + ROADS[2] + 1.5, 0), p1 = at(-6.2, 0); scene.add(trodStrip(p0.x, p0.z, p1.x, p1.z, 1.6, { fadeStart: 1.4, fadeEnd: 2.2 })); pathSegs.push({ ax: p0.x, az: p0.z, bx: p1.x, bz: p1.z, hw: 0.8 });   // Trampelpfad vom äußeren Ringweg
+    { const p0 = at(-GR + ROADS[2] + 1.5, 0), p1 = at(-6.2, 0); scene.add(villageStrip(p0.x, p0.z, p1.x, p1.z, 1.6, { fadeStart: 1.4, fadeEnd: 2.2 })); pathSegs.push({ ax: p0.x, az: p0.z, bx: p1.x, bz: p1.z, hw: 0.8 });   // Trampelpfad vom äußeren Ringweg
       for (let u = -GR + ROADS[2] + 1.5; u < -6; u += 2.2) { const q = at(u, 0); keepClear.push({ x: q.x, z: q.z, r: u < -GR + ROADS[2] + 3 ? 2.3 : 1.7 }); } }
     // junge Tannen auf versetztem Raster innerhalb einer Ellipse; vorn bleibt eine Lichtung für Schild und Werkzeugständer
     for (let row = 0; row < 4; row++) for (let col = -3; col <= 3; col++) {
@@ -2217,7 +2217,7 @@ export function createWorld(canvas, opts) {
     for (let u = -best.r + ROADS[2] + 1.5; u < -8; u += 1.5) clear.push({ x: best.x + best.ux * u, z: best.z + best.uz * u, r: 2.6 });
     best.free = (x, z, m = 0) => clear.every((c) => Math.hypot(c.x - x, c.z - z) >= c.r + m);
     blockers.push({ x: best.x, z: best.z, r: 8 });   // Dorfbewohner laufen außen herum
-    { const u0 = -best.r + ROADS[2] + 1.2, u1 = -7.6; if (u1 - u0 > 1) { const p = (u) => [best.x + best.ux * u, best.z + best.uz * u]; scene.add(trodStrip(...p(u0), ...p(u1), 1.7, { fadeStart: 1.0, fadeEnd: 1.6 })); pathSegs.push({ ax: p(u0)[0], az: p(u0)[1], bx: p(u1)[0], bz: p(u1)[1], hw: 0.85 }); } }
+    { const u0 = -best.r + ROADS[2] + 1.2, u1 = -7.6; if (u1 - u0 > 1) { const p = (u) => [best.x + best.ux * u, best.z + best.uz * u]; scene.add(villageStrip(...p(u0), ...p(u1), 1.7, { fadeStart: 1.0, fadeEnd: 1.6 })); pathSegs.push({ ax: p(u0)[0], az: p(u0)[1], bx: p(u1)[0], bz: p(u1)[1], hw: 0.85 }); } }
     return best;
   })();
 
@@ -3125,7 +3125,7 @@ export function createWorld(canvas, opts) {
     const b = balls.find((x) => !x.visible); if (!b || !snow.ready()) return; thrown++;
     if (dir?.isVector3) _fwd.copy(dir); else tp.eyeDir(_fwd); tp.throwBall(); b.position.copy(tp.eye()).addScaledVector(_fwd, 0.7); b.position.y -= 0.18;
     scene.updateMatrixWorld(); solids.length = 0;   // alles Feste, außer dem großen Boden (der hat die Höhenprüfung) und den Bällen
-    scene.traverseVisible((o) => { if (!o.isMesh || o.material.transparent || o.userData.tpFigure || balls.includes(o)) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (o.isInstancedMesh || g.boundingSphere.radius < 60) solids.push(o); });
+    scene.traverseVisible((o) => { if (!o.isMesh || o.material.transparent || o.userData.tpFigure || o.userData.snowGround || balls.includes(o)) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (o.isInstancedMesh || g.boundingSphere.radius < 60) solids.push(o); });
     b.userData.v.copy(_fwd).multiplyScalar(15); b.userData.v.y += 2.6; b.userData.life = 4; b.visible = true; audio?.whoosh?.(); snow.aim(b);
   }
   const solids = [], ballRay = new THREE.Raycaster(), _from = new THREE.Vector3(), _step = new THREE.Vector3();
@@ -4028,7 +4028,7 @@ export function createWorld(canvas, opts) {
 
   // ---- PolarXpress: Bahnhof, Strecke, Zug, Fahrt rund ums Dorf (eigenes Modul) ----
   train = createTrain({
-    scene, camera, canvas, player, things, blockers: playerBlockers, figBlockers: blockers, avoid: treeObs.concat(rockSpots), trackFree: (x, z, r) => raceSite.free(x, z, r), setBore: (b) => { _bore = b; }, groundMat: ground.material, rock: rockInst.rock[0], audio, say, heightAt, site: trainSite, glowTex, softTex, touch: touchCapable,
+    oldSurface, scene, camera, canvas, player, things, blockers: playerBlockers, figBlockers: blockers, avoid: treeObs.concat(rockSpots), trackFree: (x, z, r) => raceSite.free(x, z, r), setBore: (b) => { _bore = b; }, groundMat: ground.material, rock: rockInst.rock[0], audio, say, heightAt, site: trainSite, glowTex, softTex, touch: touchCapable,
     hearts: (p, n) => spawnHearts(p, n), mode: () => mode, collide: () => collidePlayer(), isOpen: (k) => !shut(k),
     onThing: (id, v) => { np?.trainEvent(id, v); opts.onThing?.(id, v); },
     setPrompt: (t) => { nearN = null; nearT = t; nearLabel = t ? t.label : null; onNearDoor?.(t ? { kind: 'thing', label: t.label } : null); },
@@ -4865,7 +4865,7 @@ function takeTool(t) {
     perf.cpu += performance.now() - begun;
     requestAnimationFrame(frame);
   }
-  let compare;
+  let compare, cullSnow;
   function frameBody() {
     // Solange ein Türchen-Fenster offen ist, wird das Dorf dahinter nur sparsam gezeichnet (schont Akku, Minispiele laufen flüssig)
     if (!modalEl.hidden && (skip++ % 10) !== 0) return;
@@ -4949,6 +4949,7 @@ function takeTool(t) {
     if (strings.mesh && Math.floor(t * 8) !== strings.last) { strings.last = Math.floor(t * 8); const cc = new THREE.Color(); for (let i = 0; i < strings.n; i++) { cc.copy(hot(strings.cols[i], 1.05 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3 + i * 0.9)))); strings.mesh.setColorAt(i, cc); } strings.mesh.instanceColor.needsUpdate = true; }
     advent.candles.forEach((c, i) => { if (c.flame.visible) { const k = 1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 27 + i) * 0.08; c.flame.scale.set(1, k, 1); c.gl.material.opacity = 0.7 * k; } });
     tp.apply(dt, now);   // Wichtel stellen, Kamera nach hinten: nach allen Bewegungen, vor allem, was nach der Kamera fragt
+    cullSnow?.(camera.position,scene.fog.far);
     updateForests(scene, camera, lv.fir, lv.moon ? lv.moon[0] * 2.5 : 0, winter?.amount.value>=.5 ? winter.firModel : null);
     camera.getWorldDirection(_shv); const fl = Math.hypot(_shv.x, _shv.z) || 1, mk = village.place.market || stall;
     audio?.murmur?.(mk.x, mk.z);
@@ -5182,7 +5183,7 @@ function takeTool(t) {
   laden = createWeihnachtsladen({ scene, camera, player, things, playerBlockers, figBlockers: blockers, audio, glowTex, softTex, planks, heightAt, clearArea, site: PLAETZE.weihnachtsladen, onThing: (id, v) => opts.onThing?.(id, v), ...roomHooks });
   features.laden = laden.place; village.addWay({ name: 'Weihnachtsladen', x: laden.place.x, z: laden.place.z }); village.setWays((k) => !shut(k)); colliders = null;
   { // ---- Sonnwendfeuer (sonnwend.js) neben dem Weihnachtsladen; der Zuweg kommt unten mit den übrigen Wegen dazu ----
-    sonn = createSonnwend({ scene, camera, player, things, playerBlockers, figBlockers: blockers, audio, glowTex, softTex, heightAt: meshH || heightAt, clearArea, say, onThing: (id, v) => opts.onThing?.(id, v), site: PLAETZE.sonnwend, loop: village.place.loop || [], date: LK.iso, reduced: REDUCED });
+    sonn = createSonnwend({ oldSurface, scene, camera, player, things, playerBlockers, figBlockers: blockers, audio, glowTex, softTex, heightAt: meshH || heightAt, clearArea, say, onThing: (id, v) => opts.onThing?.(id, v), site: PLAETZE.sonnwend, loop: village.place.loop || [], date: LK.iso, reduced: REDUCED });
     const none = new THREE.Matrix4().makeScale(0, 0, 0), s = sonn.place;
     for (const h of hollies) if (!h.gone && Math.hypot(h.x - s.x, h.z - s.z) < h.r + s.r) { h.gone = true; for (const [im, i] of h.parts) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } }   // keine Büsche auf dem Feuerplatz
     features.sonnwend = { x: s.x, z: s.z, r: s.r }; pickables.push(...sonn.pick); colliders = null;
@@ -5216,7 +5217,9 @@ function takeTool(t) {
 
   }
   // ---- Skihang mit Sessellift (skihang.js): im Norden jenseits der Gleisrunde, das Gelände dort formt skiShape() schon beim Aufbau ----
+  const snowRuns = winter ? [] : null;
   ski = createSki({
+    snowRuns,
     focus: tpFocus,
     scene, camera, player, things, playerBlockers, audio, puff, say, heightAt, meshH, glowTex, clearArea, trees: treeObs, rocks: rockSpots,
     onThing: (id, v) => opts.onThing?.(id, v), setPrompt: roomHooks.setPrompt,
@@ -5450,7 +5453,8 @@ function takeTool(t) {
         for (let b = 0; b <= m; b++) for (let a = 0; a <= n; a++) { const x = box[0] + (box[1] - box[0]) * a / n, z = box[2] + (box[3] - box[2]) * b / m; pos.push(x, heightAt(x, z), z); uv.push((x + 220) / 440, 1 - (z + 220) / 440); }
         for (let b = 0; b < m; b++) for (let a = 0; a < n; a++) { const k = b * (n + 1) + a; idx.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-        const pm = new THREE.Mesh(g, lambert(0xdce6fa, { map: ground.material.map, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })); pm.name = 'kota-bauplatz'; scene.add(pm);
+        if (winter) box.snowGround = { width:n+1, gp:g.attributes.position, gn:g.attributes.normal, spacing:.25 };
+        const pm = new THREE.Mesh(g, winter ? ground.material : lambert(0xdce6fa, { map: ground.material.map, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })); pm.name = 'kota-bauplatz'; scene.add(pm);
       }
       kota = createKota({ scene, site, things, playerBlockers, figBlockers: blockers, player, say, hearts: (p, n) => spawnHearts(p, n), puff, audio, glowTex, softTex, ground: G, focus: tpFocus, onThing: (id, v) => opts.onThing?.(id, v) });
       features.kota = kota.place; features.things.push({ x: kota.place.x, z: kota.place.z, label: '🛖 Kota' }); pickables.push(...kota.pick);
@@ -5677,6 +5681,9 @@ function takeTool(t) {
     }
     prints.count = n; prints.userData.noCast = true; prints.renderOrder = 1; scene.add(oldSurface(prints)); }
   if (dorf) {
+    // Auch nach dem Zusammenfassen von Marktständen und Schildern bleiben
+    // deren aufgesetzte Bodenhäufchen dem Original vorbehalten.
+    scene.traverse(o => { if (o.userData.snowHeap) oldSurface(o); });
     const fixed = playerBlockers.filter(p => p !== sign.block && p.r > 0 && !p.gone);
     const clearance = (x, z) => fixed.reduce((d, p) => Math.min(d, Math.hypot(x - p.x, z - p.z) - p.r), pondSd(x, z));
     for (let i = 1; i < ROADS.length; i++) dorf.connect(ROADS[i - 1], ROADS[i], clearance);
@@ -5691,10 +5698,13 @@ function takeTool(t) {
     const structures = [...extraBlockers, ...fixed.filter(p =>
       !rockSpots.some(r => r.x===p.x && r.z===p.z) && !treeObs.some(t => t.x===p.x && t.z===p.z)),
       {...curling.stand,r:1.55}, {...curling.at(-rinkS.r,0),r:1.2}, {...skateBench,r:1.4}];
-    const { mesh, lift } = dorfSchnee(dorf, meshH, _fine, winter.snow(groundMaterial(-1), true),
-      new URLSearchParams(location.search).has('low'), snowTrail(zumSprung.plan,(x,z)=>trainSite.path.nearest(x,z).d),
-      pondSd, treeObs.concat(zumSprung.snowTrees),
-      {rocks:rockSpots, structures, groundNormals:gg.attributes.normal, groundPositions:gg.attributes.position});
+    const { mesh, lift, cull } = landscapeSnow({
+      plan: dorf, base: meshH, fine: _fine.concat(_pads.map(p => p.box)),
+      material: winter.snow(groundMaterial(-1), true), reduced: new URLSearchParams(location.search).has('low'),
+      trail: snowTrail(zumSprung.plan), shore: pondSd, ways, trainSite, raceSite, raceWidth: HALF,
+      snowRuns, skiSite, snowArena, bakeSite, bonfire: sonn?.place, pads: _pads, trees: treeObs.concat(zumSprung.snowTrees),
+      rocks: rockSpots, structures, groundNormals: gg.attributes.normal, groundPositions: gg.attributes.position
+    });
     const stone = new THREE.MeshLambertMaterial({ vertexColors: true });
     stone.onBeforeCompile = shader => {
       shader.uniforms.uWinter = winter.amount;
@@ -5712,6 +5722,7 @@ function takeTool(t) {
     };
     stone.customProgramCacheKey = () => 'dorfpflaster';
     const paving = dorfPflaster(dorf, meshH, stone);
+    cullSnow=cull;
     scene.add(mesh, paving);
     winter.swap(null, mesh);
     winter.swap(null, paving);

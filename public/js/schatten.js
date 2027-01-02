@@ -67,7 +67,11 @@ export function shadowField(dir, x0=-120,z0=-144,width=352,height=272,density=5)
       pool.addColorStop(.82,'#070000');pool.addColorStop(1,'#000000');
       g.fillStyle=pool;g.fillRect(x-r,z-r,2*r,2*r);
     }
-    for (const {x,z,angle,w,d} of spills) {
+    for (const {x,z,angle,w,d,radius} of spills) {
+      if(radius) {
+        ellipse(x,z,radius,radius,0,'255,0,0',.29);
+        continue;
+      }
       const along=d*.38;
       ellipse(x+Math.sin(angle)*along,z+Math.cos(angle)*along,w*.61,d*.67,-angle,'255,0,0',.46);
     }
