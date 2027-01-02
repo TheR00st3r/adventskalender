@@ -14,6 +14,8 @@ function distance(x,z,[x0,z0,r,len]) {
 }
 const shore=(x,z)=>Math.min(distance(x,z,water[0]),distance(x,z,water[1]));
 const plan=planDorfwege([7,17,27],()=>0);
+plan.house({position:{x:12.5,z:0},userData:{d:2.6,snowWidth:4,
+  snowPlan:{flat:1.36,side:.64,depth:1,shift:.3}}});
 const tree={x:26.3,z:44.6,r:1.4};
 // Die groben Bodendreiecke können am Ufer höher liegen als die ebene Eisfläche erwartet.
 const base=()=>.025;
@@ -22,6 +24,11 @@ const groundPositions=new THREE.Float32BufferAttribute(base.axis.flatMap(z=>base
 for (const low of [true,false]) {
   const {mesh,lift}=dorfSchnee(plan,base,[],new THREE.MeshLambertMaterial(),low,false,shore,[tree],{groundPositions});
   const {position,normal,driftCurve}=mesh.geometry.attributes;
+  for (const sign of [-1,1]) {
+    assert(lift(12.2,sign*2)>.28,'Schnee fehlt an der gerundeten Hausseite');
+    assert(lift(12.2,sign*2)>lift(12.2,sign*3.1),'Wehe fällt nicht nach außen ab');
+  }
+  assert(lift(11,0)<.07,'Schnee auf der Türschwelle');
   assert(normal.array.every(Number.isFinite));
   let underCrown=0, villageCrest=0;
   for (let i=0;i<position.count;i++) {

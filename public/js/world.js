@@ -75,6 +75,7 @@ import { hasModel, instance, setModelEnv } from './models.js';
 import { buildVillager, buildSnowman, buildRabbit, buildBird, buildOwl, buildReindeer } from './characters.js';
 import { createThirdPerson, GEAR } from './thirdperson.js';
 import { winter } from './schneelicht.js';
+import { snowHouse } from './schneehaus.js';
 const _bc = new THREE.Color();
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;   // Wippen beim Gehen aus, wenn das System weniger Bewegung wünscht
 
@@ -695,6 +696,34 @@ function buildHouse(n) {
   u.lod = { near: [...solidParts(H, pivot), ...solidParts(pivot), ...glass, ...(u.cat ? u.cat.children : [])], far: [farBody, farDoor, farGlass] };
   H.add(farBody, farGlass); pivot.add(farDoor);
   Object.assign(u, { rh, pivot, doorway, plaque, halo, lantern, groundGlow: ground, chTop });
+  if (winter) {
+    // Beide Ansichten teilen Scharnier, Nummer, Geschenk und Lichtzustand.
+    const old = new THREE.Group(), oldLeaf = new THREE.Group();
+    const shared = new Set([pivot, gift, ground, blob, rays, ...u.smoke]);
+    old.add(...H.children.filter(o => !shared.has(o)));
+    oldLeaf.add(...pivot.children.filter(o => o !== wreathG));
+    const { body, leaf, chimney, perch, plan, width } = snowHouse(u);
+    u.snowPlan = plan;
+    u.snowWidth = width;
+    u.perch = perch;
+    H.add(old, body);
+    pivot.add(oldLeaf, leaf);
+    winter.swap(old, body);
+    winter.swap(oldLeaf, leaf);
+    const original = { x: chx, z: chz, y0: chTop + .1 };
+    winter.onStyle(on => {
+      u.w = on ? width : w;
+      u.doorX = on ? plan.doorX : 0;
+      pivot.position.x = u.doorX-DW/2;
+      gift.position.x = u.doorX+.38;
+      rays.position.x = ground.position.x = u.doorX;
+      wreathG.scale.setScalar(on ? .76 : 1);
+      wreathG.position.y = on ? 1.05 : 1;
+      gGlow.visible = !on;
+      halo.scale.setScalar(on ? .85 : 2);
+      for (const puff of u.smoke) Object.assign(puff.userData, on ? chimney : original);
+    });
+  }
   g.userData = u;
   g.traverse((o) => { o.userData.doorN = n; });
   g.userData = u;
@@ -1170,6 +1199,7 @@ export function createWorld(canvas, opts) {
   const chain = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), 24 * 13);   // Lichterketten aller Häuser: ein Zeichenaufruf statt 24, je Lämpchen eine Farbe
   for (let n = 1; n <= 24; n++) { const u = houses[n].userData; houses[n].updateMatrixWorld(true); u.bulbs.forEach((b, i) => { b.i = (n - 1) * 13 + i; chain.setMatrixAt(b.i, b.at.premultiply(u.inner.matrixWorld)); chain.setColorAt(b.i, BULB_OFF); }); }
   scene.add(chain);
+  winter?.swap(chain, null);
   const houseObstacles = Object.values(houses).map((h) => h.position);
 
   // Schneewehen (snowDrift): Mesh, Tiefe und warmer Schein. driftGlow rechnet den Schein neu, wenn ein Haus sein Licht ändert oder neue Lichtflächen (userData.onDrift) dazukommen
@@ -2582,7 +2612,7 @@ export function createWorld(canvas, opts) {
   let sparkIdx = 0;
   function spawnBurst(n) {
     const h = houses[n], u = h.userData; h.updateMatrixWorld(true);
-    const o = h.localToWorld(new THREE.Vector3(0, 1.0, u.d / 2 + 0.5)), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(h.quaternion);
+    const o = h.localToWorld(new THREE.Vector3(u.doorX ?? 0, 1.0, u.d / 2 + 0.5)), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(h.quaternion);
     for (let i = 0; i < 60; i++) { const sp = sparkPool[sparkIdx++ % sparkPool.length], d = sp.userData; sp.position.copy(o); d.life = 1; d.v.set((Math.random() - 0.5) * 2.6, 1 + Math.random() * 2.6, (Math.random() - 0.5) * 2.6).addScaledVector(fwd, 1.5 + Math.random() * 2.5); sp.visible = true; const sc = 0.1 + Math.random() * 0.2; sp.scale.set(sc, sc, 1); sp.userData.sc = sc; }
   }
 
@@ -2759,7 +2789,9 @@ export function createWorld(canvas, opts) {
         const h = houses[n], u = h.userData, dx = player.x - h.position.x, dz = player.z - h.position.z;
         if (dx * dx + dz * dz > 40) continue;
         _v.set(dx, 0, dz).applyQuaternion(u.invQ);
-        const hx = u.w / 2 + 0.68, hzB = u.d / 2 + 0.75, hzF = u.d / 2 + 1.22;   // samt Anbauten: die Kamera braucht rund 0,4 m Abstand, sonst sieht man durch die Wand
+        const plan = winter?.amount.value >= .5 && u.snowPlan;
+        const hx = u.w / 2 + (plan ? .47 : .68), hzF = u.d / 2 + 1.22;
+        const hzB = (plan ? plan.depth-plan.shift : u.d / 2) + .75;
         if (Math.abs(_v.x) < hx && _v.z > -hzB && _v.z < hzF) {
           const px = hx - Math.abs(_v.x), pzB = _v.z + hzB, pzF = hzF - _v.z, m = Math.min(px, pzB, pzF);
           if (m === px) _v.x = Math.sign(_v.x || 1) * hx; else if (m === pzB) _v.z = -hzB; else _v.z = hzF;
@@ -2788,13 +2820,13 @@ export function createWorld(canvas, opts) {
 
   function beforeDoor(n) {   // steht man vor der Tür dieses Hauses?
     const h = houses[n], u = h.userData; _v.set(player.x - h.position.x, 0, player.z - h.position.z).applyQuaternion(u.invQ);
-    return _v.z > u.d / 2 + 0.4 && _v.z < u.d / 2 + 3.3 && Math.abs(_v.x) < 2.3;
+    return _v.z > u.d / 2 + 0.4 && _v.z < u.d / 2 + 3.3 && Math.abs(_v.x-(u.doorX ?? 0)) < 2.3;
   }
   function findNearDoor(limit = Infinity) {   // Tür, vor der man steht UND die man anschaut (limit: etwas anderes, das genauer angeschaut wird)
     let best = null, bs = limit;
     for (let n = 1; n <= 24; n++) {
       if (!beforeDoor(n)) continue;
-      const h = houses[n], u = h.userData; _v.set(0, 0, u.d / 2).applyQuaternion(u.q);
+      const h = houses[n], u = h.userData; _v.set(u.doorX ?? 0, 0, u.d / 2).applyQuaternion(u.q);
       const s = lookScore(player, h.position.x + _v.x, h.position.z + _v.z, { w: 1.1, held: n === nearN });
       if (s !== null && s - 0.1 < bs) { bs = s - 0.1; best = n; }
     }
@@ -2804,7 +2836,8 @@ export function createWorld(canvas, opts) {
   function walkToDoor(n, dur = 1.6) {
     fly?.stop(true); ski?.stop(true); curl.stop(true); carve?.stop(true); chimes?.stop(); church?.stopOrgan?.(); cans?.stop(); snow.stop(true); indoor.exit(true); np.exit(true); train.exit(true); stopSkate(true); exitSnowmobile(true); bully?.exit(true); hopOffRide(true); stopFishing(); stopChop(); village?.stand(true);
     const h = houses[n], u = h.userData, front = new THREE.Vector3(0, 0, 1).applyQuaternion(u.q);
-    const dist = u.d / 2 + 3.1, x1 = h.position.x + front.x * dist, z1 = h.position.z + front.z * dist;
+    const dist = u.d / 2 + 3.1, offset = u.doorX ?? 0;
+    const x1 = h.position.x + front.x * dist + front.z*offset, z1 = h.position.z + front.z * dist - front.x*offset;
     wtween = { t: 0, dur: Math.max(dur, 0.01), x0: player.x, z0: player.z, yaw0: player.yaw, pitch0: player.pitch, x1, z1, yaw1: Math.atan2(front.x, front.z), pitch1: -0.12 };
     player.vx = player.vz = 0;
   }
@@ -3146,7 +3179,19 @@ export function createWorld(canvas, opts) {
     const b = { g, home: n, state: 'perch', t: 0, dur: 4, from: new THREE.Vector3(), to: new THREE.Vector3(), cool: 10 + rng() * 25, parts: g.userData.parts };
     birds.push(b); perchOn(b, n);
   }
-  function roofSpot(n) { const h = houses[n], u = h.userData, ez = (u.d + 0.5) / 2; h.updateMatrixWorld(true); return h.localToWorld(new THREE.Vector3((rng() - 0.5) * 0.6, u.h + u.rh * 0.62 + 0.04, ez * 0.38)); }
+  winter?.onStyle(() => {
+    for (const b of birds) {
+      if (b.state === 'perch') b.g.position.copy(b.from.copy(roofSpot(b.home, 0)));
+      else if (b.nextHome) b.to.copy(roofSpot(b.nextHome, 0));
+    }
+  });
+  function roofSpot(n, x = (rng() - .5) * .6) {
+    const h = houses[n], u = h.userData;
+    h.updateMatrixWorld(true);
+    const modern = winter?.amount.value >= .5;
+    const z = modern ? u.snowPlan.shift + (u.snowPlan.depth+.28)*.38 : (u.d/2+.25)*.38;
+    return h.localToWorld(new THREE.Vector3(modern ? 0 : x, (modern ? u.perch : u.h + u.rh * .62) + .04, z));
+  }
   function perchOn(b, n) { b.home = n; b.from.copy(roofSpot(n)); b.g.position.copy(b.from); b.g.rotation.y = rng() * 6; b.state = 'perch'; b.cool = 12 + rng() * 25; }
   let owlFig = null;
   { // Uhu: sitzt in der Birke, die dem Dorf am nächsten steht
