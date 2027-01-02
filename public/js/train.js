@@ -1,3 +1,4 @@
+import { station as buildStation } from './dorfarchitektur.js';
 // PolarXpress: Dampfzug auf einer geschlossenen Runde um das ganze Dorf. Bahnhof am Dorfrand (Nordwesten der Karte, um 297°), Rodelhang (außen herum),
 // Viadukt über eine Senke, Wolfswald, Blick über den Teich, Tunnel durch den Ausläufer des Skigebirges und zurück. Kommt man zum Bahnhof, fährt der Zug ein (Pfiff, Dampf,
 // Spitzenlicht), der Schaffner ruft „Alle einsteigen!“. Drinnen: Fensterplatz, durch beide Wagen gehen, im Kakaowagen heiße Schokolade holen, mitsingen,
@@ -14,7 +15,7 @@ import { lookScore, pickLooked } from './look.js';
 import { loadModels, hasModel, instance } from './models.js';
 import { buildPath } from './trainpath.js';
 import { PLAETZE } from './plaetze.js';
-import { mergeStatic, snowHeap } from './geom.js';
+import { mergeStatic } from './geom.js';
 import { powder } from './detail.js';
 import { nearForest } from './waldlod.js';
 import { SONGS, songLines } from './songs.js';
@@ -285,19 +286,25 @@ export function createTrain(opts) {
       const P = sitter.userData.parts; if (P.legL) { P.legL.rotation.x = -1.45; P.legR.rotation.x = -1.45; } stG.add(sitter);
       const waiter = buildVillager({ coat: 0x2f6fb3, hat: 0xe5484d, scarf: 0xffffff }); waiter.position.set(-7.5, 1.0, -2.75); waiter.rotation.y = 0.35; stG.add(waiter); }
     // Bahnhof
+    const platforms = new THREE.Group();
+    stG.add(platforms);
+    buildStation(platforms, DECK, TREADS, SN);
+    mergeStatic(platforms);
+    for(const [x,z] of [[-25.35,-.65],[-9.5,-3.05],[-18,-3.05]]) {
+      const gl = glow(0xffd090, .55, 1.5);
+      gl.position.set(x,3.32,z);
+      stG.add(gl);
+      lampGlows.push(gl);
+    }
+    // Nur die beidseitige Fahrplantafel bleibt aus dem alten Modell.
     if (models.station) {
-      const m = instance('station'); fixMats(m); stG.add(m);
-      { const snow = powder(lam(0xf6f9ff)), heaps = new THREE.Group(); stG.add(heaps);   // Schneehaufen an Treppen, Haus und Bahnsteigrückwand
-        [[-26.1, -3, 1.2, 0.95, 0.34], [6, -3.1, 1.3, 1, 0.36], [-6.5, -4.6, 0.9, 1.3, 0.3], [6.6, -4.1, 0.9, 1.1, 0.2], [0.5, -3.9, 1.6, 0.9, 0.34], [2.6, -3.9, 1.5, 0.8, 0.26]].forEach(([x, z, rx, rz, h], i) => { const o = new THREE.Mesh(snowHeap(i), snow); o.position.set(x, -0.02, z); o.scale.set(rx, h, rz); heaps.add(o); }); mergeStatic(heaps); }
-      for (const n of ['clock_hour', 'clock_minute', 'station_door', 'smoke_station']) SN[n] = m.getObjectByName(n);
-      for (let i = 1; i <= 6; i++) { const l = m.getObjectByName('lamp_' + i); if (l) { const gl = glow(0xffd090, 0.55, 1.5); gl.position.copy(l.position); stG.add(gl); lampGlows.push(gl); } }
-      for (const n of ['billboard_text_front', 'billboard_text_back']) { const a = m.getObjectByName(n); if (a) { const t = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.8), boardMat()); t.name = n + '_plane'; a.add(t); SN.boardPlanes = (SN.boardPlanes || 0) + 1; } }
-    } else {   // Rückfall: Bahnsteig, Treppen, Häuschen
-      const stone = lam(0x8a8f9c), wood = lam(0x8f6038), add = (w, h, d, mat, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); o.position.set(x, y, z); stG.add(o); return o; };
-      add(11.2, 1.0, 3.4, stone, 0, 0.5, -1.7);
-      for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) add(0.35, 0.8 - i * 0.2, 2.1, stone, sx * (5.6 + 0.175 + i * 0.35), (0.8 - i * 0.2) / 2, -1.35);
-      add(4.2, 3.2, 3.2, wood, -3.1, 1.6, -4.6); const r = add(4.6, 0.3, 3.6, lam(0x7a3a24), -3.1, 3.35, -4.6); r.rotation.z = 0.02;
-      add(1.2, 0.8, 0.05, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffcf7a).multiplyScalar(1.5) }), -3.1, 1.6, -2.98);
+      const m = instance('station'), board = m.getObjectByName('billboard');
+      if(board) {
+        fixMats(board);
+        board.position.x=-12.5;
+        stG.add(board);
+        for (const n of ['billboard_text_front', 'billboard_text_back']) { const a = board.getObjectByName(n); if (a) { const t = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.8), boardMat()); t.name = n + '_plane'; a.add(t); SN.boardPlanes = (SN.boardPlanes || 0) + 1; } }
+      }
     }
     // Lichtschein vor dem Bahnhof
     { const pool = new THREE.Mesh(new THREE.PlaneGeometry(13, 4.5), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffc070, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 1.03, -1.6); stG.add(pool); }
@@ -618,7 +625,7 @@ export function createTrain(opts) {
     for (const s of steam) { if (!s.visible) continue; const u = s.userData; u.life -= dt; if (u.life <= 0) { s.visible = false; continue; } const a = 1 - u.life / u.l0; s.position.addScaledVector(u.v, dt); u.v.multiplyScalar(1 - dt * 0.6); s.scale.setScalar(u.sc * (0.5 + a * 2.2)); s.material.opacity = Math.min(1, u.life * 1.5) * 0.55 * (1 - a * 0.5); }
     const t = performance.now() / 1000;
     for (const g of lanterns) g.material.opacity = 0.62 + Math.sin(t * 7 + g.position.x) * 0.05;
-    for (let i = 0; i < smokeSt.length; i++) { const s = smokeSt[i], ph = (t * 0.15 + s.userData.ph) % 1; s.position.set(-4.4 + ph * 0.5, 5.6 + ph * 2.4, -5.35); s.scale.setScalar(0.4 + ph * 1.2); s.material.opacity = (1 - ph) * Math.min(1, ph * 6) * 0.38; }
+    for (let i = 0; i < smokeSt.length; i++) { const s = smokeSt[i], ph = (t * 0.15 + s.userData.ph) % 1; s.position.set(-4.22 + ph * 0.5, 6.57 + ph * 2.4, -3.28); s.scale.setScalar(0.4 + ph * 1.2); s.material.opacity = (1 - ph) * Math.min(1, ph * 6) * 0.38; }
     if ((R.clk = (R.clk || 0) - dt) < 0 && SN.clock_hour) { R.clk = 10; const d = new Date(), h = d.getHours() % 12 + d.getMinutes() / 60; SN.clock_hour.rotation.z = -h / 12 * Math.PI * 2; SN.clock_minute.rotation.z = -d.getMinutes() / 60 * Math.PI * 2; }
     // Wölfe: Augen glimmen in der Nähe; heulen nur, wenn man im Zug am Wolfswald vorbeifährt oder zu Fuß dicht am Wald steht – im Dorf ist nichts zu hören
     for (const w of wolves) { const d = Math.hypot(camera.position.x - w.x, camera.position.z - w.z), on = d < 70; for (const e of w.eyes) e.material.opacity = on ? 0.55 + Math.sin(t * 2 + w.x) * 0.15 : 0;
@@ -874,9 +881,9 @@ export function createTrain(opts) {
 
   // ---------- draußen: Bahnsteig (Höhe), Kollision mit Bahnhof, Tunnelberg, Pfeilern, Zug ----------
   const WEST = 25.6, DECK = [-WEST, 5.6, -3.4, 0], TREADS = []; for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) { const a = (sx > 0 ? 5.6 : WEST) + 0.35 * i, b = a + 0.35; TREADS.push([sx > 0 ? a : -b, sx > 0 ? b : -a, -2.4, -0.3, 0.8 - 0.2 * i]); }
-  const SOLID = [[-5.2, -1.0, -6.2, -3.0], [5.55, 7.0, -0.38, -0.3], [5.55, 7.0, -2.4, -2.32], [-27.0, -25.55, -0.38, -0.3], [-27.0, -25.55, -2.4, -2.32], [-0.35, 4.95, -4.6, -4.3]];   // Haus, Handläufe, Werbetafel
-  const ONDECK = [[-0.75, -0.25, -2.5, -1.75], [4.7, 5.45, -3.05, -2.45], [0.5, 2.0, -3.2, -2.5], [3.2, 4.7, -3.2, -2.5], [-13.25, -11.75, -3.2, -2.5], [-21.75, -20.25, -3.2, -2.5]];   // Gepäck, Geschenke, zwei Bänke
-  const POSTS = [[-0.15, -1.35, 0.12], [2.65, -1.35, 0.12], [5.25, -2.4, 0.12], [-0.15, -3.15, 0.12], [5.25, -3.15, 0.12], [-25.35, -0.65, 0.12], [-9.5, -3.05, 0.12], [-18, -3.05, 0.12], [-7.5, -2.75, 0.28], [-0.78, -3.12, 0.45], [-5.38, -2.55, 0.45], [2.6, -2.75, 0.3]];   // Dachpfosten (hinten ohne Mittelpfosten: freier Blick auf die Werbetafel; der am Treppenaufgang +x steht hinten in der Flucht des Handlaufs), Laternen, Bäumchen, Postsack (die Uhr hängt am Dach)
+  const SOLID = [[-5.08, .76, -6.2, -3.0], [5.55, 7.0, -0.38, -0.3], [5.55, 7.0, -2.4, -2.32], [-27.0, -25.55, -0.38, -0.3], [-27.0, -25.55, -2.4, -2.32], [-15.15, -9.85, -4.6, -4.3]];   // Haus, Handläufe, Werbetafel
+  const ONDECK = [[1.8,4.26,-3.2,-2.5],[-13.25,-11.75,-3.2,-2.5],[-21.75,-20.25,-3.2,-2.5]];
+  const POSTS = [[.88,-2.36,.14],[5.21,-2.36,.14],[.88,-3.15,.14],[5.21,-3.15,.14],[-25.35,-.65,.12],[-9.5,-3.05,.12],[-18,-3.05,.12],[-7.5,-2.75,.28]];
   const pushCircle = (q, cx, cz, r) => { const dx = q.x - cx, dz = q.z - cz, d = Math.hypot(dx, dz); if (d >= r || d < 1e-5) return false; q.x = cx + dx / d * r; q.z = cz + dz / d * r; return true; };
   function floorAt(lx, lz) {
     if (lx >= DECK[0] && lx <= DECK[1] && lz >= DECK[2] && lz <= DECK[3]) return 1.0;

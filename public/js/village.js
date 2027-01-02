@@ -1,3 +1,4 @@
+import { storefront } from './dorfarchitektur.js';
 // Lebendigeres Dorf (immer offen): Café und Buchhandlung, drei weitere Weihnachtsmarktstände, Schneefüchse, Eichhörnchen zum Füttern und eine Gruppe Skilangläufer auf einer Rundloipe.
 // Wird ganz am Ende des Weltaufbaus angelegt, wenn alle anderen Orte feststehen: Es sucht sich freie Plätze und räumt dort höchstens Bäume und Felsen weg.
 // Der Zufallsstrom der Welt (rng) wird nie benutzt, hier gilt ein eigener Zufall: Das übrige Dorf bleibt unverändert.
@@ -96,18 +97,6 @@ export function createVillage(env) {
     }
   }
   let bookDoor = null, cafeDoor = null;   // Türknöpfe der Buchhandlung und des Cafés (ruhen, solange man drinnen ist)
-  function windowTex(kind) {
-    return canvas(256, 192, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e8bd74'); gr.addColorStop(1, '#b8702f'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      if (kind === 'door') {   // Türfenster: Spitzengardine an der Stange, Sprossenkreuz
-        g.fillStyle = 'rgba(255,248,230,.75)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, 0); g.lineTo(w, h * 0.42); for (let i = 8; i > 0; i--) g.quadraticCurveTo(w * (i - 0.5) / 8, h * 0.58, w * (i - 1) / 8, h * 0.42); g.fill();
-        g.strokeStyle = 'rgba(150,95,45,.35)'; g.lineWidth = 5; for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(w * i / 12, 0); g.lineTo(w * i / 12, h * 0.44); g.stroke(); }
-        g.strokeStyle = '#4a2f18'; g.lineWidth = 12; g.beginPath(); g.moveTo(0, h * 0.62); g.lineTo(w, h * 0.62); g.stroke();
-      } else if (kind === 'books') for (let row = 0; row < 3; row++) { let x = 10; while (x < w - 18) { const bw = 8 + ((x * 7 + row * 13) % 11), bh = 34 + ((x * 3 + row * 5) % 16); g.fillStyle = ['#8e2f2f', '#2f5f8e', '#2f6e4c', '#7a4a8e', '#a8782f'][(x + row * 2) % 5]; g.fillRect(x, 60 + row * 58 - bh, bw, bh); x += bw + 2; } g.fillStyle = '#5a3a22'; g.fillRect(0, 60 + row * 58, w, 7); }
-      else { g.fillStyle = '#5a3a22'; g.fillRect(0, 140, w, 52); for (let i = 0; i < 3; i++) { const x = 38 + i * 82; g.fillStyle = '#fff'; g.fillRect(x, 108, 34, 32); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(x + 36, 122, 9, -1.4, 1.4); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 4; g.beginPath(); g.moveTo(x + 17, 100); g.bezierCurveTo(x + 2, 80, x + 32, 70, x + 17, 46); g.stroke(); } }
-      g.strokeStyle = '#4a2f18'; g.lineWidth = 12; g.strokeRect(0, 0, w, h); g.lineWidth = 6; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
-    });
-  }
   // Bretter in Metern statt je Fläche gestreckt: die Textur hat 6 Bretter, je 20 cm
   const PW6 = 1.2;
   function boards(m) {
@@ -117,52 +106,10 @@ export function createVillage(env) {
   }
   function shop(kind, site) {
     const cafe = kind === 'cafe', g = new THREE.Group(); g.position.set(site.x, site.y, site.z); g.rotation.y = site.rot; scene.add(g);
-    const wall = env.planks(cafe ? 0xc86c48 : 0x4a7a8a), wood = lam(0x4a2f1c), snow = softSnow(lam(0xf6f9ff)), stone = lam(0x6a6f80);
-    box(g, 4.1, 0.2, 3.3, stone, 0, 0.1, 0); boards(box(g, 3.9, 2.5, 3.1, wall, 0, 1.45, 0));
-    for (const sx of [-1.95, 1.95]) for (const sz of [-1.55, 1.55]) box(g, 0.16, 2.5, 0.16, wood, sx, 1.45, sz);
-    // Satteldach mit Schnee, Giebel vorne
-    { const sh = new THREE.Shape(); sh.moveTo(-1.95, 0); sh.lineTo(1.95, 0); sh.lineTo(0, 1.35); sh.closePath(); const gb = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 3.1, bevelEnabled: false }), wall); const uv = gb.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / PW6, uv.getY(i) / PW6); gb.position.set(0, 2.7, -1.55); g.add(gb);
-      const ang = Math.atan2(1.35, 1.95), len = Math.hypot(1.95, 1.35) + 0.35;
-      for (const s of [-1, 1]) { const mx = s * (0.975 + Math.cos(ang) * 0.15), my = 3.375 - Math.sin(ang) * 0.15; box(g, len, 0.14, 3.6, wood, mx, my + 0.06, 0).rotation.z = -s * ang; box(g, len, 0.16, 3.55, snow, mx + s * 0.05, my + 0.2, 0).rotation.z = -s * ang; }
-      box(g, 0.22, 0.2, 3.6, snow, 0, 4.24, 0); }
-    // Tür, Schaufenster, Markise, Schild
-    box(g, 0.9, 1.75, 0.08, wood, 1.1, 1.07, 1.58); board(g, windowTex('door'), 0.5, 0.5, 1.1, 1.62, 1.63); box(g, 0.08, 0.08, 0.06, lam(0xe8b13a), 0.8, 1.0, 1.65);
-    board(g, windowTex(cafe ? 'cups' : 'books'), 1.85, 1.25, -0.62, 1.32, 1.575); box(g, 2.0, 0.1, 0.22, snow, -0.62, 0.64, 1.62);
-    for (let i = 0; i < 8; i++) { const s = box(g, 0.26, 0.06, 0.62, lam(i % 2 ? 0xf4f1e8 : cafe ? 0xc4262e : 0x1f3f6e), -1.53 + i * 0.26, 2.1, 1.82); s.rotation.x = 0.42; }
-    board(g, signTex(cafe ? 'Café Zimtstern' : 'Buchhandlung', cafe ? 'Kakao & Kuchen' : 'Eulenfeder', cafe ? '#6e2a1c' : '#1d3550'), 2.3, 0.67, 0, 2.62, 1.6);
-    board(g, windowTex(cafe ? 'cups' : 'books'), 0.6, 0.45, 0, 3.2, 1.575);
-    for (const s of [-1, 1]) { const w = board(g, windowTex(cafe ? 'cups' : 'books'), 0.9, 0.8, s * 1.96, 1.45, 0); w.rotation.y = s * Math.PI / 2; }
-    box(g, 0.4, 1.1, 0.4, stone, -1.1, 3.85, -0.8); box(g, 0.5, 0.12, 0.5, snow, -1.1, 4.45, -0.8);
-    if (cafe) {   // zwei Tischchen mit Stühlen vor dem Fenster (am Rand, der Eingang bleibt frei); am linken kann man sich setzen
-      const cloth = lam(0xc4262e), cushion = lam(0x2f6e4c);
-      for (const x of [-1.45, -0.35]) {
-        box(g, 0.07, 0.72, 0.07, wood, x, 0.36, 2.4); box(g, 0.4, 0.05, 0.4, wood, x, 0.03, 2.4);
-        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.045, 20), wood); top.position.set(x, 0.74, 2.4); g.add(top);
-        const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.012, 20), cloth); cover.position.set(x, 0.769, 2.4); g.add(cover);
-        // Stuhl hinter dem Tisch: Blick über den Tisch aufs Dorf
-        box(g, 0.42, 0.06, 0.4, wood, x, 0.46, 1.86); box(g, 0.36, 0.05, 0.34, cushion, x, 0.51, 1.86); for (const dx of [-0.17, 0.17]) for (const dz of [-0.16, 0.16]) box(g, 0.05, 0.44, 0.05, wood, x + dx, 0.22, 1.86 + dz);
-        box(g, 0.42, 0.3, 0.05, wood, x, 0.86, 1.66); for (const dx of [-0.18, 0.18]) box(g, 0.05, 0.5, 0.05, wood, x + dx, 0.7, 1.67);
-      }
-      { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.048, 0.11, 12), lam(0x2f6fb3)); cup.position.set(-0.45, 0.83, 2.44); g.add(cup); }
-    } else {   // Bücherkiste und Bank
-      box(g, 0.8, 0.35, 0.5, wood, -1.35, 0.18, 2.05); for (let i = 0; i < 5; i++) box(g, 0.11, 0.3, 0.34, lam([0x8e2f2f, 0x2f5f8e, 0x2f6e4c, 0x7a4a8e, 0xa8782f][i]), -1.62 + i * 0.135, 0.48, 2.05).rotation.z = (i - 2) * 0.06;
-      box(g, 1.1, 0.09, 0.35, wood, -0.1, 0.45, 1.9); for (const x of [-0.55, 0.35]) box(g, 0.08, 0.42, 0.3, wood, x, 0.21, 1.9);
-    }
-    for (let i = 0; i < 13; i++) { const b = new THREE.Mesh(bulbGeometry(0.043), bulb([0xff5a5a, 0xffd35a, 0x6cc0ff, 0x7dff9a, 0xff9ad6][i % 5])); b.position.set(-1.8 + i * 0.3, 2.3 - Math.abs(Math.sin(i * 1.05)) * 0.07, 2.12); g.add(b); }
-    // Rückseite: zwei Fenster mit Läden, Holzstapel (Café) bzw. Kisten (Buchhandlung)
-    const back = windowTex(cafe ? 'cups' : 'books');
-    for (const x of [-0.95, 0.95]) { const w = board(g, back, 0.85, 0.75, x, 1.55, -1.575); w.rotation.y = Math.PI; box(g, 1.0, 0.09, 0.18, snow, x, 1.12, -1.62); for (const s of [-1, 1]) box(g, 0.17, 0.8, 0.07, lam(cafe ? 0x2f6e4c : 0xa8442f), x + s * 0.54, 1.55, -1.6); }
-    { const w = board(g, back, 0.55, 0.42, 0, 3.15, -1.575); w.rotation.y = Math.PI; }
-    if (cafe) for (let r = 0; r < 3; r++) for (let i = 0; i < 6 - r; i++) { const x = -0.75 + i * 0.27 + r * 0.135, y = 0.14 + r * 0.23; const l = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.6, 9), lam(0x6b4527)); l.rotation.x = Math.PI / 2; l.position.set(x, y, -1.95); g.add(l); const e = new THREE.Mesh(new THREE.CircleGeometry(0.095, 9), lam(0xd9a86a)); e.rotation.y = Math.PI; e.position.set(x, y, -2.26); g.add(e); }
-    else for (const [x, y, s, ry] of [[-0.45, 0.27, 0.54, 0.1], [0.18, 0.22, 0.44, -0.2], [-0.3, 0.72, 0.36, 0.45]]) { box(g, s, s, s, lam(0x8a6236), x, y, -1.92).rotation.y = ry; box(g, s + 0.02, 0.07, s + 0.02, wood, x, y, -1.92).rotation.y = ry; }
-    // Fensterläden an den Seiten, Eiszapfen an den Traufen
-    for (const s of [-1, 1]) for (const z of [-0.57, 0.57]) box(g, 0.07, 0.86, 0.17, lam(cafe ? 0x2f6e4c : 0xa8442f), s * 1.985, 1.45, z);
-    const ice = lam(0xdcefff, { emissive: 0x24425c });
-    for (const s of [-1, 1]) for (let i = 0; i < 17; i++) { const h = 0.1 + ((i * 7 + (s > 0 ? 3 : 0)) % 5) * 0.045, c = new THREE.Mesh(new THREE.ConeGeometry(0.028, h, 5), ice); c.rotation.x = Math.PI; c.position.set(s * 2.2, 2.55 - h / 2, -1.7 + i * 0.212); g.add(c); }
-    { const k = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.055, 8, 20), lam(0x1f6a40, { emissive: 0x0a2414 })); k.position.set(1.1, 1.1, 1.68); g.add(k); box(g, 0.14, 0.08, 0.05, lam(0xd43a3f, { emissive: 0x3a0c0e }), 1.1, 0.94, 1.73); for (const a of [0.7, 2.3, 4.4]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), lit(0xff5a4a, 1.2)); b.position.set(1.1 + Math.cos(a) * 0.17, 1.1 + Math.sin(a) * 0.17, 1.74); g.add(b); } }
-    mergeStatic(g, true);
+    storefront(g,cafe);
+    mergeStatic(g);
     glow(g, 0xffb860, 0.16, 3.0, 1.9, 0, 1.5, -2.0);
-    glows.push(glow(g, 0xffb860, 0.24, 4.2, 2.8, -0.4, 1.4, 2.0));
+    glows.push(glow(g, 0xffb860, 0.09, 3.1, 2.1, -0.4, 1.4, 2.0));
     {
       const front = lightSpill(5.2, 3.8, 0.42);
       front.position.set(-0.3, 0.07, 1.65);
@@ -178,12 +125,11 @@ export function createVillage(env) {
         env.groundSpill?.(side, site.rot + side.rotation.y, 2.6, 2.2);
       }
     }
-    glow(g, 0xffc070, 0.4, 1.6, 1.6, 1.1, 2.2, 1.8);
     g.updateMatrixWorld(true);
     const at = (x, z) => g.localToWorld(new THREE.Vector3(x, 0, z));
     for (const x of [-0.85, 0.85]) { const p = at(x, 0); block(p.x, p.z, 1.65); env.figBlockers.push({ x: p.x, z: p.z, r: 2.0 }); }
     if (cafe) { const p = at(-0.9, 2.4); block(p.x, p.z, 0.55); makeSeat(g, site); }
-    const top = g.localToWorld(new THREE.Vector3(-1.1, 4.6, -0.8));
+    const top = g.localToWorld(new THREE.Vector3(-1.1, 4.29, -0.8));
     if (cafe) for (let i = 0; i < 5; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xdfe3ee, transparent: true, opacity: 0, depthWrite: false })); s.userData = { ph: i / 5, p: top }; scene.add(s); smokes.push(s); }
     shops.push({ x: site.x, z: site.z, rot: site.rot });
     const door = at(1.1, 2.4), win = g.localToWorld(new THREE.Vector3(1.1, 2.4, 1.9));
@@ -211,7 +157,7 @@ export function createVillage(env) {
       const h = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.011, 8, 14), lam(0xd43a3f, { emissive: 0x3a0c0e })); h.position.set(0.07, 0.06, 0); mug.add(h);
       const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.085, 0.015, 18), lam(0xf4f1e8, { emissive: 0x33312c })); plate.position.set(-0.17, 0.008, 0.03); mug.add(plate);
       for (let i = 0; i < 3; i++) { const star = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.016, 5), lam(0xc88a45, { emissive: 0x3a240e })); star.position.set(-0.17 + (i - 1) * 0.028, 0.025 + i * 0.012, 0.03 + (i % 2) * 0.025); star.rotation.y = i; mug.add(star); } }
-    const mp = w(-1.37, 0.776, 2.5); mug.position.copy(mp); mug.rotation.y = site.rot;
+    const mp = w(-1.11, 0.776, 2.5); mug.position.copy(mp); mug.rotation.y = site.rot;
     const steam = []; for (let i = 0; i < 4; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); s.userData.ph = i / 4; mug.add(s); steam.push(s); }
     const sit = w(-1.45, 0, 1.9), out = w(-1.4, 0, 3.05);
     Object.assign(seat, { ready: true, mug, steam, x: sit.x, z: sit.z, y: site.y + 1.24, yaw: site.rot + Math.PI, out: { x: out.x, z: out.z } });

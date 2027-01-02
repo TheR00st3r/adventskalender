@@ -158,10 +158,10 @@ export function buildWay({ scene, heightAt, way, style, glowTex, playerBlockers,
 
   // ---------- Tore und Schilder am Anfang ----------
   if (style === 'laden') {   // Lichtergirlanden links und rechts am Weg, an versetzten Pfosten (quer über den Weg hingen sie vor dem Ladenschild)
-    const H = 2.55, start = 0.7, end = len - 2.2, n = Math.max(3, Math.round((end - start) / 1.6) + 1), posts = [];
+    const H = 2.55, start = 0.7, end = len - 3.45, n = Math.max(3, Math.round((end - start) / 1.6) + 1), posts = [];
     for (let i = 0; i < n; i++) {
       const d = start + (end - start) * i / (n - 1), k = i % 2 ? -1 : 1;
-      let q = null; for (const [dd, o] of [[0, 0.3], [0, 0.55], [0.35, 0.3], [-0.35, 0.3], [0, 0.12]]) { const c = side(d + dd, k * (width(d + dd) / 2 + o)); if (room(c, 0.16)) { q = c; break; } }
+      let q = null; for (const [dd, o] of [[0, 0.3], [0, 0.55], [0.35, 0.3], [-0.35, 0.3], [0, 0.12]]) { const c = side(d + dd, k * (width(d + dd) / 2 + o + 1.65)); if (room(c, 0.16)) { q = c; break; } }
       if (!q) continue;
       const { x, y, z } = q;
       put(new THREE.CylinderGeometry(0.05, 0.075, H, 8), wood, x, y + H / 2, z);

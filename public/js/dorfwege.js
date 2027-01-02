@@ -110,16 +110,20 @@ export function planDorfwege(roads, ringOff) {
   function house(h) {
     const p = h.position, a = angle(p), r = Math.hypot(p.x, p.z), depth = h.userData.d / 2;
     const threshold = polar(a, r - depth - .16);
+    const offset = h.userData.snowPlan?.doorX ?? 0;
+    threshold.x -= Math.sin(a)*offset;
+    threshold.z += Math.cos(a)*offset;
     const available = roads.filter(q => q < r - depth + 1.25);
     const road = available.reduce((best, q) => Math.abs(r - depth - q) < Math.abs(r - depth - best) ? q : best, roads[0]);
     strip(ringAt(road, a), threshold, .72, 1.04);
     doors.push(threshold);
-    centres.push({ ...p, a, depth, width: h.userData.w / 2 + .34 });
+    centres.push({ ...p, a, c: Math.cos(a), s: Math.sin(a), plan: h.userData.snowPlan,
+      depth, width: (h.userData.snowWidth ?? h.userData.w) / 2 + .34 });
   }
   function houseDistance(x, z) {
     let d = Infinity;
     for (const p of centres) {
-      const dx = x - p.x, dz = z - p.z, c = Math.cos(p.a), s = Math.sin(p.a);
+      const dx = x - p.x, dz = z - p.z, { c,s } = p;
       if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
       const across = Math.abs(-s * dx + c * dz) - p.width;
       const lengthwise = c * dx + s * dz;
@@ -127,6 +131,23 @@ export function planDorfwege(roads, ringOff) {
       d = Math.min(d, Math.hypot(Math.max(0, across), Math.max(0, along)));
     }
     return d;
+  }
+  // Seitliche Verwehungen folgen den Rundungen. Zur Tür hin bleibt die Stufe frei.
+  function sideSnow(x,z) {
+    let height = 0;
+    for (const p of centres) {
+      const dx=x-p.x, dz=z-p.z;
+      if (!p.plan || Math.abs(dx)>4 || Math.abs(dz)>4) continue;
+      const {flat,side,depth,shift} = p.plan;
+      const across = Math.abs(p.c*dz-p.s*dx);
+      const along = p.c*dx+p.s*dz+shift;
+      const edge = Math.hypot(Math.max(0,across-flat)/side,along/depth);
+      const mound = 1-smoothstep(edge,.88,2.38);
+      const shoulder = smoothstep(across,.72,flat+.32);
+      const wind = .52+.08*Math.sin(1.7*x+z)+.06*Math.cos(2*z-x);
+      height = Math.max(height,wind*shoulder*mound);
+    }
+    return height;
   }
   function connect(a, b, obstacles) {
     const candidates = [];
@@ -152,7 +173,7 @@ export function planDorfwege(roads, ringOff) {
   const apron = (p, width) => strip(p, p, width);
   const approach = (p, road, width = .91) => strip(ringAt(road, angle(p)), p, width, width + .16);
   const square = (p, heading, depth, width) => squares.push({ ...p, c: Math.cos(heading), s: Math.sin(heading), depth, width });
-  return { connectTrail, pavingWeight, strip, square, house, connect, distance, houseDistance, ringAt, approach, apron, doors, crossings };
+  return { connectTrail, pavingWeight, strip, square, house, connect, distance, houseDistance, sideSnow, ringAt, approach, apron, doors, crossings };
 }
 
 // Die Schneedecke folgt den Dreiecken des sichtbaren Geländes.
@@ -204,6 +225,7 @@ export function dorfSchnee(plan, base, fine, material, reduced, trail, shore = (
       const verge=1-smoothstep(d,.45,1.6);
       loose=THREE.MathUtils.lerp(loose,Math.max(loose,.155+.08*nearWall),verge);
       loose*=smoothstep(d+snowEdge(x,z),-.13,.94);
+      if (nearWall>0) loose=Math.max(loose,plan.sideSnow(x,z)*smoothstep(d,-.11,.86));
       packed=(.040+.008*Math.sin(x*2.4-z*1.8))*(1-smoothstep(d,-.44,.03));
       paved=1-smoothstep(d,-.22,.72);
       path=village*paved;

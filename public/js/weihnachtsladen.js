@@ -1,3 +1,4 @@
+import { christmasShop } from './dorfarchitektur.js';
 // Weihnachtsladen „Nussknacker & Stern“: draußen ein Fachwerkhaus am Rand des Dorfes (Platz in plaetze.js), drinnen eine eigene Szene:
 // kleine, niedrige Stuben, die erst hinter der nächsten Ecke auftauchen, enge Stiegen zwischen zwei Wänden, halbe Etage, Dachstube und ganz
 // hinten ein Winterzimmer mit Modellbahn. Der Grundriss steht in AREAS; überall, wo keine zwei Flächen aneinanderstoßen, steht eine Wand. Verkauft werden Weihnachtspyramiden, Räuchermännchen,
@@ -7,8 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pickLooked } from './look.js';
 import { buildVillager } from './characters.js';
 import { nutcracker, smoker, tree as spanTree, gift, bauble, baubleNest, angel } from './ladenfiguren.js';
-import { mergeStatic, snowRoof, lightSpill, firGarland, softSnow, boxGeo } from './geom.js';
-import { fabric } from './detail.js';
+import { mergeStatic, lightSpill, boxGeo } from './geom.js';
 import { sonnwendNews } from './sonnwend.js';
 
 const EYE = 1.62, R = 0.28, FADE = 0.35, BOB = 0.45, H1 = 1.3, H2 = 2.6;
@@ -63,7 +63,7 @@ const LINES = {
 };
 const BAUBLES = [['rote Glaskugel', 0xd42f38], ['goldene Zapfenkugel', 0xe2b34a], ['nachtblaue Sternenkugel', 0x2b4fa8], ['silberne Eiskugel', 0xdfe8f2], ['tannengrüne Kugel', 0x2f8a55], ['rosa Zuckerkugel', 0xe88ab0]];
 
-export function createWeihnachtsladen({ scene, camera, player, things, playerBlockers, figBlockers, audio, glowTex, softTex, planks, heightAt, clearArea, compile, site, onThing, setPrompt, canStart, onStart }) {
+export function createWeihnachtsladen({ scene, camera, player, things, playerBlockers, figBlockers, audio, glowTex, softTex, heightAt, clearArea, compile, site, onThing, setPrompt, canStart, onStart }) {
   const S = (() => { try { return { visited: false, baubles: 0, ...JSON.parse(localStorage.getItem('laden') || '{}') }; } catch { return { visited: false, baubles: 0 }; } })();
   const save = () => { try { localStorage.setItem('laden', JSON.stringify(S)); } catch { /* egal */ } };
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
@@ -113,55 +113,17 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
   }
   // ---------- außen ----------
   const out = new THREE.Group(); out.position.set(site.x, heightAt(site.x, site.z), site.z); out.rotation.y = Math.atan2(-site.x, -site.z); scene.add(out);
-  { const g = out, wood = lam(0x4a2a18), plaster = fabric(warm(0xe6cfa6, 0.2), 'plaster'), stone = lam(0x6a6f80), snow = softSnow(lam(0xf6f9ff)), green = lam(0x2f5e42);
-    const pane = (w, h, paint) => { const c = document.createElement('canvas'); c.width = 256; c.height = Math.round(256 * h / w); paint(c.getContext('2d'), 256, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshBasicMaterial({ map: t }); };
-    const warmth = (q, w, h) => { const gr = q.createRadialGradient(w / 2, h * 0.55, 4, w / 2, h * 0.55, w * 0.75); gr.addColorStop(0, '#ffdf98'); gr.addColorStop(0.55, '#eda94e'); gr.addColorStop(1, '#a35f26'); q.fillStyle = gr; q.fillRect(0, 0, w, h); };
-    // Stubenfenster: geraffte Vorhänge, auf der Bank ein Schwibbogen mit Kerzen
-    const win = pane(0.8, 0.85, (q, w, h) => { warmth(q, w, h);
-      for (const s of [0, 1]) { q.save(); if (s) { q.translate(w, 0); q.scale(-1, 1); } q.fillStyle = 'rgba(150,40,34,.92)'; q.beginPath(); q.moveTo(0, 0); q.lineTo(w * 0.42, 0); q.quadraticCurveTo(w * 0.32, h * 0.42, w * 0.08, h * 0.6); q.lineTo(w * 0.12, h); q.lineTo(0, h); q.fill(); q.strokeStyle = 'rgba(70,14,14,.5)'; q.lineWidth = 3; for (let i = 1; i < 5; i++) { q.beginPath(); q.moveTo(w * 0.085 * i, 0); q.quadraticCurveTo(w * 0.07 * i, h * 0.4, w * 0.02 * i, h * 0.6); q.stroke(); } q.restore(); }
-      q.strokeStyle = '#4a2814'; q.lineWidth = 9; q.beginPath(); q.arc(w / 2, h, w * 0.27, Math.PI, 0); q.stroke(); q.lineWidth = 5; q.beginPath(); q.arc(w / 2, h, w * 0.16, Math.PI, 0); q.stroke();
-      for (let i = 0; i < 7; i++) { const a = Math.PI * (0.08 + i * 0.14), x = w / 2 - Math.cos(a) * w * 0.27, y = h - Math.sin(a) * w * 0.27; q.fillStyle = '#fff3d8'; q.fillRect(x - 3, y - 20, 6, 17); q.fillStyle = '#fffbe6'; q.beginPath(); q.ellipse(x, y - 27, 4, 8, 0, 0, 7); q.fill(); } });
-    // Schaufenster: drei Regale mit Bäumchen, Pyramiden, Sternen und Päckchen
-    const shop = (k) => pane(1.7, 1.15, (q, w, h) => { warmth(q, w, h); const C = ['#a8322f', '#2f6e4c', '#2f5f8e', '#e8d9b8', '#b9822f'];
-      for (let r = 0; r < 2; r++) { const y = h * (0.62 + r * 0.34); q.fillStyle = '#5a3218'; q.fillRect(0, y, w, 7); for (let i = 0; i < 9; i++) { const x = 16 + i * 28, c = C[(i * 3 + r + k) % 5]; q.fillStyle = c;
-        if ((i + r + k) % 4 === 0) { for (let t = 0; t < 3; t++) { q.beginPath(); q.moveTo(x, y - 46 + t * 11); q.lineTo(x - 7 - t * 3, y - 27 + t * 11); q.lineTo(x + 7 + t * 3, y - 27 + t * 11); q.fill(); } }
-        else if ((i + r + k) % 4 === 1) { q.fillRect(x - 10, y - 20, 20, 20); q.fillStyle = '#f6e6bd'; q.fillRect(x - 2, y - 20, 4, 20); q.fillRect(x - 10, y - 12, 20, 3); }
-        else if ((i + r + k) % 4 === 2) { q.fillRect(x - 6, y - 22, 12, 22); q.fillStyle = '#f0c9a0'; q.beginPath(); q.arc(x, y - 27, 6, 0, 7); q.fill(); q.fillStyle = '#2a1a14'; q.fillRect(x - 6, y - 43, 12, 12); }
-        else { q.fillStyle = '#7a4a26'; for (let t = 0; t < 3; t++) q.fillRect(x - 11 + t * 3, y - 4 - t * 12, 22 - t * 6, 3); q.fillRect(x - 1, y - 38, 2, 38); q.fillRect(x - 10, y - 39, 20, 3); } } } });
-    box(g, 6.6, 0.3, 5.0, stone, 0, 0.15, 0);
-    box(g, 6.4, 2.5, 4.8, planks(0x8a4a30), 0, 1.55, 0);            // Erdgeschoss aus Holz
-    box(g, 6.8, 2.0, 5.1, plaster, 0, 3.8, 0).userData.dyn = true;                     // Obergeschoss kragt vor, Fachwerk
-    for (const z of [-2.56, 2.56]) { for (const y of [2.86, 4.74]) box(g, 6.9, 0.16, 0.06, wood, 0, y, z); for (const x of [-3.38, -2.0, -0.7, 0.7, 2.0, 3.38]) box(g, 0.14, 1.9, 0.06, wood, x, 3.8, z); for (const [x, a] of [[-2.7, 0.62], [2.7, -0.62]]) box(g, 0.11, 2.2, 0.05, wood, x, 3.8, z).rotation.z = a; }
-    for (const x of [-3.41, 3.41]) { for (const y of [2.86, 4.74]) box(g, 0.06, 0.16, 5.15, wood, x, y, 0); for (const z of [-2.54, -0.9, 0.9, 2.54]) box(g, 0.06, 1.9, 0.14, wood, x, 3.8, z); }
-    // Satteldach mit Giebel zur Straße
-    { const sh = new THREE.Shape(); sh.moveTo(-3.4, 0); sh.lineTo(3.4, 0); sh.lineTo(0, 2.2); sh.closePath(); const gb = mesh(g, new THREE.ExtrudeGeometry(sh, { depth: 5.1, bevelEnabled: false }), plaster, 0, 4.8, -2.55); gb.name = 'giebel'; gb.userData.dyn = true;   // Putz behält sein eigenes Material (nicht zusammenfassen)
-      const ang = Math.atan2(2.2, 3.4), len = Math.hypot(3.4, 2.2) + 0.45;
-      for (const s of [-1, 1]) { const mx = s * (1.7 + Math.cos(ang) * 0.18), my = 5.9 - Math.sin(ang) * 0.18; box(g, len, 0.14, 5.7, green, mx, my + 0.08, 0).rotation.z = -s * ang; box(g, len, 0.16, 5.6, snow, mx + s * 0.06, my + 0.23, 0).rotation.z = -s * ang; }
-      box(g, 0.28, 0.24, 5.7, snow, 0, 7.2, 0); }
-    // Tür, zwei Schaufenster, Schild, Fenster oben
-    box(g, 1.1, 2.0, 0.1, wood, 0, 1.3, 2.43); box(g, 0.5, 0.55, 0.05, pane(0.5, 0.55, (q, w, h) => { warmth(q, w, h); q.strokeStyle = '#4a2a18'; q.lineWidth = 7; for (let i = -3; i < 7; i++) { q.beginPath(); q.moveTo(i * 64, 0); q.lineTo(i * 64 + h * 0.8, h); q.moveTo(i * 64, h); q.lineTo(i * 64 + h * 0.8, 0); q.stroke(); } q.lineWidth = 16; q.strokeRect(0, 0, w, h); }), 0, 1.75, 2.49);   // Rautenscheiben
-    box(g, 0.09, 0.09, 0.07, warm(0xe2b34a), 0.36, 1.2, 2.52); box(g, 1.6, 0.14, 0.7, stone, 0, 0.37, 2.75);
-    for (const x of [-2.0, 2.0]) { box(g, 1.9, 1.35, 0.06, wood, x, 1.55, 2.42); box(g, 1.7, 1.15, 0.05, shop(x > 0 ? 1 : 0), x, 1.55, 2.46); box(g, 2.0, 0.12, 0.35, snow, x, 0.83, 2.55);
-      for (const k of [-0.28, 0.28]) box(g, 0.04, 1.15, 0.02, wood, x + k * 2, 1.55, 2.5); for (let i = 0; i < 4; i++) ball(g, 0.09, warm(BAUBLES[(i * 2 + (x > 0 ? 1 : 0)) % 6][1], 0.7), x - 0.6 + i * 0.4, 1.85 - (i % 2) * 0.13, 2.56); }
-    nutcracker(g, -2.55, 0.9, 2.62, 0.95, 0xc4262e); nutcracker(g, 2.55, 0.9, 2.62, 0.95, 0x2f6fb3);
-    sign(g, 3.4, 0.75, ['Nussknacker & Stern', 'Weihnachtsartikel seit 1863'], 0, 2.82, 2.62);
-    // Fenster im Obergeschoss, vorn und an beiden Seiten gleich: Rahmen, Sprossenkreuz, verschneite Bank (lokal +z = nach außen)
-    for (const [x, z, ry] of [[-2.1, 2.55, 0], [0, 2.55, 0], [2.1, 2.55, 0], [-3.4, -1.55, -1.571], [-3.4, 1.55, -1.571], [3.4, -1.55, 1.571], [3.4, 1.55, 1.571]]) {
-      const f = new THREE.Group(); f.position.set(x, 3.8, z); f.rotation.y = ry; g.add(f);
-      box(f, 0.95, 1.0, 0.08, wood, 0, 0, 0.05); box(f, 0.8, 0.85, 0.05, win, 0, 0, 0.1); box(f, 0.05, 0.85, 0.03, wood, 0, 0, 0.13); box(f, 0.8, 0.05, 0.03, wood, 0, 0, 0.13); box(f, 1.05, 0.1, 0.22, snow, 0, -0.56, 0.11);
-    }
-    box(g, 0.55, 1.6, 0.55, stone, -2.0, 6.3, -1.2); box(g, 0.66, 0.14, 0.66, snow, -2.0, 7.15, -1.2);
-    g.add(firGarland(-3.2, 3.2, 2.45, 2.62, 5, 0.18));
-    mergeStatic(g, true);
-    mstar(g, 0, 5.85, 2.75, 0.55, lit(0xffd56a, 1.5)); glow(g, 0xffc860, 2.6, 0.35, 0, 5.85, 2.9);
+  { const g = out;
+    christmasShop(g, nutcracker);
+    mergeStatic(g);
+    glow(g, 0xffc860, 1.8, 0.32, 0, 3.65, 2.8);
     glow(g, 0xffb860, 3.6, 0.14, -2.0, 1.5, 2.9); glow(g, 0xffb860, 3.6, 0.14, 2.0, 1.5, 2.9);
     { const front = lightSpill(7.5, 4.2, 0.45); front.position.set(0, 0.07, 2.5); g.add(front); }
   }
-  const outSpin = []; pyramid(out, -3.9, 0, 2.6, 1.9, outSpin);   // große Außenpyramide neben dem Eingang
   out.updateMatrixWorld(true);
   const at = (x, z) => out.localToWorld(new THREE.Vector3(x, 0, z));
   clearArea?.(site.x, site.z, 5.2);
-  for (const [x, z, r] of [[-1.9, 0, 2.3], [1.9, 0, 2.3], [-3.9, 2.6, 0.85]]) { const p = at(x, z); playerBlockers.push({ x: p.x, z: p.z, r }); figBlockers.push({ x: p.x, z: p.z, r: r + 0.3 }); }
+  for (const [x, z, r] of [[-1.9, 0, 2.3], [1.9, 0, 2.3]]) { const p = at(x, z); playerBlockers.push({ x: p.x, z: p.z, r }); figBlockers.push({ x: p.x, z: p.z, r: r + 0.3 }); }
   const door = at(0, 3.2), OUT = { x: door.x, z: door.z, yaw: out.rotation.y + Math.PI };
   const doorThing = { x: door.x, z: door.z, see: at(0, 2.4), w: 1.1, r: 1.8, label: '🎄 In den Weihnachtsladen gehen', action: () => enter() };
   things.push(doorThing);
@@ -535,7 +497,6 @@ export function createWeihnachtsladen({ scene, camera, player, things, playerBlo
   // ---------- jedes Bild ----------
   function update(dt, blocked) {
     const t = performance.now() / 1000;
-    for (const s of outSpin) s.o.rotation.y += dt * 0.7 * s.k;
     tickFade(dt);
     doorThing.x = api.on ? 1e5 : door.x;   // Türknopf draußen ruht, solange man drinnen ist
     if (!inside || blocked || !built) return;
